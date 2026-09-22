@@ -1,0 +1,237 @@
+# Форматы: что парсим и где грабли
+
+## 1. EPUB
+
+### 1.1 Что это физически
+
+ZIP-архив с обязательной структурой:
+
+```
+mimetype                    первым в архиве, без сжатия, содержимое "application/epub+zip"
+META-INF/container.xml      указывает путь к OPF
+META-INF/encryption.xml     есть → DRM или обфускация шрифтов
+OEBPS/content.opf           метаданные, манифест, spine
+OEBPS/toc.ncx               оглавление EPUB 2
+OEBPS/nav.xhtml             оглавление EPUB 3
+OEBPS/*.xhtml               главы
+OEBPS/*.css, *.jpg, *.ttf   ресурсы
+```
+
+Пути внутри произвольные — `OEBPS` это соглашение, а не требование. Единственная надёжная
+точка входа: `META-INF/container.xml` → `rootfiles/rootfile/@full-path`.
+
+### 1.2 Порядок разбора
+
+1. Открыть ZIP, прочитать `container.xml`, получить путь к OPF.
+2. Разобрать OPF:
+   - `<metadata>` — Dublin Core: `dc:title`, `dc:creator` (с `opf:role` и `opf:file-as`),
+     `dc:language`, `dc:identifier`, `dc:date`, `dc:publisher`, `dc:description`.
+     В EPUB 3 то же может лежать в `<meta refines="#id" property="...">` — поддержать оба.
+   - `<manifest>` — id → href + media-type. Обложка: `<meta name="cover" content="id">`
+     (EPUB 2) или `properties="cover-image"` (EPUB 3).
+   - `<spine>` — порядок чтения. `linear="no"` элементы в основной поток не включаются
+     (это обычно обложка и колофон), но остаются доступны по ссылкам.
+3. Оглавление: EPUB 3 — `nav.xhtml` с `epub:type="toc"`; EPUB 2 — `toc.ncx`, путь из
+   `spine/@toc`. Поддержать оба; если нет ни того ни другого — собрать оглавление
+   из заголовков `h1`–`h3` в главах.
+4. Главы парсятся лениво, по одной.
+
+### 1.3 Подмножество HTML
+
+Поддерживаем: `p, div, span, h1..h6, em, i, strong, b, u, s, strike, del, ins, sub, sup,
+br, hr, blockquote, cite, q, a, img, image, svg>image, ul, ol, li, dl, dt, dd, pre, code,
+section, article, aside, figure, figcaption, table, tr, td, th`.
+
+Таблицы в v1 рендерятся упрощённо — как последовательность строк с разделителями,
+без выравнивания колонок. Настоящая табличная вёрстка поверх CoreText это отдельный
+большой кусок работы; отложено.
+
+Игнорируем молча: `script, style` (кроме сбора CSS), `iframe, video, audio, canvas, form`
+и всё, чего нет в списке выше — но **содержимое неизвестного тега обрабатываем**,
+как если бы это был `div`. Иначе на нестандартной вёрстке потеряется текст.
+
+### 1.4 Подмножество CSS
+
+Селекторы: тип (`p`), класс (`.epigraph`), id (`#x`), потомок (`div p`),
+группировка (`h1, h2`). Атрибутные, псевдоклассы, `>` `+` `~` — игнорируем.
+
+Свойства, которые применяем:
+
+```
+font-style, font-weight, font-size (только em/rem/%/ключевые слова), font-family (только
+  распознаём «моноширинный / с засечками / без»), text-align, text-indent, text-decoration,
+  margin-top/bottom/left/right, text-transform, page-break-before/after, display (только
+  none | block | inline), vertical-align (только sub/super)
+```
+
+Всё остальное — `float`, `position`, `flex`, `grid`, `width` в пикселях, цвета фона,
+`line-height` из книги — игнорируется. Цвет текста и фона задаёт тема читалки, а не книга:
+иначе на тёмной теме получим чёрный текст на чёрном.
+
+`font-size` в пикселях конвертируется в относительный через деление на 16 — книжные
+абсолютные кегли ломают настройки читателя.
+
+### 1.5 Грабли
+
+| Проблема | Что делать |
+|---|---|
+| Битый XHTML (незакрытые теги, `&nbsp;` без DTD) | Парсер должен быть терпимым. `XMLParser` строгий — падает. Нужен либо предварительный «ремонт» (замена именованных сущностей, автозакрытие), либо свой толерантный токенизатор. Планирую свой: строгий парсер на дикой библиотеке нежизнеспособен |
+| Относительные пути `../Images/x.jpg`, URL-энкодинг в href | Нормализовать пути относительно файла главы, декодировать percent-encoding |
+| Обфусцированные шрифты (IDPF / Adobe font mangling) | Первые 1040 (Adobe) или 1024 (IDPF) байт зашифрованы XOR по ключу из `dc:identifier`. Расшифровать при распаковке, иначе шрифт не загрузится |
+| Настоящий DRM (Adobe ADEPT, Readium LCP) | Детектим по `META-INF/encryption.xml` с незнакомым алгоритмом или `META-INF/license.lcpl`. Помечаем книгу `is_drm`, показываем честное сообщение. Не пытаемся обойти |
+| Fixed-layout (`rendition:layout="pre-paginated"`) | Детектим по OPF-метаданным. В v1 — заглушка «книга с фиксированной вёрсткой не поддерживается» |
+| Ссылки между главами `chapter3.xhtml#note5` | Резолвим в `(spineIndex, elementID)`. Ссылка на внешний http — открываем в Safari с подтверждением |
+| Сноски EPUB 3: `epub:type="noteref"` → `epub:type="footnote"` | Содержимое цели вытаскиваем в `footnotes`, показываем поповером. Целевой блок при этом исключается из основного потока |
+| Сноски EPUB 2 без семантики | Эвристика: ссылка на якорь в пределах книги, текст ссылки короткий (число, звёздочка, `[1]`) → считаем сноской |
+| `mimetype` не первый / сжат | Формально невалидно. Всё равно открываем — таких книг в дикой природе много |
+| Book в архиве с директорией верхнего уровня | Пути из `container.xml` всё равно абсолютные от корня ZIP; если не нашли — пробуем найти `container.xml` на любом уровне |
+
+## 2. FB2
+
+### 2.1 Что это
+
+Один XML-файл, либо он же внутри ZIP (`.fb2.zip`, обычно одна книга в архиве).
+
+```xml
+<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0"
+             xmlns:l="http://www.w3.org/1999/xlink">
+  <description>
+    <title-info>
+      <genre>sf</genre>
+      <author><first-name/><middle-name/><last-name/></author>
+      <book-title/><annotation/><date/><coverpage><image l:href="#cover.jpg"/></coverpage>
+      <lang/><sequence name="Цикл" number="2"/>
+    </title-info>
+    <document-info/><publish-info/>
+  </description>
+  <body>
+    <section><title><p>Глава 1</p></title><p>Текст…</p></section>
+  </body>
+  <body name="notes"><section id="n1"><title><p>1</p></title><p>Сноска</p></section></body>
+  <binary id="cover.jpg" content-type="image/jpeg">base64…</binary>
+</FictionBook>
+```
+
+### 2.2 Отображение в домен
+
+| FB2 | DocumentNode |
+|---|---|
+| `section` | `.block(.section(id:))` — узел оглавления |
+| `title` | `.block(.heading(level:))`, level = глубина вложенности section |
+| `subtitle` | `.block(.heading(level: depth+1))` |
+| `p` | `.block(.paragraph)` |
+| `empty-line` | `.rule` без линии — вертикальный пропуск |
+| `epigraph` | `.block(.epigraph)` |
+| `cite` | `.block(.blockquote)` |
+| `poem` / `stanza` / `v` | `.block(.poem)` → `.block(.verse)` |
+| `emphasis` | `.inline(.emphasis)` |
+| `strong` | `.inline(.strong)` |
+| `strikethrough`, `sub`, `sup`, `code` | соответствующие `.inline` |
+| `a` с `type="note"` | `.inline(.footnote(id:))` |
+| `a` прочие | `.inline(.link(...))` |
+| `image` | `.image(ResourceRef(binaryID))` |
+| `binary` | ресурс: base64 → `Data`, отдаётся по id |
+| `body name="notes"` | не в spine; секции разбираются в `footnotes` по id |
+
+Spine у FB2 нет как такового — разбиваем на «главы» по `section` верхнего уровня внутри
+основного `body`. Если верхнеуровневых секций нет (вся книга одним куском) — режем
+искусственно по ~200 КБ текста на границе абзаца, иначе ленивая загрузка теряет смысл.
+
+### 2.3 Грабли
+
+| Проблема | Что делать |
+|---|---|
+| **Кодировки.** Половина русских FB2 в `windows-1251` | Читать первые 1024 байта как ASCII, выдрать `encoding="…"` из XML-декларации, перекодировать весь файл в UTF-8 перед парсингом. Если декларации нет: BOM → UTF-8/UTF-16; иначе эвристика по частоте байтов 0xC0–0xFF (кириллица в cp1251) против валидности UTF-8 |
+| Декларация врёт (написано UTF-8, лежит cp1251) | Если декодирование как UTF-8 даёт ошибку — откатываемся на cp1251 молча |
+| `binary` огромные (обложка в 5 МБ base64) | Не декодировать все `binary` при открытии. Парсить в два прохода: первый собирает только позиции `binary` в файле, декодирование — по требованию |
+| Вложенные `section` глубиной 5+ | Оглавление строится рекурсивно, уровень заголовка ограничиваем 6 |
+| `<p>` внутри `<title>` | Несколько `p` в title = многострочный заголовок, склеиваем через перенос строки, а не через пробел |
+| Пробелы и переводы строк внутри `<p>` | Схлопывать по правилам XML-нормализации, но сохранять неразрывные пробелы (`\u{00A0}`) |
+| Файл целиком в память | FB2 на 10 МБ в память положить можно, а вот дерево узлов на всю книгу — нет. Поэтому: файл в память, дерево — по главам |
+| `.fb2.zip` с несколькими файлами внутри | Берём первый `*.fb2`; если их несколько — импортируем как несколько книг |
+
+## 3. OPDS
+
+### 3.1 Что поддерживаем
+
+- **OPDS 1.2** (Atom XML) — основной, это то, на чём работает подавляющее большинство
+  каталогов, включая Calibre Content Server;
+- **OPDS 2.0** (JSON) — определяем по `Content-Type: application/opds+json`, поддержать
+  вторым приоритетом.
+
+### 3.2 Типы фидов
+
+- **Navigation feed** — список ссылок-разделов. `<link type="application/atom+xml;profile=opds-catalog;kind=navigation">`
+- **Acquisition feed** — список книг. Каждая `<entry>` — книга с метаданными и
+  ссылками на скачивание.
+
+Различаем по `Content-Type` ссылки и по наличию `acquisition`-ссылок в записях.
+
+### 3.3 Что достаём из entry
+
+```
+title, author/name, summary или content, dcterms:issued, dc:language,
+category/@label (жанры), link rel="http://opds-spec.org/image" (обложка),
+link rel="http://opds-spec.org/image/thumbnail" (миниатюра),
+link rel="http://opds-spec.org/acquisition" + type (ссылка на файл)
+```
+
+Ссылки скачивания фильтруем по `type`: берём `application/epub+zip`,
+`application/fb2+zip`, `application/x-fictionbook+xml`, `application/fb2+xml`.
+Если для книги доступны оба формата — показываем выбор, по умолчанию EPUB.
+Варианты `.../acquisition/buy`, `/borrow`, `/subscribe` в v1 не обрабатываем —
+показываем как недоступные.
+
+### 3.4 Поиск
+
+Ссылка `rel="search"` ведёт на OpenSearch description (`application/opensearchdescription+xml`),
+откуда берём шаблон URL с `{searchTerms}`. Некоторые каталоги вместо этого дают
+готовый шаблон прямо в `href` — поддержать оба случая.
+
+### 3.5 Аутентификация и безопасность
+
+- HTTP Basic: логин и пароль — **только в Keychain**, в SQLite лежит ссылка на элемент.
+- Требуем HTTPS; для http — явное предупреждение с подтверждением пользователя
+  (некоторые домашние Calibre-серверы работают по http в локальной сети).
+- Каталоги **не зашиты в приложении** — пользователь добавляет URL сам. Приложение
+  не поставляется со списком источников.
+- Загруженный файл проверяем: реальный ли это ZIP/XML, совпадает ли с заявленным
+  типом. Сервер может отдать HTML-страницу ошибки с кодом 200.
+- Редиректы: разрешаем максимум 5, не переходим с https на http.
+
+### 3.6 Загрузки
+
+`URLSession` с фоновой конфигурацией — скачивание продолжается при уходе приложения
+в фон. Очередь с ограничением 2 параллельных загрузки. Докачка по
+`Range` при наличии `Accept-Ranges`. После скачивания — тот же путь импорта, что и
+у локального файла, включая проверку по `content_hash` на дубль.
+
+## 4. Импорт
+
+Точки входа:
+- `UIDocumentPickerViewController` — «Добавить книги» из Files;
+- **Open in place**: `LSSupportsOpeningDocumentsInPlace = false`, `CFBundleDocumentTypes`
+  для `org.idpf.epub-container` и своего UTI для FB2 — приложение появляется в
+  «Открыть в…» из Safari, Telegram, Mail;
+- Drag & drop на окно (iPad);
+- Загрузка из OPDS.
+
+Свой UTI для FB2 (системного нет):
+
+```xml
+<key>UTExportedTypeDeclarations</key>
+<array><dict>
+  <key>UTTypeIdentifier</key><string>ru.mbook.fb2</string>
+  <key>UTTypeConformsTo</key><array><string>public.xml</string></array>
+  <key>UTTypeDescription</key><string>FictionBook 2</string>
+  <key>UTTypeTagSpecification</key>
+  <dict><key>public.filename-extension</key><array><string>fb2</string></array></dict>
+</dict></array>
+```
+
+Конвейер импорта: копия во временную папку → определение формата по содержимому
+(а не по расширению) → SHA-256 → проверка дубля → разбор метаданных и обложки →
+перенос в `Books/<uuid>/` → запись в БД → фоновая индексация `char_count`.
+
+Импорт пачки в 500 книг должен работать: прогресс, отмена, обработка ошибок по одной
+книге без остановки всей операции.

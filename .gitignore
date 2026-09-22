@@ -1,0 +1,10 @@
+.DS_Store
+build/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+.swiftpm/
+Packages/*/.build/
+Tests/Fixtures/books/
+*.xcodeproj/project.xcworkspace/xcuserdata/
+MBook.xcodeproj/

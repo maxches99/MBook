@@ -1,0 +1,130 @@
+import Foundation
+import MBookDomain
+import MBookXML
+
+/// EPUB 2/3. Читается прямо из ZIP: для MVP этого достаточно, распаковка на диск
+/// появится вместе с импортом больших библиотек (ARCHITECTURE §7).
+public final class EPUBDocument: BookDocument {
+    public let metadata: BookMetadata
+    public let spine: [SpineItem]
+    public let toc: [TOCEntry]
+    public let footnotes: [String: DocumentNode] = [:]
+    public let coverData: Data?
+
+    private let archive: ZIPArchive
+    private let hrefBySpineIndex: [String]
+
+    public init(data: Data) throws {
+        let archive = try ZIPArchive(data: data)
+        self.archive = archive
+
+        let containerXML = String(decoding: try archive.data(for: "META-INF/container.xml"), as: UTF8.self)
+        let container = XMLReader.parse(containerXML)
+        guard let rootFile = container.firstDescendant(named: "rootfile"),
+              let opfPath = rootFile["full-path"]
+        else { throw BookError.corrupted("container.xml без rootfile") }
+
+        let opfXML = String(decoding: try archive.data(for: opfPath), as: UTF8.self)
+        let package = XMLReader.parse(opfXML)
+        guard let root = package.firstDescendant(named: "package") else {
+            throw BookError.corrupted("нет элемента <package>")
+        }
+        let baseDirectory = (opfPath as NSString).deletingLastPathComponent
+
+        // Манифест: id → (href, media-type, properties)
+        var manifest: [String: (href: String, type: String, properties: String)] = [:]
+        for item in root.firstChild(named: "manifest")?.children(named: "item") ?? [] {
+            guard let id = item["id"], let href = item["href"] else { continue }
+            manifest[id] = (
+                href: EPUBPath.resolve(href, relativeTo: baseDirectory),
+                type: item["media-type"] ?? "",
+                properties: item["properties"] ?? ""
+            )
+        }
+
+        let drm = Self.detectDRM(in: archive)
+        metadata = EPUBMetadata.parse(root.firstChild(named: "metadata"), isDRMProtected: drm)
+
+        // Spine: только то, что действительно читается подряд.
+        let spineElement = root.firstChild(named: "spine")
+        var hrefs: [String] = []
+        for itemref in spineElement?.children(named: "itemref") ?? [] {
+            guard let idref = itemref["idref"], let item = manifest[idref] else { continue }
+            guard item.type.contains("html") || item.type.isEmpty else { continue }
+            hrefs.append(item.href)
+        }
+        if hrefs.isEmpty {
+            hrefs = manifest.values.filter { $0.type.contains("html") }.map(\.href).sorted()
+        }
+        guard !hrefs.isEmpty else { throw BookError.corrupted("пустой spine") }
+        hrefBySpineIndex = hrefs
+
+        // Вес главы для прогресса берём из размера файла: разбирать всю книгу при
+        // открытии нельзя, а точный `characterCount` проставит фоновая индексация.
+        spine = hrefs.enumerated().map { index, href in
+            SpineItem(id: href, index: index, characterCount: archive.entries[href]?.uncompressedSize ?? 0)
+        }
+
+        toc = EPUBNavigation.parse(
+            manifest: manifest,
+            spineElement: spineElement,
+            hrefs: hrefs,
+            archive: archive
+        )
+
+        coverData = EPUBMetadata.coverHref(
+            metadata: root.firstChild(named: "metadata"),
+            manifest: manifest,
+            baseDirectory: baseDirectory
+        ).flatMap { try? archive.data(for: $0) }
+
+        if drm { throw BookError.drmProtected }
+    }
+
+    public func content(of item: SpineItem) async throws -> DocumentNode {
+        guard hrefBySpineIndex.indices.contains(item.index) else {
+            throw BookError.corrupted("глава \(item.index) отсутствует")
+        }
+        let href = hrefBySpineIndex[item.index]
+        let raw = try archive.data(for: href)
+        let document = XMLReader.parse(String(decoding: raw, as: UTF8.self))
+        let body = document.firstDescendant(named: "body") ?? document
+        return XHTMLNodeBuilder.build(body, baseDirectory: (href as NSString).deletingLastPathComponent)
+    }
+
+    public func resource(_ ref: ResourceRef) async throws -> Data {
+        try archive.data(for: ref.identifier)
+    }
+
+    /// Шифрование шрифтов по IDPF/Adobe — это обфускация, а не DRM: книга читается.
+    private static func detectDRM(in archive: ZIPArchive) -> Bool {
+        guard archive.contains("META-INF/encryption.xml"),
+              let data = try? archive.data(for: "META-INF/encryption.xml")
+        else { return false }
+        let xml = XMLReader.parse(String(decoding: data, as: UTF8.self))
+        let algorithms = xml.descendants(named: "encryptionmethod").compactMap { $0["algorithm"] }
+        let obfuscation = [
+            "http://www.idpf.org/2008/embedding",
+            "http://ns.adobe.com/pdf/enc#RC4SHA1",
+        ]
+        return algorithms.contains { algorithm in !obfuscation.contains(algorithm) }
+    }
+}
+
+enum EPUBPath {
+    /// Склейка относительного href с каталогом, с разбором `..` и percent-encoding.
+    static func resolve(_ href: String, relativeTo directory: String) -> String {
+        let decoded = href.removingPercentEncoding ?? href
+        let path = decoded.split(separator: "#", maxSplits: 1).first.map(String.init) ?? decoded
+        if path.hasPrefix("/") { return String(path.dropFirst()) }
+        var components = directory.isEmpty ? [] : directory.split(separator: "/").map(String.init)
+        for component in path.split(separator: "/") {
+            switch component {
+            case ".": continue
+            case "..": if !components.isEmpty { components.removeLast() }
+            default: components.append(String(component))
+            }
+        }
+        return components.joined(separator: "/")
+    }
+}

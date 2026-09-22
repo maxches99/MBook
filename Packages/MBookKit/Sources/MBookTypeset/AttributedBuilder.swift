@@ -1,0 +1,555 @@
+import CoreGraphics
+import CoreText
+import Foundation
+import MBookDomain
+
+/// Граница блока в строке главы: пагинатор двигает разрывы только по этим позициям
+/// (ARCHITECTURE §4.4).
+public struct BlockBreak: Sendable, Hashable {
+    public let location: Int
+    public let length: Int
+    public var hard: Bool = false
+    public var keepWithNext: Bool = false
+    public var atomic: Bool = false
+
+    public var end: Int { location + length }
+}
+
+public struct ImagePlacement: Sendable, Hashable {
+    public let reference: ResourceRef
+    public let size: CGSize
+}
+
+/// Сверстанная глава: строка, границы блоков, карта якорей.
+/// `NSAttributedString` после сборки не меняется — отсюда `@unchecked Sendable`.
+public final class TypesetChapter: @unchecked Sendable {
+    public let spineIndex: Int
+    public let attributed: NSAttributedString
+    public let breaks: [BlockBreak]
+    public let anchors: [String: Int]
+    public let images: [Int: ImagePlacement]
+
+    init(
+        spineIndex: Int,
+        attributed: NSAttributedString,
+        breaks: [BlockBreak],
+        anchors: [String: Int],
+        images: [Int: ImagePlacement]
+    ) {
+        self.spineIndex = spineIndex
+        self.attributed = attributed
+        self.breaks = breaks
+        self.anchors = anchors
+        self.images = images
+    }
+
+    public var length: Int { attributed.length }
+
+    /// Смещение без мягких переносов: они вставлены движком и в контракт позиции
+    /// чтения не входят (ARCHITECTURE §5).
+    public func plainOffset(for index: Int) -> Int {
+        index - softHyphens(before: min(index, length))
+    }
+
+    public func index(forPlainOffset offset: Int) -> Int {
+        var index = 0
+        var plain = 0
+        let string = attributed.string as NSString
+        while index < string.length, plain < offset {
+            if string.character(at: index) != 0x00AD { plain += 1 }
+            index += 1
+        }
+        return index
+    }
+
+    public var plainLength: Int { plainOffset(for: length) }
+
+    private func softHyphens(before index: Int) -> Int {
+        let string = attributed.string as NSString
+        var count = 0
+        for position in 0..<index where string.character(at: position) == 0x00AD { count += 1 }
+        return count
+    }
+
+    /// Ближайший якорь, начинающийся не позже позиции, — для восстановления места.
+    public func anchor(before index: Int) -> String? {
+        anchors.filter { $0.value <= index }.max { $0.value < $1.value }?.key
+    }
+}
+
+public let imageAttributeName = NSAttributedString.Key("MBookImage")
+
+public struct AttributedBuilder {
+    public struct Input: Sendable {
+        public var node: DocumentNode
+        public var spineIndex: Int
+        public var columnWidth: Double
+        public var columnHeight: Double
+        public var imageSizes: [String: CGSize]
+        public var bookLanguage: String?
+
+        public init(
+            node: DocumentNode,
+            spineIndex: Int,
+            columnWidth: Double,
+            columnHeight: Double,
+            imageSizes: [String: CGSize] = [:],
+            bookLanguage: String? = nil
+        ) {
+            self.node = node
+            self.spineIndex = spineIndex
+            self.columnWidth = columnWidth
+            self.columnHeight = columnHeight
+            self.imageSizes = imageSizes
+            self.bookLanguage = bookLanguage
+        }
+    }
+
+    fileprivate struct Context {
+        var fontScale: Double = 1
+        var bold = false
+        var italic = false
+        var monospaced = false
+        var alignment: TextAlignment = .inherited
+        var firstLineIndent: Double?
+        var marginLeading: Double = 0
+        var marginTrailing: Double = 0
+        var spaceBefore: Double = 0
+        var spaceAfter: Double = 0
+        var keepWithNext = false
+        var atomic = false
+        /// Интерлиньяж не нужен строке, в которой стоит картинка: множитель
+        /// раздувает высоту строки и отрывает картинку от текста.
+        var tightLines = false
+        var lang: String?
+        var listCounter: Int?
+    }
+
+    let settings: ReaderSettings
+    private let fonts = FontProvider()
+
+    public init(settings: ReaderSettings) {
+        self.settings = settings
+    }
+
+    public func build(_ input: Input) -> TypesetChapter {
+        var state = State(input: input, settings: settings)
+        var context = Context()
+        context.lang = input.bookLanguage
+        emitBlocks([input.node], context: context, state: &state)
+        state.flushParagraph(context: Context(), builder: self)
+        return TypesetChapter(
+            spineIndex: input.spineIndex,
+            attributed: state.string,
+            breaks: state.breaks,
+            anchors: state.anchors,
+            images: state.images
+        )
+    }
+
+    // MARK: - Обход дерева
+
+    fileprivate func emitBlocks(_ nodes: [DocumentNode], context: Context, state: inout State) {
+        for node in nodes {
+            switch node {
+            case .block(let kind, let attrs, let children):
+                emitBlock(kind: kind, attrs: attrs, children: children, context: context, state: &state)
+
+            case .rule:
+                state.flushParagraph(context: context, builder: self)
+                var ruleContext = context
+                ruleContext.alignment = .center
+                ruleContext.firstLineIndent = 0
+                state.append(text: "⁂", context: ruleContext, builder: self)
+                state.flushParagraph(context: ruleContext, builder: self)
+
+            case .image(let ref, let alt, _):
+                emitImage(ref, alt: alt, context: context, state: &state)
+
+            case .text(let raw):
+                state.append(text: raw, context: context, builder: self)
+
+            case .inline(let kind, let children):
+                emitInline(kind: kind, children: children, context: context, state: &state)
+            }
+        }
+    }
+
+    fileprivate func emitBlock(
+        kind: BlockKind, attrs: NodeAttributes, children: [DocumentNode], context: Context, state: inout State
+    ) {
+        var inner = context
+        if settings.respectBookStyles {
+            let style = attrs.style
+            inner.fontScale = context.fontScale * style.fontScale
+            if style.weight == .bold { inner.bold = true }
+            if style.italic { inner.italic = true }
+            if style.monospaced { inner.monospaced = true }
+            if style.alignment != .inherited { inner.alignment = style.alignment }
+            inner.firstLineIndent = style.firstLineIndent ?? context.firstLineIndent
+            inner.marginLeading = context.marginLeading + style.marginLeading
+            inner.marginTrailing = context.marginTrailing + style.marginTrailing
+            inner.spaceBefore = style.spaceBefore
+            inner.spaceAfter = style.spaceAfter
+            inner.keepWithNext = style.keepWithNext
+        } else {
+            inner.fontScale = 1
+            inner.firstLineIndent = context.firstLineIndent
+        }
+        if let lang = attrs.lang { inner.lang = lang }
+
+        switch kind {
+        case .heading:
+            if !settings.respectBookStyles {
+                inner.bold = true
+                inner.alignment = .center
+                inner.fontScale = 1.3
+                inner.spaceBefore = 1.2
+                inner.spaceAfter = 0.6
+            }
+            inner.keepWithNext = true
+            inner.firstLineIndent = 0
+            emitLeaf(children, attrs: attrs, context: inner, state: &state)
+
+        case .paragraph, .codeBlock, .verse:
+            // У стиха свой отступ из парсера (висячий), сбрасывать его нельзя.
+            if kind == .verse { inner.atomic = true }
+            // Код не выключаем по формату: растянутые пробелы ломают выравнивание.
+            if kind == .codeBlock {
+                inner.monospaced = true
+                inner.firstLineIndent = 0
+                inner.alignment = .leading
+            }
+            emitLeaf(children, attrs: attrs, context: inner, state: &state)
+
+        case .list(let ordered):
+            var counter = 1
+            state.flushParagraph(context: inner, builder: self)
+            for child in children {
+                guard case .block(.listItem, let itemAttrs, let itemChildren) = child else {
+                    emitBlocks([child], context: inner, state: &state)
+                    continue
+                }
+                var itemContext = inner
+                itemContext.marginLeading = inner.marginLeading + 1.5
+                itemContext.firstLineIndent = 0
+                itemContext.listCounter = ordered ? counter : nil
+                state.markerPending = ordered ? "\(counter). " : "• "
+                emitLeaf(itemChildren, attrs: itemAttrs, context: itemContext, state: &state)
+                counter += 1
+            }
+
+        case .listItem:
+            emitLeaf(children, attrs: attrs, context: inner, state: &state)
+
+        case .blockquote, .epigraph, .poem, .figure, .section:
+            state.flushParagraph(context: inner, builder: self)
+            if let id = attrs.id { state.anchors[id] = state.string.length }
+            emitBlocks(children, context: inner, state: &state)
+            state.flushParagraph(context: inner, builder: self)
+        }
+    }
+
+    /// Блок, который целиком становится одним абзацем.
+    fileprivate func emitLeaf(_ children: [DocumentNode], attrs: NodeAttributes, context: Context, state: inout State) {
+        state.flushParagraph(context: context, builder: self)
+        if let id = attrs.id { state.anchors[id] = state.string.length }
+        for child in children {
+            switch child {
+            case .text(let raw): state.append(text: raw, context: context, builder: self)
+            case .inline(let kind, let grandchildren):
+                emitInline(kind: kind, children: grandchildren, context: context, state: &state)
+            case .image(let ref, let alt, _):
+                emitImage(ref, alt: alt, context: context, state: &state)
+            case .block, .rule:
+                emitBlocks([child], context: context, state: &state)
+            }
+        }
+        state.flushParagraph(context: context, builder: self)
+    }
+
+    fileprivate func emitInline(kind: InlineKind, children: [DocumentNode], context: Context, state: inout State) {
+        var inner = context
+        switch kind {
+        case .emphasis: inner.italic = true
+        case .strong: inner.bold = true
+        case .code: inner.monospaced = true
+        case .subscriptText, .superscriptText: inner.fontScale = context.fontScale * 0.75
+        case .strikethrough, .link, .footnote: break
+        }
+        emitBlocks(children, context: inner, state: &state)
+    }
+
+    fileprivate func emitImage(_ ref: ResourceRef, alt: String?, context: Context, state: inout State) {
+        state.flushParagraph(context: context, builder: self)
+        guard let size = state.input.imageSizes[ref.identifier], size.width > 0, size.height > 0 else {
+            guard let alt, !alt.isEmpty else { return }
+            var altContext = context
+            altContext.italic = true
+            altContext.alignment = .center
+            state.append(text: alt, context: altContext, builder: self)
+            state.flushParagraph(context: altContext, builder: self)
+            return
+        }
+
+        // Картинка вписывается в колонку; высокая уезжает на свою страницу целиком.
+        let maxWidth = state.input.columnWidth
+        let maxHeight = state.input.columnHeight * 0.92
+        let scale = min(maxWidth / size.width, maxHeight / size.height, 1)
+        let placed = CGSize(width: size.width * scale, height: size.height * scale)
+
+        var imageContext = context
+        imageContext.alignment = .center
+        imageContext.atomic = true
+        imageContext.tightLines = true
+        imageContext.firstLineIndent = 0
+        imageContext.spaceBefore = 0.5
+        imageContext.spaceAfter = 0.5
+        state.appendImage(ImagePlacement(reference: ref, size: placed), context: imageContext, builder: self)
+        state.flushParagraph(context: imageContext, builder: self)
+    }
+
+    // MARK: - Атрибуты
+
+    fileprivate func attributes(for context: Context) -> [NSAttributedString.Key: Any] {
+        let size = settings.fontSize * context.fontScale
+        let font = fonts.font(
+            family: settings.fontFamily,
+            size: size,
+            weight: context.bold ? .bold : .regular,
+            italic: context.italic,
+            monospaced: context.monospaced
+        )
+        return [
+            NSAttributedString.Key(kCTFontAttributeName as String): font,
+            NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String): true,
+        ]
+    }
+
+    fileprivate func paragraphStyle(for context: Context) -> CTParagraphStyle {
+        let emSize = settings.fontSize * context.fontScale
+        let alignment: CTTextAlignment
+        switch context.alignment {
+        case .center: alignment = .center
+        case .trailing: alignment = .right
+        case .leading: alignment = .left
+        case .justified: alignment = .justified
+        case .inherited: alignment = settings.justified ? .justified : .left
+        }
+
+        let headIndent = CGFloat(context.marginLeading * emSize)
+        // Буферы живут ровно до конца вызова: CTParagraphStyleCreate копирует значения.
+        let alignmentBuffer = UnsafeMutablePointer<CTTextAlignment>.allocate(capacity: 1)
+        let breakBuffer = UnsafeMutablePointer<CTLineBreakMode>.allocate(capacity: 1)
+        let numbers = UnsafeMutablePointer<CGFloat>.allocate(capacity: 6)
+        defer {
+            alignmentBuffer.deallocate()
+            breakBuffer.deallocate()
+            numbers.deallocate()
+        }
+        alignmentBuffer.pointee = alignment
+        breakBuffer.pointee = .byWordWrapping
+        numbers[0] = headIndent + CGFloat((context.firstLineIndent ?? 0) * emSize)  // первая строка
+        numbers[1] = headIndent
+        numbers[2] = CGFloat(-context.marginTrailing * emSize)
+        numbers[3] = CGFloat(context.spaceBefore * emSize)
+        numbers[4] = CGFloat(context.spaceAfter * emSize)
+        numbers[5] = context.tightLines ? 1 : CGFloat(settings.lineHeightMultiple)
+
+        let specs: [CTParagraphStyleSetting] = [
+            CTParagraphStyleSetting(spec: .alignment, valueSize: MemoryLayout<CTTextAlignment>.size, value: alignmentBuffer),
+            CTParagraphStyleSetting(spec: .firstLineHeadIndent, valueSize: MemoryLayout<CGFloat>.size, value: numbers + 0),
+            CTParagraphStyleSetting(spec: .headIndent, valueSize: MemoryLayout<CGFloat>.size, value: numbers + 1),
+            CTParagraphStyleSetting(spec: .tailIndent, valueSize: MemoryLayout<CGFloat>.size, value: numbers + 2),
+            CTParagraphStyleSetting(spec: .paragraphSpacingBefore, valueSize: MemoryLayout<CGFloat>.size, value: numbers + 3),
+            CTParagraphStyleSetting(spec: .paragraphSpacing, valueSize: MemoryLayout<CGFloat>.size, value: numbers + 4),
+            CTParagraphStyleSetting(spec: .lineHeightMultiple, valueSize: MemoryLayout<CGFloat>.size, value: numbers + 5),
+            CTParagraphStyleSetting(spec: .lineBreakMode, valueSize: MemoryLayout<CTLineBreakMode>.size, value: breakBuffer),
+        ]
+        return CTParagraphStyleCreate(specs, specs.count)
+    }
+
+    /// В центрированном и выключенном вправо тексте переносы не нужны: дыр там
+    /// не бывает, а висящий дефис заметен.
+    fileprivate func allowsHyphenation(_ context: Context) -> Bool {
+        guard settings.hyphenation, !context.monospaced else { return false }
+        switch context.alignment {
+        case .justified: return true
+        case .inherited: return settings.justified
+        case .center, .trailing, .leading: return false
+        }
+    }
+
+    /// Мягкие переносы вставляются заранее: у CoreText нет собственного управления
+    /// переносами, но по U+00AD он строку разрывает (ARCHITECTURE §4.5).
+    fileprivate func hyphenate(_ text: String, language: String?) -> String {
+        guard settings.hyphenation, text.count > 4 else { return text }
+        let identifier = (language?.isEmpty == false ? language! : "ru")
+        guard let locale = Hyphenation.locale(for: identifier) else { return text }
+
+        let source = text as CFString
+        var units = Array(text.utf16)
+        var positions: [Int] = []
+
+        // Ищем точки переноса по словам: запрос «перед индексом» на границе
+        // предложения возвращает kCFNotFound и обрывает поиск на первом же знаке.
+        var wordStart: Int?
+        for index in 0...units.count {
+            let isWord = index < units.count && Self.isWordCharacter(units[index])
+            if isWord {
+                if wordStart == nil { wordStart = index }
+                continue
+            }
+            if let start = wordStart, index - start >= 6 {
+                positions.append(contentsOf: hyphenPoints(in: source, from: start, to: index, locale: locale))
+            }
+            wordStart = nil
+        }
+        guard !positions.isEmpty else { return text }
+
+        for position in positions.sorted(by: >) where position < units.count {
+            units.insert(0x00AD, at: position)
+        }
+        return String(decoding: units, as: UTF16.self)
+    }
+
+    private func hyphenPoints(in source: CFString, from start: Int, to end: Int, locale: CFLocale) -> [Int] {
+        var points: [Int] = []
+        var index = end
+        let range = CFRange(location: start, length: end - start)
+        while index > start + 1 {
+            let location = CFStringGetHyphenationLocationBeforeIndex(source, index, range, 0, locale, nil)
+            guard location != kCFNotFound, location > start, location < index else { break }
+            points.append(location)
+            index = location
+        }
+        return points
+    }
+
+    private static func isWordCharacter(_ unit: UInt16) -> Bool {
+        guard let scalar = Unicode.Scalar(unit) else { return false }
+        return CharacterSet.letters.contains(scalar) || scalar == "-"
+    }
+
+    // MARK: - Состояние сборки
+
+    fileprivate struct State {
+        let input: Input
+        let settings: ReaderSettings
+        var string = NSMutableAttributedString()
+        var breaks: [BlockBreak] = []
+        var anchors: [String: Int] = [:]
+        var images: [Int: ImagePlacement] = [:]
+        var paragraph = NSMutableAttributedString()
+        var paragraphStart: Int = 0
+        var markerPending: String?
+        var paragraphImage: ImagePlacement?
+
+        init(input: Input, settings: ReaderSettings) {
+            self.input = input
+            self.settings = settings
+        }
+
+        mutating func append(text raw: String, context: Context, builder: AttributedBuilder) {
+            // В моноширинном блоке переводы строк — часть содержимого: схлопывать их
+            // нельзя, но и абзацем каждая строка не является.
+            let normalized = context.monospaced
+                ? raw.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\n", with: "\u{2028}")
+                : TextNormalizer.normalize(raw)
+            guard !normalized.isEmpty else { return }
+            var piece = normalized
+            if paragraph.length == 0, let marker = markerPending {
+                piece = marker + piece
+                markerPending = nil
+            } else if paragraph.length == 0, piece.hasPrefix(" ") {
+                piece.removeFirst()
+            }
+            guard !piece.isEmpty else { return }
+            let hyphenated = builder.allowsHyphenation(context)
+                ? builder.hyphenate(piece, language: context.lang)
+                : piece
+            paragraph.append(NSAttributedString(string: hyphenated, attributes: builder.attributes(for: context)))
+        }
+
+        mutating func appendImage(_ placement: ImagePlacement, context: Context, builder: AttributedBuilder) {
+            let callbacks = CTRunDelegateCallbacks(
+                version: kCTRunDelegateCurrentVersion,
+                dealloc: { pointer in pointer.deallocate() },
+                getAscent: { pointer in pointer.assumingMemoryBound(to: CGSize.self).pointee.height },
+                getDescent: { _ in 0 },
+                getWidth: { pointer in pointer.assumingMemoryBound(to: CGSize.self).pointee.width }
+            )
+            let storage = UnsafeMutablePointer<CGSize>.allocate(capacity: 1)
+            storage.initialize(to: placement.size)
+            guard let delegate = withUnsafePointer(to: callbacks, { pointer in
+                CTRunDelegateCreate(pointer, storage)
+            }) else {
+                storage.deallocate()
+                return
+            }
+            var attributes = builder.attributes(for: context)
+            attributes[NSAttributedString.Key(kCTRunDelegateAttributeName as String)] = delegate
+            attributes[imageAttributeName] = placement.reference.identifier
+            paragraphImage = placement
+            paragraph.append(NSAttributedString(string: "\u{FFFC}", attributes: attributes))
+        }
+
+        mutating func flushParagraph(context: Context, builder: AttributedBuilder) {
+            guard paragraph.length > 0 else { return }
+            let location = string.length
+            let style = builder.paragraphStyle(for: context)
+            paragraph.addAttribute(
+                NSAttributedString.Key(kCTParagraphStyleAttributeName as String),
+                value: style,
+                range: NSRange(location: 0, length: paragraph.length)
+            )
+            if let placement = paragraphImage {
+                images[location] = placement
+                paragraphImage = nil
+            }
+            string.append(paragraph)
+            string.append(NSAttributedString(string: "\n", attributes: builder.attributes(for: context)))
+            breaks.append(BlockBreak(
+                location: location,
+                length: string.length - location,
+                hard: false,
+                keepWithNext: context.keepWithNext,
+                atomic: context.atomic || images[location] != nil
+            ))
+            paragraph = NSMutableAttributedString()
+            paragraphStart = string.length
+        }
+    }
+}
+
+enum Hyphenation {
+    private static let cache = LockedBox<[String: CFLocale?]>([:])
+
+    static func locale(for identifier: String) -> CFLocale? {
+        if let cached = cache.value[identifier] { return cached }
+        let candidate = Locale(identifier: identifier) as CFLocale
+        let resolved: CFLocale? = CFStringIsHyphenationAvailableForLocale(candidate) ? candidate : nil
+        cache.mutate { $0[identifier] = resolved }
+        return resolved
+    }
+}
+
+/// Мелкий потокобезопасный ящик: кэш локалей общий, а вёрстка идёт и с фоновых задач.
+final class LockedBox<Value>: @unchecked Sendable {
+    private var storage: Value
+    private let lock = NSLock()
+
+    init(_ value: Value) { storage = value }
+
+    var value: Value {
+        lock.lock()
+        defer { lock.unlock() }
+        return storage
+    }
+
+    func mutate(_ body: (inout Value) -> Void) {
+        lock.lock()
+        defer { lock.unlock() }
+        body(&storage)
+    }
+}

@@ -1,0 +1,129 @@
+import Foundation
+import MBookDomain
+import MBookXML
+
+enum EPUBMetadata {
+    static func parse(_ element: MarkupElement?, isDRMProtected: Bool) -> BookMetadata {
+        let title = element?.firstChild(named: "title")?.text.trimmed ?? ""
+        let authors = (element?.children(named: "creator") ?? [])
+            .map { $0.text.trimmed }
+            .filter { !$0.isEmpty }
+        let annotation = element?.firstChild(named: "description")?.text.trimmed
+
+        var series: String?
+        var seriesIndex: Double?
+        for meta in element?.children(named: "meta") ?? [] {
+            switch meta["name"] {
+            case "calibre:series": series = meta["content"]
+            case "calibre:series_index": seriesIndex = meta["content"].flatMap(Double.init)
+            default: break
+            }
+        }
+
+        return BookMetadata(
+            title: title.isEmpty ? "Без названия" : title,
+            authors: authors,
+            series: series,
+            seriesIndex: seriesIndex,
+            language: element?.firstChild(named: "language")?.text.trimmed,
+            annotation: (annotation?.isEmpty ?? true) ? nil : annotation,
+            isDRMProtected: isDRMProtected
+        )
+    }
+
+    static func coverHref(
+        metadata: MarkupElement?,
+        manifest: [String: (href: String, type: String, properties: String)],
+        baseDirectory: String
+    ) -> String? {
+        // EPUB 3: properties="cover-image". EPUB 2: <meta name="cover" content="id">.
+        if let item = manifest.values.first(where: { $0.properties.contains("cover-image") }) {
+            return item.href
+        }
+        let coverID = (metadata?.children(named: "meta") ?? [])
+            .first { $0["name"] == "cover" }?["content"]
+        if let coverID, let item = manifest[coverID] { return item.href }
+        return manifest.values.first { $0.type.hasPrefix("image/") && $0.href.lowercased().contains("cover") }?.href
+    }
+}
+
+enum EPUBNavigation {
+    static func parse(
+        manifest: [String: (href: String, type: String, properties: String)],
+        spineElement: MarkupElement?,
+        hrefs: [String],
+        archive: ZIPArchive
+    ) -> [TOCEntry] {
+        let indexByHref = Dictionary(uniqueKeysWithValues: hrefs.enumerated().map { ($1, $0) })
+
+        if let nav = manifest.values.first(where: { $0.properties.contains("nav") }),
+           let data = try? archive.data(for: nav.href) {
+            let document = XMLReader.parse(String(decoding: data, as: UTF8.self))
+            let navDirectory = (nav.href as NSString).deletingLastPathComponent
+            if let tocNav = document.descendants(named: "nav").first(where: { $0["type"] == "toc" })
+                ?? document.descendants(named: "nav").first,
+               let list = tocNav.firstDescendant(named: "ol") {
+                let entries = navEntries(list, directory: navDirectory, indexByHref: indexByHref, level: 0)
+                if !entries.isEmpty { return entries }
+            }
+        }
+
+        if let ncxID = spineElement?["toc"], let ncx = manifest[ncxID],
+           let data = try? archive.data(for: ncx.href) {
+            let document = XMLReader.parse(String(decoding: data, as: UTF8.self))
+            let ncxDirectory = (ncx.href as NSString).deletingLastPathComponent
+            if let navMap = document.firstDescendant(named: "navmap") {
+                let entries = ncxEntries(navMap, directory: ncxDirectory, indexByHref: indexByHref, level: 0)
+                if !entries.isEmpty { return entries }
+            }
+        }
+
+        // Оглавления нет — показываем плоский список файлов, это лучше пустого экрана.
+        return hrefs.enumerated().map { index, href in
+            TOCEntry(title: (href as NSString).lastPathComponent, spineIndex: index)
+        }
+    }
+
+    private static func navEntries(
+        _ list: MarkupElement, directory: String, indexByHref: [String: Int], level: Int
+    ) -> [TOCEntry] {
+        list.children(named: "li").compactMap { item -> TOCEntry? in
+            guard let link = item.firstDescendant(named: "a"), let href = link["href"] else { return nil }
+            let path = EPUBPath.resolve(href, relativeTo: directory)
+            guard let index = indexByHref[path] else { return nil }
+            let nested = item.firstChild(named: "ol").map {
+                navEntries($0, directory: directory, indexByHref: indexByHref, level: level + 1)
+            } ?? []
+            return TOCEntry(
+                title: TextNormalizer.normalize(link.text).trimmed,
+                spineIndex: index,
+                anchor: anchor(of: href),
+                level: level,
+                children: nested
+            )
+        }
+    }
+
+    private static func ncxEntries(
+        _ parent: MarkupElement, directory: String, indexByHref: [String: Int], level: Int
+    ) -> [TOCEntry] {
+        parent.children(named: "navpoint").compactMap { point -> TOCEntry? in
+            guard let href = point.firstChild(named: "content")?["src"] else { return nil }
+            let path = EPUBPath.resolve(href, relativeTo: directory)
+            guard let index = indexByHref[path] else { return nil }
+            let title = point.firstChild(named: "navlabel")?.firstChild(named: "text")?.text ?? ""
+            return TOCEntry(
+                title: TextNormalizer.normalize(title).trimmed,
+                spineIndex: index,
+                anchor: anchor(of: href),
+                level: level,
+                children: ncxEntries(point, directory: directory, indexByHref: indexByHref, level: level + 1)
+            )
+        }
+    }
+
+    private static func anchor(of href: String) -> String? {
+        guard let hash = href.firstIndex(of: "#") else { return nil }
+        return String(href[href.index(after: hash)...])
+    }
+}

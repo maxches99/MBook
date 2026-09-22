@@ -1,0 +1,187 @@
+import CryptoKit
+import Foundation
+import MBookDomain
+import MBookFormatEPUB
+import MBookFormatFB2
+
+/// Хранилище библиотеки: файлы книг на диске, индекс — в JSON рядом с ними.
+public actor LibraryStore {
+    public enum ImportResult: Sendable {
+        case imported(BookRecord)
+        case duplicate(BookRecord)
+    }
+
+    private let root: URL
+    private let indexURL: URL
+    private var records: [BookRecord] = []
+    private var loaded = false
+
+    public init(root: URL? = nil) {
+        let base = root ?? LibraryStore.defaultRoot()
+        self.root = base
+        indexURL = base.appendingPathComponent("library.json")
+    }
+
+    public static func defaultRoot() -> URL {
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return support.appendingPathComponent("MBook", isDirectory: true)
+    }
+
+    public func books() async -> [BookRecord] {
+        await load()
+        return records.sorted { ($0.openedAt ?? $0.addedAt) > ($1.openedAt ?? $1.addedAt) }
+    }
+
+    public func book(id: UUID) async -> BookRecord? {
+        await load()
+        return records.first { $0.id == id }
+    }
+
+    // MARK: - Импорт
+
+    public func importBook(from url: URL) async throws -> ImportResult {
+        await load()
+
+        let accessed = url.startAccessingSecurityScopedResource()
+        defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+
+        let data = try Data(contentsOf: url)
+        let hash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        if let existing = records.first(where: { $0.contentHash == hash }) {
+            return .duplicate(existing)
+        }
+
+        let format = try BookFormatDetector.detect(url: url, data: data)
+        let (document, cover) = try await BookOpener.open(data: data, format: format)
+
+        let id = UUID()
+        let directory = bookDirectory(id)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let fileName = "original.\(format.rawValue)"
+        try data.write(to: directory.appendingPathComponent(fileName))
+        if let cover {
+            try? cover.write(to: directory.appendingPathComponent("cover.dat"))
+        }
+
+        let record = BookRecord(
+            id: id,
+            title: document.metadata.title,
+            authors: document.metadata.authors,
+            series: document.metadata.series,
+            seriesIndex: document.metadata.seriesIndex,
+            language: document.metadata.language,
+            format: format,
+            fileName: fileName,
+            fileSize: data.count,
+            contentHash: hash,
+            hasCover: cover != nil,
+            annotation: document.metadata.annotation
+        )
+        records.append(record)
+        try save()
+        return .imported(record)
+    }
+
+    public func open(_ record: BookRecord) async throws -> any BookDocument {
+        let url = bookDirectory(record.id).appendingPathComponent(record.fileName)
+        let data = try Data(contentsOf: url)
+        let (document, _) = try await BookOpener.open(data: data, format: record.format)
+        return document
+    }
+
+    public func coverData(for record: BookRecord) -> Data? {
+        guard record.hasCover else { return nil }
+        return try? Data(contentsOf: bookDirectory(record.id).appendingPathComponent("cover.dat"))
+    }
+
+    public func fileURL(for record: BookRecord) -> URL {
+        bookDirectory(record.id).appendingPathComponent(record.fileName)
+    }
+
+    // MARK: - Состояние чтения
+
+    public func updateProgress(bookID: UUID, locator: ReadingLocator) async {
+        await load()
+        guard let index = records.firstIndex(where: { $0.id == bookID }) else { return }
+        records[index].locator = locator
+        records[index].progression = locator.progression
+        records[index].openedAt = Date()
+        try? save()
+    }
+
+    public func delete(_ record: BookRecord) async {
+        await load()
+        records.removeAll { $0.id == record.id }
+        try? FileManager.default.removeItem(at: bookDirectory(record.id))
+        try? save()
+    }
+
+    // MARK: - Диск
+
+    private func bookDirectory(_ id: UUID) -> URL {
+        root.appendingPathComponent("Books/\(id.uuidString)", isDirectory: true)
+    }
+
+    private func load() async {
+        guard !loaded else { return }
+        loaded = true
+        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        guard let data = try? Data(contentsOf: indexURL) else { return }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        records = (try? decoder.decode([BookRecord].self, from: data)) ?? []
+    }
+
+    private func save() throws {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        try encoder.encode(records).write(to: indexURL, options: .atomic)
+    }
+}
+
+public enum BookFormatDetector {
+    public static func detect(url: URL?, data: Data) throws -> BookFormat {
+        let ext = url?.pathExtension.lowercased() ?? ""
+        if ext == "fb2" { return .fb2 }
+        if ext == "epub" { return .epub }
+
+        let head = data.prefix(4)
+        if head.starts(with: [0x50, 0x4B]) {
+            // ZIP: либо EPUB, либо запакованный FB2 — решает содержимое.
+            if let archive = try? ZIPArchive(data: data) {
+                if archive.contains("META-INF/container.xml") { return .epub }
+                if archive.entries.keys.contains(where: { $0.lowercased().hasSuffix(".fb2") }) { return .fb2 }
+            }
+            return .epub
+        }
+        let prefix = String(decoding: data.prefix(2048), as: UTF8.self).lowercased()
+        if prefix.contains("fictionbook") { return .fb2 }
+        throw BookError.unsupportedFormat(ext.isEmpty ? "неизвестный" : ext)
+    }
+}
+
+enum BookOpener {
+    /// Открывает книгу и заодно отдаёт обложку — она нужна библиотеке при импорте.
+    static func open(data: Data, format: BookFormat) async throws -> (any BookDocument, Data?) {
+        switch format {
+        case .epub:
+            let document = try EPUBDocument(data: data)
+            return (document, document.coverData)
+        case .fb2:
+            let payload = try unpackIfNeeded(data)
+            let document = try FB2Document(data: payload)
+            return (document, document.coverData)
+        }
+    }
+
+    /// FB2.ZIP: внутри один файл, распаковываем и работаем с ним как с обычным FB2.
+    private static func unpackIfNeeded(_ data: Data) throws -> Data {
+        guard data.prefix(2).starts(with: [0x50, 0x4B]), let archive = try? ZIPArchive(data: data) else {
+            return data
+        }
+        let name = archive.entries.keys.first { $0.lowercased().hasSuffix(".fb2") } ?? archive.entries.keys.first
+        guard let name else { throw BookError.corrupted("пустой архив FB2") }
+        return try archive.data(for: name)
+    }
+}

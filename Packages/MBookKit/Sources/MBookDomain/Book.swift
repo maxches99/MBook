@@ -1,0 +1,124 @@
+import Foundation
+
+public enum BookFormat: String, Sendable, Codable {
+    case epub, fb2
+}
+
+public struct BookMetadata: Sendable, Codable, Equatable {
+    public var title: String
+    public var authors: [String]
+    public var series: String?
+    public var seriesIndex: Double?
+    public var language: String?
+    public var annotation: String?
+    public var isDRMProtected: Bool
+
+    public init(
+        title: String,
+        authors: [String] = [],
+        series: String? = nil,
+        seriesIndex: Double? = nil,
+        language: String? = nil,
+        annotation: String? = nil,
+        isDRMProtected: Bool = false
+    ) {
+        self.title = title
+        self.authors = authors
+        self.series = series
+        self.seriesIndex = seriesIndex
+        self.language = language
+        self.annotation = annotation
+        self.isDRMProtected = isDRMProtected
+    }
+}
+
+public struct SpineItem: Sendable, Identifiable, Equatable {
+    public let id: String
+    public let index: Int
+    public var characterCount: Int
+
+    public init(id: String, index: Int, characterCount: Int = 0) {
+        self.id = id
+        self.index = index
+        self.characterCount = characterCount
+    }
+}
+
+public struct TOCEntry: Sendable, Identifiable, Equatable {
+    public let id: String
+    public let title: String
+    public let spineIndex: Int
+    public let anchor: String?
+    public let level: Int
+    public let children: [TOCEntry]
+
+    public init(
+        id: String = UUID().uuidString,
+        title: String,
+        spineIndex: Int,
+        anchor: String? = nil,
+        level: Int = 0,
+        children: [TOCEntry] = []
+    ) {
+        self.id = id
+        self.title = title
+        self.spineIndex = spineIndex
+        self.anchor = anchor
+        self.level = level
+        self.children = children
+    }
+}
+
+/// Документ книги. Главы разбираются лениво: разворачивать всю книгу в память нельзя.
+public protocol BookDocument: Sendable {
+    var metadata: BookMetadata { get }
+    var spine: [SpineItem] { get }
+    var toc: [TOCEntry] { get }
+    var footnotes: [String: DocumentNode] { get }
+
+    func content(of item: SpineItem) async throws -> DocumentNode
+    func resource(_ ref: ResourceRef) async throws -> Data
+}
+
+/// Позиция чтения: якорь, а не номер страницы (ARCHITECTURE §5).
+public struct ReadingLocator: Codable, Hashable, Sendable {
+    public static let normalizerVersion = 1
+
+    public var spineIndex: Int
+    public var characterOffset: Int
+    public var elementID: String?
+    public var progression: Double
+    public var normalizerVersion: Int
+
+    public init(
+        spineIndex: Int,
+        characterOffset: Int,
+        elementID: String? = nil,
+        progression: Double = 0,
+        normalizerVersion: Int = ReadingLocator.normalizerVersion
+    ) {
+        self.spineIndex = spineIndex
+        self.characterOffset = characterOffset
+        self.elementID = elementID
+        self.progression = progression
+        self.normalizerVersion = normalizerVersion
+    }
+
+    public static let start = ReadingLocator(spineIndex: 0, characterOffset: 0)
+}
+
+public enum BookError: Error, Sendable, LocalizedError {
+    case unsupportedFormat(String)
+    case corrupted(String)
+    case drmProtected
+    case resourceMissing(String)
+
+    public var errorDescription: String? {
+        switch self {
+        case .unsupportedFormat(let detail): "Формат не поддерживается: \(detail)"
+        case .corrupted(let detail): "Файл повреждён: \(detail)"
+        case .drmProtected: "Книга защищена DRM"
+        case .resourceMissing(let name): "Ресурс не найден: \(name)"
+        }
+    }
+}

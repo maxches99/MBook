@@ -1,0 +1,73 @@
+import CoreGraphics
+import Foundation
+
+/// Нормализованное дерево документа: единственное представление, с которым работают
+/// вёрстка и UI. EPUB и FB2 сводятся к нему в парсерах (см. ARCHITECTURE §2).
+public indirect enum DocumentNode: Sendable, Equatable {
+    case text(String)
+    case block(BlockKind, attrs: NodeAttributes, children: [DocumentNode])
+    case inline(InlineKind, children: [DocumentNode])
+    case image(ResourceRef, alt: String?, intrinsicSize: CGSize?)
+    case rule
+}
+
+public enum BlockKind: Sendable, Equatable {
+    case paragraph
+    case heading(level: Int)
+    case blockquote
+    case epigraph
+    case poem
+    case verse
+    case list(ordered: Bool)
+    case listItem
+    case codeBlock
+    case figure
+    case section(id: String?)
+}
+
+public enum InlineKind: Sendable, Equatable {
+    case emphasis, strong, strikethrough, code, subscriptText, superscriptText
+    case link(target: LinkTarget)
+    case footnote(id: String)
+}
+
+public enum LinkTarget: Sendable, Equatable {
+    case internalAnchor(String)   // "#id" или "chapter.xhtml#id"
+    case external(URL)
+}
+
+/// Ссылка на ресурс внутри книги: путь в распакованном EPUB либо id FB2 <binary>.
+public struct ResourceRef: Sendable, Hashable {
+    public let identifier: String
+    public init(_ identifier: String) { self.identifier = identifier }
+}
+
+public struct NodeAttributes: Sendable, Equatable {
+    public var id: String?
+    public var style: ComputedStyle
+    public var lang: String?
+
+    public init(id: String? = nil, style: ComputedStyle = ComputedStyle(), lang: String? = nil) {
+        self.id = id
+        self.style = style
+        self.lang = lang
+    }
+
+    public static let none = NodeAttributes()
+}
+
+extension DocumentNode {
+    /// Плоский текст поддерева — для прогресса, поиска и VoiceOver.
+    public var plainText: String {
+        switch self {
+        case .text(let string):
+            return string
+        case .block(_, _, let children), .inline(_, let children):
+            return children.map(\.plainText).joined()
+        case .image(_, let alt, _):
+            return alt ?? ""
+        case .rule:
+            return "\n"
+        }
+    }
+}
