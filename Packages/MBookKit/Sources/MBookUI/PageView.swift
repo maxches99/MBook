@@ -12,7 +12,8 @@ final class PageView: UIView {
         let images: [String: CGImage]
         let theme: ReaderTheme
         let insets: UIEdgeInsets
-        let highlight: NSRange?
+        /// Цитаты, выделение и найденное — в порядке отрисовки, снизу вверх.
+        let highlights: [PageHighlight]
     }
 
     private let renderer = PageRenderer()
@@ -68,7 +69,7 @@ final class PageView: UIView {
             in: context,
             theme: content.theme,
             images: content.images,
-            highlight: content.highlight
+            highlights: content.highlights
         )
     }
 
@@ -107,6 +108,28 @@ final class PageView: UIView {
             return nil
         }
         return FootnoteHit(mark: mark, rect: viewRect(mark.rect, insets: content.insets))
+    }
+
+    // MARK: - Выделение
+
+    /// Позиция между символами под точкой вьюхи.
+    func stringIndex(at point: CGPoint) -> Int? {
+        guard let content, let layout else { return nil }
+        return layout.stringIndex(at: columnPoint(point, insets: content.insets))
+    }
+
+    func wordRange(at point: CGPoint) -> NSRange? {
+        guard let content, let layout else { return nil }
+        return layout.wordRange(at: columnPoint(point, insets: content.insets), in: content.chapter)
+    }
+
+    /// Видимый диапазон страницы: выделение за его края не выходит.
+    var visibleRange: NSRange? { layout?.visibleRange }
+
+    /// Прямоугольники диапазона в координатах вьюхи, сверху вниз.
+    func rects(for range: NSRange) -> [CGRect] {
+        guard let content, let layout else { return [] }
+        return layout.rects(for: range).map { viewRect($0, insets: content.insets) }
     }
 
     func link(at point: CGPoint) -> LinkMark? {

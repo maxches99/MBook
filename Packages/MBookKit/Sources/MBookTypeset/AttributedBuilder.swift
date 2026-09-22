@@ -64,6 +64,32 @@ public final class TypesetChapter: @unchecked Sendable {
 
     public var plainLength: Int { plainOffset(for: length) }
 
+    /// Много смещений за один проход — для цитат главы.
+    public func indices(forPlainOffsets offsets: [Int]) -> [Int] {
+        guard !offsets.isEmpty else { return [] }
+        let order = offsets.indices.sorted { offsets[$0] < offsets[$1] }
+        var result = [Int](repeating: length, count: offsets.count)
+        let string = attributed.string as NSString
+        var index = 0
+        var plain = 0
+        for position in order {
+            let target = offsets[position]
+            while index < string.length, plain < target {
+                if string.character(at: index) != 0x00AD { plain += 1 }
+                index += 1
+            }
+            result[position] = index
+        }
+        return result
+    }
+
+    /// Текст диапазона так, как его видит читатель: без мягких переносов.
+    public func plainText(in range: NSRange) -> String {
+        let safe = NSIntersectionRange(range, NSRange(location: 0, length: length))
+        return (attributed.string as NSString).substring(with: safe)
+            .replacingOccurrences(of: "\u{00AD}", with: "")
+    }
+
     private func softHyphens(before index: Int) -> Int {
         let string = attributed.string as NSString
         var count = 0

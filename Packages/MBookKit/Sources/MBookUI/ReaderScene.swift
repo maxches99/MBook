@@ -48,10 +48,7 @@ public struct ReaderScene: View {
         .preferredColorScheme(model.settings.theme.isDarkContent ? .dark : .light)
         .persistentSystemOverlays(showsChrome ? .automatic : .hidden)
         .sheet(isPresented: $showsTOC) {
-            TOCView(entries: model.toc, currentSpineIndex: model.position.spineIndex) { entry in
-                showsTOC = false
-                Task { await model.go(to: entry) }
-            }
+            NavigatorView(model: model) { showsTOC = false }
             .preferredColorScheme(model.settings.theme.isDarkContent ? .dark : .light)
         }
         .sheet(isPresented: $showsSearch) {
@@ -96,7 +93,12 @@ public struct ReaderScene: View {
                 Spacer()
                 Button { showsSearch = true } label: { Image(systemName: "magnifyingglass") }
                     .accessibilityLabel("Поиск по книге")
+                Button { model.toggleBookmark() } label: {
+                    Image(systemName: model.isCurrentPageBookmarked ? "bookmark.fill" : "bookmark")
+                }
+                .accessibilityLabel(model.isCurrentPageBookmarked ? "Убрать закладку" : "Добавить закладку")
                 Button { showsTOC = true } label: { Image(systemName: "list.bullet") }
+                    .accessibilityLabel("Оглавление, закладки и цитаты")
                 Button { showsTypography = true } label: { Image(systemName: "textformat.size") }
             }
             .padding(.horizontal, 16)
@@ -230,56 +232,10 @@ struct PageHostView: UIViewControllerRepresentable {
         _ = model.settings
         _ = model.isLoading
         _ = model.highlight
+        _ = model.annotations
+        // Пересборка может сменить главу, оставив тот же номер страницы, — перерисовка нужна и тогда.
+        _ = model.chapter?.typeset
         controller.refresh()
-    }
-}
-
-struct TOCView: View {
-    let entries: [TOCEntry]
-    let currentSpineIndex: Int
-    let onSelect: (TOCEntry) -> Void
-
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            ScrollViewReader { proxy in
-            List {
-                ForEach(flatten(entries), id: \.id) { entry in
-                    Button {
-                        onSelect(entry)
-                    } label: {
-                        HStack {
-                            Text(entry.title.isEmpty ? "Без названия" : entry.title)
-                                .padding(.leading, CGFloat(entry.level) * 14)
-                                .foregroundStyle(entry.spineIndex == currentSpineIndex ? Color.accentColor : .primary)
-                            Spacer()
-                            if entry.spineIndex == currentSpineIndex {
-                                Image(systemName: "book").foregroundStyle(Color.accentColor)
-                            }
-                        }
-                    }
-                }
-            }
-            // В длинном оглавлении текущая глава не должна искаться вручную.
-            .onAppear {
-                if let current = flatten(entries).last(where: { $0.spineIndex <= currentSpineIndex }) {
-                    proxy.scrollTo(current.id, anchor: .center)
-                }
-            }
-            }
-            .navigationTitle("Оглавление")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Закрыть") { dismiss() }
-                }
-            }
-        }
-    }
-
-    private func flatten(_ entries: [TOCEntry]) -> [TOCEntry] {
-        entries.flatMap { [$0] + flatten($0.children) }
     }
 }
 

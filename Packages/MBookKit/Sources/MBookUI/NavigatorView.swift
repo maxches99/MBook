@@ -1,0 +1,268 @@
+#if canImport(UIKit)
+import MBookDomain
+import MBookLibrary
+import SwiftUI
+
+/// Оглавление, закладки и цитаты в одном листе (ARCHITECTURE §8: три вкладки).
+struct NavigatorView: View {
+    enum Tab: String, CaseIterable, Identifiable {
+        case contents, bookmarks, quotes
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .contents: "Оглавление"
+            case .bookmarks: "Закладки"
+            case .quotes: "Цитаты"
+            }
+        }
+    }
+
+    let model: ReaderViewModel
+    let onClose: () -> Void
+
+    @State private var tab: Tab = .contents
+    @State private var editingNote: EditingNote?
+
+    struct EditingNote: Identifiable {
+        let id: UUID
+        let title: String
+        var text: String
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                Picker("Раздел", selection: $tab) {
+                    ForEach(Tab.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+
+                switch tab {
+                case .contents: contents
+                case .bookmarks: bookmarks
+                case .quotes: quotes
+                }
+            }
+            .navigationTitle(tab.title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Закрыть", action: onClose)
+                }
+                if tab != .contents, !isEmptyAnnotations {
+                    ToolbarItem(placement: .primaryAction) {
+                        ShareLink(
+                            item: model.exportMarkdown(),
+                            subject: Text(model.title),
+                            preview: SharePreview("Цитаты и закладки — \(model.title)")
+                        ) {
+                            Image(systemName: "square.and.arrow.up")
+                        }
+                        .accessibilityLabel("Экспорт в Markdown")
+                    }
+                }
+            }
+            .alert(
+                editingNote?.title ?? "",
+                isPresented: Binding(get: { editingNote != nil }, set: { if !$0 { editingNote = nil } })
+            ) {
+                TextField("Заметка", text: Binding(
+                    get: { editingNote?.text ?? "" },
+                    set: { editingNote?.text = $0 }
+                ))
+                Button("Отмена", role: .cancel) { editingNote = nil }
+                Button("Сохранить") {
+                    if let note = editingNote { model.setNote(note.text, for: note.id) }
+                    editingNote = nil
+                }
+            }
+        }
+    }
+
+    private var isEmptyAnnotations: Bool {
+        model.annotations.bookmarks.isEmpty && model.annotations.highlights.isEmpty
+    }
+
+    // MARK: - Оглавление
+
+    private var contents: some View {
+        ScrollViewReader { proxy in
+            List {
+                ForEach(flatten(model.toc), id: \.id) { entry in
+                    Button {
+                        onClose()
+                        Task { await model.go(to: entry) }
+                    } label: {
+                        HStack {
+                            Text(entry.title.isEmpty ? "Без названия" : entry.title)
+                                .padding(.leading, CGFloat(entry.level) * 14)
+                                .foregroundStyle(entry.spineIndex == model.position.spineIndex ? Color.accentColor : .primary)
+                            Spacer()
+                            if entry.spineIndex == model.position.spineIndex {
+                                Image(systemName: "book").foregroundStyle(Color.accentColor)
+                            }
+                        }
+                    }
+                }
+            }
+            // В длинном оглавлении текущая глава не должна искаться вручную.
+            .onAppear {
+                if let current = flatten(model.toc).last(where: { $0.spineIndex <= model.position.spineIndex }) {
+                    proxy.scrollTo(current.id, anchor: .center)
+                }
+            }
+        }
+    }
+
+    private func flatten(_ entries: [TOCEntry]) -> [TOCEntry] {
+        entries.flatMap { [$0] + flatten($0.children) }
+    }
+
+    // MARK: - Закладки
+
+    @ViewBuilder
+    private var bookmarks: some View {
+        let items = model.annotations.sortedBookmarks
+        if items.isEmpty {
+            ContentUnavailableView(
+                "Закладок нет",
+                systemImage: "bookmark",
+                description: Text("Кнопка с закладкой в верхней панели отмечает текущую страницу.")
+            )
+        } else {
+            List {
+                ForEach(items) { bookmark in
+                    Button {
+                        onClose()
+                        Task { await model.go(to: bookmark) }
+                    } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(model.title(forSpineIndex: bookmark.spineIndex))
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                            Text(bookmark.preview)
+                                .font(.subheadline)
+                                .foregroundStyle(.primary)
+                                .lineLimit(3)
+                            if let note = bookmark.note {
+                                Label(note, systemImage: "square.and.pencil")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Text(bookmark.createdAt, format: .dateTime.day().month().hour().minute())
+                                .font(.caption2)
+                                .foregroundStyle(.tertiary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .swipeActions {
+                        Button(role: .destructive) { model.deleteBookmark(bookmark.id) } label: {
+                            Label("Удалить", systemImage: "trash")
+                        }
+                        Button {
+                            editingNote = EditingNote(id: bookmark.id, title: "Заметка к закладке", text: bookmark.note ?? "")
+                        } label: {
+                            Label("Заметка", systemImage: "square.and.pencil")
+                        }
+                        .tint(.indigo)
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: - Цитаты
+
+    @ViewBuilder
+    private var quotes: some View {
+        let items = model.annotations.sortedHighlights
+        if items.isEmpty {
+            ContentUnavailableView(
+                "Цитат нет",
+                systemImage: "highlighter",
+                description: Text("Нажмите на слово и подержите, растяните выделение и выберите «Цитата».")
+            )
+        } else {
+            List {
+                ForEach(groups(items), id: \.spineIndex) { group in
+                    Section(model.title(forSpineIndex: group.spineIndex)) {
+                        ForEach(group.items) { highlight in
+                            quoteRow(highlight)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func quoteRow(_ highlight: Highlight) -> some View {
+        Button {
+            onClose()
+            Task { await model.go(to: highlight) }
+        } label: {
+            HStack(alignment: .top, spacing: 10) {
+                RoundedRectangle(cornerRadius: 2)
+                    .fill(Color(uiColor: highlight.color.swatch))
+                    .frame(width: 4)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(highlight.text)
+                        .font(.subheadline)
+                        .foregroundStyle(.primary)
+                        .lineLimit(6)
+                    if let note = highlight.note {
+                        Label(note, systemImage: "square.and.pencil")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .swipeActions {
+            Button(role: .destructive) { model.deleteHighlight(highlight.id) } label: {
+                Label("Удалить", systemImage: "trash")
+            }
+            Button {
+                editingNote = EditingNote(id: highlight.id, title: "Заметка к цитате", text: highlight.note ?? "")
+            } label: {
+                Label("Заметка", systemImage: "square.and.pencil")
+            }
+            .tint(.indigo)
+        }
+        .contextMenu {
+            ForEach(HighlightColor.allCases, id: \.self) { color in
+                Button {
+                    model.setColor(color, for: highlight.id)
+                } label: {
+                    Label { Text(color.title) } icon: { Image(uiImage: color.swatchImage) }
+                }
+            }
+            Button {
+                UIPasteboard.general.string = highlight.text
+            } label: {
+                Label("Копировать", systemImage: "doc.on.doc")
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("Открыть место цитаты")
+    }
+
+    private func groups(_ items: [Highlight]) -> [(spineIndex: Int, items: [Highlight])] {
+        var result: [(spineIndex: Int, items: [Highlight])] = []
+        for item in items {
+            if result.last?.spineIndex == item.spineIndex {
+                result[result.count - 1].items.append(item)
+            } else {
+                result.append((item.spineIndex, [item]))
+            }
+        }
+        return result
+    }
+}
+#endif

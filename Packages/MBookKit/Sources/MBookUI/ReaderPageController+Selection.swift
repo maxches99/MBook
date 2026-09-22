@@ -1,0 +1,310 @@
+#if canImport(UIKit)
+import MBookLibrary
+import MBookTypeset
+import UIKit
+
+/// Ручка выделения: кружок на ножке, как у системного текста. Зона касания
+/// заметно больше нарисованного — иначе в неё не попасть.
+final class SelectionHandle: UIView {
+    let isStart: Bool
+    /// Высота строки, к которой прилепилась ручка.
+    var lineHeight: CGFloat = 20 { didSet { setNeedsDisplay() } }
+
+    init(isStart: Bool) {
+        self.isStart = isStart
+        super.init(frame: .zero)
+        backgroundColor = .clear
+        isOpaque = false
+        isHidden = true
+        isAccessibilityElement = true
+        accessibilityLabel = isStart ? "Начало выделения" : "Конец выделения"
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) не используется") }
+
+    static let touchWidth: CGFloat = 36
+    static let knob: CGFloat = 10
+
+    override func draw(_ rect: CGRect) {
+        UIColor.tintColor.setFill()
+        let stemX = bounds.midX - 1
+        // Ножка — по высоте строки, кружок — сверху у начала и снизу у конца.
+        let stemTop = isStart ? SelectionHandle.knob : 0
+        UIBezierPath(rect: CGRect(x: stemX, y: stemTop, width: 2, height: lineHeight)).fill()
+        let knobY = isStart ? 0 : lineHeight
+        UIBezierPath(ovalIn: CGRect(
+            x: bounds.midX - SelectionHandle.knob / 2, y: knobY,
+            width: SelectionHandle.knob, height: SelectionHandle.knob
+        )).fill()
+    }
+}
+
+extension ReaderPageController: UIGestureRecognizerDelegate, @preconcurrency UIEditMenuInteractionDelegate {
+    func setUpSelection() {
+        for handle in [startHandle, endHandle] {
+            view.addSubview(handle)
+            handle.addGestureRecognizer(UIPanGestureRecognizer(target: self, action: #selector(dragHandle)))
+        }
+        let menu = UIEditMenuInteraction(delegate: self)
+        view.addInteraction(menu)
+        editMenu = menu
+    }
+
+    // MARK: - Жесты выделения
+
+    /// Долгое нажатие выделяет слово, ведение пальцем — растягивает выделение.
+    @objc func handleLongPress(_ gesture: UILongPressGestureRecognizer) {
+        let point = gesture.location(in: front)
+        switch gesture.state {
+        case .began:
+            editMenu?.dismissMenu()
+            guard let word = front.wordRange(at: point) else { return }
+            selectionAnchor = word
+            menuHighlight = nil
+            setSelection(word)
+            UISelectionFeedbackGenerator().selectionChanged()
+        case .changed:
+            guard let anchor = selectionAnchor, let index = front.stringIndex(at: point) else { return }
+            let start = min(anchor.location, index)
+            let end = max(anchor.location + anchor.length, index)
+            setSelection(NSRange(location: start, length: end - start))
+        case .ended:
+            presentSelectionMenu()
+        case .cancelled, .failed:
+            clearSelection()
+        default:
+            break
+        }
+    }
+
+    @objc func dragHandle(_ gesture: UIPanGestureRecognizer) {
+        guard let handle = gesture.view as? SelectionHandle, let current = selection else { return }
+        switch gesture.state {
+        case .began:
+            editMenu?.dismissMenu()
+        case .changed:
+            // Палец держит ручку за кружок; целимся в середину строки.
+            var point = gesture.location(in: front)
+            point.y += handle.isStart ? handle.lineHeight / 2 : -handle.lineHeight / 2
+            guard let index = front.stringIndex(at: point) else { return }
+            let end = current.location + current.length
+            if handle.isStart {
+                let start = min(index, end - 1)
+                setSelection(NSRange(location: start, length: end - start))
+            } else {
+                let newEnd = max(index, current.location + 1)
+                setSelection(NSRange(location: current.location, length: newEnd - current.location))
+            }
+        case .ended, .cancelled:
+            presentSelectionMenu()
+        default:
+            break
+        }
+    }
+
+    /// Выделение живёт в пределах страницы: за край не тянем, пробелы по краям отрезаем,
+    /// края прилипают к границам слов — цитата не обрывается на «быт».
+    private func setSelection(_ range: NSRange) {
+        var range = range
+        if let text = model.chapter?.typeset.attributed.string as NSString?, range.length > 0 {
+            var start = range.location
+            var end = range.location + range.length
+            while start > 0, PageLayout.isWordCharacter(text.character(at: start - 1)),
+                  PageLayout.isWordCharacter(text.character(at: start)) {
+                start -= 1
+            }
+            while end < text.length, end > 0, PageLayout.isWordCharacter(text.character(at: end)),
+                  PageLayout.isWordCharacter(text.character(at: end - 1)) {
+                end += 1
+            }
+            range = NSRange(location: start, length: end - start)
+        }
+        if let visible = front.visibleRange {
+            range = NSIntersectionRange(range, visible)
+        }
+        if let text = model.chapter?.typeset.attributed.string as NSString? {
+            while range.length > 0, CharacterSet.whitespacesAndNewlines.contains(
+                Unicode.Scalar(text.character(at: range.location)) ?? " "
+            ) {
+                range = NSRange(location: range.location + 1, length: range.length - 1)
+            }
+            while range.length > 0, CharacterSet.whitespacesAndNewlines.contains(
+                Unicode.Scalar(text.character(at: range.location + range.length - 1)) ?? " "
+            ) {
+                range.length -= 1
+            }
+        }
+        guard range.length > 0 else { return }
+        selection = range
+        refresh()
+    }
+
+    func clearSelection() {
+        guard selection != nil || menuHighlight != nil else { return }
+        selection = nil
+        selectionAnchor = nil
+        menuHighlight = nil
+        editMenu?.dismissMenu()
+        startHandle.isHidden = true
+        endHandle.isHidden = true
+        refresh()
+    }
+
+    func layoutSelectionHandles() {
+        guard let selection, menuHighlight == nil else {
+            startHandle.isHidden = true
+            endHandle.isHidden = true
+            return
+        }
+        let rects = front.rects(for: selection)
+        guard let first = rects.first, let last = rects.last else { return }
+        let width = SelectionHandle.touchWidth
+        let knob = SelectionHandle.knob
+        startHandle.lineHeight = first.height
+        startHandle.frame = CGRect(x: first.minX - width / 2, y: first.minY - knob, width: width, height: first.height + knob)
+        endHandle.lineHeight = last.height
+        endHandle.frame = CGRect(x: last.maxX - width / 2, y: last.minY, width: width, height: last.height + knob)
+        // Листание поднимает страницу наверх — ручки должны остаться над ней.
+        view.bringSubviewToFront(startHandle)
+        view.bringSubviewToFront(endHandle)
+        startHandle.isHidden = false
+        endHandle.isHidden = false
+        startHandle.setNeedsDisplay()
+        endHandle.setNeedsDisplay()
+    }
+
+    /// Пока идёт выделение, свайп не листает страницу.
+    public func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        if gestureRecognizer is UISwipeGestureRecognizer { return selection == nil }
+        return true
+    }
+
+    // MARK: - Меню
+
+    private func presentSelectionMenu() {
+        guard let selection, let rect = front.rects(for: selection).first else { return }
+        menuHighlight = nil
+        let union = front.rects(for: selection).reduce(rect) { $0.union($1) }
+        let configuration = UIEditMenuConfiguration(
+            identifier: nil,
+            sourcePoint: front.convert(CGPoint(x: union.midX, y: union.minY), to: view)
+        )
+        editMenu?.presentEditMenu(with: configuration)
+    }
+
+    func showMenu(for highlight: Highlight, range: NSRange) {
+        guard let rect = front.rects(for: range).first else { return }
+        menuHighlight = highlight
+        selection = nil
+        startHandle.isHidden = true
+        endHandle.isHidden = true
+        let configuration = UIEditMenuConfiguration(
+            identifier: nil,
+            sourcePoint: front.convert(CGPoint(x: rect.midX, y: rect.minY), to: view)
+        )
+        editMenu?.presentEditMenu(with: configuration)
+    }
+
+    public func editMenuInteraction(
+        _ interaction: UIEditMenuInteraction,
+        menuFor configuration: UIEditMenuConfiguration,
+        suggestedActions: [UIMenuElement]
+    ) -> UIMenu? {
+        if let highlight = menuHighlight {
+            return highlightMenu(highlight)
+        }
+        return selectionMenu()
+    }
+
+    public func editMenuInteraction(
+        _ interaction: UIEditMenuInteraction,
+        willDismissMenuFor configuration: UIEditMenuConfiguration,
+        animator: any UIEditMenuInteractionAnimating
+    ) {
+        // Меню цитаты закрылось — снимать больше нечего. Выделение оставляем:
+        // его могут подвинуть ручками и открыть меню заново.
+        if menuHighlight != nil {
+            animator.addCompletion { [weak self] in self?.menuHighlight = nil }
+        }
+    }
+
+    private func selectionMenu() -> UIMenu {
+        let color = model.lastHighlightColor
+        let quote = UIAction(title: "Цитата", image: color.swatchImage) { [weak self] _ in
+            self?.saveSelection(color: color)
+        }
+        let note = UIAction(title: "Заметка", image: UIImage(systemName: "square.and.pencil")) { [weak self] _ in
+            guard let self, let highlight = self.saveSelection(color: color) else { return }
+            self.askNote(for: highlight)
+        }
+        let copy = UIAction(title: "Копировать", image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in
+            guard let self, let selection = self.selection, let chapter = self.model.chapter else { return }
+            UIPasteboard.general.string = chapter.typeset.plainText(in: selection)
+                .replacingOccurrences(of: "\u{2028}", with: "\n")
+            self.clearSelection()
+        }
+        return UIMenu(children: [quote, note, copy])
+    }
+
+    private func highlightMenu(_ highlight: Highlight) -> UIMenu {
+        // Цвета — кружками без подписей: иначе четыре слова занимают всю ленту меню,
+        // и «Заметка» с «Удалить» уезжают на вторую страницу. Подпись — для VoiceOver.
+        let colors = HighlightColor.allCases.map { color in
+            UIAction(
+                title: "",
+                image: color.menuImage(selected: color == highlight.color)
+            ) { [weak self] _ in
+                self?.model.setColor(color, for: highlight.id)
+                self?.menuHighlight = nil
+                self?.refresh()
+            }
+        }
+        let note = UIAction(
+            title: highlight.note == nil ? "Заметка" : "Изменить заметку",
+            image: UIImage(systemName: "square.and.pencil")
+        ) { [weak self] _ in
+            self?.askNote(for: highlight)
+        }
+        let copy = UIAction(title: "Копировать", image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in
+            UIPasteboard.general.string = highlight.text
+            self?.menuHighlight = nil
+        }
+        let delete = UIAction(title: "Удалить", image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in
+            self?.model.deleteHighlight(highlight.id)
+            self?.menuHighlight = nil
+            self?.refresh()
+        }
+        return UIMenu(children: [
+            UIMenu(options: .displayInline, children: colors),
+            note, copy, delete,
+        ])
+    }
+
+    @discardableResult
+    private func saveSelection(color: HighlightColor) -> Highlight? {
+        guard let selection else { return nil }
+        let highlight = model.addHighlight(range: selection, color: color)
+        clearSelection()
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        return highlight
+    }
+
+    private func askNote(for highlight: Highlight) {
+        let current = model.annotations.highlights.first { $0.id == highlight.id }?.note
+        let alert = UIAlertController(title: "Заметка к цитате", message: String(highlight.text.prefix(140)), preferredStyle: .alert)
+        alert.addTextField { field in
+            field.text = current
+            field.placeholder = "Что пришло в голову"
+            field.autocapitalizationType = .sentences
+        }
+        alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
+        alert.addAction(UIAlertAction(title: "Сохранить", style: .default) { [weak self, weak alert] _ in
+            self?.model.setNote(alert?.textFields?.first?.text, for: highlight.id)
+            self?.menuHighlight = nil
+            self?.refresh()
+        })
+        present(alert, animated: true)
+    }
+}
+#endif

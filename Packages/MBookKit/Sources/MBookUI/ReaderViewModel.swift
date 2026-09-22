@@ -43,14 +43,30 @@ public final class ReaderViewModel {
     }
 
     public private(set) var backStack: [BackEntry] = []
+
+    /// Закладки и цитаты книги.
+    public private(set) var annotations = BookAnnotations()
+    /// Цитаты текущей главы с диапазонами в строке вёрстки — для отрисовки и попадания.
+    public private(set) var chapterHighlights: [(highlight: Highlight, range: NSRange)] = []
+    private var annotationsLoaded = false
     private let backStackLimit = 20
 
     public var settings: ReaderSettings {
         didSet {
             guard settings != oldValue else { return }
-            Task { await applySettings() }
+            settingsTask?.cancel()
+            settingsTask = Task { await applySettings() }
         }
     }
+
+    private var settingsTask: Task<Void, Never>?
+    /// Место чтения, за которое держимся при пересборке: начало страницы, до которой
+    /// читатель дошёл сам. Пересборка его не трогает — иначе каждая смена кегля
+    /// брала бы за якорь начало новой страницы, и место сползало бы на страницу
+    /// за шаг (проверено на «Heart and soul»: пять нажатий «−» — минус пять страниц).
+    private var readingAnchor: ReadingLocator?
+    /// Счётчик, а не флаг: пересборки из серии изменений могут накладываться.
+    private var relayoutDepth = 0
 
     private let document: any BookDocument
     private let store: LibraryStore
@@ -105,26 +121,30 @@ public final class ReaderViewModel {
         self.columnSize = columnSize
         await service.update(settings: settings, columnSize: columnSize)
 
+        if !annotationsLoaded {
+            annotationsLoaded = true
+            annotations = await store.annotations(for: record.id)
+        }
         if chapter == nil {
             let locator = record.locator ?? .start
             await load(spineIndex: locator.spineIndex, restoring: locator)
         } else if changed {
-            await reload(keepingPlace: true)
+            await relayout()
         }
     }
 
     private func applySettings() async {
         await service.update(settings: settings, columnSize: columnSize)
-        await reload(keepingPlace: true)
+        guard !Task.isCancelled else { return }
+        await relayout()
     }
 
-    /// Пересборка с сохранением места: держимся за смещение, а не за номер страницы.
-    private func reload(keepingPlace: Bool) async {
-        guard let current = chapter, let page = currentPage else { return }
-        let offset = keepingPlace ? current.typeset.plainOffset(for: page.range.location) : 0
-        await load(spineIndex: position.spineIndex, restoring: ReadingLocator(
-            spineIndex: position.spineIndex, characterOffset: offset
-        ))
+    /// Пересборка с сохранением места: держимся за якорь чтения, а не за номер страницы.
+    private func relayout() async {
+        guard let anchor = readingAnchor ?? currentLocator() else { return }
+        relayoutDepth += 1
+        defer { relayoutDepth -= 1 }
+        await load(spineIndex: anchor.spineIndex, restoring: anchor)
     }
 
     private func load(spineIndex: Int, restoring locator: ReadingLocator?, pageFromEnd: Bool = false) async {
@@ -135,10 +155,18 @@ public final class ReaderViewModel {
             let loaded = try await service.chapter(at: spineIndex)
             chapter = loaded
             position.spineIndex = spineIndex
+            recomputeChapterHighlights()
 
             if let locator, locator.characterOffset > 0 {
                 let index = loaded.typeset.index(forPlainOffset: locator.characterOffset)
                 position.pageIndex = max(0, Paginator.pageIndex(for: index, in: loaded.pages))
+                if relayoutDepth == 0 {
+                    readingAnchor = ReadingLocator(
+                        spineIndex: spineIndex,
+                        characterOffset: locator.characterOffset,
+                        elementID: locator.elementID
+                    )
+                }
             } else {
                 position.pageIndex = pageFromEnd ? max(0, loaded.pages.count - 1) : 0
             }
@@ -302,12 +330,23 @@ public final class ReaderViewModel {
             + Double(chapterChars) * Double(inChapter) / Double(chapterLength)
         progression = min(max(consumed / Double(totalCharacters), 0), 1)
 
-        let locator = ReadingLocator(
-            spineIndex: position.spineIndex,
-            characterOffset: inChapter,
-            elementID: chapter.typeset.anchor(before: page.range.location),
-            progression: progression
-        )
+        // Пересборка не двигает место чтения — ни якорь, ни сохранённую позицию.
+        guard relayoutDepth == 0 else { return }
+        // Якорь остаётся, пока он на видимой странице: так переход к закладке или
+        // цитате держится за саму цель, а листание переносит якорь на новую страницу.
+        let pageEnd = chapter.typeset.plainOffset(for: page.range.location + page.range.length)
+        if let anchor = readingAnchor, anchor.spineIndex == position.spineIndex,
+           anchor.characterOffset >= inChapter, anchor.characterOffset < pageEnd {
+            // якорь на странице — не трогаем
+        } else {
+            readingAnchor = ReadingLocator(
+                spineIndex: position.spineIndex,
+                characterOffset: inChapter,
+                elementID: chapter.typeset.anchor(before: page.range.location)
+            )
+        }
+        guard var locator = readingAnchor else { return }
+        locator.progression = progression
         scheduleSave(locator)
     }
 
@@ -338,6 +377,178 @@ public final class ReaderViewModel {
             progression: progression
         )
     }
+
+    // MARK: - Закладки
+
+    public var isCurrentPageBookmarked: Bool { !bookmarksOnCurrentPage.isEmpty }
+
+    private var bookmarksOnCurrentPage: [Bookmark] {
+        guard let chapter, let page = currentPage else { return [] }
+        let start = chapter.typeset.plainOffset(for: page.range.location)
+        let end = chapter.typeset.plainOffset(for: page.range.location + page.range.length)
+        return annotations.bookmarks.filter {
+            $0.spineIndex == position.spineIndex && $0.characterOffset >= start && $0.characterOffset < end
+        }
+    }
+
+    /// Закладка ставится на начало страницы; повторное нажатие снимает все закладки
+    /// этой страницы — после смены кегля их может оказаться несколько.
+    public func toggleBookmark() {
+        let existing = bookmarksOnCurrentPage
+        if !existing.isEmpty {
+            let ids = Set(existing.map(\.id))
+            annotations.bookmarks.removeAll { ids.contains($0.id) }
+        } else {
+            guard let chapter, let page = currentPage else { return }
+            let preview = TextNormalizer.normalize(chapter.typeset.plainText(in: page.range)).trimmed
+            annotations.bookmarks.append(Bookmark(
+                spineIndex: position.spineIndex,
+                characterOffset: chapter.typeset.plainOffset(for: page.range.location),
+                elementID: chapter.typeset.anchor(before: page.range.location),
+                preview: Self.preview(preview, limit: 120)
+            ))
+        }
+        persistAnnotations()
+    }
+
+    /// Начало страницы для списка закладок: обрезаем по слову, а не посреди.
+    static func preview(_ text: String, limit: Int) -> String {
+        guard text.count > limit else { return text }
+        let cut = text.prefix(limit)
+        let trimmed = cut.lastIndex(of: " ").map { cut[..<$0] } ?? cut
+        return trimmed.trimmingCharacters(in: .punctuationCharacters.union(.whitespaces)) + "…"
+    }
+
+    public func deleteBookmark(_ id: UUID) {
+        annotations.bookmarks.removeAll { $0.id == id }
+        persistAnnotations()
+    }
+
+    public func go(to bookmark: Bookmark) async {
+        rememberPosition()
+        await load(spineIndex: bookmark.spineIndex, restoring: bookmark.locator)
+    }
+
+    // MARK: - Цитаты
+
+    /// Новая цитата из выделения (диапазон в строке вёрстки). Пересекающиеся цитаты
+    /// сливаются в одну — два наложенных цвета на одном слове ничего не значат.
+    @discardableResult
+    public func addHighlight(range: NSRange, color: HighlightColor) -> Highlight? {
+        guard let chapter, range.length > 0 else { return nil }
+        var start = chapter.typeset.plainOffset(for: range.location)
+        var end = chapter.typeset.plainOffset(for: range.location + range.length)
+        let overlapping = annotations.highlights.filter { $0.overlaps(spineIndex: position.spineIndex, start: start, end: end) }
+        for old in overlapping {
+            start = min(start, old.startOffset)
+            end = max(end, old.endOffset)
+        }
+        let notes = overlapping.compactMap(\.note).filter { !$0.trimmed.isEmpty }
+        let bounds = chapter.typeset.indices(forPlainOffsets: [start, end])
+        let text = TextNormalizer.normalize(
+            chapter.typeset.plainText(in: NSRange(location: bounds[0], length: bounds[1] - bounds[0]))
+                .replacingOccurrences(of: "\n", with: " ")
+        ).trimmed
+        guard !text.isEmpty else { return nil }
+
+        let ids = Set(overlapping.map(\.id))
+        annotations.highlights.removeAll { ids.contains($0.id) }
+        let highlight = Highlight(
+            spineIndex: position.spineIndex,
+            startOffset: start,
+            endOffset: end,
+            text: text,
+            color: color,
+            note: notes.isEmpty ? nil : notes.joined(separator: "\n")
+        )
+        annotations.highlights.append(highlight)
+        lastHighlightColor = color
+        recomputeChapterHighlights()
+        persistAnnotations()
+        return highlight
+    }
+
+    /// Последний выбранный цвет — им и выделяем следующую цитату. Помнится между
+    /// запусками: у каждого своя система цветов, и начинать её заново каждый раз незачем.
+    public private(set) var lastHighlightColor: HighlightColor =
+        HighlightColor(rawValue: UserDefaults.standard.integer(forKey: "reader.highlightColor")) ?? .yellow {
+        didSet { UserDefaults.standard.set(lastHighlightColor.rawValue, forKey: "reader.highlightColor") }
+    }
+
+    public func setColor(_ color: HighlightColor, for id: UUID) {
+        guard let index = annotations.highlights.firstIndex(where: { $0.id == id }) else { return }
+        annotations.highlights[index].color = color
+        lastHighlightColor = color
+        recomputeChapterHighlights()
+        persistAnnotations()
+    }
+
+    public func setNote(_ note: String?, for id: UUID) {
+        let cleaned = note?.trimmed
+        if let index = annotations.highlights.firstIndex(where: { $0.id == id }) {
+            annotations.highlights[index].note = (cleaned?.isEmpty ?? true) ? nil : cleaned
+            recomputeChapterHighlights()
+        } else if let index = annotations.bookmarks.firstIndex(where: { $0.id == id }) {
+            annotations.bookmarks[index].note = (cleaned?.isEmpty ?? true) ? nil : cleaned
+        }
+        persistAnnotations()
+    }
+
+    public func deleteHighlight(_ id: UUID) {
+        annotations.highlights.removeAll { $0.id == id }
+        recomputeChapterHighlights()
+        persistAnnotations()
+    }
+
+    /// Цитата под позицией строки вёрстки текущей главы.
+    public func highlight(atTypesetIndex index: Int) -> (highlight: Highlight, range: NSRange)? {
+        chapterHighlights.first { NSLocationInRange(index, $0.range) }
+    }
+
+    public func go(to highlight: Highlight) async {
+        rememberPosition()
+        await load(spineIndex: highlight.spineIndex, restoring: highlight.locator)
+    }
+
+    public func exportMarkdown() -> String {
+        AnnotationExporter.markdown(
+            title: record.title,
+            authors: record.authors,
+            annotations: annotations,
+            chapterTitle: { self.title(forSpineIndex: $0) }
+        )
+    }
+
+    private func recomputeChapterHighlights() {
+        guard let chapter else {
+            chapterHighlights = []
+            return
+        }
+        let own = annotations.highlights.filter { $0.spineIndex == position.spineIndex }
+        let offsets = own.flatMap { [$0.startOffset, $0.endOffset] }
+        let indices = chapter.typeset.indices(forPlainOffsets: offsets)
+        chapterHighlights = own.enumerated().compactMap { number, highlight in
+            let start = indices[number * 2]
+            let end = indices[number * 2 + 1]
+            guard end > start else { return nil }
+            return (highlight, NSRange(location: start, length: end - start))
+        }
+    }
+
+    /// Записи идут цепочкой: иначе старый снимок, записанный позже нового,
+    /// молча откатил бы правку.
+    private func persistAnnotations() {
+        let snapshot = annotations
+        let store = store
+        let id = record.id
+        let previous = annotationsSave
+        annotationsSave = Task {
+            await previous?.value
+            try? await store.save(snapshot, for: id)
+        }
+    }
+
+    private var annotationsSave: Task<Void, Never>?
 
     // MARK: - Внутренние ссылки
 
@@ -376,5 +587,4 @@ public final class ReaderViewModel {
     public func dismissBack() {
         backStack.removeAll()
     }
-}
-#endif
+}#endif

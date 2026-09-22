@@ -1,5 +1,6 @@
 #if canImport(UIKit)
 import MBookDomain
+import MBookLibrary
 import MBookTypeset
 import SwiftUI
 import UIKit
@@ -8,10 +9,23 @@ import UIKit
 /// внутри нужен точный контроль над касаниями и анимацией (ARCHITECTURE §8).
 @MainActor
 public final class ReaderPageController: UIViewController {
-    private let model: ReaderViewModel
-    private var front = PageView()
+    let model: ReaderViewModel
+    var front = PageView()
     private var back = PageView()
     private var isTurning = false
+
+    // Выделение текста: диапазон в строке вёрстки текущей главы.
+    var selection: NSRange?
+    /// Слово, с которого начали выделять: растягиваем от него в обе стороны.
+    var selectionAnchor: NSRange?
+    let startHandle = SelectionHandle(isStart: true)
+    let endHandle = SelectionHandle(isStart: false)
+    var editMenu: UIEditMenuInteraction?
+    /// Для какой цитаты открыто меню (nil — меню нового выделения).
+    var menuHighlight: Highlight?
+    let bookmarkRibbon = UIImageView(image: UIImage(systemName: "bookmark.fill"))
+    private var longPress: UILongPressGestureRecognizer?
+    private var swipes: [UISwipeGestureRecognizer] = []
 
     /// Тап по центру — показать/скрыть панели.
     public var onToggleChrome: (() -> Void)?
@@ -45,6 +59,21 @@ public final class ReaderPageController: UIViewController {
         right.direction = .right
         view.addGestureRecognizer(left)
         view.addGestureRecognizer(right)
+        swipes = [left, right]
+
+        let press = UILongPressGestureRecognizer(target: self, action: #selector(handleLongPress))
+        press.minimumPressDuration = 0.35
+        view.addGestureRecognizer(press)
+        longPress = press
+        for swipe in swipes { swipe.delegate = self }
+        tap.require(toFail: press)
+
+        setUpSelection()
+
+        bookmarkRibbon.contentMode = .scaleAspectFit
+        bookmarkRibbon.isHidden = true
+        bookmarkRibbon.isAccessibilityElement = false
+        view.addSubview(bookmarkRibbon)
     }
 
     public override func viewDidLayoutSubviews() {
@@ -81,23 +110,62 @@ public final class ReaderPageController: UIViewController {
         front.content = content
         view.backgroundColor = UIColor(cgColor: content.theme.background)
         updateFootnoteActions()
+        updateBookmarkRibbon()
+        layoutSelectionHandles()
     }
 
-    private func content() -> PageView.Content? {
+    func content() -> PageView.Content? {
         guard let chapter = model.chapter, let page = model.currentPage else { return nil }
+        let theme = model.settings.theme
+        var highlights: [PageHighlight] = model.chapterHighlights
+            .filter { NSIntersectionRange($0.range, page.range).length > 0 }
+            .map { PageHighlight(range: $0.range, color: $0.highlight.color.fill(in: theme)) }
+        if let search = model.highlight {
+            highlights.append(PageHighlight(range: search, color: theme.searchHighlight))
+        }
+        if let selection {
+            highlights.append(PageHighlight(range: selection, color: UIColor.tintColor.withAlphaComponent(0.28).cgColor))
+        }
         return PageView.Content(
             chapter: chapter.typeset,
             page: page,
             images: chapter.images,
-            theme: model.settings.theme,
+            theme: theme,
             insets: insets,
-            highlight: model.highlight
+            highlights: highlights
         )
+    }
+
+    /// Ленточка в правом верхнем углу — на странице есть закладка.
+    private func updateBookmarkRibbon() {
+        let marked = model.isCurrentPageBookmarked
+        bookmarkRibbon.isHidden = !marked
+        view.bringSubviewToFront(bookmarkRibbon)
+        bookmarkRibbon.tintColor = UIColor(cgColor: model.settings.theme.link)
+        let size = CGSize(width: 18, height: 26)
+        bookmarkRibbon.frame = CGRect(
+            x: view.bounds.width - insets.right - size.width + 4,
+            y: view.safeAreaInsets.top,
+            width: size.width,
+            height: size.height
+        )
+        front.accessibilityCustomActions = (front.accessibilityCustomActions ?? [])
+            .filter { !$0.name.contains("закладк") }
+            + [UIAccessibilityCustomAction(name: marked ? "Убрать закладку" : "Добавить закладку") { [weak self] _ in
+                self?.model.toggleBookmark()
+                self?.refresh()
+                return true
+            }]
     }
 
     // MARK: - Жесты
 
     @objc private func handleTap(_ gesture: UITapGestureRecognizer) {
+        // Пока есть выделение, тап его снимает, а не листает.
+        if selection != nil {
+            clearSelection()
+            return
+        }
         // Сноска важнее зон листания: маркер часто стоит у края строки.
         if let hit = front.footnote(at: gesture.location(in: front)) {
             showFootnote(hit)
@@ -105,6 +173,13 @@ public final class ReaderPageController: UIViewController {
         }
         if let link = front.link(at: gesture.location(in: front)) {
             open(link)
+            return
+        }
+        // Тап по цитате — её меню: цвет, заметка, удалить.
+        if let index = front.stringIndex(at: gesture.location(in: front)),
+           let hit = model.highlight(atTypesetIndex: index),
+           front.rects(for: hit.range).contains(where: { $0.insetBy(dx: -2, dy: -2).contains(gesture.location(in: front)) }) {
+            showMenu(for: hit.highlight, range: hit.range)
             return
         }
         let x = gesture.location(in: view).x
@@ -123,6 +198,7 @@ public final class ReaderPageController: UIViewController {
 
     public func turn(forward: Bool) {
         guard !isTurning else { return }
+        clearSelection()
         isTurning = true
         Task {
             let moved = forward ? await model.goToNextPage() : await model.goToPreviousPage()
@@ -269,12 +345,17 @@ public final class ReaderPageController: UIViewController {
             UIKeyCommand(input: UIKeyCommand.inputUpArrow, modifierFlags: [], action: #selector(keyBack)),
             UIKeyCommand(input: "f", modifierFlags: .command, action: #selector(keyFind), discoverabilityTitle: "Поиск"),
             UIKeyCommand(input: "[", modifierFlags: .command, action: #selector(keyBackLink), discoverabilityTitle: "Назад"),
+            UIKeyCommand(input: "d", modifierFlags: .command, action: #selector(keyBookmark), discoverabilityTitle: "Закладка"),
         ]
     }
 
     @objc private func keyForward() { turn(forward: true) }
     @objc private func keyBack() { turn(forward: false) }
     @objc private func keyFind() { onFind?() }
+    @objc private func keyBookmark() {
+        model.toggleBookmark()
+        refresh()
+    }
     @objc private func keyBackLink() { Task { await model.goBack() } }
 
     /// VoiceOver листает страницы свайпом тремя пальцами.

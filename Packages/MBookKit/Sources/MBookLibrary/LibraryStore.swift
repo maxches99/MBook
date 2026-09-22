@@ -109,6 +109,30 @@ public actor LibraryStore {
         try? save()
     }
 
+    // MARK: - Закладки и цитаты
+
+    /// Аннотации лежат отдельным файлом рядом с книгой: пишутся часто, а индекс
+    /// библиотеки при этом трогать незачем.
+    public func annotations(for bookID: UUID) -> BookAnnotations {
+        let url = annotationsURL(bookID)
+        guard let data = try? Data(contentsOf: url) else { return BookAnnotations() }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return (try? decoder.decode(BookAnnotations.self, from: data)) ?? BookAnnotations()
+    }
+
+    public func save(_ annotations: BookAnnotations, for bookID: UUID) throws {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        try FileManager.default.createDirectory(at: bookDirectory(bookID), withIntermediateDirectories: true)
+        try encoder.encode(annotations).write(to: annotationsURL(bookID), options: .atomic)
+    }
+
+    private func annotationsURL(_ bookID: UUID) -> URL {
+        bookDirectory(bookID).appendingPathComponent("annotations.json")
+    }
+
     public func delete(_ record: BookRecord) async {
         await load()
         records.removeAll { $0.id == record.id }

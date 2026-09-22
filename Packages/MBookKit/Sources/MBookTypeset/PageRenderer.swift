@@ -21,6 +21,21 @@ public struct LinkMark: Sendable, Hashable {
     public let rects: [CGRect]
 }
 
+/// Подсветка куска текста на странице: цитата, выделение или найденное.
+public struct PageHighlight: @unchecked Sendable {
+    public enum Style: Sendable { case fill, underline }
+
+    public let range: NSRange
+    public let color: CGColor
+    public let style: Style
+
+    public init(range: NSRange, color: CGColor, style: Style = .fill) {
+        self.range = range
+        self.color = color
+        self.style = style
+    }
+}
+
 /// Разложенная страница: тот же `CTFrame`, что считал пагинатор. Из него и рисуем,
 /// и отвечаем на вопрос «что под пальцем» — иначе попадание и картинка разъедутся.
 /// `CTFrame` после создания не меняется — отсюда `@unchecked Sendable`.
@@ -69,6 +84,76 @@ public final class PageLayout: @unchecked Sendable {
             ))
         }
         return result
+    }
+
+    /// Видимый на странице диапазон строки главы.
+    public var visibleRange: NSRange {
+        let visible = CTFrameGetVisibleStringRange(frame)
+        return NSRange(location: visible.location, length: visible.length)
+    }
+
+    /// Позиция между символами под точкой колонки — для выделения. Точка выше
+    /// или ниже текста прижимается к ближайшей строке.
+    public func stringIndex(at point: CGPoint) -> Int? {
+        guard !lines.isEmpty else { return nil }
+        var best = 0
+        var bestDistance = CGFloat.greatestFiniteMagnitude
+        for (index, line) in lines.enumerated() {
+            var ascent: CGFloat = 0
+            var descent: CGFloat = 0
+            CTLineGetTypographicBounds(line, &ascent, &descent, nil)
+            let top = origins[index].y + ascent
+            let bottom = origins[index].y - descent
+            let distance = point.y > top ? point.y - top : (point.y < bottom ? bottom - point.y : 0)
+            if distance < bestDistance {
+                bestDistance = distance
+                best = index
+            }
+        }
+        let line = lines[best]
+        let local = CGPoint(x: point.x - origins[best].x, y: 0)
+        let index = CTLineGetStringIndexForPosition(line, local)
+        guard index != kCFNotFound else { return nil }
+        let range = CTLineGetStringRange(line)
+        return min(max(index, range.location), range.location + range.length)
+    }
+
+    /// Слово под точкой: с него начинается выделение по долгому нажатию.
+    /// Границы ищем сами, а не токенизатором: `CFStringTokenizer` рвёт слово
+    /// на мягком переносе, и из «По­слу­шай» выделялось бы «шай».
+    public func wordRange(at point: CGPoint, in chapter: TypesetChapter) -> NSRange? {
+        guard let index = stringIndex(at: point) else { return nil }
+        let string = chapter.attributed.string as NSString
+        guard string.length > 0 else { return nil }
+        var probe = min(index, string.length - 1)
+        // Позиция между символами: если справа не буква, пробуем символ слева.
+        if !Self.isWordCharacter(string.character(at: probe)), probe > 0,
+           Self.isWordCharacter(string.character(at: probe - 1)) {
+            probe -= 1
+        }
+        guard Self.isWordCharacter(string.character(at: probe)) else {
+            let character = string.character(at: probe)
+            guard character != 0x0A, character != 0x20, character != 0x2028 else { return nil }
+            return NSRange(location: probe, length: 1)
+        }
+        var start = probe
+        var end = probe + 1
+        while start > 0, Self.isWordCharacter(string.character(at: start - 1)) { start -= 1 }
+        while end < string.length, Self.isWordCharacter(string.character(at: end)) { end += 1 }
+        // Дефис и апостроф — часть слова только внутри: «Жан-Себастьян», но не «слово-».
+        while end > start, Self.isJoiner(string.character(at: end - 1)) { end -= 1 }
+        while start < end, Self.isJoiner(string.character(at: start)) { start += 1 }
+        return NSRange(location: start, length: end - start)
+    }
+
+    public static func isWordCharacter(_ unit: unichar) -> Bool {
+        if unit == 0x00AD || isJoiner(unit) { return true }
+        guard let scalar = Unicode.Scalar(unit) else { return false }
+        return CharacterSet.alphanumerics.contains(scalar)
+    }
+
+    private static func isJoiner(_ unit: unichar) -> Bool {
+        unit == 0x2D || unit == 0x2010 || unit == 0x2011 || unit == 0x27 || unit == 0x2019
     }
 
     /// Все ссылки на сноски на странице — для попадания пальцем и для VoiceOver.
@@ -138,13 +223,21 @@ public struct PageRenderer: Sendable {
         in context: CGContext,
         theme: ReaderTheme,
         images: [String: CGImage],
-        highlight: NSRange? = nil
+        highlights: [PageHighlight] = []
     ) {
-        if let highlight {
+        // Подсветка — под текстом; свой контекст, чтобы цвет заливки не утёк в глифы.
+        if !highlights.isEmpty {
             context.saveGState()
-            context.setFillColor(theme.searchHighlight)
-            for rect in layout.rects(for: highlight) {
-                context.fill(rect.insetBy(dx: -1, dy: 0))
+            for highlight in highlights {
+                for rect in layout.rects(for: highlight.range) {
+                    context.setFillColor(highlight.color)
+                    switch highlight.style {
+                    case .fill:
+                        context.fill(rect.insetBy(dx: -1, dy: 0))
+                    case .underline:
+                        context.fill(CGRect(x: rect.minX, y: rect.minY - 1, width: rect.width, height: 2))
+                    }
+                }
             }
             context.restoreGState()
         }
