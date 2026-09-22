@@ -14,7 +14,8 @@ public struct PageRenderer: Sendable {
         in context: CGContext,
         columnSize: CGSize,
         theme: ReaderTheme,
-        images: [String: CGImage]
+        images: [String: CGImage],
+        highlight: NSRange? = nil
     ) {
         context.setFillColor(theme.foreground)
 
@@ -26,9 +27,44 @@ public struct PageRenderer: Sendable {
             path,
             nil
         )
+        if let highlight {
+            // Цвет заливки подсветки не должен утечь в текст: глифы берут цвет из
+            // контекста (kCTForegroundColorFromContextAttributeName).
+            context.saveGState()
+            drawHighlight(highlight, in: frame, context: context, theme: theme)
+            context.restoreGState()
+        }
         CTFrameDraw(frame, context)
         drawHyphens(in: frame, chapter: chapter, context: context, theme: theme)
         drawImages(in: frame, context: context, images: images)
+    }
+
+    /// Подсветка найденного куска: прямоугольники по строкам, которые он задевает.
+    private func drawHighlight(_ range: NSRange, in frame: CTFrame, context: CGContext, theme: ReaderTheme) {
+        guard range.length > 0, let lines = CTFrameGetLines(frame) as? [CTLine], !lines.isEmpty else { return }
+        var origins = [CGPoint](repeating: .zero, count: lines.count)
+        CTFrameGetLineOrigins(frame, CFRange(location: 0, length: 0), &origins)
+        context.setFillColor(theme.searchHighlight)
+
+        for (index, line) in lines.enumerated() {
+            let lineRange = CTLineGetStringRange(line)
+            let start = max(range.location, Int(lineRange.location))
+            let end = min(range.location + range.length, Int(lineRange.location + lineRange.length))
+            guard start < end else { continue }
+
+            var ascent: CGFloat = 0
+            var descent: CGFloat = 0
+            CTLineGetTypographicBounds(line, &ascent, &descent, nil)
+            let left = CTLineGetOffsetForStringIndex(line, start, nil)
+            let right = CTLineGetOffsetForStringIndex(line, end, nil)
+            let rect = CGRect(
+                x: origins[index].x + min(left, right) - 1,
+                y: origins[index].y - descent,
+                width: abs(right - left) + 2,
+                height: ascent + descent
+            )
+            context.fill(rect)
+        }
     }
 
     /// CoreText разрывает строку по мягкому переносу, но сам дефис не рисует —

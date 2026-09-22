@@ -19,34 +19,49 @@ enum XHTMLNodeBuilder {
     /// а заворачивается в абзац.
     private static func blocks(in element: MarkupElement, baseDirectory: String, depth: Int) -> [DocumentNode] {
         var result: [DocumentNode] = []
-        var pendingInlines: [DocumentNode] = []
+        var paragraphs = InlineAccumulator()
 
         func flush() {
-            let text = pendingInlines.map(\.plainText).joined()
-            defer { pendingInlines.removeAll() }
-            guard !TextNormalizer.isBlank(text) else { return }
-            result.append(.block(.paragraph, attrs: NodeAttributes(style: Styles.paragraph()), children: pendingInlines))
+            for group in paragraphs.finish() {
+                result.append(.block(.paragraph, attrs: NodeAttributes(style: Styles.paragraph()), children: group))
+            }
         }
 
         for content in element.children {
             switch content {
             case .text(let string):
-                if !string.isEmpty { pendingInlines.append(.text(string)) }
+                paragraphs.addText(string)
+            case .element(let child) where child.name == "br":
+                paragraphs.lineBreak()
             case .element(let child) where blockTags.contains(child.name):
                 flush()
                 result.append(contentsOf: block(child, baseDirectory: baseDirectory, depth: depth))
             case .element(let child):
-                pendingInlines.append(contentsOf: inline(child, baseDirectory: baseDirectory))
+                paragraphs.add(inline(child, baseDirectory: baseDirectory))
             }
         }
         flush()
         return result
     }
 
+    /// Содержимое абзаца, разрезанное по `<br><br>`: так размечают абзацы
+    /// самодельные экспортёры (ficbook и компания) — вся глава одним `<div>`.
+    private static func paragraphGroups(in element: MarkupElement, baseDirectory: String) -> [[DocumentNode]] {
+        var paragraphs = InlineAccumulator()
+        for content in element.children {
+            switch content {
+            case .text(let string): paragraphs.addText(string)
+            case .element(let child) where child.name == "br": paragraphs.lineBreak()
+            case .element(let child): paragraphs.add(inline(child, baseDirectory: baseDirectory))
+            }
+        }
+        return paragraphs.finish()
+    }
+
     private static func block(_ element: MarkupElement, baseDirectory: String, depth: Int) -> [DocumentNode] {
         let id = element["id"]
         let classes = (element["class"] ?? "").lowercased()
-        let inlineStyle = Styles.parse(element["style"])
+        let inlineStyle = Styles.parse(element["style"], align: element["align"])
         let lang = element["lang"]
 
         func attributes(_ base: ComputedStyle) -> NodeAttributes {
@@ -66,8 +81,12 @@ enum XHTMLNodeBuilder {
             if classes.contains("verse") || classes.contains("stanza") {
                 return [.block(.verse, attrs: attributes(Styles.verse()), children: inlines(in: element, baseDirectory: baseDirectory))]
             }
-            return [.block(.paragraph, attrs: attributes(Styles.paragraph()),
-                           children: inlines(in: element, baseDirectory: baseDirectory))]
+            // Якорь достаётся первому абзацу, остальные — продолжение того же <p>.
+            return paragraphGroups(in: element, baseDirectory: baseDirectory).enumerated().map { index, group in
+                var attrs = attributes(Styles.paragraph())
+                if index > 0 { attrs.id = nil }
+                return .block(.paragraph, attrs: attrs, children: group)
+            }
 
         case "blockquote":
             let kind: BlockKind = classes.contains("epigraph") ? .epigraph : .blockquote
@@ -203,23 +222,21 @@ enum Styles {
         return style
     }
 
-    static func parse(_ declaration: String?) -> ComputedStyle? {
-        guard let declaration, !declaration.isEmpty else { return nil }
+    static func parse(_ declaration: String?, align: String? = nil) -> ComputedStyle? {
         var style = ComputedStyle()
         var touched = false
+        if let alignment = align.flatMap(Self.alignment) {
+            style.alignment = alignment
+            touched = true
+        }
+        guard let declaration, !declaration.isEmpty else { return touched ? style : nil }
         for chunk in declaration.split(separator: ";") {
             let parts = chunk.split(separator: ":", maxSplits: 1).map { $0.trimmed.lowercased() }
             guard parts.count == 2 else { continue }
             touched = true
             switch parts[0] {
             case "text-align":
-                switch parts[1] {
-                case "center": style.alignment = .center
-                case "right", "end": style.alignment = .trailing
-                case "left", "start": style.alignment = .leading
-                case "justify": style.alignment = .justified
-                default: break
-                }
+                if let alignment = Self.alignment(parts[1]) { style.alignment = alignment }
             case "font-style" where parts[1] == "italic" || parts[1] == "oblique":
                 style.italic = true
             case "font-weight":
@@ -239,6 +256,16 @@ enum Styles {
             }
         }
         return touched ? style : nil
+    }
+
+    static func alignment(_ value: String) -> TextAlignment? {
+        switch value.trimmed.lowercased() {
+        case "center": .center
+        case "right", "end": .trailing
+        case "left", "start": .leading
+        case "justify": .justified
+        default: nil
+        }
     }
 
     /// Инлайновый стиль перекрывает табличный только по тем полям, что реально заданы.
@@ -263,5 +290,90 @@ enum Styles {
         if value.hasSuffix("px") { return Double(value.dropLast(2).trimmed).map { $0 / 16 } }
         if value.hasSuffix("%") { return Double(value.dropLast().trimmed).map { $0 / 100 } }
         return Double(value)
+    }
+}
+
+/// Собирает инлайновый поток в абзацы. Один `<br>` — перевод строки внутри абзаца,
+/// два и больше подряд — граница абзаца. Ведущие пробелы и `&nbsp;` в начале абзаца
+/// выбрасываются: это самодельная красная строка, настоящую ставит вёрстка.
+struct InlineAccumulator {
+    private var groups: [[DocumentNode]] = []
+    private var current: [DocumentNode] = []
+    private var pendingBreaks = 0
+
+    mutating func addText(_ string: String) {
+        guard !string.isEmpty else { return }
+        // Пробелы и переводы строк между <br> ничего не значат.
+        if pendingBreaks > 0, Self.isIndentation(string) { return }
+        resolveBreaks()
+        current.append(.text(string))
+    }
+
+    mutating func add(_ nodes: [DocumentNode]) {
+        guard !nodes.isEmpty else { return }
+        resolveBreaks()
+        current.append(contentsOf: nodes)
+    }
+
+    mutating func lineBreak() {
+        pendingBreaks += 1
+    }
+
+    mutating func finish() -> [[DocumentNode]] {
+        endGroup()
+        defer { groups.removeAll() }
+        return groups
+    }
+
+    private mutating func resolveBreaks() {
+        defer { pendingBreaks = 0 }
+        if pendingBreaks >= 2 {
+            endGroup()
+        } else if pendingBreaks == 1, !current.isEmpty {
+            current.append(.text("\u{2028}"))
+        }
+    }
+
+    private mutating func endGroup() {
+        pendingBreaks = 0
+        let group = Self.trimLeading(current)
+        current.removeAll()
+        guard !TextNormalizer.isBlank(group.map(\.plainText).joined()) else { return }
+        groups.append(group)
+    }
+
+    static func isIndentation(_ string: String) -> Bool {
+        string.unicodeScalars.allSatisfy { indentation.contains($0) }
+    }
+
+    private static let indentation: Set<Unicode.Scalar> = [
+        " ", "\t", "\n", "\r", "\u{00A0}", "\u{2007}", "\u{202F}", "\u{3000}", "\u{2002}", "\u{2003}",
+    ]
+
+    private static func trimLeading(_ nodes: [DocumentNode]) -> [DocumentNode] {
+        var nodes = nodes
+        while let first = nodes.first {
+            switch first {
+            case .text(let string):
+                let trimmed = String(string.unicodeScalars.drop { indentation.contains($0) })
+                if trimmed.isEmpty {
+                    nodes.removeFirst()
+                    continue
+                }
+                nodes[0] = .text(trimmed)
+                return nodes
+            case .inline(let kind, let children):
+                let inner = trimLeading(children)
+                if inner.isEmpty {
+                    nodes.removeFirst()
+                    continue
+                }
+                nodes[0] = .inline(kind, children: inner)
+                return nodes
+            default:
+                return nodes
+            }
+        }
+        return nodes
     }
 }

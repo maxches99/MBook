@@ -1,0 +1,112 @@
+import CoreGraphics
+import Foundation
+import MBookDomain
+import MBookLibrary
+import MBookTypeset
+
+/// Разбор книги из консоли: метаданные, оглавление, главы, замеры вёрстки, поиск.
+/// Нужен, чтобы гонять реальные книги без симулятора (ROADMAP, M1).
+///
+///     swift run -c release mbook-dump book.epub [--typeset] [--search слово] [--chapter N]
+
+let arguments = Array(CommandLine.arguments.dropFirst())
+guard let path = arguments.first else {
+    print("usage: mbook-dump <book.epub|book.fb2> [--typeset] [--search query] [--chapter N]")
+    exit(2)
+}
+
+func value(after flag: String) -> String? {
+    guard let index = arguments.firstIndex(of: flag), index + 1 < arguments.count else { return nil }
+    return arguments[index + 1]
+}
+
+func measure<T>(_ body: () async throws -> T) async rethrows -> (T, Double) {
+    let start = DispatchTime.now().uptimeNanoseconds
+    let result = try await body()
+    return (result, Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000)
+}
+
+let url = URL(fileURLWithPath: path)
+let data = try Data(contentsOf: url)
+let format = try BookFormatDetector.detect(url: url, data: data)
+let (document, openMs) = try await measure { try await BookOpener.open(data: data, format: format).0 }
+
+let meta = document.metadata
+print("Формат:  \(format.rawValue), \(data.count / 1024) КБ, открыта за \(String(format: "%.0f", openMs)) мс")
+print("Название: \(meta.title)")
+print("Авторы:  \(meta.authors.joined(separator: ", "))")
+print("Язык:    \(meta.language ?? "—")   DRM: \(meta.isDRMProtected ? "да" : "нет")")
+print("Глав в spine: \(document.spine.count), пунктов оглавления: \(document.toc.count)")
+for entry in document.toc.prefix(8) {
+    print("  [\(entry.spineIndex)] \(entry.title)\(entry.anchor.map { " #\($0)" } ?? "")")
+}
+if document.toc.count > 8 { print("  … ещё \(document.toc.count - 8)") }
+
+// Колонка iPhone 17 с полями по умолчанию.
+let column = CGSize(width: 358, height: 760)
+let settings = ReaderSettings()
+
+if let chapterArgument = value(after: "--chapter"), let index = Int(chapterArgument) {
+    let node = try await document.content(of: document.spine[index])
+    let chapter = AttributedBuilder(settings: settings).build(.init(
+        node: node, spineIndex: index, columnWidth: column.width, columnHeight: column.height,
+        bookLanguage: meta.language
+    ))
+    let paragraphs = chapter.breaks.count
+    let longest = chapter.breaks.map(\.length).max() ?? 0
+    print("\nГлава \(index): \(chapter.plainLength) символов, абзацев \(paragraphs), самый длинный \(longest)")
+    let preview = chapter.attributed.string.replacingOccurrences(of: "\u{00AD}", with: "")
+    for (number, paragraph) in preview.split(separator: "\n").prefix(6).enumerated() {
+        print("  ¶\(number): \(paragraph.prefix(110))")
+    }
+}
+
+if arguments.contains("--typeset") {
+    print("\nВёрстка (колонка \(Int(column.width))×\(Int(column.height)), кегль \(Int(settings.fontSize))):")
+    var totalPages = 0
+    var worst: (index: Int, ms: Double) = (0, 0)
+    var totalMs = 0.0
+    for item in document.spine {
+        let service = TypesetService(document: document, settings: settings, columnSize: column)
+        let (chapter, ms) = try await measure { try await service.chapter(at: item.index) }
+        totalPages += chapter.pages.count
+        totalMs += ms
+        if ms > worst.ms { worst = (item.index, ms) }
+        let paragraphs = chapter.typeset.breaks.count
+        print(String(format: "  [%2d] %6d симв  %4d абз  %4d стр  %7.1f мс",
+                     item.index, chapter.typeset.plainLength, paragraphs, chapter.pages.count, ms))
+    }
+    print(String(format: "Итого: %d страниц, %.1f с, худшая глава [%d] %.0f мс",
+                 totalPages, totalMs / 1000, worst.index, worst.ms))
+}
+
+if let query = value(after: "--search") {
+    let service = BookSearchService(document: document, settings: settings)
+    let (hits, ms) = await measure { () async -> [SearchHit] in
+        var last: [SearchHit] = []
+        for await progress in await service.search(query) { last = progress.hits }
+        return last
+    }
+    print("\nПоиск «\(query)»: \(hits.count) совпадений за \(String(format: "%.0f", ms)) мс")
+    for hit in hits.prefix(5) {
+        print("  [\(hit.spineIndex)@\(hit.characterOffset)] \(hit.snippet)")
+    }
+}
+
+if arguments.contains("--profile") {
+    var parseMs = 0.0, buildMs = 0.0
+    var plain = settings
+    plain.hyphenation = false
+    for item in document.spine {
+        let (node, p) = try await measure { try await document.content(of: item) }
+        let (_, b) = await measure { () async -> TypesetChapter in
+            AttributedBuilder(settings: plain).build(.init(
+                node: node, spineIndex: item.index, columnWidth: column.width, columnHeight: column.height,
+                textOnly: true
+            ))
+        }
+        parseMs += p
+        buildMs += b
+    }
+    print(String(format: "\nПрофиль: разбор %.0f мс, сборка строки %.0f мс", parseMs, buildMs))
+}

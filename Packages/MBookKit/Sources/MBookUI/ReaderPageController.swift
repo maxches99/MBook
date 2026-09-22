@@ -13,6 +13,8 @@ public final class ReaderPageController: UIViewController {
 
     /// Тап по центру — показать/скрыть панели.
     public var onToggleChrome: (() -> Void)?
+    /// ⌘F с внешней клавиатуры.
+    public var onFind: (() -> Void)?
 
     public init(model: ReaderViewModel) {
         self.model = model
@@ -85,7 +87,8 @@ public final class ReaderPageController: UIViewController {
             page: page,
             images: chapter.images,
             theme: model.settings.theme,
-            insets: insets
+            insets: insets,
+            highlight: model.highlight
         )
     }
 
@@ -159,11 +162,13 @@ public final class ReaderPageController: UIViewController {
             UIKeyCommand(input: " ", modifierFlags: [], action: #selector(keyForward)),
             UIKeyCommand(input: UIKeyCommand.inputLeftArrow, modifierFlags: [], action: #selector(keyBack)),
             UIKeyCommand(input: UIKeyCommand.inputUpArrow, modifierFlags: [], action: #selector(keyBack)),
+            UIKeyCommand(input: "f", modifierFlags: .command, action: #selector(keyFind), discoverabilityTitle: "Поиск"),
         ]
     }
 
     @objc private func keyForward() { turn(forward: true) }
     @objc private func keyBack() { turn(forward: false) }
+    @objc private func keyFind() { onFind?() }
 
     /// VoiceOver листает страницы свайпом тремя пальцами.
     public override func accessibilityScroll(_ direction: UIAccessibilityScrollDirection) -> Bool {

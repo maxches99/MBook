@@ -24,6 +24,14 @@ public enum ReaderTheme: String, Sendable, Codable, CaseIterable {
         }
     }
 
+    /// Подсветка найденного: заметная, но не перекрывающая буквы.
+    public var searchHighlight: CGColor {
+        switch self {
+        case .light, .sepia: CGColor(red: 1.0, green: 0.85, blue: 0.3, alpha: 0.55)
+        case .dark, .black: CGColor(red: 0.35, green: 0.55, blue: 1.0, alpha: 0.45)
+        }
+    }
+
     public var isDarkContent: Bool { self == .dark || self == .black }
 
     public var title: String {

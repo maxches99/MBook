@@ -2,6 +2,7 @@ import Foundation
 import MBookDomain
 import Testing
 @testable import MBookFormatEPUB
+import MBookXML
 
 @Suite("EPUB")
 struct EPUBTests {
@@ -138,5 +139,55 @@ struct EPUBTests {
         default:
             return false
         }
+    }
+}
+
+@Suite("Самодельная разметка (ficbook и подобные)")
+struct HomebrewMarkupTests {
+    static func chapter(_ body: String) -> DocumentNode {
+        let root = MBookXML.XMLReader.parse("<html><body>\(body)</body></html>")
+        return XHTMLNodeBuilder.build(root.firstDescendant(named: "body")!, baseDirectory: "")
+    }
+
+    static func paragraphs(_ node: DocumentNode) -> [String] {
+        var result: [String] = []
+        func walk(_ node: DocumentNode) {
+            switch node {
+            case .block(.paragraph, _, let children):
+                result.append(children.map(\.plainText).joined())
+            case .block(_, _, let children), .inline(_, let children):
+                children.forEach(walk)
+            default: break
+            }
+        }
+        walk(node)
+        return result
+    }
+
+    @Test("Двойной <br> — граница абзаца, ведущие &nbsp; выбрасываются")
+    func doubleBreakSplitsParagraphs() {
+        let node = Self.chapter("""
+        <div>
+            &nbsp;&nbsp;&nbsp;Первый абзац с <i>курсивом</i>.<br />
+        <br />
+        &nbsp;&nbsp;&nbsp;Второй абзац.<br/>
+        <br/>
+        </div>
+        """)
+        #expect(Self.paragraphs(node) == ["Первый абзац с курсивом.", "Второй абзац."])
+    }
+
+    @Test("Одиночный <br> остаётся переводом строки внутри абзаца")
+    func singleBreakStaysInline() {
+        let node = Self.chapter("<p>Строка один<br/>строка два</p>")
+        #expect(Self.paragraphs(node) == ["Строка один\u{2028}строка два"])
+    }
+
+    @Test("align=\"center\" центрирует абзац")
+    func legacyAlignAttribute() {
+        let node = Self.chapter("<p align=\"center\" style=\"margin: 0;\">***</p>")
+        #expect(EPUBTests.find(node) { node in
+            if case .block(.paragraph, let attrs, _) = node { attrs.style.alignment == .center } else { false }
+        })
     }
 }

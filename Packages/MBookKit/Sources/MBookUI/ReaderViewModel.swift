@@ -24,6 +24,17 @@ public final class ReaderViewModel {
     public private(set) var toc: [TOCEntry] = []
     public private(set) var progression: Double = 0
 
+    /// Подсвеченный кусок текущей главы (совпадение из поиска), в координатах
+    /// строки вёрстки — вместе с мягкими переносами.
+    public private(set) var highlight: NSRange?
+    public private(set) var searchHits: [SearchHit] = []
+    public private(set) var isSearching = false
+    public private(set) var searchProgress: Double = 0
+    public private(set) var searchIsTruncated = false
+    public private(set) var searchQuery = ""
+    /// Номер результата, к которому перешли, — для кнопок «предыдущий/следующий».
+    public private(set) var currentHitIndex: Int?
+
     public var settings: ReaderSettings {
         didSet {
             guard settings != oldValue else { return }
@@ -38,6 +49,8 @@ public final class ReaderViewModel {
     private var characterTotals: [Int] = []
     private var totalCharacters: Int = 1
     private var saveTask: Task<Void, Never>?
+    private var searchTask: Task<Void, Never>?
+    private let search: BookSearchService
 
     public init(record: BookRecord, document: any BookDocument, store: LibraryStore, settings: ReaderSettings) {
         self.record = record
@@ -47,6 +60,7 @@ public final class ReaderViewModel {
         let initialColumn = CGSize(width: 320, height: 520)
         columnSize = initialColumn
         service = TypesetService(document: document, settings: settings, columnSize: initialColumn)
+        search = BookSearchService(document: document, settings: settings)
         toc = document.toc
 
         var running = 0
@@ -71,9 +85,7 @@ public final class ReaderViewModel {
         return "\(position.pageIndex + 1) / \(chapter.pages.count)"
     }
 
-    public var chapterTitle: String {
-        toc.last { $0.spineIndex <= position.spineIndex }?.title ?? record.title
-    }
+    public var chapterTitle: String { title(forSpineIndex: position.spineIndex) }
 
     // MARK: - Жизненный цикл
 
@@ -108,6 +120,7 @@ public final class ReaderViewModel {
     private func load(spineIndex: Int, restoring locator: ReadingLocator?, pageFromEnd: Bool = false) async {
         isLoading = true
         errorMessage = nil
+        highlight = nil
         do {
             let loaded = try await service.chapter(at: spineIndex)
             chapter = loaded
@@ -138,6 +151,7 @@ public final class ReaderViewModel {
         guard let chapter else { return false }
         if position.pageIndex + 1 < chapter.pages.count {
             position.pageIndex += 1
+            highlight = nil
             updateProgress()
             return true
         }
@@ -150,6 +164,7 @@ public final class ReaderViewModel {
     public func goToPreviousPage() async -> Bool {
         if position.pageIndex > 0 {
             position.pageIndex -= 1
+            highlight = nil
             updateProgress()
             return true
         }
@@ -169,15 +184,92 @@ public final class ReaderViewModel {
         }
     }
 
-    /// Перемотка слайдером: ищем главу по накопленным символам.
+    /// Перемотка слайдером: ищем главу по накопленным весам, а внутри главы
+    /// переходим по доле. Вес — не всегда символы (у EPUB до индексации это размер
+    /// файла), поэтому остаток в символы напрямую переводить нельзя.
     public func go(toProgression value: Double) async {
-        let target = Int(Double(totalCharacters) * min(max(value, 0), 1))
+        let target = Double(totalCharacters) * min(max(value, 0), 1)
         var spineIndex = 0
-        for (index, start) in characterTotals.enumerated() where start <= target { spineIndex = index }
-        let withinChapter = target - characterTotals[spineIndex]
-        await load(spineIndex: spineIndex, restoring: ReadingLocator(
-            spineIndex: spineIndex, characterOffset: max(0, withinChapter)
-        ))
+        for (index, start) in characterTotals.enumerated() where Double(start) <= target { spineIndex = index }
+        let weight = Double(max(document.spine[spineIndex].characterCount, 1))
+        let fraction = min(max((target - Double(characterTotals[spineIndex])) / weight, 0), 1)
+
+        await load(spineIndex: spineIndex, restoring: nil)
+        guard let chapter, !chapter.pages.isEmpty else { return }
+        let offset = Int(Double(chapter.typeset.length) * fraction)
+        position.pageIndex = max(0, Paginator.pageIndex(for: offset, in: chapter.pages))
+        updateProgress()
+    }
+
+    // MARK: - Поиск
+
+    /// Запуск поиска. Предыдущий отменяется: пока человек допечатывает запрос,
+    /// старый проход по книге уже не нужен.
+    public func runSearch(_ query: String) {
+        searchTask?.cancel()
+        searchQuery = query
+        let trimmed = query.trimmed
+        guard trimmed.count >= 2 else {
+            searchHits = []
+            isSearching = false
+            searchProgress = 0
+            return
+        }
+
+        isSearching = true
+        searchProgress = 0
+        searchHits = []
+        currentHitIndex = nil
+        searchTask = Task { [search] in
+            for await progress in await search.search(trimmed) {
+                guard !Task.isCancelled else { return }
+                searchHits = progress.hits
+                searchIsTruncated = progress.isTruncated
+                searchProgress = progress.totalChapters == 0
+                    ? 1
+                    : Double(progress.scannedChapters) / Double(progress.totalChapters)
+                if progress.isFinished { break }
+            }
+            isSearching = false
+        }
+    }
+
+    public func cancelSearch() {
+        searchTask?.cancel()
+        searchTask = nil
+        isSearching = false
+    }
+
+    public func clearSearch() {
+        cancelSearch()
+        searchQuery = ""
+        searchHits = []
+        searchProgress = 0
+        currentHitIndex = nil
+        highlight = nil
+    }
+
+    /// Переход к найденному: страница выбирается по смещению, совпадение подсвечивается.
+    public func go(to hit: SearchHit) async {
+        currentHitIndex = searchHits.firstIndex(of: hit)
+        await load(spineIndex: hit.spineIndex, restoring: hit.locator)
+        guard let chapter else { return }
+        let start = chapter.typeset.index(forPlainOffset: hit.characterOffset)
+        let end = chapter.typeset.index(forPlainOffset: hit.characterOffset + hit.length)
+        position.pageIndex = max(0, Paginator.pageIndex(for: start, in: chapter.pages))
+        highlight = NSRange(location: start, length: max(end - start, 1))
+        updateProgress()
+    }
+
+    public func goToAdjacentHit(forward: Bool) async {
+        guard let current = currentHitIndex, !searchHits.isEmpty else { return }
+        let next = forward ? current + 1 : current - 1
+        guard searchHits.indices.contains(next) else { return }
+        await go(to: searchHits[next])
+    }
+
+    public func title(forSpineIndex index: Int) -> String {
+        toc.last { $0.spineIndex <= index }?.title ?? record.title
     }
 
     // MARK: - Прогресс

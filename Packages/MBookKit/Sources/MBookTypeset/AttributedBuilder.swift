@@ -78,6 +78,9 @@ public final class TypesetChapter: @unchecked Sendable {
 }
 
 public let imageAttributeName = NSAttributedString.Key("MBookImage")
+/// Подпись картинки для VoiceOver: в текст страницы она не попадает, чтобы не
+/// сдвигать смещения, но озвучить её надо.
+public let imageAltAttributeName = NSAttributedString.Key("MBookImageAlt")
 
 public struct AttributedBuilder {
     public struct Input: Sendable {
@@ -87,6 +90,9 @@ public struct AttributedBuilder {
         public var columnHeight: Double
         public var imageSizes: [String: CGSize]
         public var bookLanguage: String?
+        /// Только текст, без шрифтов и стилей абзацев: для поиска. Строка получается
+        /// та же самая символ в символ — меняются лишь атрибуты.
+        public var textOnly: Bool
 
         public init(
             node: DocumentNode,
@@ -94,7 +100,8 @@ public struct AttributedBuilder {
             columnWidth: Double,
             columnHeight: Double,
             imageSizes: [String: CGSize] = [:],
-            bookLanguage: String? = nil
+            bookLanguage: String? = nil,
+            textOnly: Bool = false
         ) {
             self.node = node
             self.spineIndex = spineIndex
@@ -102,6 +109,7 @@ public struct AttributedBuilder {
             self.columnHeight = columnHeight
             self.imageSizes = imageSizes
             self.bookLanguage = bookLanguage
+            self.textOnly = textOnly
         }
     }
 
@@ -282,30 +290,33 @@ public struct AttributedBuilder {
 
     fileprivate func emitImage(_ ref: ResourceRef, alt: String?, context: Context, state: inout State) {
         state.flushParagraph(context: context, builder: self)
-        guard let size = state.input.imageSizes[ref.identifier], size.width > 0, size.height > 0 else {
-            guard let alt, !alt.isEmpty else { return }
-            var altContext = context
-            altContext.italic = true
-            altContext.alignment = .center
-            state.append(text: alt, context: altContext, builder: self)
-            state.flushParagraph(context: altContext, builder: self)
-            return
-        }
 
-        // Картинка вписывается в колонку; высокая уезжает на свою страницу целиком.
-        let maxWidth = state.input.columnWidth
-        let maxHeight = state.input.columnHeight * 0.92
-        let scale = min(maxWidth / size.width, maxHeight / size.height, 1)
-        let placed = CGSize(width: size.width * scale, height: size.height * scale)
+        // Картинка — всегда ровно один символ-заполнитель, даже если ресурс не
+        // прочитался. Иначе длина главы зависела бы от того, удалось ли загрузить
+        // файл, и поиск с позицией чтения разъезжались бы с отрисовкой.
+        let placed: CGSize
+        if let size = state.input.imageSizes[ref.identifier], size.width > 0, size.height > 0 {
+            let maxWidth = state.input.columnWidth
+            let maxHeight = state.input.columnHeight * 0.92
+            let scale = min(maxWidth / size.width, maxHeight / size.height, 1)
+            placed = CGSize(width: size.width * scale, height: size.height * scale)
+        } else {
+            placed = .zero
+        }
 
         var imageContext = context
         imageContext.alignment = .center
         imageContext.atomic = true
         imageContext.tightLines = true
         imageContext.firstLineIndent = 0
-        imageContext.spaceBefore = 0.5
-        imageContext.spaceAfter = 0.5
-        state.appendImage(ImagePlacement(reference: ref, size: placed), context: imageContext, builder: self)
+        imageContext.spaceBefore = placed == .zero ? 0 : 0.5
+        imageContext.spaceAfter = placed == .zero ? 0 : 0.5
+        state.appendImage(
+            ImagePlacement(reference: ref, size: placed),
+            accessibilityLabel: alt,
+            context: imageContext,
+            builder: self
+        )
         state.flushParagraph(context: imageContext, builder: self)
     }
 
@@ -468,10 +479,18 @@ public struct AttributedBuilder {
             let hyphenated = builder.allowsHyphenation(context)
                 ? builder.hyphenate(piece, language: context.lang)
                 : piece
-            paragraph.append(NSAttributedString(string: hyphenated, attributes: builder.attributes(for: context)))
+            paragraph.append(NSAttributedString(
+                string: hyphenated,
+                attributes: input.textOnly ? [:] : builder.attributes(for: context)
+            ))
         }
 
-        mutating func appendImage(_ placement: ImagePlacement, context: Context, builder: AttributedBuilder) {
+        mutating func appendImage(
+            _ placement: ImagePlacement,
+            accessibilityLabel: String?,
+            context: Context,
+            builder: AttributedBuilder
+        ) {
             let callbacks = CTRunDelegateCallbacks(
                 version: kCTRunDelegateCurrentVersion,
                 dealloc: { pointer in pointer.deallocate() },
@@ -490,6 +509,9 @@ public struct AttributedBuilder {
             var attributes = builder.attributes(for: context)
             attributes[NSAttributedString.Key(kCTRunDelegateAttributeName as String)] = delegate
             attributes[imageAttributeName] = placement.reference.identifier
+            if let accessibilityLabel, !accessibilityLabel.isEmpty {
+                attributes[imageAltAttributeName] = accessibilityLabel
+            }
             paragraphImage = placement
             paragraph.append(NSAttributedString(string: "\u{FFFC}", attributes: attributes))
         }
@@ -497,18 +519,29 @@ public struct AttributedBuilder {
         mutating func flushParagraph(context: Context, builder: AttributedBuilder) {
             guard paragraph.length > 0 else { return }
             let location = string.length
-            let style = builder.paragraphStyle(for: context)
-            paragraph.addAttribute(
-                NSAttributedString.Key(kCTParagraphStyleAttributeName as String),
-                value: style,
-                range: NSRange(location: 0, length: paragraph.length)
-            )
+            // Строка перед ручным переводом (<br>) при выключке по формату растягивается
+            // на всю ширину — вразрядку. Такой абзац — адрес, письмо, стих: ровняем влево.
+            var context = context
+            if paragraph.string.contains("\u{2028}"),
+               context.alignment == .justified || (context.alignment == .inherited && settings.justified) {
+                context.alignment = .leading
+            }
+            if !input.textOnly {
+                paragraph.addAttribute(
+                    NSAttributedString.Key(kCTParagraphStyleAttributeName as String),
+                    value: builder.paragraphStyle(for: context),
+                    range: NSRange(location: 0, length: paragraph.length)
+                )
+            }
             if let placement = paragraphImage {
                 images[location] = placement
                 paragraphImage = nil
             }
             string.append(paragraph)
-            string.append(NSAttributedString(string: "\n", attributes: builder.attributes(for: context)))
+            string.append(NSAttributedString(
+                string: "\n",
+                attributes: input.textOnly ? [:] : builder.attributes(for: context)
+            ))
             breaks.append(BlockBreak(
                 location: location,
                 length: string.length - location,

@@ -10,6 +10,7 @@ public struct ReaderScene: View {
     @State private var showsChrome = false
     @State private var showsTOC = false
     @State private var showsTypography = false
+    @State private var showsSearch = false
     @State private var sliderValue: Double = 0
     @State private var isDraggingSlider = false
     @Environment(\.dismiss) private var dismiss
@@ -27,9 +28,11 @@ public struct ReaderScene: View {
         ZStack {
             Color(cgColor: model.settings.theme.background).ignoresSafeArea()
 
-            PageHostView(model: model) {
-                withAnimation(.easeOut(duration: 0.18)) { showsChrome.toggle() }
-            }
+            PageHostView(
+                model: model,
+                onToggleChrome: { withAnimation(.easeOut(duration: 0.18)) { showsChrome.toggle() } },
+                onFind: { showsSearch = true }
+            )
             .ignoresSafeArea()
 
             if let message = model.errorMessage {
@@ -38,6 +41,8 @@ public struct ReaderScene: View {
 
             if showsChrome {
                 chrome
+            } else if model.currentHitIndex != nil, !model.searchHits.isEmpty {
+                searchNavigator
             }
         }
         .statusBarHidden(!showsChrome)
@@ -48,6 +53,16 @@ public struct ReaderScene: View {
                 showsTOC = false
                 Task { await model.go(to: entry) }
             }
+            .preferredColorScheme(model.settings.theme.isDarkContent ? .dark : .light)
+        }
+        .sheet(isPresented: $showsSearch) {
+            SearchView(model: model) { hit in
+                showsSearch = false
+                withAnimation(.easeOut(duration: 0.18)) { showsChrome = false }
+                Task { await model.go(to: hit) }
+            }
+            .presentationDetents([.medium, .large])
+            .preferredColorScheme(model.settings.theme.isDarkContent ? .dark : .light)
         }
         .sheet(isPresented: $showsTypography) {
             TypographyView(settings: Binding(
@@ -55,6 +70,7 @@ public struct ReaderScene: View {
                 set: { settingsStore.settings = $0 }
             ))
             .presentationDetents([.medium, .large])
+            .preferredColorScheme(model.settings.theme.isDarkContent ? .dark : .light)
         }
         .onChange(of: settingsStore.settings) { _, new in model.settings = new }
         .onChange(of: model.progression) { _, new in
@@ -79,6 +95,8 @@ public struct ReaderScene: View {
                     Text(model.chapterTitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer()
+                Button { showsSearch = true } label: { Image(systemName: "magnifyingglass") }
+                    .accessibilityLabel("Поиск по книге")
                 Button { showsTOC = true } label: { Image(systemName: "list.bullet") }
                 Button { showsTypography = true } label: { Image(systemName: "textformat.size") }
             }
@@ -111,15 +129,58 @@ public struct ReaderScene: View {
         }
         .transition(.opacity)
     }
+
+    /// Плашка «‹ 3 из 17 ›» поверх страницы после перехода к найденному.
+    private var searchNavigator: some View {
+        VStack {
+            Spacer()
+            HStack(spacing: 16) {
+                Button {
+                    Task { await model.goToAdjacentHit(forward: false) }
+                } label: {
+                    Image(systemName: "chevron.left")
+                }
+                .disabled((model.currentHitIndex ?? 0) == 0)
+                .accessibilityLabel("Предыдущее совпадение")
+
+                Button { showsSearch = true } label: {
+                    Text("\((model.currentHitIndex ?? 0) + 1) из \(model.searchHits.count)\(model.searchIsTruncated ? "+" : "")")
+                        .monospacedDigit()
+                }
+                .accessibilityLabel("Результаты поиска")
+
+                Button {
+                    Task { await model.goToAdjacentHit(forward: true) }
+                } label: {
+                    Image(systemName: "chevron.right")
+                }
+                .disabled((model.currentHitIndex ?? 0) >= model.searchHits.count - 1)
+                .accessibilityLabel("Следующее совпадение")
+
+                Divider().frame(height: 18)
+
+                Button { model.clearSearch() } label: { Image(systemName: "xmark") }
+                    .accessibilityLabel("Закрыть поиск")
+            }
+            .font(.subheadline.weight(.medium))
+            .padding(.horizontal, 18)
+            .padding(.vertical, 10)
+            .background(.regularMaterial, in: Capsule())
+            .padding(.bottom, 24)
+        }
+        .transition(.opacity)
+    }
 }
 
 struct PageHostView: UIViewControllerRepresentable {
     let model: ReaderViewModel
     let onToggleChrome: () -> Void
+    let onFind: () -> Void
 
     func makeUIViewController(context: Context) -> ReaderPageController {
         let controller = ReaderPageController(model: model)
         controller.onToggleChrome = onToggleChrome
+        controller.onFind = onFind
         return controller
     }
 
@@ -128,6 +189,7 @@ struct PageHostView: UIViewControllerRepresentable {
         _ = model.position
         _ = model.settings
         _ = model.isLoading
+        _ = model.highlight
         controller.refresh()
     }
 }
@@ -141,6 +203,7 @@ struct TOCView: View {
 
     var body: some View {
         NavigationStack {
+            ScrollViewReader { proxy in
             List {
                 ForEach(flatten(entries), id: \.id) { entry in
                     Button {
@@ -157,6 +220,13 @@ struct TOCView: View {
                         }
                     }
                 }
+            }
+            // В длинном оглавлении текущая глава не должна искаться вручную.
+            .onAppear {
+                if let current = flatten(entries).last(where: { $0.spineIndex <= currentSpineIndex }) {
+                    proxy.scrollTo(current.id, anchor: .center)
+                }
+            }
             }
             .navigationTitle("Оглавление")
             .navigationBarTitleDisplayMode(.inline)

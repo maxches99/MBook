@@ -161,9 +161,9 @@ public enum BookFormatDetector {
     }
 }
 
-enum BookOpener {
+public enum BookOpener {
     /// Открывает книгу и заодно отдаёт обложку — она нужна библиотеке при импорте.
-    static func open(data: Data, format: BookFormat) async throws -> (any BookDocument, Data?) {
+    public static func open(data: Data, format: BookFormat) async throws -> (any BookDocument, Data?) {
         switch format {
         case .epub:
             let document = try EPUBDocument(data: data)

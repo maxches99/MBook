@@ -12,6 +12,7 @@ final class PageView: UIView {
         let images: [String: CGImage]
         let theme: ReaderTheme
         let insets: UIEdgeInsets
+        let highlight: NSRange?
     }
 
     private let renderer = PageRenderer()
@@ -67,7 +68,8 @@ final class PageView: UIView {
             in: context,
             columnSize: column,
             theme: content.theme,
-            images: content.images
+            images: content.images,
+            highlight: content.highlight
         )
     }
 
@@ -78,10 +80,19 @@ final class PageView: UIView {
             accessibilityLabel = nil
             return
         }
-        let text = (content.chapter.attributed.string as NSString)
+        var text = (content.chapter.attributed.string as NSString)
             .substring(with: content.page.range)
             .replacingOccurrences(of: "\u{00AD}", with: "")
-        accessibilityLabel = text
+
+        // Картинка в тексте — один символ-заполнитель: подменяем его подписью,
+        // иначе VoiceOver прочитает страницу с пропуском.
+        content.chapter.attributed.enumerateAttribute(
+            imageAltAttributeName, in: content.page.range
+        ) { value, _, _ in
+            guard let alt = value as? String else { return }
+            text = text.replacingOccurrences(of: "\u{FFFC}", with: alt, options: [], range: nil)
+        }
+        accessibilityLabel = text.replacingOccurrences(of: "\u{FFFC}", with: " ")
     }
 }
 #endif

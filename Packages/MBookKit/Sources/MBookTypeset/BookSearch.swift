@@ -1,0 +1,90 @@
+import Foundation
+import MBookDomain
+
+/// Найденное вхождение. Смещение — в символах нормализованного текста главы,
+/// то есть ровно в тех же единицах, что и `ReadingLocator.characterOffset`.
+public struct SearchHit: Sendable, Hashable, Identifiable {
+    public let spineIndex: Int
+    public let characterOffset: Int
+    public let length: Int
+    public let snippet: String
+    /// Диапазон совпадения внутри `snippet` — для подсветки в списке.
+    public let highlight: NSRange
+
+    public var id: String { "\(spineIndex):\(characterOffset)" }
+
+    public var locator: ReadingLocator {
+        ReadingLocator(spineIndex: spineIndex, characterOffset: characterOffset)
+    }
+}
+
+/// Сам поиск: чистая функция над текстом главы. Индекса нет и не будет —
+/// на книге в 3 млн символов линейный проход занимает десятки миллисекунд,
+/// а индекс пришлось бы инвалидировать при каждой правке парсера (ARCHITECTURE §6).
+public enum BookSearch {
+    /// Регистр и диакритика игнорируются: «ё» находится по «е», «Мороз» по «мороз».
+    static let options: NSString.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
+
+    static let snippetRadius = 44
+
+    public static func hits(
+        in text: String, query: String, spineIndex: Int, limit: Int = .max
+    ) -> [SearchHit] {
+        let needle = query.trimmed
+        guard needle.count >= 2, limit > 0 else { return [] }
+
+        let haystack = text as NSString
+        var results: [SearchHit] = []
+        var searchStart = 0
+
+        while searchStart < haystack.length, results.count < limit {
+            let remaining = NSRange(location: searchStart, length: haystack.length - searchStart)
+            let found = haystack.range(of: needle, options: options, range: remaining)
+            guard found.location != NSNotFound else { break }
+
+            let fragment = snippet(for: found, in: haystack)
+            results.append(SearchHit(
+                spineIndex: spineIndex,
+                characterOffset: found.location,
+                length: found.length,
+                snippet: fragment.text,
+                highlight: fragment.highlight
+            ))
+            searchStart = found.location + max(found.length, 1)
+        }
+        return results
+    }
+
+    /// Кусок текста вокруг совпадения, обрезанный по границам слов.
+    static func snippet(for match: NSRange, in haystack: NSString) -> (text: String, highlight: NSRange) {
+        let start = max(0, match.location - snippetRadius)
+        let end = min(haystack.length, match.location + match.length + snippetRadius)
+        var range = NSRange(location: start, length: end - start)
+
+        if start > 0, let wordStart = boundary(after: start, in: haystack, limit: match.location) {
+            range = NSRange(location: wordStart, length: range.location + range.length - wordStart)
+        }
+        var text = haystack.substring(with: range)
+        var highlight = NSRange(location: match.location - range.location, length: match.length)
+
+        if range.location > 0 {
+            text = "…" + text
+            highlight.location += 1
+        }
+        if range.location + range.length < haystack.length {
+            text += "…"
+        }
+        return (text.replacingOccurrences(of: "\n", with: " "), highlight)
+    }
+
+    /// Ближайшее начало слова после позиции — чтобы фрагмент не начинался с обрывка.
+    private static func boundary(after location: Int, in haystack: NSString, limit: Int) -> Int? {
+        var index = location
+        while index < limit {
+            let character = haystack.character(at: index)
+            if character == 0x20 || character == 0x0A { return index + 1 }
+            index += 1
+        }
+        return nil
+    }
+}
