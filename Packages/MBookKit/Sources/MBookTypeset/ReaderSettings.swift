@@ -54,12 +54,43 @@ public enum ReaderTheme: String, Sendable, Codable, CaseIterable {
 }
 
 public enum PageTransition: String, Sendable, Codable, CaseIterable {
-    case slide, none
+    case slide, cover, curl, fade, none
 
     public var title: String {
         switch self {
         case .slide: "Сдвиг"
+        case .cover: "Наложение"
+        case .curl: "Загиб"
+        case .fade: "Растворение"
         case .none: "Без анимации"
+        }
+    }
+
+    public var symbol: String {
+        switch self {
+        case .slide: "arrow.left.and.right"
+        case .cover: "square.stack"
+        case .curl: "book.pages"
+        case .fade: "circle.lefthalf.filled"
+        case .none: "bolt"
+        }
+    }
+}
+
+/// Что делают тапы по краям страницы.
+public enum TapZones: String, Sendable, Codable, CaseIterable {
+    /// Слева — назад, справа — вперёд. Как в бумажной книге.
+    case leftBackRightForward
+    /// Оба края — вперёд: для чтения одной рукой; назад — свайпом.
+    case bothForward
+    /// Тапы не листают, только свайпы.
+    case off
+
+    public var title: String {
+        switch self {
+        case .leftBackRightForward: "Слева назад, справа вперёд"
+        case .bothForward: "Оба края — вперёд"
+        case .off: "Только свайпы"
         }
     }
 }
@@ -77,6 +108,10 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
     public var respectBookStyles: Bool
     public var theme: ReaderTheme
     public var transition: PageTransition
+    public var tapZones: TapZones
+    public var swipeToTurn: Bool
+    /// Длительность анимации листания, секунды.
+    public var transitionDuration: Double
 
     public init(
         fontFamily: String = "Georgia",
@@ -88,7 +123,10 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
         hyphenation: Bool = true,
         respectBookStyles: Bool = true,
         theme: ReaderTheme = .light,
-        transition: PageTransition = .slide
+        transition: PageTransition = .slide,
+        tapZones: TapZones = .leftBackRightForward,
+        swipeToTurn: Bool = true,
+        transitionDuration: Double = 0.25
     ) {
         self.fontFamily = fontFamily
         self.fontSize = fontSize
@@ -100,7 +138,61 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
         self.respectBookStyles = respectBookStyles
         self.theme = theme
         self.transition = transition
+        self.tapZones = tapZones
+        self.swipeToTurn = swipeToTurn
+        self.transitionDuration = transitionDuration
     }
+
+    /// Поля, которые решают, как текст ляжет на страницы. Тема, листание и зоны
+    /// тапов сюда не входят: их смена не должна пересобирать главу.
+    public struct Layout: Hashable, Sendable {
+        let fontFamily: String
+        let fontSize: Double
+        let lineHeightMultiple: Double
+        let horizontalMargin: Double
+        let verticalMargin: Double
+        let justified: Bool
+        let hyphenation: Bool
+        let respectBookStyles: Bool
+    }
+
+    public var layout: Layout {
+        Layout(
+            fontFamily: fontFamily, fontSize: fontSize, lineHeightMultiple: lineHeightMultiple,
+            horizontalMargin: horizontalMargin, verticalMargin: verticalMargin,
+            justified: justified, hyphenation: hyphenation, respectBookStyles: respectBookStyles
+        )
+    }
+
+    // Новые поля добавляются в сохранённые настройки без потерь: отсутствующий
+    // ключ — значение по умолчанию, а не сброс всех настроек пользователя.
+    private enum CodingKeys: String, CodingKey {
+        case fontFamily, fontSize, lineHeightMultiple, horizontalMargin, verticalMargin
+        case justified, hyphenation, respectBookStyles, theme, transition
+        case tapZones, swipeToTurn, transitionDuration
+    }
+
+    public init(from decoder: Decoder) throws {
+        let defaults = ReaderSettings()
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        fontFamily = try c.decodeIfPresent(String.self, forKey: .fontFamily) ?? defaults.fontFamily
+        fontSize = try c.decodeIfPresent(Double.self, forKey: .fontSize) ?? defaults.fontSize
+        lineHeightMultiple = try c.decodeIfPresent(Double.self, forKey: .lineHeightMultiple) ?? defaults.lineHeightMultiple
+        horizontalMargin = try c.decodeIfPresent(Double.self, forKey: .horizontalMargin) ?? defaults.horizontalMargin
+        verticalMargin = try c.decodeIfPresent(Double.self, forKey: .verticalMargin) ?? defaults.verticalMargin
+        justified = try c.decodeIfPresent(Bool.self, forKey: .justified) ?? defaults.justified
+        hyphenation = try c.decodeIfPresent(Bool.self, forKey: .hyphenation) ?? defaults.hyphenation
+        respectBookStyles = try c.decodeIfPresent(Bool.self, forKey: .respectBookStyles) ?? defaults.respectBookStyles
+        theme = (try? c.decodeIfPresent(ReaderTheme.self, forKey: .theme)) ?? defaults.theme
+        transition = (try? c.decodeIfPresent(PageTransition.self, forKey: .transition)) ?? defaults.transition
+        tapZones = (try? c.decodeIfPresent(TapZones.self, forKey: .tapZones)) ?? defaults.tapZones
+        swipeToTurn = try c.decodeIfPresent(Bool.self, forKey: .swipeToTurn) ?? defaults.swipeToTurn
+        transitionDuration = try c.decodeIfPresent(Double.self, forKey: .transitionDuration) ?? defaults.transitionDuration
+    }
+
+    /// Версия вёрстки: меняется вместе с парсерами и сборкой строки — всё, что
+    /// сдвигает разбивку, должно делать старый кэш пагинации недействительным.
+    public static let engineVersion = 3
 
     public static let availableFonts = ["Georgia", "Palatino", "Charter", "Times New Roman", "Helvetica Neue", "Menlo"]
 
@@ -110,7 +202,7 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
             fontFamily, String(format: "%.1f", fontSize), String(format: "%.2f", lineHeightMultiple),
             String(format: "%.0f", columnSize.width), String(format: "%.0f", columnSize.height),
             justified ? "j" : "l", hyphenation ? "h" : "-", respectBookStyles ? "s" : "-",
-            "engine1",
+            "engine\(Self.engineVersion)",
         ]
         return parts.joined(separator: "|")
     }

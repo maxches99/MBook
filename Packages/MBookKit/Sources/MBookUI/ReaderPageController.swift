@@ -23,7 +23,6 @@ public final class ReaderPageController: UIViewController {
     var editMenu: UIEditMenuInteraction?
     /// Для какой цитаты открыто меню (nil — меню нового выделения).
     var menuHighlight: Highlight?
-    let bookmarkRibbon = UIImageView(image: UIImage(systemName: "bookmark.fill"))
     private var longPress: UILongPressGestureRecognizer?
     private var swipes: [UISwipeGestureRecognizer] = []
 
@@ -31,6 +30,8 @@ public final class ReaderPageController: UIViewController {
     public var onToggleChrome: (() -> Void)?
     /// ⌘F с внешней клавиатуры.
     public var onFind: (() -> Void)?
+    /// Страница сменилась (после анимации) — SwiftUI обновляет подвал.
+    public var onPageChange: (() -> Void)?
 
     public init(model: ReaderViewModel) {
         self.model = model
@@ -69,11 +70,6 @@ public final class ReaderPageController: UIViewController {
         tap.require(toFail: press)
 
         setUpSelection()
-
-        bookmarkRibbon.contentMode = .scaleAspectFit
-        bookmarkRibbon.isHidden = true
-        bookmarkRibbon.isAccessibilityElement = false
-        view.addSubview(bookmarkRibbon)
     }
 
     public override func viewDidLayoutSubviews() {
@@ -85,14 +81,14 @@ public final class ReaderPageController: UIViewController {
         }
     }
 
+    /// Сверху и снизу — поля под шапку и подвал (ReaderLayout), сбоку — поля из настроек.
     private var insets: UIEdgeInsets {
         let horizontal = model.settings.horizontalMargin
-        let vertical = model.settings.verticalMargin
         let safe = view.safeAreaInsets
         return UIEdgeInsets(
-            top: safe.top + vertical,
+            top: safe.top + ReaderLayout.headerHeight,
             left: max(safe.left, horizontal),
-            bottom: safe.bottom + vertical,
+            bottom: safe.bottom + ReaderLayout.footerHeight,
             right: max(safe.right, horizontal)
         )
     }
@@ -106,11 +102,12 @@ public final class ReaderPageController: UIViewController {
 
     /// Перерисовать текущую страницу без анимации.
     public func refresh() {
+        for swipe in swipes { swipe.isEnabled = model.settings.swipeToTurn }
         guard let content = content() else { return }
         front.content = content
         view.backgroundColor = UIColor(cgColor: content.theme.background)
         updateFootnoteActions()
-        updateBookmarkRibbon()
+        updateBookmarkAction()
         layoutSelectionHandles()
     }
 
@@ -136,19 +133,9 @@ public final class ReaderPageController: UIViewController {
         )
     }
 
-    /// Ленточка в правом верхнем углу — на странице есть закладка.
-    private func updateBookmarkRibbon() {
+    /// Закладка для VoiceOver — действием ротора на странице.
+    private func updateBookmarkAction() {
         let marked = model.isCurrentPageBookmarked
-        bookmarkRibbon.isHidden = !marked
-        view.bringSubviewToFront(bookmarkRibbon)
-        bookmarkRibbon.tintColor = UIColor(cgColor: model.settings.theme.link)
-        let size = CGSize(width: 18, height: 26)
-        bookmarkRibbon.frame = CGRect(
-            x: view.bounds.width - insets.right - size.width + 4,
-            y: view.safeAreaInsets.top,
-            width: size.width,
-            height: size.height
-        )
         front.accessibilityCustomActions = (front.accessibilityCustomActions ?? [])
             .filter { !$0.name.contains("закладк") }
             + [UIAccessibilityCustomAction(name: marked ? "Убрать закладку" : "Добавить закладку") { [weak self] _ in
@@ -183,11 +170,16 @@ public final class ReaderPageController: UIViewController {
             return
         }
         let x = gesture.location(in: view).x
-        if x < view.bounds.width * 0.3 {
-            turn(forward: false)
-        } else if x > view.bounds.width * 0.7 {
+        let isLeft = x < view.bounds.width * 0.3
+        let isRight = x > view.bounds.width * 0.7
+        switch model.settings.tapZones {
+        case _ where !isLeft && !isRight:
+            onToggleChrome?()
+        case .leftBackRightForward:
+            turn(forward: isRight)
+        case .bothForward:
             turn(forward: true)
-        } else {
+        case .off:
             onToggleChrome?()
         }
     }
@@ -211,33 +203,98 @@ public final class ReaderPageController: UIViewController {
             isTurning = false
             return
         }
-        let animated = model.settings.transition == .slide && !UIAccessibility.isReduceMotionEnabled
-        guard animated else {
-            front.content = content
-            isTurning = false
-            return
-        }
+        var transition = model.settings.transition
+        // «Уменьшение движения»: вместо сдвигов и загиба — мягкое растворение.
+        if UIAccessibility.isReduceMotionEnabled, transition != .none { transition = .fade }
+        let duration = model.settings.transitionDuration
+        let width = view.bounds.width
 
-        // Новая страница въезжает, старая уезжает: два слоя, сдвиг трансформом.
         back.frame = view.bounds
         back.content = content
-        back.isHidden = false
-        let width = view.bounds.width
-        back.transform = CGAffineTransform(translationX: forward ? width : -width, y: 0)
-        view.bringSubviewToFront(back)
+        back.transform = .identity
+        back.alpha = 1
+        front.transform = .identity
 
-        UIView.animate(withDuration: 0.22, delay: 0, options: [.curveEaseOut]) {
-            self.back.transform = .identity
-            self.front.transform = CGAffineTransform(translationX: forward ? -width * 0.3 : width * 0.3, y: 0)
-        } completion: { _ in
-            self.front.transform = .identity
-            self.front.isHidden = true
-            swap(&self.front, &self.back)
-            self.front.isHidden = false
-            self.back.isHidden = true
-            self.isTurning = false
-            self.updateFootnoteActions()
+        switch transition {
+        case .none:
+            front.content = content
+            finishTurn(swapped: false)
+
+        case .slide:
+            // Новая страница въезжает, старая уезжает следом, чуть медленнее.
+            back.isHidden = false
+            back.transform = CGAffineTransform(translationX: forward ? width : -width, y: 0)
+            view.bringSubviewToFront(back)
+            UIView.animate(withDuration: duration, delay: 0, options: [.curveEaseOut]) {
+                self.back.transform = .identity
+                self.front.transform = CGAffineTransform(translationX: forward ? -width * 0.3 : width * 0.3, y: 0)
+            } completion: { _ in self.finishTurn(swapped: true) }
+
+        case .cover:
+            // Как стопка листов: вперёд — новый лист наезжает сверху, назад —
+            // верхний лист уезжает и открывает предыдущий. Тень выдаёт край листа.
+            back.isHidden = false
+            if forward {
+                back.transform = CGAffineTransform(translationX: width, y: 0)
+                view.bringSubviewToFront(back)
+                setEdgeShadow(on: back, visible: true)
+                UIView.animate(withDuration: duration, delay: 0, options: [.curveEaseOut]) {
+                    self.back.transform = .identity
+                } completion: { _ in
+                    self.setEdgeShadow(on: self.back, visible: false)
+                    self.finishTurn(swapped: true)
+                }
+            } else {
+                view.insertSubview(back, belowSubview: front)
+                setEdgeShadow(on: front, visible: true)
+                UIView.animate(withDuration: duration, delay: 0, options: [.curveEaseOut]) {
+                    self.front.transform = CGAffineTransform(translationX: width, y: 0)
+                } completion: { _ in
+                    self.setEdgeShadow(on: self.front, visible: false)
+                    self.finishTurn(swapped: true)
+                }
+            }
+
+        case .curl:
+            back.isHidden = true
+            view.bringSubviewToFront(back)
+            UIView.transition(
+                from: front, to: back,
+                duration: max(duration, 0.35),
+                options: [forward ? .transitionCurlUp : .transitionCurlDown, .showHideTransitionViews]
+            ) { _ in self.finishTurn(swapped: true) }
+
+        case .fade:
+            back.isHidden = false
+            back.alpha = 0
+            view.bringSubviewToFront(back)
+            UIView.animate(withDuration: duration, delay: 0, options: [.curveEaseInOut]) {
+                self.back.alpha = 1
+            } completion: { _ in self.finishTurn(swapped: true) }
         }
+    }
+
+    private func finishTurn(swapped: Bool) {
+        if swapped {
+            front.transform = .identity
+            front.isHidden = true
+            swap(&front, &back)
+            front.isHidden = false
+            front.alpha = 1
+            back.isHidden = true
+        }
+        isTurning = false
+        layoutSelectionHandles()
+        updateFootnoteActions()
+        onPageChange?()
+    }
+
+    private func setEdgeShadow(on page: UIView, visible: Bool) {
+        page.layer.shadowColor = UIColor.black.cgColor
+        page.layer.shadowOpacity = visible ? 0.25 : 0
+        page.layer.shadowRadius = 8
+        page.layer.shadowOffset = CGSize(width: -3, height: 0)
+        page.layer.shadowPath = visible ? UIBezierPath(rect: page.bounds).cgPath : nil
     }
 
     // MARK: - Сноски

@@ -2,6 +2,7 @@
 import Foundation
 import MBookDomain
 import MBookLibrary
+import MBookTypeset
 import Observation
 import UIKit
 
@@ -43,6 +44,7 @@ public final class LibraryViewModel {
 
     public func delete(_ record: BookRecord) async {
         await store.delete(record)
+        PaginationCache().removeAll(book: record.contentHash)
         covers[record.id] = nil
         await refresh()
     }

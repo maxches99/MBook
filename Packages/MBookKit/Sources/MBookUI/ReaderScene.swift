@@ -39,10 +39,16 @@ public struct ReaderScene: View {
                 ContentUnavailableView("Не открывается", systemImage: "exclamationmark.triangle", description: Text(message))
             }
 
-            if showsChrome {
-                chrome
+            // Шапка и подвал — в полях страницы, которые вёрстка оставила пустыми
+            // (ReaderLayout): ни панели, ни плашки не ложатся на текст.
+            VStack(spacing: 0) {
+                header
+                    .frame(height: ReaderLayout.headerHeight)
+                Spacer(minLength: 0)
+                footer
+                    .frame(height: ReaderLayout.footerHeight)
             }
-            bottomOverlays
+            .padding(.horizontal, 12)
         }
         .statusBarHidden(!showsChrome)
         .preferredColorScheme(model.settings.theme.isDarkContent ? .dark : .light)
@@ -73,41 +79,77 @@ public struct ReaderScene: View {
             if !isDraggingSlider { sliderValue = new }
         }
         .task { sliderValue = model.progression }
-        .onDisappear { Task { await model.saveNow() } }
+        .onDisappear {
+            model.close()
+            Task { await model.saveNow() }
+        }
     }
 
-    private var chrome: some View {
-        VStack {
-            HStack(spacing: 12) {
-                Button {
-                    Task { await model.saveNow() }
-                    dismiss()
-                } label: {
-                    Label("Библиотека", systemImage: "chevron.left")
-                        .labelStyle(.iconOnly)
+    private var foreground: Color { Color(cgColor: model.settings.theme.foreground) }
+
+    // MARK: - Шапка
+
+    @ViewBuilder
+    private var header: some View {
+        ZStack {
+            if showsChrome {
+                HStack {
+                    circleButton("chevron.left", label: "Библиотека") {
+                        Task { await model.saveNow() }
+                        dismiss()
+                    }
+                    Spacer()
+                    circleButton(
+                        model.isCurrentPageBookmarked ? "bookmark.fill" : "bookmark",
+                        label: model.isCurrentPageBookmarked ? "Убрать закладку" : "Добавить закладку"
+                    ) {
+                        model.toggleBookmark()
+                    }
                 }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(model.title).font(.subheadline.weight(.semibold)).lineLimit(1)
-                    Text(model.chapterTitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                // Между кнопками — плашка возврата или название книги.
+                Group {
+                    if let capsule = activeCapsule {
+                        capsuleView(capsule)
+                    } else {
+                        Text(model.title)
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(foreground.opacity(0.8))
+                            .lineLimit(1)
+                    }
                 }
-                Spacer()
-                Button { showsSearch = true } label: { Image(systemName: "magnifyingglass") }
-                    .accessibilityLabel("Поиск по книге")
-                Button { model.toggleBookmark() } label: {
-                    Image(systemName: model.isCurrentPageBookmarked ? "bookmark.fill" : "bookmark")
+                .padding(.horizontal, 48)
+            } else {
+                // На первой странице главы её название и так стоит заголовком.
+                Text(model.position.pageIndex == 0 ? "" : model.chapterTitle)
+                    .font(.caption)
+                    .foregroundStyle(foreground.opacity(0.45))
+                    .lineLimit(1)
+                    .padding(.horizontal, 36)
+                    .accessibilityHidden(true)
+                if model.isCurrentPageBookmarked {
+                    HStack {
+                        Spacer()
+                        Image(systemName: "bookmark.fill")
+                            .font(.system(size: 18))
+                            .foregroundStyle(Color(cgColor: model.settings.theme.link))
+                            .accessibilityLabel("На странице закладка")
+                    }
+                    .frame(maxHeight: .infinity, alignment: .top)
                 }
-                .accessibilityLabel(model.isCurrentPageBookmarked ? "Убрать закладку" : "Добавить закладку")
-                Button { showsTOC = true } label: { Image(systemName: "list.bullet") }
-                    .accessibilityLabel("Оглавление, закладки и цитаты")
-                Button { showsTypography = true } label: { Image(systemName: "textformat.size") }
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-            .background(.bar)
+        }
+    }
 
-            Spacer()
+    // MARK: - Подвал
 
-            VStack(spacing: 6) {
+    @ViewBuilder
+    private var footer: some View {
+        if showsChrome {
+            HStack(spacing: 12) {
+                Text(isDraggingSlider ? "\(Int(sliderValue * 100)) %" : model.footerLabelShort)
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(foreground.opacity(0.6))
+                    .frame(minWidth: 52, alignment: .leading)
                 Slider(
                     value: $sliderValue,
                     in: 0...1,
@@ -116,35 +158,71 @@ public struct ReaderScene: View {
                         if !editing { Task { await model.go(toProgression: sliderValue) } }
                     }
                 )
-                HStack {
-                    Text("\(Int(sliderValue * 100)) %")
-                    Spacer()
-                    Text(model.pageLabel)
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .accessibilityLabel("Прогресс по книге")
+                .accessibilityValue("\(Int(sliderValue * 100)) процентов")
+                readerMenu
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-            .background(.bar)
+        } else if let capsule = activeCapsule {
+            capsuleView(capsule)
+        } else {
+            Text(model.footerLabel)
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(foreground.opacity(0.45))
+                .lineLimit(1)
         }
-        .transition(.opacity)
     }
 
-    /// Плашки поверх страницы: возврат после перехода по ссылке и навигация по поиску.
-    /// При открытых панелях поднимаются над нижней панелью.
-    private var bottomOverlays: some View {
-        VStack(spacing: 10) {
-            Spacer()
-            if let entry = model.backStack.last {
-                backCapsule(entry)
+    /// Одна кнопка меню вместо ряда иконок — как в Apple Books.
+    private var readerMenu: some View {
+        Menu {
+            Button { showsTOC = true } label: {
+                Label("Оглавление и заметки", systemImage: "list.bullet")
             }
-            if !showsChrome, model.currentHitIndex != nil, !model.searchHits.isEmpty {
-                searchCapsule
+            Button { showsSearch = true } label: {
+                Label("Поиск по книге", systemImage: "magnifyingglass")
             }
+            Button { showsTypography = true } label: {
+                Label("Оформление и листание", systemImage: "textformat.size")
+            }
+        } label: {
+            Image(systemName: "line.3.horizontal")
+                .font(.system(size: 15, weight: .semibold))
+                .frame(width: 34, height: 34)
+                .background(.thinMaterial, in: Circle())
         }
-        .padding(.bottom, showsChrome ? 104 : 24)
-        .animation(.easeOut(duration: 0.18), value: model.backStack.count)
+        .accessibilityLabel("Меню читалки")
+    }
+
+    private func circleButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 15, weight: .semibold))
+                .frame(width: 34, height: 34)
+                .background(.thinMaterial, in: Circle())
+        }
+        .accessibilityLabel(label)
+    }
+
+    // MARK: - Плашки
+
+    private enum OverlayCapsule {
+        case search, back(ReaderViewModel.BackEntry)
+    }
+
+    /// Одновременно — одна плашка: поиск важнее возврата. После закрытия поиска
+    /// возврат снова на месте.
+    private var activeCapsule: OverlayCapsule? {
+        if model.currentHitIndex != nil, !model.searchHits.isEmpty { return .search }
+        if let entry = model.backStack.last { return .back(entry) }
+        return nil
+    }
+
+    @ViewBuilder
+    private func capsuleView(_ capsule: OverlayCapsule) -> some View {
+        switch capsule {
+        case .search: searchCapsule
+        case .back(let entry): backCapsule(entry)
+        }
     }
 
     /// «‹ Назад · Глава 3, стр. 12» — как в бумажной книге палец в прежнем месте.
@@ -161,23 +239,22 @@ public struct ReaderScene: View {
             }
             .accessibilityLabel("Вернуться: \(entry.chapterTitle), страница \(entry.page)")
 
-            Divider().frame(height: 18)
+            Divider().frame(height: 14)
 
             Button { model.dismissBack() } label: { Image(systemName: "xmark") }
                 .accessibilityLabel("Не возвращаться")
         }
-        .font(.subheadline.weight(.medium))
-        .padding(.horizontal, 18)
-        .padding(.vertical, 10)
+        .font(.footnote.weight(.medium))
+        .padding(.horizontal, 14)
+        .padding(.vertical, 7)
         .background(.regularMaterial, in: Capsule())
-        .padding(.horizontal, 24)
-        .transition(.move(edge: .bottom).combined(with: .opacity))
+        .transition(.opacity)
     }
 
     /// Плашка «‹ 3 из 17 ›» после перехода к найденному.
     private var searchCapsule: some View {
         VStack {
-            HStack(spacing: 16) {
+            HStack(spacing: 14) {
                 Button {
                     Task { await model.goToAdjacentHit(forward: false) }
                 } label: {
@@ -200,14 +277,14 @@ public struct ReaderScene: View {
                 .disabled((model.currentHitIndex ?? 0) >= model.searchHits.count - 1)
                 .accessibilityLabel("Следующее совпадение")
 
-                Divider().frame(height: 18)
+                Divider().frame(height: 14)
 
                 Button { model.clearSearch() } label: { Image(systemName: "xmark") }
                     .accessibilityLabel("Закрыть поиск")
             }
-            .font(.subheadline.weight(.medium))
-            .padding(.horizontal, 18)
-            .padding(.vertical, 10)
+            .font(.footnote.weight(.medium))
+            .padding(.horizontal, 14)
+            .padding(.vertical, 7)
             .background(.regularMaterial, in: Capsule())
         }
         .transition(.opacity)
@@ -243,6 +320,23 @@ struct TypographyView: View {
     @Binding var settings: ReaderSettings
     @Environment(\.dismiss) private var dismiss
 
+    private var pageTurnHint: String {
+        var parts: [String] = []
+        switch settings.tapZones {
+        case .leftBackRightForward: parts.append("Тап по левой трети страницы — назад, по правой — вперёд.")
+        case .bothForward: parts.append("Тап по любому краю листает вперёд — удобно держать телефон одной рукой.")
+        case .off: parts.append("Тапы не листают страницы.")
+        }
+        if !settings.swipeToTurn, settings.tapZones == .off {
+            parts.append("Свайпы тоже выключены — листать можно только кнопками клавиатуры.")
+        }
+        parts.append("Тап по центру показывает и прячет панели.")
+        if UIAccessibility.isReduceMotionEnabled {
+            parts.append("Включено «Уменьшение движения»: вместо анимации — растворение.")
+        }
+        return parts.joined(separator: " ")
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -269,13 +363,36 @@ struct TypographyView: View {
                         ForEach(ReaderTheme.allCases, id: \.self) { Text($0.title).tag($0) }
                     }
                     .pickerStyle(.segmented)
-                    Picker("Листание", selection: $settings.transition) {
-                        ForEach(PageTransition.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+
+                Section {
+                    Picker("Анимация", selection: $settings.transition) {
+                        ForEach(PageTransition.allCases, id: \.self) { transition in
+                            Label(transition.title, systemImage: transition.symbol).tag(transition)
+                        }
                     }
-                    .pickerStyle(.segmented)
+                    if settings.transition != .none {
+                        LabeledContent("Скорость") {
+                            Slider(value: $settings.transitionDuration, in: 0.12...0.6, step: 0.04) {
+                                Text("Скорость")
+                            } minimumValueLabel: {
+                                Image(systemName: "hare")
+                            } maximumValueLabel: {
+                                Image(systemName: "tortoise")
+                            }
+                        }
+                    }
+                    Picker("Тапы по краям", selection: $settings.tapZones) {
+                        ForEach(TapZones.allCases, id: \.self) { Text($0.title).tag($0) }
+                    }
+                    Toggle("Листать свайпом", isOn: $settings.swipeToTurn)
+                } header: {
+                    Text("Листание")
+                } footer: {
+                    Text(pageTurnHint)
                 }
             }
-            .navigationTitle("Оформление")
+            .navigationTitle("Оформление и листание")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {

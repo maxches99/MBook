@@ -472,11 +472,10 @@ public struct AttributedBuilder {
         let identifier = (language?.isEmpty == false ? language! : "ru")
         guard let locale = Hyphenation.locale(for: identifier) else { return text }
 
-        let source = text as CFString
         var units = Array(text.utf16)
         var positions: [Int] = []
 
-        // Ищем точки переноса по словам: запрос «перед индексом» на границе
+        // Точки переноса ищем по словам: запрос «перед индексом» на границе
         // предложения возвращает kCFNotFound и обрывает поиск на первом же знаке.
         var wordStart: Int?
         for index in 0...units.count {
@@ -486,7 +485,9 @@ public struct AttributedBuilder {
                 continue
             }
             if let start = wordStart, index - start >= 6 {
-                positions.append(contentsOf: hyphenPoints(in: source, from: start, to: index, locale: locale))
+                for point in Hyphenation.points(in: units[start..<index], locale: locale, localeID: identifier) {
+                    positions.append(start + point)
+                }
             }
             wordStart = nil
         }
@@ -496,19 +497,6 @@ public struct AttributedBuilder {
             units.insert(0x00AD, at: position)
         }
         return String(decoding: units, as: UTF16.self)
-    }
-
-    private func hyphenPoints(in source: CFString, from start: Int, to end: Int, locale: CFLocale) -> [Int] {
-        var points: [Int] = []
-        var index = end
-        let range = CFRange(location: start, length: end - start)
-        while index > start + 1 {
-            let location = CFStringGetHyphenationLocationBeforeIndex(source, index, range, 0, locale, nil)
-            guard location != kCFNotFound, location > start, location < index else { break }
-            points.append(location)
-            index = location
-        }
-        return points
     }
 
     private static func isWordCharacter(_ unit: UInt16) -> Bool {
@@ -631,6 +619,35 @@ public struct AttributedBuilder {
 
 enum Hyphenation {
     private static let cache = LockedBox<[String: CFLocale?]>([:])
+
+    /// Точки переноса по словам. Словарный запрос дорогой, а слова в книге
+    /// повторяются: без кэша переносы съедали ~90% сборки главы.
+    private static let words = LockedBox<[String: [Int]]>([:])
+    private static let wordLimit = 200_000
+
+    static func points(in word: ArraySlice<UInt16>, locale: CFLocale, localeID: String) -> [Int] {
+        let text = String(decoding: word, as: UTF16.self)
+        let key = localeID + "\u{1}" + text
+        if let cached = words.value[key] { return cached }
+
+        let source = text as CFString
+        let length = CFStringGetLength(source)
+        var points: [Int] = []
+        var index = length
+        while index > 1 {
+            let location = CFStringGetHyphenationLocationBeforeIndex(
+                source, index, CFRange(location: 0, length: length), 0, locale, nil
+            )
+            guard location != kCFNotFound, location > 0, location < index else { break }
+            points.append(location)
+            index = location
+        }
+        words.mutate { cache in
+            if cache.count >= wordLimit { cache.removeAll(keepingCapacity: true) }
+            cache[key] = points
+        }
+        return points
+    }
 
     static func locale(for identifier: String) -> CFLocale? {
         if let cached = cache.value[identifier] { return cached }

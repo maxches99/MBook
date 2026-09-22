@@ -54,10 +54,21 @@ public final class ReaderViewModel {
     public var settings: ReaderSettings {
         didSet {
             guard settings != oldValue else { return }
+            // Тема, листание и зоны тапов — только перерисовка; пересборка нужна,
+            // когда меняется то, от чего зависит разбивка на страницы.
+            guard settings.layout != oldValue.layout else {
+                Task { await service.update(settings: settings, columnSize: columnSize) }
+                return
+            }
             settingsTask?.cancel()
             settingsTask = Task { await applySettings() }
         }
     }
+
+    /// Страницы по главам из фоновой индексации (и с диска). Когда известны все —
+    /// работает сквозная нумерация «стр. 1234 из 4812».
+    public private(set) var bookPageCounts: [Int: Int] = [:]
+    private var indexTask: Task<Void, Never>?
 
     private var settingsTask: Task<Void, Never>?
     /// Место чтения, за которое держимся при пересборке: начало страницы, до которой
@@ -85,7 +96,13 @@ public final class ReaderViewModel {
         self.settings = settings
         let initialColumn = CGSize(width: 320, height: 520)
         columnSize = initialColumn
-        service = TypesetService(document: document, settings: settings, columnSize: initialColumn)
+        service = TypesetService(
+            document: document,
+            settings: settings,
+            columnSize: initialColumn,
+            bookKey: record.contentHash,
+            diskCache: PaginationCache()
+        )
         search = BookSearchService(document: document, settings: settings)
         toc = document.toc
 
@@ -111,6 +128,52 @@ public final class ReaderViewModel {
         return "\(position.pageIndex + 1) / \(chapter.pages.count)"
     }
 
+    /// Сквозной номер страницы, когда индексация закончена.
+    public var bookPage: (current: Int, total: Int)? {
+        guard !document.spine.isEmpty, bookPageCounts.count == document.spine.count, chapter != nil else { return nil }
+        let before = (0..<position.spineIndex).reduce(0) { $0 + (bookPageCounts[$1] ?? 0) }
+        let total = bookPageCounts.values.reduce(0, +)
+        return (min(before + position.pageIndex + 1, total), total)
+    }
+
+    /// Страниц до конца главы — как в Apple Books, пока полной нумерации нет.
+    public var pagesLeftInChapter: Int? {
+        guard let chapter, !chapter.pages.isEmpty else { return nil }
+        return chapter.pages.count - position.pageIndex - 1
+    }
+
+    /// Подпись для подвала страницы.
+    public var footerLabel: String {
+        if let page = bookPage {
+            return "\(page.current) из \(page.total)"
+        }
+        guard let left = pagesLeftInChapter else { return "" }
+        return left == 0 ? "Последняя страница главы" : "\(left) стр. до конца главы"
+    }
+
+    /// Короткая подпись рядом с ползунком: сквозной номер или страница главы.
+    public var footerLabelShort: String {
+        if let page = bookPage { return "\(page.current)/\(page.total)" }
+        return pageLabel.replacingOccurrences(of: " ", with: "")
+    }
+
+    /// Фоновый подсчёт страниц всей книги. Перезапускается после смены макета.
+    private func startIndexing() {
+        indexTask?.cancel()
+        bookPageCounts = [:]
+        indexTask = Task(priority: .utility) { [service, weak self] in
+            await service.indexBook { progress in
+                await MainActor.run { self?.bookPageCounts = progress.pageCounts }
+            }
+        }
+    }
+
+    /// Книгу закрыли: фоновая работа больше не нужна.
+    public func close() {
+        indexTask?.cancel()
+        indexTask = nil
+    }
+
     public var chapterTitle: String { title(forSpineIndex: position.spineIndex) }
 
     // MARK: - Жизненный цикл
@@ -128,8 +191,10 @@ public final class ReaderViewModel {
         if chapter == nil {
             let locator = record.locator ?? .start
             await load(spineIndex: locator.spineIndex, restoring: locator)
+            startIndexing()
         } else if changed {
             await relayout()
+            startIndexing()
         }
     }
 
@@ -137,6 +202,8 @@ public final class ReaderViewModel {
         await service.update(settings: settings, columnSize: columnSize)
         guard !Task.isCancelled else { return }
         await relayout()
+        guard !Task.isCancelled else { return }
+        startIndexing()
     }
 
     /// Пересборка с сохранением места: держимся за якорь чтения, а не за номер страницы.

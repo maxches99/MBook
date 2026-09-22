@@ -128,3 +128,61 @@ if let notesArgument = value(after: "--notes"), let index = Int(notesArgument) {
     }
     print("Тела сносок в тексте главы: \(node.plainText.contains("Подруги Навсегда") ? "да (ошибка)" : "нет")")
 }
+
+if arguments.contains("--cache-bench") {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("mbook-bench-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let cache = PaginationCache(root: root)
+
+    let indexer = TypesetService(document: document, settings: settings, columnSize: column,
+                                 bookKey: "bench", diskCache: cache)
+    let (_, indexMs) = await measure { await indexer.indexBook { _ in } }
+    let counts = await indexer.knownPageCounts().pageCounts
+    print(String(format: "\nИндексация: %d глав, %d страниц, %.1f с", counts.count, counts.values.reduce(0, +), indexMs / 1000))
+
+    var cold = 0.0, warm = 0.0
+    for item in document.spine {
+        let noCache = TypesetService(document: document, settings: settings, columnSize: column)
+        cold += await measure { _ = try? await noCache.chapter(at: item.index) }.1
+        let withCache = TypesetService(document: document, settings: settings, columnSize: column,
+                                       bookKey: "bench", diskCache: cache)
+        warm += await measure { _ = try? await withCache.chapter(at: item.index) }.1
+    }
+    let chapters = Double(document.spine.count)
+    print(String(format: "Открытие главы: без кэша %.0f мс, с кэшем %.0f мс (в среднем)", cold / chapters, warm / chapters))
+    let (_, countsMs) = await measure {
+        let reader = TypesetService(document: document, settings: settings, columnSize: column,
+                                    bookKey: "bench", diskCache: cache)
+        await reader.indexBook { _ in }
+    }
+    print(String(format: "Счётчики страниц из кэша для всей книги: %.0f мс", countsMs))
+}
+
+if arguments.contains("--build-profile") {
+    var nodes: [(Int, DocumentNode)] = []
+    for item in document.spine { nodes.append((item.index, try await document.content(of: item))) }
+    func run(_ label: String, _ configure: (inout ReaderSettings) -> Void, textOnly: Bool = false) {
+        var local = settings
+        configure(&local)
+        let builder = AttributedBuilder(settings: local)
+        let start = DispatchTime.now().uptimeNanoseconds
+        var paginate = 0.0
+        for (index, node) in nodes {
+            let chapter = builder.build(.init(node: node, spineIndex: index, columnWidth: column.width,
+                                              columnHeight: column.height, bookLanguage: meta.language, textOnly: textOnly))
+            if !textOnly && label.contains("+пагинация") {
+                let p0 = DispatchTime.now().uptimeNanoseconds
+                _ = Paginator().paginate(chapter, columnSize: column)
+                paginate += Double(DispatchTime.now().uptimeNanoseconds - p0) / 1_000_000
+            }
+        }
+        let total = Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000
+        print(String(format: "  %-34@ %6.0f мс%@", label as NSString, total,
+                     paginate > 0 ? String(format: " (пагинация %.0f)", paginate) : ""))
+    }
+    print("\nСборка всех глав:")
+    run("только текст", { _ in }, textOnly: true)
+    run("атрибуты, без переносов", { $0.hyphenation = false })
+    run("атрибуты + переносы", { $0.hyphenation = true })
+    run("атрибуты + переносы +пагинация", { $0.hyphenation = true })
+}
