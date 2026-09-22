@@ -1,5 +1,7 @@
 #if canImport(UIKit)
+import MBookDomain
 import MBookTypeset
+import SwiftUI
 import UIKit
 
 /// Страница книги на UIKit: жесты, листание, отрисовка. SwiftUI здесь только снаружи —
@@ -78,6 +80,7 @@ public final class ReaderPageController: UIViewController {
         guard let content = content() else { return }
         front.content = content
         view.backgroundColor = UIColor(cgColor: content.theme.background)
+        updateFootnoteActions()
     }
 
     private func content() -> PageView.Content? {
@@ -95,6 +98,11 @@ public final class ReaderPageController: UIViewController {
     // MARK: - Жесты
 
     @objc private func handleTap(_ gesture: UITapGestureRecognizer) {
+        // Сноска важнее зон листания: маркер часто стоит у края строки.
+        if let hit = front.footnote(at: gesture.location(in: front)) {
+            showFootnote(hit)
+            return
+        }
         let x = gesture.location(in: view).x
         if x < view.bounds.width * 0.3 {
             turn(forward: false)
@@ -148,6 +156,66 @@ public final class ReaderPageController: UIViewController {
             self.front.isHidden = false
             self.back.isHidden = true
             self.isTurning = false
+            self.updateFootnoteActions()
+        }
+    }
+
+    // MARK: - Сноски
+
+    private func showFootnote(_ hit: PageView.FootnoteHit) {
+        guard presentedViewController == nil else { return }
+        let settings = model.settings
+        let label = hit.mark.label
+        Task {
+            let node = await model.footnote(hit.mark.id)
+            let text = node.map { FootnoteText.build($0, label: label) }
+            presentFootnote(text, label: label, settings: settings, sourceRect: hit.rect)
+        }
+    }
+
+    private func presentFootnote(_ text: AttributedString?, label: String, settings: ReaderSettings, sourceRect: CGRect) {
+        let host = UIHostingController(rootView: FootnoteView(label: label, content: text, settings: settings))
+        host.view.backgroundColor = UIColor(cgColor: settings.theme.background)
+        host.modalPresentationStyle = .popover
+        host.preferredContentSize = footnoteSize(for: text, settings: settings)
+        host.overrideUserInterfaceStyle = settings.theme.isDarkContent ? .dark : .light
+
+        if let popover = host.popoverPresentationController {
+            popover.sourceView = front
+            popover.sourceRect = sourceRect.insetBy(dx: -4, dy: -2)
+            popover.permittedArrowDirections = [.up, .down]
+            popover.backgroundColor = UIColor(cgColor: settings.theme.background)
+            popover.delegate = self
+        }
+        present(host, animated: !UIAccessibility.isReduceMotionEnabled)
+    }
+
+    /// Размер поповера по тексту: короткая сноска — маленький пузырь,
+    /// длинная упирается в 45% экрана и прокручивается.
+    private func footnoteSize(for text: AttributedString?, settings: ReaderSettings) -> CGSize {
+        let width = min(view.bounds.width - 32, 380)
+        let plain = text.map { String($0.characters) } ?? "Текст сноски в книге не найден."
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineSpacing = 3
+        let bounds = (plain as NSString).boundingRect(
+            with: CGSize(width: width - 32, height: .greatestFiniteMagnitude),
+            options: [.usesLineFragmentOrigin, .usesFontLeading],
+            attributes: [.font: FootnoteView.uiFont(settings), .paragraphStyle: paragraph],
+            context: nil
+        )
+        let header: CGFloat = 16 + 16 + 8 + UIFont.preferredFont(forTextStyle: .caption1).lineHeight
+        let height = min(ceil(bounds.height) + header + 4, view.bounds.height * 0.45)
+        return CGSize(width: width, height: max(height, 90))
+    }
+
+    /// VoiceOver читает страницу одним элементом, поэтому сноски на ней доступны
+    /// через действия ротора: «Сноска 1», «Сноска 2».
+    private func updateFootnoteActions() {
+        front.accessibilityCustomActions = front.footnotes().map { hit in
+            UIAccessibilityCustomAction(name: hit.mark.label.isEmpty ? "Сноска" : "Сноска \(hit.mark.label)") { [weak self] _ in
+                self?.showFootnote(hit)
+                return true
+            }
         }
     }
 
@@ -178,6 +246,18 @@ public final class ReaderPageController: UIViewController {
         default: return false
         }
         return true
+    }
+}
+#endif
+
+#if canImport(UIKit)
+extension ReaderPageController: UIPopoverPresentationControllerDelegate {
+    /// На iPhone поповер по умолчанию превращается в полноэкранный лист — для сноски
+    /// в две строки это слишком. Оставляем пузырь со стрелкой.
+    public func adaptivePresentationStyle(
+        for controller: UIPresentationController, traitCollection: UITraitCollection
+    ) -> UIModalPresentationStyle {
+        .none
     }
 }
 #endif

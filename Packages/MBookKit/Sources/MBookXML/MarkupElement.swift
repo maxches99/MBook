@@ -46,6 +46,15 @@ public struct MarkupElement: Sendable {
         return result
     }
 
+    /// Цепочка от прямого потомка до элемента с данным `id` включительно.
+    public func path(toElementWithID id: String) -> [MarkupElement]? {
+        for element in elements {
+            if element["id"] == id { return [element] }
+            if let tail = element.path(toElementWithID: id) { return [element] + tail }
+        }
+        return nil
+    }
+
     public var text: String {
         children.map { content in
             switch content {

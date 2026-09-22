@@ -89,7 +89,16 @@ public final class EPUBDocument: BookDocument {
         let raw = try archive.data(for: href)
         let document = XMLReader.parse(String(decoding: raw, as: UTF8.self))
         let body = document.firstDescendant(named: "body") ?? document
-        return XHTMLNodeBuilder.build(body, baseDirectory: (href as NSString).deletingLastPathComponent)
+        return XHTMLNodeBuilder.build(body, filePath: href)
+    }
+
+    /// Сноска по идентификатору «путь#якорь». Файл сносок разбирается по требованию:
+    /// заранее собирать все сноски книги незачем, открывают их по одной.
+    public func footnote(_ id: String) async -> DocumentNode? {
+        let parts = id.split(separator: "#", maxSplits: 1)
+        guard parts.count == 2, let data = try? archive.data(for: String(parts[0])) else { return nil }
+        let document = XMLReader.parse(String(decoding: data, as: UTF8.self))
+        return XHTMLNodeBuilder.footnote(in: document, id: String(parts[1]), filePath: String(parts[0]))
     }
 
     public func resource(_ ref: ResourceRef) async throws -> Data {

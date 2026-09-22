@@ -24,6 +24,15 @@ public enum ReaderTheme: String, Sendable, Codable, CaseIterable {
         }
     }
 
+    /// Ссылки и сноски: отличимы от текста, но не кричат.
+    public var link: CGColor {
+        switch self {
+        case .light: CGColor(red: 0.10, green: 0.38, blue: 0.80, alpha: 1)
+        case .sepia: CGColor(red: 0.55, green: 0.30, blue: 0.10, alpha: 1)
+        case .dark, .black: CGColor(red: 0.45, green: 0.65, blue: 1.0, alpha: 1)
+        }
+    }
+
     /// Подсветка найденного: заметная, но не перекрывающая буквы.
     public var searchHighlight: CGColor {
         switch self {

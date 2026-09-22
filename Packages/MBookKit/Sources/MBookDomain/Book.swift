@@ -78,6 +78,12 @@ public protocol BookDocument: Sendable {
 
     func content(of item: SpineItem) async throws -> DocumentNode
     func resource(_ ref: ResourceRef) async throws -> Data
+    /// Содержимое сноски по идентификатору из `InlineKind.footnote`.
+    func footnote(_ id: String) async -> DocumentNode?
+}
+
+extension BookDocument {
+    public func footnote(_ id: String) async -> DocumentNode? { footnotes[id] }
 }
 
 /// Позиция чтения: якорь, а не номер страницы (ARCHITECTURE §5).

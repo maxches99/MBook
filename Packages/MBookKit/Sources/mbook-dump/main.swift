@@ -110,3 +110,21 @@ if arguments.contains("--profile") {
     }
     print(String(format: "\nПрофиль: разбор %.0f мс, сборка строки %.0f мс", parseMs, buildMs))
 }
+
+if let notesArgument = value(after: "--notes"), let index = Int(notesArgument) {
+    func ids(_ node: DocumentNode) -> [String] {
+        switch node {
+        case .inline(.footnote(let id), let children): return [id] + children.flatMap(ids)
+        case .block(_, _, let children), .inline(_, let children): return children.flatMap(ids)
+        default: return []
+        }
+    }
+    let node = try await document.content(of: document.spine[index])
+    let found = ids(node)
+    print("\nСноски главы \(index): \(found.count)")
+    for id in found {
+        let text = await document.footnote(id).map { TextNormalizer.normalize($0.plainText).trimmed } ?? "— не найдена —"
+        print("  \(id) → \(text.prefix(100))")
+    }
+    print("Тела сносок в тексте главы: \(node.plainText.contains("Подруги Навсегда") ? "да (ошибка)" : "нет")")
+}

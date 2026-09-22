@@ -10,14 +10,53 @@ enum XHTMLNodeBuilder {
         "ul", "ol", "li", "pre", "table", "tr", "figure", "figcaption", "hr", "header", "footer", "main", "nav",
     ]
 
-    static func build(_ body: MarkupElement, baseDirectory: String) -> DocumentNode {
-        .block(.section(id: body["id"]), attrs: NodeAttributes(id: body["id"]),
-               children: blocks(in: body, baseDirectory: baseDirectory, depth: 0))
+    /// `filePath` — путь главы внутри архива: от него разрешаются ссылки,
+    /// в том числе на сноски в этом же файле (`#n1`).
+    static func build(_ body: MarkupElement, filePath: String) -> DocumentNode {
+        let baseDirectory = (filePath as NSString).deletingLastPathComponent
+        return .block(.section(id: body["id"]), attrs: NodeAttributes(id: body["id"]),
+                      children: blocks(in: body, baseDirectory: baseDirectory, filePath: filePath, depth: 0))
+    }
+
+    /// Текст сноски по якорю. Якорь бывает на самом блоке (`<aside id>`, `<p id>`)
+    /// или на пустом `<a id>` внутри абзаца — тогда берём ближайший блок-предок.
+    static func footnote(in document: MarkupElement, id: String, filePath: String) -> DocumentNode? {
+        guard let path = document.path(toElementWithID: id), !path.isEmpty else { return nil }
+        let containers: Set<String> = blockTags.union(["aside", "dd", "li", "td", "body"])
+        let target = path.reversed().first { element in
+            containers.contains(element.name) && !TextNormalizer.isBlank(element.text)
+        } ?? path[path.count - 1]
+
+        let baseDirectory = (filePath as NSString).deletingLastPathComponent
+        // Разбираем содержимое, а не сам элемент: иначе `<aside epub:type="footnote">`
+        // отбросится тем же правилом, что убирает сноски из потока текста.
+        let children = blocks(in: target, baseDirectory: baseDirectory, filePath: filePath, depth: 0)
+        guard !children.isEmpty else { return nil }
+        return .block(.section(id: id), attrs: NodeAttributes(id: id), children: children)
+    }
+
+    /// Сноски EPUB 3 (`epub:type="footnote"`) — не часть потока текста:
+    /// их показывают поповером, а не печатают в конце главы.
+    static func isNoteBody(_ element: MarkupElement) -> Bool {
+        let type = (element["type"] ?? "").lowercased()
+        return ["footnote", "endnote", "rearnote"].contains { type.contains($0) }
+    }
+
+    /// Ссылка на сноску: явный `epub:type="noteref"` или короткий маркер вида
+    /// «1», «[2]», «*» с якорем — так размечают конвертеры из FB2 и Calibre.
+    static func isNoteReference(_ element: MarkupElement, href: String) -> Bool {
+        guard href.contains("#") else { return false }
+        if (element["type"] ?? "").lowercased().contains("noteref") { return true }
+        let classes = (element["class"] ?? "").lowercased()
+        if classes.contains("footnote") || classes.contains("noteref") { return true }
+        let label = element.text.trimmed
+        guard !label.isEmpty, label.count <= 5 else { return false }
+        return label.contains { $0.isNumber || $0 == "*" || $0 == "†" }
     }
 
     /// Разбор смешанного содержимого: голый текст между блоками не теряется,
     /// а заворачивается в абзац.
-    private static func blocks(in element: MarkupElement, baseDirectory: String, depth: Int) -> [DocumentNode] {
+    private static func blocks(in element: MarkupElement, baseDirectory: String, filePath: String, depth: Int) -> [DocumentNode] {
         var result: [DocumentNode] = []
         var paragraphs = InlineAccumulator()
 
@@ -35,9 +74,9 @@ enum XHTMLNodeBuilder {
                 paragraphs.lineBreak()
             case .element(let child) where blockTags.contains(child.name):
                 flush()
-                result.append(contentsOf: block(child, baseDirectory: baseDirectory, depth: depth))
+                result.append(contentsOf: block(child, baseDirectory: baseDirectory, filePath: filePath, depth: depth))
             case .element(let child):
-                paragraphs.add(inline(child, baseDirectory: baseDirectory))
+                paragraphs.add(inline(child, baseDirectory: baseDirectory, filePath: filePath))
             }
         }
         flush()
@@ -46,19 +85,19 @@ enum XHTMLNodeBuilder {
 
     /// Содержимое абзаца, разрезанное по `<br><br>`: так размечают абзацы
     /// самодельные экспортёры (ficbook и компания) — вся глава одним `<div>`.
-    private static func paragraphGroups(in element: MarkupElement, baseDirectory: String) -> [[DocumentNode]] {
+    private static func paragraphGroups(in element: MarkupElement, baseDirectory: String, filePath: String) -> [[DocumentNode]] {
         var paragraphs = InlineAccumulator()
         for content in element.children {
             switch content {
             case .text(let string): paragraphs.addText(string)
             case .element(let child) where child.name == "br": paragraphs.lineBreak()
-            case .element(let child): paragraphs.add(inline(child, baseDirectory: baseDirectory))
+            case .element(let child): paragraphs.add(inline(child, baseDirectory: baseDirectory, filePath: filePath))
             }
         }
         return paragraphs.finish()
     }
 
-    private static func block(_ element: MarkupElement, baseDirectory: String, depth: Int) -> [DocumentNode] {
+    private static func block(_ element: MarkupElement, baseDirectory: String, filePath: String, depth: Int) -> [DocumentNode] {
         let id = element["id"]
         let classes = (element["class"] ?? "").lowercased()
         let inlineStyle = Styles.parse(element["style"], align: element["align"])
@@ -68,6 +107,8 @@ enum XHTMLNodeBuilder {
             NodeAttributes(id: id, style: Styles.merge(base, inlineStyle), lang: lang)
         }
 
+        if isNoteBody(element) { return [] }
+
         switch element.name {
         case "hr":
             return [.rule]
@@ -75,14 +116,14 @@ enum XHTMLNodeBuilder {
         case "h1", "h2", "h3", "h4", "h5", "h6":
             let level = Int(String(element.name.dropFirst())) ?? 1
             return [.block(.heading(level: level), attrs: attributes(Styles.heading(level: level)),
-                           children: inlines(in: element, baseDirectory: baseDirectory))]
+                           children: inlines(in: element, baseDirectory: baseDirectory, filePath: filePath))]
 
         case "p":
             if classes.contains("verse") || classes.contains("stanza") {
-                return [.block(.verse, attrs: attributes(Styles.verse()), children: inlines(in: element, baseDirectory: baseDirectory))]
+                return [.block(.verse, attrs: attributes(Styles.verse()), children: inlines(in: element, baseDirectory: baseDirectory, filePath: filePath))]
             }
             // Якорь достаётся первому абзацу, остальные — продолжение того же <p>.
-            return paragraphGroups(in: element, baseDirectory: baseDirectory).enumerated().map { index, group in
+            return paragraphGroups(in: element, baseDirectory: baseDirectory, filePath: filePath).enumerated().map { index, group in
                 var attrs = attributes(Styles.paragraph())
                 if index > 0 { attrs.id = nil }
                 return .block(.paragraph, attrs: attrs, children: group)
@@ -91,14 +132,14 @@ enum XHTMLNodeBuilder {
         case "blockquote":
             let kind: BlockKind = classes.contains("epigraph") ? .epigraph : .blockquote
             return [.block(kind, attrs: attributes(Styles.quote(isEpigraph: kind == .epigraph)),
-                           children: blocks(in: element, baseDirectory: baseDirectory, depth: depth + 1))]
+                           children: blocks(in: element, baseDirectory: baseDirectory, filePath: filePath, depth: depth + 1))]
 
         case "pre":
             var style = ComputedStyle()
             style.monospaced = true
             style.spaceBefore = 0.6
             style.spaceAfter = 0.6
-            return [.block(.codeBlock, attrs: attributes(style), children: inlines(in: element, baseDirectory: baseDirectory))]
+            return [.block(.codeBlock, attrs: attributes(style), children: inlines(in: element, baseDirectory: baseDirectory, filePath: filePath))]
 
         case "ul", "ol":
             let ordered = element.name == "ol"
@@ -106,12 +147,12 @@ enum XHTMLNodeBuilder {
                 var style = ComputedStyle()
                 style.marginLeading = 1.5
                 return .block(.listItem, attrs: NodeAttributes(id: item["id"], style: style),
-                              children: blocks(in: item, baseDirectory: baseDirectory, depth: depth + 1))
+                              children: blocks(in: item, baseDirectory: baseDirectory, filePath: filePath, depth: depth + 1))
             }
             return [.block(.list(ordered: ordered), attrs: attributes(ComputedStyle()), children: items)]
 
         case "li":
-            return blocks(in: element, baseDirectory: baseDirectory, depth: depth + 1)
+            return blocks(in: element, baseDirectory: baseDirectory, filePath: filePath, depth: depth + 1)
 
         case "table":
             // Таблицы в v1 не верстаются: строка читается как абзац из ячеек.
@@ -122,19 +163,19 @@ enum XHTMLNodeBuilder {
 
         case "figure":
             return [.block(.figure, attrs: attributes(ComputedStyle()),
-                           children: blocks(in: element, baseDirectory: baseDirectory, depth: depth + 1))]
+                           children: blocks(in: element, baseDirectory: baseDirectory, filePath: filePath, depth: depth + 1))]
 
         case "figcaption":
             var style = ComputedStyle()
             style.italic = true
             style.alignment = .center
             style.fontScale = 0.9
-            return [.block(.paragraph, attrs: attributes(style), children: inlines(in: element, baseDirectory: baseDirectory))]
+            return [.block(.paragraph, attrs: attributes(style), children: inlines(in: element, baseDirectory: baseDirectory, filePath: filePath))]
 
         default:
             var base = ComputedStyle()
             if classes.contains("poem") || classes.contains("stanza") { base.marginLeading = 1.5 }
-            let children = blocks(in: element, baseDirectory: baseDirectory, depth: depth + 1)
+            let children = blocks(in: element, baseDirectory: baseDirectory, filePath: filePath, depth: depth + 1)
             guard !children.isEmpty else { return [] }
             if id != nil || base.marginLeading != 0 {
                 return [.block(.section(id: id), attrs: attributes(base), children: children)]
@@ -143,23 +184,23 @@ enum XHTMLNodeBuilder {
         }
     }
 
-    private static func inlines(in element: MarkupElement, baseDirectory: String) -> [DocumentNode] {
+    private static func inlines(in element: MarkupElement, baseDirectory: String, filePath: String) -> [DocumentNode] {
         element.children.flatMap { content -> [DocumentNode] in
             switch content {
             case .text(let string): return string.isEmpty ? [] : [.text(string)]
-            case .element(let child): return inline(child, baseDirectory: baseDirectory)
+            case .element(let child): return inline(child, baseDirectory: baseDirectory, filePath: filePath)
             }
         }
     }
 
-    private static func inline(_ element: MarkupElement, baseDirectory: String) -> [DocumentNode] {
+    private static func inline(_ element: MarkupElement, baseDirectory: String, filePath: String) -> [DocumentNode] {
         switch element.name {
-        case "em", "i", "cite", "dfn": return [.inline(.emphasis, children: inlines(in: element, baseDirectory: baseDirectory))]
-        case "strong", "b": return [.inline(.strong, children: inlines(in: element, baseDirectory: baseDirectory))]
-        case "s", "del", "strike": return [.inline(.strikethrough, children: inlines(in: element, baseDirectory: baseDirectory))]
-        case "code", "kbd", "samp", "tt": return [.inline(.code, children: inlines(in: element, baseDirectory: baseDirectory))]
-        case "sub": return [.inline(.subscriptText, children: inlines(in: element, baseDirectory: baseDirectory))]
-        case "sup": return [.inline(.superscriptText, children: inlines(in: element, baseDirectory: baseDirectory))]
+        case "em", "i", "cite", "dfn": return [.inline(.emphasis, children: inlines(in: element, baseDirectory: baseDirectory, filePath: filePath))]
+        case "strong", "b": return [.inline(.strong, children: inlines(in: element, baseDirectory: baseDirectory, filePath: filePath))]
+        case "s", "del", "strike": return [.inline(.strikethrough, children: inlines(in: element, baseDirectory: baseDirectory, filePath: filePath))]
+        case "code", "kbd", "samp", "tt": return [.inline(.code, children: inlines(in: element, baseDirectory: baseDirectory, filePath: filePath))]
+        case "sub": return [.inline(.subscriptText, children: inlines(in: element, baseDirectory: baseDirectory, filePath: filePath))]
+        case "sup": return [.inline(.superscriptText, children: inlines(in: element, baseDirectory: baseDirectory, filePath: filePath))]
         case "br": return [.text("\u{2028}")]
         case "img", "image":
             let href = element["src"] ?? element["href"] ?? ""
@@ -169,18 +210,33 @@ enum XHTMLNodeBuilder {
             guard let image = element.firstDescendant(named: "image"), let href = image["href"] else { return [] }
             return [.image(ResourceRef(EPUBPath.resolve(href, relativeTo: baseDirectory)), alt: nil, intrinsicSize: nil)]
         case "a":
-            let children = inlines(in: element, baseDirectory: baseDirectory)
+            let children = inlines(in: element, baseDirectory: baseDirectory, filePath: filePath)
             guard let href = element["href"], !href.isEmpty else { return children }
             if let url = URL(string: href), let scheme = url.scheme, scheme != "file" {
                 return [.inline(.link(target: .external(url)), children: children)]
+            }
+            if isNoteReference(element, href: href) {
+                return [.inline(.footnote(id: noteID(for: href, baseDirectory: baseDirectory, filePath: filePath)),
+                                children: children)]
             }
             let anchor = href.hasPrefix("#")
                 ? String(href.dropFirst())
                 : EPUBPath.resolve(href, relativeTo: baseDirectory)
             return [.inline(.link(target: .internalAnchor(anchor)), children: children)]
         default:
-            return inlines(in: element, baseDirectory: baseDirectory)
+            return inlines(in: element, baseDirectory: baseDirectory, filePath: filePath)
         }
+    }
+}
+
+extension XHTMLNodeBuilder {
+    /// Идентификатор сноски в книге — «путь#якорь», чтобы одинаковые якоря
+    /// в разных главах не путались.
+    static func noteID(for href: String, baseDirectory: String, filePath: String) -> String {
+        let parts = href.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false)
+        let fragment = parts.count > 1 ? String(parts[1]) : ""
+        let path = parts[0].isEmpty ? filePath : EPUBPath.resolve(String(parts[0]), relativeTo: baseDirectory)
+        return "\(path)#\(fragment.removingPercentEncoding ?? fragment)"
     }
 }
 

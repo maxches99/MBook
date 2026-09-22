@@ -268,6 +268,11 @@ public final class ReaderViewModel {
         await go(to: searchHits[next])
     }
 
+    /// Содержимое сноски: у FB2 оно уже в памяти, у EPUB файл сносок разбирается по требованию.
+    public func footnote(_ id: String) async -> DocumentNode? {
+        await document.footnote(id)
+    }
+
     public func title(forSpineIndex index: Int) -> String {
         toc.last { $0.spineIndex <= index }?.title ?? record.title
     }

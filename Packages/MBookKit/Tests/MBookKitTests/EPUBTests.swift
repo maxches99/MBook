@@ -146,7 +146,7 @@ struct EPUBTests {
 struct HomebrewMarkupTests {
     static func chapter(_ body: String) -> DocumentNode {
         let root = MBookXML.XMLReader.parse("<html><body>\(body)</body></html>")
-        return XHTMLNodeBuilder.build(root.firstDescendant(named: "body")!, baseDirectory: "")
+        return XHTMLNodeBuilder.build(root.firstDescendant(named: "body")!, filePath: "ch.xhtml")
     }
 
     static func paragraphs(_ node: DocumentNode) -> [String] {

@@ -78,6 +78,8 @@ public final class TypesetChapter: @unchecked Sendable {
 }
 
 public let imageAttributeName = NSAttributedString.Key("MBookImage")
+/// Ссылка на сноску: значение — идентификатор сноски в книге.
+public let footnoteAttributeName = NSAttributedString.Key("MBookFootnote")
 /// Подпись картинки для VoiceOver: в текст страницы она не попадает, чтобы не
 /// сдвигать смещения, но озвучить её надо.
 public let imageAltAttributeName = NSAttributedString.Key("MBookImageAlt")
@@ -129,6 +131,9 @@ public struct AttributedBuilder {
         /// Интерлиньяж не нужен строке, в которой стоит картинка: множитель
         /// раздувает высоту строки и отрывает картинку от текста.
         var tightLines = false
+        /// 1 — верхний индекс, -1 — нижний, 0 — строка.
+        var baseline = 0
+        var footnoteID: String?
         var lang: String?
         var listCounter: Int?
     }
@@ -282,8 +287,17 @@ public struct AttributedBuilder {
         case .emphasis: inner.italic = true
         case .strong: inner.bold = true
         case .code: inner.monospaced = true
-        case .subscriptText, .superscriptText: inner.fontScale = context.fontScale * 0.75
-        case .strikethrough, .link, .footnote: break
+        case .superscriptText, .subscriptText:
+            if context.baseline == 0 { inner.fontScale = context.fontScale * 0.75 }
+            inner.baseline = kind == .superscriptText ? 1 : -1
+        case .footnote(let id):
+            // Ссылка на сноску — верхний индекс, даже если книга забыла <sup>.
+            inner.footnoteID = id
+            if context.baseline == 0 {
+                inner.fontScale = context.fontScale * 0.75
+                inner.baseline = 1
+            }
+        case .strikethrough, .link: break
         }
         emitBlocks(children, context: inner, state: &state)
     }
@@ -331,10 +345,20 @@ public struct AttributedBuilder {
             italic: context.italic,
             monospaced: context.monospaced
         )
-        return [
+        var attributes: [NSAttributedString.Key: Any] = [
             NSAttributedString.Key(kCTFontAttributeName as String): font,
             NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String): true,
         ]
+        // kCTSuperscriptAttributeName у большинства шрифтов ничего не сдвигает —
+        // поднимаем явно, сдвигом базовой линии.
+        if context.baseline != 0 {
+            attributes[NSAttributedString.Key(kCTBaselineOffsetAttributeName as String)] =
+                context.baseline > 0 ? size * 0.45 : -size * 0.2
+        }
+        if let footnoteID = context.footnoteID {
+            attributes[footnoteAttributeName] = footnoteID
+        }
+        return attributes
     }
 
     fileprivate func paragraphStyle(for context: Context) -> CTParagraphStyle {
