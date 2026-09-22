@@ -194,6 +194,13 @@ enum XHTMLNodeBuilder {
     }
 
     private static func inline(_ element: MarkupElement, baseDirectory: String, filePath: String) -> [DocumentNode] {
+        // Якорь на инлайне (`<a id>`, `<span id>`) — частая цель ссылок и оглавления.
+        let nodes = inlineContent(element, baseDirectory: baseDirectory, filePath: filePath)
+        guard let id = element["id"], !id.isEmpty else { return nodes }
+        return [.inline(.anchor(id: id), children: [])] + nodes
+    }
+
+    private static func inlineContent(_ element: MarkupElement, baseDirectory: String, filePath: String) -> [DocumentNode] {
         switch element.name {
         case "em", "i", "cite", "dfn": return [.inline(.emphasis, children: inlines(in: element, baseDirectory: baseDirectory, filePath: filePath))]
         case "strong", "b": return [.inline(.strong, children: inlines(in: element, baseDirectory: baseDirectory, filePath: filePath))]
@@ -215,14 +222,11 @@ enum XHTMLNodeBuilder {
             if let url = URL(string: href), let scheme = url.scheme, scheme != "file" {
                 return [.inline(.link(target: .external(url)), children: children)]
             }
+            let target = targetID(for: href, baseDirectory: baseDirectory, filePath: filePath)
             if isNoteReference(element, href: href) {
-                return [.inline(.footnote(id: noteID(for: href, baseDirectory: baseDirectory, filePath: filePath)),
-                                children: children)]
+                return [.inline(.footnote(id: target), children: children)]
             }
-            let anchor = href.hasPrefix("#")
-                ? String(href.dropFirst())
-                : EPUBPath.resolve(href, relativeTo: baseDirectory)
-            return [.inline(.link(target: .internalAnchor(anchor)), children: children)]
+            return [.inline(.link(target: .internalAnchor(target)), children: children)]
         default:
             return inlines(in: element, baseDirectory: baseDirectory, filePath: filePath)
         }
@@ -230,12 +234,13 @@ enum XHTMLNodeBuilder {
 }
 
 extension XHTMLNodeBuilder {
-    /// Идентификатор сноски в книге — «путь#якорь», чтобы одинаковые якоря
-    /// в разных главах не путались.
-    static func noteID(for href: String, baseDirectory: String, filePath: String) -> String {
+    /// Цель ссылки в книге — «путь#якорь» или просто «путь», чтобы одинаковые якоря
+    /// в разных главах не путались. `#x` — якорь в этом же файле.
+    static func targetID(for href: String, baseDirectory: String, filePath: String) -> String {
         let parts = href.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false)
         let fragment = parts.count > 1 ? String(parts[1]) : ""
         let path = parts[0].isEmpty ? filePath : EPUBPath.resolve(String(parts[0]), relativeTo: baseDirectory)
+        guard !fragment.isEmpty else { return path }
         return "\(path)#\(fragment.removingPercentEncoding ?? fragment)"
     }
 }

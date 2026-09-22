@@ -35,6 +35,16 @@ public final class ReaderViewModel {
     /// Номер результата, к которому перешли, — для кнопок «предыдущий/следующий».
     public private(set) var currentHitIndex: Int?
 
+    /// Откуда уходили по внутренним ссылкам — для кнопки «Назад».
+    public struct BackEntry: Equatable {
+        public let locator: ReadingLocator
+        public let chapterTitle: String
+        public let page: Int
+    }
+
+    public private(set) var backStack: [BackEntry] = []
+    private let backStackLimit = 20
+
     public var settings: ReaderSettings {
         didSet {
             guard settings != oldValue else { return }
@@ -174,6 +184,7 @@ public final class ReaderViewModel {
     }
 
     public func go(to entry: TOCEntry) async {
+        rememberPosition()
         let locator = entry.anchor.map { anchor -> ReadingLocator in
             ReadingLocator(spineIndex: entry.spineIndex, characterOffset: 0, elementID: anchor)
         }
@@ -188,6 +199,7 @@ public final class ReaderViewModel {
     /// переходим по доле. Вес — не всегда символы (у EPUB до индексации это размер
     /// файла), поэтому остаток в символы напрямую переводить нельзя.
     public func go(toProgression value: Double) async {
+        rememberPosition()
         let target = Double(totalCharacters) * min(max(value, 0), 1)
         var spineIndex = 0
         for (index, start) in characterTotals.enumerated() where Double(start) <= target { spineIndex = index }
@@ -251,6 +263,8 @@ public final class ReaderViewModel {
 
     /// Переход к найденному: страница выбирается по смещению, совпадение подсвечивается.
     public func go(to hit: SearchHit) async {
+        // «‹ ›» по совпадениям — одна серия: место запоминаем только перед первым прыжком.
+        if currentHitIndex == nil { rememberPosition() }
         currentHitIndex = searchHits.firstIndex(of: hit)
         await load(spineIndex: hit.spineIndex, restoring: hit.locator)
         guard let chapter else { return }
@@ -311,14 +325,56 @@ public final class ReaderViewModel {
 
     public func saveNow() async {
         saveTask?.cancel()
-        guard let chapter, let page = currentPage else { return }
-        let locator = ReadingLocator(
+        guard let locator = currentLocator() else { return }
+        await store.updateProgress(bookID: record.id, locator: locator)
+    }
+
+    private func currentLocator() -> ReadingLocator? {
+        guard let chapter, let page = currentPage else { return nil }
+        return ReadingLocator(
             spineIndex: position.spineIndex,
             characterOffset: chapter.typeset.plainOffset(for: page.range.location),
             elementID: chapter.typeset.anchor(before: page.range.location),
             progression: progression
         )
-        await store.updateProgress(bookID: record.id, locator: locator)
+    }
+
+    // MARK: - Внутренние ссылки
+
+    /// Переход по внутренней ссылке. Место, откуда ушли, запоминается — вернуться
+    /// из примечаний или приложения к тексту должно быть так же просто, как уйти.
+    /// Возвращает false, если цель вне книги (например, файл, которого нет в spine).
+    @discardableResult
+    public func follow(link target: String) async -> Bool {
+        guard let location = document.resolveLink(target),
+              document.spine.indices.contains(location.spineIndex) else { return false }
+        rememberPosition()
+
+        await load(spineIndex: location.spineIndex, restoring: nil)
+        if let anchor = location.anchor, let chapter, let offset = chapter.typeset.anchors[anchor] {
+            position.pageIndex = max(0, Paginator.pageIndex(for: offset, in: chapter.pages))
+            updateProgress()
+        }
+        return true
+    }
+
+    /// Запомнить текущее место перед прыжком: ссылка, оглавление, поиск, ползунок.
+    private func rememberPosition() {
+        guard let origin = currentLocator() else { return }
+        let entry = BackEntry(locator: origin, chapterTitle: chapterTitle, page: position.pageIndex + 1)
+        // Два прыжка подряд с одного места — одна запись.
+        if backStack.last?.locator == entry.locator { return }
+        backStack.append(entry)
+        if backStack.count > backStackLimit { backStack.removeFirst() }
+    }
+
+    public func goBack() async {
+        guard let entry = backStack.popLast() else { return }
+        await load(spineIndex: entry.locator.spineIndex, restoring: entry.locator)
+    }
+
+    public func dismissBack() {
+        backStack.removeAll()
     }
 }
 #endif

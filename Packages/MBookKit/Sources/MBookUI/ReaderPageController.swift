@@ -103,6 +103,10 @@ public final class ReaderPageController: UIViewController {
             showFootnote(hit)
             return
         }
+        if let link = front.link(at: gesture.location(in: front)) {
+            open(link)
+            return
+        }
         let x = gesture.location(in: view).x
         if x < view.bounds.width * 0.3 {
             turn(forward: false)
@@ -219,6 +223,39 @@ public final class ReaderPageController: UIViewController {
         }
     }
 
+    // MARK: - Ссылки
+
+    private func open(_ link: LinkMark) {
+        switch link.target {
+        case .internalAnchor(let target):
+            Task {
+                let moved = await model.follow(link: target)
+                if moved {
+                    refresh()
+                } else {
+                    UINotificationFeedbackGenerator().notificationOccurred(.warning)
+                }
+            }
+        case .external(let url):
+            confirmExternal(url)
+        }
+    }
+
+    /// Внешняя ссылка уводит из книги в браузер — спрашиваем, прежде чем уйти.
+    private func confirmExternal(_ url: URL) {
+        guard presentedViewController == nil else { return }
+        let alert = UIAlertController(
+            title: "Открыть ссылку в браузере?",
+            message: url.absoluteString,
+            preferredStyle: .alert
+        )
+        alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
+        alert.addAction(UIAlertAction(title: "Открыть", style: .default) { _ in
+            UIApplication.shared.open(url)
+        })
+        present(alert, animated: true)
+    }
+
     // MARK: - Клавиатура (iPad и внешние клавиатуры)
 
     public override var canBecomeFirstResponder: Bool { true }
@@ -231,12 +268,14 @@ public final class ReaderPageController: UIViewController {
             UIKeyCommand(input: UIKeyCommand.inputLeftArrow, modifierFlags: [], action: #selector(keyBack)),
             UIKeyCommand(input: UIKeyCommand.inputUpArrow, modifierFlags: [], action: #selector(keyBack)),
             UIKeyCommand(input: "f", modifierFlags: .command, action: #selector(keyFind), discoverabilityTitle: "Поиск"),
+            UIKeyCommand(input: "[", modifierFlags: .command, action: #selector(keyBackLink), discoverabilityTitle: "Назад"),
         ]
     }
 
     @objc private func keyForward() { turn(forward: true) }
     @objc private func keyBack() { turn(forward: false) }
     @objc private func keyFind() { onFind?() }
+    @objc private func keyBackLink() { Task { await model.goBack() } }
 
     /// VoiceOver листает страницы свайпом тремя пальцами.
     public override func accessibilityScroll(_ direction: UIAccessibilityScrollDirection) -> Bool {

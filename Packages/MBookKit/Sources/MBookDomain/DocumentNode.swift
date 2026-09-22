@@ -28,12 +28,28 @@ public enum BlockKind: Sendable, Equatable {
 public enum InlineKind: Sendable, Equatable {
     case emphasis, strong, strikethrough, code, subscriptText, superscriptText
     case link(target: LinkTarget)
+    /// Сноска: раскрывается поповером, не уводит со страницы.
     case footnote(id: String)
+    /// Якорь внутри абзаца (`<a id>`, `<span id>`): цель для ссылок, сам текста не несёт.
+    case anchor(id: String)
 }
 
-public enum LinkTarget: Sendable, Equatable {
-    case internalAnchor(String)   // "#id" или "chapter.xhtml#id"
+public enum LinkTarget: Sendable, Hashable {
+    /// Цель внутри книги в формате документа: у EPUB — «путь» или «путь#якорь»,
+    /// у FB2 — id элемента. Разрешается через `BookDocument.resolveLink`.
+    case internalAnchor(String)
     case external(URL)
+}
+
+/// Куда ведёт внутренняя ссылка: глава и, если есть, якорь в ней.
+public struct LinkLocation: Sendable, Hashable {
+    public let spineIndex: Int
+    public let anchor: String?
+
+    public init(spineIndex: Int, anchor: String?) {
+        self.spineIndex = spineIndex
+        self.anchor = anchor
+    }
 }
 
 /// Ссылка на ресурс внутри книги: путь в распакованном EPUB либо id FB2 <binary>.

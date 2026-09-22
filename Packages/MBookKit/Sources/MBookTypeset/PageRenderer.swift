@@ -13,6 +13,14 @@ public struct FootnoteMark: Sendable, Hashable {
     public let rect: CGRect
 }
 
+/// Ссылка, видимая на странице. Может переноситься на следующую строку,
+/// поэтому прямоугольников несколько.
+public struct LinkMark: Sendable, Hashable {
+    public let target: LinkTarget
+    public let range: NSRange
+    public let rects: [CGRect]
+}
+
 /// Разложенная страница: тот же `CTFrame`, что считал пагинатор. Из него и рисуем,
 /// и отвечаем на вопрос «что под пальцем» — иначе попадание и картинка разъедутся.
 /// `CTFrame` после создания не меняется — отсюда `@unchecked Sendable`.
@@ -89,6 +97,31 @@ public final class PageLayout: @unchecked Sendable {
             .min { distance($0.rect, point) < distance($1.rect, point) }
     }
 
+    /// Все ссылки на странице — внутренние и внешние.
+    public func links(in chapter: TypesetChapter) -> [LinkMark] {
+        let visible = CTFrameGetVisibleStringRange(frame)
+        let range = NSRange(location: visible.location, length: visible.length)
+        guard range.length > 0 else { return [] }
+        var marks: [LinkMark] = []
+        chapter.attributed.enumerateAttribute(linkAttributeName, in: range) { value, subrange, _ in
+            guard let target = value as? String else { return }
+            marks.append(LinkMark(target: .internalAnchor(target), range: subrange, rects: rects(for: subrange)))
+        }
+        chapter.attributed.enumerateAttribute(externalLinkAttributeName, in: range) { value, subrange, _ in
+            guard let string = value as? String, let url = URL(string: string) else { return }
+            marks.append(LinkMark(target: .external(url), range: subrange, rects: rects(for: subrange)))
+        }
+        return marks
+    }
+
+    /// Ссылка под пальцем. Запас меньше, чем у сноски: ссылка — это слова,
+    /// в них и так легко попасть, а лишний запас съедает зоны листания.
+    public func link(at point: CGPoint, in chapter: TypesetChapter, tolerance: CGFloat = 4) -> LinkMark? {
+        links(in: chapter).first { mark in
+            mark.rects.contains { $0.insetBy(dx: -tolerance, dy: -tolerance).contains(point) }
+        }
+    }
+
     private func distance(_ rect: CGRect, _ point: CGPoint) -> CGFloat {
         hypot(rect.midX - point.x, rect.midY - point.y)
     }
@@ -120,15 +153,17 @@ public struct PageRenderer: Sendable {
         drawImages(layout, context: context, images: images)
     }
 
-    /// Текст рисуется по прогонам, а не одним `CTFrameDraw`: так цвет ссылок на сноски
+    /// Текст рисуется по прогонам, а не одним `CTFrameDraw`: так цвет ссылок и сносок
     /// берётся из темы в момент отрисовки, и смена темы не требует перевёрстки.
     private func drawText(_ layout: PageLayout, context: CGContext, theme: ReaderTheme) {
         for (index, line) in layout.lines.enumerated() {
             guard let runs = CTLineGetGlyphRuns(line) as? [CTRun] else { continue }
             for run in runs {
                 let attributes = CTRunGetAttributes(run) as NSDictionary
-                let isFootnote = attributes[footnoteAttributeName] != nil
-                context.setFillColor(isFootnote ? theme.link : theme.foreground)
+                let isLink = attributes[footnoteAttributeName] != nil
+                    || attributes[linkAttributeName] != nil
+                    || attributes[externalLinkAttributeName] != nil
+                context.setFillColor(isLink ? theme.link : theme.foreground)
                 context.textPosition = layout.origins[index]
                 CTRunDraw(run, context, CFRange(location: 0, length: 0))
             }

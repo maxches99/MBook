@@ -109,6 +109,11 @@ final class PageView: UIView {
         return FootnoteHit(mark: mark, rect: viewRect(mark.rect, insets: content.insets))
     }
 
+    func link(at point: CGPoint) -> LinkMark? {
+        guard let content, let layout else { return nil }
+        return layout.link(at: columnPoint(point, insets: content.insets), in: content.chapter)
+    }
+
     func footnotes() -> [FootnoteHit] {
         guard let content else { return [] }
         let column = columnSize

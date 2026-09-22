@@ -80,6 +80,10 @@ public final class TypesetChapter: @unchecked Sendable {
 public let imageAttributeName = NSAttributedString.Key("MBookImage")
 /// Ссылка на сноску: значение — идентификатор сноски в книге.
 public let footnoteAttributeName = NSAttributedString.Key("MBookFootnote")
+/// Внутренняя ссылка: значение — цель в формате документа (`LinkTarget.internalAnchor`).
+public let linkAttributeName = NSAttributedString.Key("MBookLink")
+/// Внешняя ссылка: значение — URL строкой.
+public let externalLinkAttributeName = NSAttributedString.Key("MBookExternalLink")
 /// Подпись картинки для VoiceOver: в текст страницы она не попадает, чтобы не
 /// сдвигать смещения, но озвучить её надо.
 public let imageAltAttributeName = NSAttributedString.Key("MBookImageAlt")
@@ -134,6 +138,9 @@ public struct AttributedBuilder {
         /// 1 — верхний индекс, -1 — нижний, 0 — строка.
         var baseline = 0
         var footnoteID: String?
+        var link: LinkTarget?
+        /// Внутри пункта списка отступ и выключку задаёт список, а не абзац.
+        var inListItem = false
         var lang: String?
         var listCounter: Int?
     }
@@ -198,8 +205,10 @@ public struct AttributedBuilder {
             if style.weight == .bold { inner.bold = true }
             if style.italic { inner.italic = true }
             if style.monospaced { inner.monospaced = true }
-            if style.alignment != .inherited { inner.alignment = style.alignment }
-            inner.firstLineIndent = style.firstLineIndent ?? context.firstLineIndent
+            if style.alignment != .inherited, !context.inListItem { inner.alignment = style.alignment }
+            inner.firstLineIndent = context.inListItem
+                ? context.firstLineIndent
+                : (style.firstLineIndent ?? context.firstLineIndent)
             inner.marginLeading = context.marginLeading + style.marginLeading
             inner.marginTrailing = context.marginTrailing + style.marginTrailing
             inner.spaceBefore = style.spaceBefore
@@ -244,8 +253,12 @@ public struct AttributedBuilder {
                     continue
                 }
                 var itemContext = inner
+                // Висячий маркер: перенесённые строки встают под текст, а не под «•».
+                // Пункты короткие — выключка по формату растянула бы их вразрядку.
                 itemContext.marginLeading = inner.marginLeading + 1.5
-                itemContext.firstLineIndent = 0
+                itemContext.firstLineIndent = ordered ? -1.5 : -0.6
+                itemContext.alignment = .leading
+                itemContext.inListItem = true
                 itemContext.listCounter = ordered ? counter : nil
                 state.markerPending = ordered ? "\(counter). " : "• "
                 emitLeaf(itemChildren, attrs: itemAttrs, context: itemContext, state: &state)
@@ -297,7 +310,13 @@ public struct AttributedBuilder {
                 inner.fontScale = context.fontScale * 0.75
                 inner.baseline = 1
             }
-        case .strikethrough, .link: break
+        case .link(let target):
+            inner.link = target
+        case .anchor(let id):
+            // Якорь посреди абзаца: позиция — с учётом ещё не сброшенного абзаца.
+            state.anchors[id] = state.string.length + state.paragraph.length
+            return
+        case .strikethrough: break
         }
         emitBlocks(children, context: inner, state: &state)
     }
@@ -357,6 +376,11 @@ public struct AttributedBuilder {
         }
         if let footnoteID = context.footnoteID {
             attributes[footnoteAttributeName] = footnoteID
+        }
+        switch context.link {
+        case .internalAnchor(let target)?: attributes[linkAttributeName] = target
+        case .external(let url)?: attributes[externalLinkAttributeName] = url.absoluteString
+        case nil: break
         }
         return attributes
     }

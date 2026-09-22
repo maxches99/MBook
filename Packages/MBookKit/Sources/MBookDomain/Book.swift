@@ -80,10 +80,13 @@ public protocol BookDocument: Sendable {
     func resource(_ ref: ResourceRef) async throws -> Data
     /// Содержимое сноски по идентификатору из `InlineKind.footnote`.
     func footnote(_ id: String) async -> DocumentNode?
+    /// Глава и якорь для цели из `LinkTarget.internalAnchor`; nil — цель вне книги.
+    func resolveLink(_ target: String) -> LinkLocation?
 }
 
 extension BookDocument {
     public func footnote(_ id: String) async -> DocumentNode? { footnotes[id] }
+    public func resolveLink(_ target: String) -> LinkLocation? { nil }
 }
 
 /// Позиция чтения: якорь, а не номер страницы (ARCHITECTURE §5).

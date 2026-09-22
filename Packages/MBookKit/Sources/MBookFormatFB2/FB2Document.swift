@@ -12,6 +12,8 @@ public final class FB2Document: BookDocument {
 
     private let sections: [MarkupElement]
     private let binaries: [String: Data]
+    /// id элемента → глава: id в FB2 сквозные по всему файлу, ссылка знает только id.
+    private let spineIndexByID: [String: Int]
     public let coverData: Data?
 
     public init(data: Data) throws {
@@ -40,6 +42,14 @@ public final class FB2Document: BookDocument {
             }
         }
         sections = chapters
+
+        var byID: [String: Int] = [:]
+        func collectIDs(_ element: MarkupElement, into index: Int) {
+            if let id = element["id"], byID[id] == nil { byID[id] = index }
+            for child in element.elements { collectIDs(child, into: index) }
+        }
+        for (index, section) in chapters.enumerated() { collectIDs(section, into: index) }
+        spineIndexByID = byID
 
         var binaryTable: [String: Data] = [:]
         for binary in book.children(named: "binary") {
@@ -85,6 +95,13 @@ public final class FB2Document: BookDocument {
             throw BookError.corrupted("глава \(item.index) отсутствует")
         }
         return FB2NodeBuilder.build(sections[item.index], depth: 0)
+    }
+
+    public func resolveLink(_ target: String) -> LinkLocation? {
+        let id = target.hasPrefix("#") ? String(target.dropFirst()) : target
+        guard let index = spineIndexByID[id] else { return nil }
+        // Ссылка на саму главу — это её начало, якорь не нужен.
+        return LinkLocation(spineIndex: index, anchor: sections[index]["id"] == id ? nil : id)
     }
 
     public func resource(_ ref: ResourceRef) async throws -> Data {

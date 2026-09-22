@@ -41,9 +41,8 @@ public struct ReaderScene: View {
 
             if showsChrome {
                 chrome
-            } else if model.currentHitIndex != nil, !model.searchHits.isEmpty {
-                searchNavigator
             }
+            bottomOverlays
         }
         .statusBarHidden(!showsChrome)
         .preferredColorScheme(model.settings.theme.isDarkContent ? .dark : .light)
@@ -130,10 +129,52 @@ public struct ReaderScene: View {
         .transition(.opacity)
     }
 
-    /// Плашка «‹ 3 из 17 ›» поверх страницы после перехода к найденному.
-    private var searchNavigator: some View {
-        VStack {
+    /// Плашки поверх страницы: возврат после перехода по ссылке и навигация по поиску.
+    /// При открытых панелях поднимаются над нижней панелью.
+    private var bottomOverlays: some View {
+        VStack(spacing: 10) {
             Spacer()
+            if let entry = model.backStack.last {
+                backCapsule(entry)
+            }
+            if !showsChrome, model.currentHitIndex != nil, !model.searchHits.isEmpty {
+                searchCapsule
+            }
+        }
+        .padding(.bottom, showsChrome ? 104 : 24)
+        .animation(.easeOut(duration: 0.18), value: model.backStack.count)
+    }
+
+    /// «‹ Назад · Глава 3, стр. 12» — как в бумажной книге палец в прежнем месте.
+    private func backCapsule(_ entry: ReaderViewModel.BackEntry) -> some View {
+        HStack(spacing: 12) {
+            Button {
+                Task { await model.goBack() }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "chevron.left")
+                    Text("Назад · \(entry.chapterTitle), стр. \(entry.page)")
+                        .lineLimit(1)
+                }
+            }
+            .accessibilityLabel("Вернуться: \(entry.chapterTitle), страница \(entry.page)")
+
+            Divider().frame(height: 18)
+
+            Button { model.dismissBack() } label: { Image(systemName: "xmark") }
+                .accessibilityLabel("Не возвращаться")
+        }
+        .font(.subheadline.weight(.medium))
+        .padding(.horizontal, 18)
+        .padding(.vertical, 10)
+        .background(.regularMaterial, in: Capsule())
+        .padding(.horizontal, 24)
+        .transition(.move(edge: .bottom).combined(with: .opacity))
+    }
+
+    /// Плашка «‹ 3 из 17 ›» после перехода к найденному.
+    private var searchCapsule: some View {
+        VStack {
             HStack(spacing: 16) {
                 Button {
                     Task { await model.goToAdjacentHit(forward: false) }
@@ -166,7 +207,6 @@ public struct ReaderScene: View {
             .padding(.horizontal, 18)
             .padding(.vertical, 10)
             .background(.regularMaterial, in: Capsule())
-            .padding(.bottom, 24)
         }
         .transition(.opacity)
     }

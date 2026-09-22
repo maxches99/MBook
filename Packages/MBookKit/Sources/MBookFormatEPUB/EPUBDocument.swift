@@ -92,6 +92,14 @@ public final class EPUBDocument: BookDocument {
         return XHTMLNodeBuilder.build(body, filePath: href)
     }
 
+    /// «путь#якорь» → глава spine. Ссылка на файл вне spine (оглавление, файл сносок)
+    /// не разрешается: читать там нечего.
+    public func resolveLink(_ target: String) -> LinkLocation? {
+        let parts = target.split(separator: "#", maxSplits: 1)
+        guard let path = parts.first, let index = hrefBySpineIndex.firstIndex(of: String(path)) else { return nil }
+        return LinkLocation(spineIndex: index, anchor: parts.count > 1 ? String(parts[1]) : nil)
+    }
+
     /// Сноска по идентификатору «путь#якорь». Файл сносок разбирается по требованию:
     /// заранее собирать все сноски книги незачем, открывают их по одной.
     public func footnote(_ id: String) async -> DocumentNode? {
