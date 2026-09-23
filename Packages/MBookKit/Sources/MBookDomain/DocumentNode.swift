@@ -23,6 +23,10 @@ public enum BlockKind: Sendable, Equatable {
     case codeBlock
     case figure
     case section(id: String?)
+    /// Таблица: дети — строки (`tableRow`), у строк — ячейки (`tableCell`).
+    case table
+    case tableRow
+    case tableCell(header: Bool)
 }
 
 public enum InlineKind: Sendable, Equatable {

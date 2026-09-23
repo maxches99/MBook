@@ -111,11 +111,14 @@ enum FB2NodeBuilder {
             return [imageNode(element)]
 
         case "table":
-            // Полноценные таблицы отложены в v2: строки читаются как абзацы.
-            return element.descendants(named: "tr").map { row in
-                let cells = row.elements.map { TextNormalizer.normalize($0.text) }
-                return .block(.paragraph, attrs: NodeAttributes(), children: [.text(cells.joined(separator: " · "))])
+            let rows: [DocumentNode] = element.children(named: "tr").compactMap { row in
+                let cells = row.elements.filter { $0.name == "td" || $0.name == "th" }.map { cell in
+                    DocumentNode.block(.tableCell(header: cell.name == "th"), attrs: NodeAttributes(id: cell["id"]),
+                                       children: inlines(in: cell))
+                }
+                return cells.isEmpty ? nil : .block(.tableRow, attrs: NodeAttributes(id: row["id"]), children: cells)
             }
+            return rows.isEmpty ? [] : [.block(.table, attrs: NodeAttributes(id: id), children: rows)]
 
         case "text-author":
             var style = ComputedStyle()

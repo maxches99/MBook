@@ -179,6 +179,8 @@ public struct AttributedBuilder {
         var inListItem = false
         var lang: String?
         var listCounter: Int?
+        /// Позиции колонок таблицы от начала строки, в точках.
+        var tabStops: [CGFloat] = []
     }
 
     let settings: ReaderSettings
@@ -304,12 +306,150 @@ public struct AttributedBuilder {
         case .listItem:
             emitLeaf(children, attrs: attrs, context: inner, state: &state)
 
+        case .table:
+            emitTable(children, attrs: attrs, context: inner, state: &state)
+
+        case .tableRow, .tableCell:
+            // Строка или ячейка вне таблицы (битая разметка) — просто текст.
+            emitLeaf(children, attrs: attrs, context: inner, state: &state)
+
         case .blockquote, .epigraph, .poem, .figure, .section:
             state.flushParagraph(context: inner, builder: self)
             if let id = attrs.id { state.anchors[id] = state.string.length }
             emitBlocks(children, context: inner, state: &state)
             state.flushParagraph(context: inner, builder: self)
         }
+    }
+
+    // MARK: - Таблицы
+
+    /// Таблица двумя способами. Если колонки по ширине содержимого помещаются в
+    /// колонку текста — строка таблицы становится абзацем, ячейки разделены
+    /// табуляцией с позициями по колонкам: выглядит таблицей, а текст остаётся
+    /// текстом (поиск, выделение, чтение вслух). Если не помещаются — каждая
+    /// строка становится карточкой: первая ячейка заголовком, остальные
+    /// «Заголовок колонки: значение». Узкая колонка на телефоне так читается
+    /// лучше, чем таблица с переносами в каждой ячейке.
+    fileprivate func emitTable(_ children: [DocumentNode], attrs: NodeAttributes, context: Context, state: inout State) {
+        state.flushParagraph(context: context, builder: self)
+        if let id = attrs.id { state.anchors[id] = state.string.length }
+
+        let rows: [(attrs: NodeAttributes, cells: [(header: Bool, attrs: NodeAttributes, children: [DocumentNode])])] =
+            children.compactMap { row in
+                guard case .block(.tableRow, let rowAttrs, let cells) = row else { return nil }
+                let parsed = cells.compactMap { cell -> (Bool, NodeAttributes, [DocumentNode])? in
+                    guard case .block(.tableCell(let header), let cellAttrs, let content) = cell else { return nil }
+                    return (header, cellAttrs, content)
+                }
+                return parsed.isEmpty ? nil : (rowAttrs, parsed.map { (header: $0.0, attrs: $0.1, children: $0.2) })
+            }
+        guard !rows.isEmpty else { return }
+        let columns = rows.map(\.cells.count).max() ?? 0
+        let headerRow = rows.first.flatMap { row in row.cells.allSatisfy(\.header) ? row : nil }
+
+        var base = context
+        base.alignment = .leading
+        base.firstLineIndent = 0
+        base.spaceBefore = 0
+        base.spaceAfter = 0.25
+        let emSize = settings.fontSize * context.fontScale
+        let gap = CGFloat(1.2 * emSize)
+        let available = CGFloat(state.input.columnWidth) - CGFloat((context.marginLeading + context.marginTrailing) * emSize)
+
+        // Ширина колонки — самая широкая ячейка в одну строку.
+        var widths = [CGFloat](repeating: 0, count: columns)
+        for row in rows {
+            for (index, cell) in row.cells.enumerated() {
+                var cellContext = base
+                if cell.header { cellContext.bold = true }
+                widths[index] = max(widths[index], measure(cell.children, context: cellContext))
+            }
+        }
+        let total = widths.reduce(0, +) + gap * CGFloat(max(columns - 1, 0))
+        let fitsAsGrid = columns >= 2 && total <= available
+
+        if fitsAsGrid {
+            var stops: [CGFloat] = []
+            var position = CGFloat(context.marginLeading * emSize)
+            for width in widths.dropLast() {
+                position += width + gap
+                stops.append(position)
+            }
+            for (rowIndex, row) in rows.enumerated() {
+                var rowContext = base
+                rowContext.tabStops = stops
+                rowContext.atomic = true
+                if rowIndex == 0 { rowContext.spaceBefore = 0.5 }
+                if rowIndex == rows.count - 1 { rowContext.spaceAfter = 0.7 }
+                let isHeader = row.cells.allSatisfy(\.header)
+                if isHeader {
+                    rowContext.bold = true
+                    rowContext.keepWithNext = true
+                    rowContext.spaceAfter = 0.4
+                }
+                state.flushParagraph(context: rowContext, builder: self)
+                if let id = row.attrs.id { state.anchors[id] = state.string.length }
+                for (index, cell) in row.cells.enumerated() {
+                    if index > 0 { state.appendLiteral("\t", context: rowContext, builder: self) }
+                    var cellContext = rowContext
+                    if cell.header { cellContext.bold = true }
+                    if let id = cell.attrs.id { state.anchors[id] = state.string.length + state.paragraph.length }
+                    emitInlineContent(cell.children, context: cellContext, state: &state)
+                }
+                state.flushParagraph(context: rowContext, builder: self)
+            }
+            return
+        }
+
+        // Карточки.
+        let dataRows = headerRow == nil ? rows[...] : rows.dropFirst()
+        for (rowIndex, row) in dataRows.enumerated() {
+            if let id = row.attrs.id { state.anchors[id] = state.string.length }
+            for (index, cell) in row.cells.enumerated() {
+                var cellContext = base
+                cellContext.spaceAfter = 0.15
+                if index == 0 {
+                    cellContext.bold = true
+                    cellContext.keepWithNext = row.cells.count > 1
+                    cellContext.spaceBefore = rowIndex == 0 ? 0.5 : 0.7
+                } else {
+                    cellContext.marginLeading = context.marginLeading + 1
+                }
+                if rowIndex == dataRows.count - 1, index == row.cells.count - 1 { cellContext.spaceAfter = 0.7 }
+                state.flushParagraph(context: cellContext, builder: self)
+                if let id = cell.attrs.id { state.anchors[id] = state.string.length }
+                if index > 0, let headerRow, headerRow.cells.indices.contains(index) {
+                    var labelContext = cellContext
+                    labelContext.bold = false
+                    labelContext.italic = true
+                    emitInlineContent(headerRow.cells[index].children, context: labelContext, state: &state)
+                    state.appendLiteral(": ", context: labelContext, builder: self)
+                }
+                emitInlineContent(cell.children, context: cellContext, state: &state)
+                state.flushParagraph(context: cellContext, builder: self)
+            }
+        }
+    }
+
+    /// Содержимое ячейки — в текущий абзац, без собственного абзаца.
+    private func emitInlineContent(_ children: [DocumentNode], context: Context, state: inout State) {
+        for child in children {
+            switch child {
+            case .text(let raw): state.append(text: raw, context: context, builder: self)
+            case .inline(let kind, let grandchildren): emitInline(kind: kind, children: grandchildren, context: context, state: &state)
+            case .block(_, _, let inner): emitInlineContent(inner, context: context, state: &state)
+            case .image, .rule: break
+            }
+        }
+    }
+
+    /// Ширина содержимого ячейки в одну строку.
+    private func measure(_ children: [DocumentNode], context: Context) -> CGFloat {
+        let text = TextNormalizer.normalize(children.map(\.plainText).joined())
+            .trimmingCharacters(in: .whitespaces)
+        guard !text.isEmpty else { return 0 }
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: attributes(for: context)))
+        return CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil)).rounded(.up)
     }
 
     /// Блок, который целиком становится одним абзацем.
@@ -454,8 +594,12 @@ public struct AttributedBuilder {
         numbers[3] = CGFloat(context.spaceBefore * emSize)
         numbers[4] = CGFloat(context.spaceAfter * emSize)
         numbers[5] = context.tightLines ? 1 : CGFloat(settings.lineHeightMultiple)
+        let tabs = context.tabStops.map { CTTextTabCreate(.left, Double($0), nil) } as CFArray
+        let tabsBuffer = UnsafeMutablePointer<CFArray>.allocate(capacity: 1)
+        tabsBuffer.initialize(to: tabs)
+        defer { tabsBuffer.deinitialize(count: 1); tabsBuffer.deallocate() }
 
-        let specs: [CTParagraphStyleSetting] = [
+        var specs: [CTParagraphStyleSetting] = [
             CTParagraphStyleSetting(spec: .alignment, valueSize: MemoryLayout<CTTextAlignment>.size, value: alignmentBuffer),
             CTParagraphStyleSetting(spec: .firstLineHeadIndent, valueSize: MemoryLayout<CGFloat>.size, value: numbers + 0),
             CTParagraphStyleSetting(spec: .headIndent, valueSize: MemoryLayout<CGFloat>.size, value: numbers + 1),
@@ -465,6 +609,11 @@ public struct AttributedBuilder {
             CTParagraphStyleSetting(spec: .lineHeightMultiple, valueSize: MemoryLayout<CGFloat>.size, value: numbers + 5),
             CTParagraphStyleSetting(spec: .lineBreakMode, valueSize: MemoryLayout<CTLineBreakMode>.size, value: breakBuffer),
         ]
+        // Позиции табуляции — только у строк таблицы: у остальных абзацев (код в <pre>)
+        // остаются системные.
+        if !context.tabStops.isEmpty {
+            specs.append(CTParagraphStyleSetting(spec: .tabStops, valueSize: MemoryLayout<CFArray>.size, value: tabsBuffer))
+        }
         return CTParagraphStyleCreate(specs, specs.count)
     }
 
@@ -535,6 +684,14 @@ public struct AttributedBuilder {
         init(input: Input, settings: ReaderSettings) {
             self.input = input
             self.settings = settings
+        }
+
+        /// Текст как есть, без нормализации: табуляция между ячейками таблицы.
+        mutating func appendLiteral(_ text: String, context: Context, builder: AttributedBuilder) {
+            paragraph.append(NSAttributedString(
+                string: text,
+                attributes: input.textOnly ? [:] : builder.attributes(for: context)
+            ))
         }
 
         mutating func append(text raw: String, context: Context, builder: AttributedBuilder) {

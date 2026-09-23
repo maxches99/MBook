@@ -104,6 +104,9 @@ public enum DocumentSnapshot {
         case .listItem: ["block": "listItem"]
         case .codeBlock: ["block": "code"]
         case .figure: ["block": "figure"]
+        case .table: ["block": "table"]
+        case .tableRow: ["block": "row"]
+        case .tableCell(let header): header ? ["block": "cell", "header": true] : ["block": "cell"]
         case .section(let id): id.map { ["block": "section", "sectionID": $0] } ?? ["block": "section"]
         }
     }

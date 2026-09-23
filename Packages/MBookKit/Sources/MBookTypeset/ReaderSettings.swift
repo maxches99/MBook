@@ -198,7 +198,7 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
 
     /// Версия вёрстки: меняется вместе с парсерами и сборкой строки — всё, что
     /// сдвигает разбивку, должно делать старый кэш пагинации недействительным.
-    public static let engineVersion = 6
+    public static let engineVersion = 7
 
     public static let availableFonts = ["Georgia", "Palatino", "Charter", "Times New Roman", "Helvetica Neue", "Menlo"]
 

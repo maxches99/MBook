@@ -23,9 +23,25 @@
             }
           },
           {
-            "block" : "paragraph",
+            "block" : "table",
             "children" : [
-              "Ячейка 1 · Ячейка 2"
+              {
+                "block" : "row",
+                "children" : [
+                  {
+                    "block" : "cell",
+                    "children" : [
+                      "Ячейка 1"
+                    ]
+                  },
+                  {
+                    "block" : "cell",
+                    "children" : [
+                      "Ячейка 2"
+                    ]
+                  }
+                ]
+              }
             ]
           },
           {

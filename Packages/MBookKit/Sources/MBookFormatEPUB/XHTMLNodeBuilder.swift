@@ -178,11 +178,26 @@ enum XHTMLNodeBuilder {
             return blocks(in: element, baseDirectory: baseDirectory, filePath: filePath, depth: depth + 1)
 
         case "table":
-            // Таблицы в v1 не верстаются: строка читается как абзац из ячеек.
-            return element.descendants(named: "tr").map { row in
-                let cells = row.elements.map { TextNormalizer.normalize($0.text) }.filter { !$0.isEmpty }
-                return .block(.paragraph, attrs: NodeAttributes(), children: [.text(cells.joined(separator: " · "))])
+            // Строки из thead, tbody, tfoot и прямо из table — в порядке документа.
+            // Ячейки из thead и <th> — заголовки.
+            func rows(in element: MarkupElement, header: Bool) -> [DocumentNode] {
+                element.elements.flatMap { child -> [DocumentNode] in
+                    switch child.name {
+                    case "tr":
+                        let cells = child.elements.filter { $0.name == "td" || $0.name == "th" }.map { cell in
+                            DocumentNode.block(.tableCell(header: header || cell.name == "th"), attrs: NodeAttributes(id: cell["id"]),
+                                               children: inlines(in: cell, baseDirectory: baseDirectory, filePath: filePath))
+                        }
+                        return cells.isEmpty ? [] : [.block(.tableRow, attrs: NodeAttributes(id: child["id"]), children: cells)]
+                    case "thead": return rows(in: child, header: true)
+                    case "tbody", "tfoot": return rows(in: child, header: false)
+                    default: return []
+                    }
+                }
             }
+            let tableRows = rows(in: element, header: false)
+            guard !tableRows.isEmpty else { return [] }
+            return [.block(.table, attrs: attributes(ComputedStyle()), children: tableRows)]
 
         case "figure":
             return [.block(.figure, attrs: attributes(ComputedStyle()),
