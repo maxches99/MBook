@@ -1,7 +1,7 @@
 SIMULATOR ?= iPhone 17
 SCHEME ?= MBook
 
-.PHONY: project build test run lint clean
+.PHONY: project build test run mac mac-run lint clean
 
 project:
 	xcodegen generate
@@ -18,6 +18,13 @@ run: build
 	xcrun simctl boot "$(SIMULATOR)" 2>/dev/null || true
 	xcrun simctl install booted build/DerivedData/Build/Products/Debug-iphonesimulator/MBook.app
 	xcrun simctl launch booted com.maxchesnikov.mbook
+
+mac: project
+	xcodebuild -project MBook.xcodeproj -scheme MBookMac -destination 'platform=macOS' \
+		-derivedDataPath build/DerivedData build | tail -5
+
+mac-run: mac
+	open build/DerivedData/Build/Products/Debug/MBook.app
 
 lint:
 	swift format lint --recursive --strict Packages/MBookKit/Sources App || true

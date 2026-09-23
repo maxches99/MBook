@@ -1,0 +1,352 @@
+#if os(macOS)
+import AppKit
+import MBookDomain
+import MBookFormatEPUB
+import MBookLibrary
+import MBookReader
+import MBookTypeset
+import Observation
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// Полка на Mac: та же библиотека, что на iPhone, — порядок, отбор, поиск,
+/// коллекции; книга открывается в своём окне.
+@MainActor
+@Observable
+public final class MacLibraryModel {
+    public private(set) var books: [BookRecord] = []
+    public private(set) var covers: [UUID: NSImage] = [:]
+    public private(set) var collections: [BookCollection] = []
+    public var sort: Shelf.Sort = Shelf.Sort(rawValue: UserDefaults.standard.string(forKey: "library.sort") ?? "") ?? .recent {
+        didSet { UserDefaults.standard.set(sort.rawValue, forKey: "library.sort") }
+    }
+    public var filter: Shelf.Filter = .all
+    public var query = ""
+    public var errorMessage: String?
+    public private(set) var isImporting = false
+
+    public let store: LibraryStore
+
+    public init(store: LibraryStore) {
+        self.store = store
+    }
+
+    var visibleBooks: [BookRecord] { Shelf.arrange(books, sort: sort, filter: filter, query: query, collections: collections) }
+
+    public func refresh() async {
+        books = await store.books()
+        collections = await store.collections()
+        for record in books where covers[record.id] == nil && record.hasCover {
+            if let data = await store.coverData(for: record), let image = NSImage(data: data) { covers[record.id] = image }
+        }
+    }
+
+    func importBooks(_ urls: [URL]) async {
+        isImporting = true
+        defer { isImporting = false }
+        var failures: [String] = []
+        for url in urls {
+            do { _ = try await store.importBook(from: url) } catch {
+                failures.append("\(url.lastPathComponent): \(error.localizedDescription)")
+            }
+        }
+        await refresh()
+        if !failures.isEmpty { errorMessage = failures.joined(separator: "\n") }
+    }
+
+    func delete(_ record: BookRecord) async {
+        await store.delete(record)
+        PaginationCache().removeAll(book: record.contentHash)
+        covers[record.id] = nil
+        await refresh()
+    }
+
+    func reveal(_ record: BookRecord) async {
+        let url = await store.fileURL(for: record)
+        NSWorkspace.shared.activateFileViewerSelecting([url])
+    }
+
+    func setBook(_ record: BookRecord, in collection: BookCollection, member: Bool) async {
+        try? await store.setBook(record.id, in: collection.id, member: member)
+        await refresh()
+    }
+
+    func createCollection(_ name: String) async {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        try? await store.createCollection(named: name)
+        await refresh()
+    }
+}
+
+public struct MacLibraryView: View {
+    @State private var model: MacLibraryModel
+    @State private var isImporterPresented = false
+    @State private var selection: Set<UUID> = []
+    @State private var newCollection: String?
+    @Environment(\.openWindow) private var openWindow
+    private let sampleBookURL: URL?
+
+    public init(store: LibraryStore, sampleBookURL: URL? = nil) {
+        _model = State(wrappedValue: MacLibraryModel(store: store))
+        self.sampleBookURL = sampleBookURL
+    }
+
+    private static let columns = [GridItem(.adaptive(minimum: 140, maximum: 190), spacing: 22)]
+
+    public var body: some View {
+        NavigationSplitView {
+            List(selection: Binding(get: { model.filter }, set: { model.filter = $0 ?? .all })) {
+                Section("Полка") {
+                    Label("Все книги", systemImage: "books.vertical").tag(Shelf.Filter.all)
+                    Label("Читаю", systemImage: "book").tag(Shelf.Filter.reading)
+                    Label("Не начатые", systemImage: "book.closed").tag(Shelf.Filter.unread)
+                    Label("Прочитанные", systemImage: "checkmark.circle").tag(Shelf.Filter.finished)
+                }
+                Section("Коллекции") {
+                    ForEach(model.collections) { collection in
+                        Label(collection.name, systemImage: "rectangle.stack")
+                            .badge(collection.bookIDs.count)
+                            .tag(Shelf.Filter.collection(collection.id))
+                    }
+                    Button { newCollection = "" } label: { Label("Новая коллекция", systemImage: "plus") }
+                        .buttonStyle(.plain)
+                }
+                let series = Shelf.series(in: model.books)
+                if !series.isEmpty {
+                    Section("Серии") {
+                        ForEach(series, id: \.self) { name in
+                            Label(name, systemImage: "square.stack").tag(Shelf.Filter.series(name))
+                        }
+                    }
+                }
+            }
+            .navigationSplitViewColumnWidth(min: 180, ideal: 210)
+        } detail: {
+            shelf
+        }
+        .searchable(text: $model.query, placement: .toolbar, prompt: "Название, автор, серия")
+        .toolbar {
+            ToolbarItem {
+                Picker("Порядок", selection: $model.sort) {
+                    ForEach(Shelf.Sort.allCases) { Text($0.title).tag($0) }
+                }
+                .help("Порядок")
+            }
+            ToolbarItem {
+                Button { isImporterPresented = true } label: { Label("Добавить книги", systemImage: "plus") }
+                    .keyboardShortcut("o", modifiers: .command)
+                    .help("Добавить книги")
+            }
+        }
+        .fileImporter(isPresented: $isImporterPresented, allowedContentTypes: Self.importTypes, allowsMultipleSelection: true) { result in
+            if case .success(let urls) = result { Task { await model.importBooks(urls) } }
+        }
+        .dropDestination(for: URL.self) { urls, _ in
+            let books = urls.filter(Self.isBookFile)
+            guard !books.isEmpty else { return false }
+            Task { await model.importBooks(books) }
+            return true
+        }
+        .alert("Не получилось", isPresented: Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.errorMessage = nil } })) {
+            Button("Ладно", role: .cancel) {}
+        } message: { Text(model.errorMessage ?? "") }
+        .alert("Новая коллекция", isPresented: Binding(get: { newCollection != nil }, set: { if !$0 { newCollection = nil } })) {
+            TextField("Название", text: Binding(get: { newCollection ?? "" }, set: { newCollection = $0 }))
+            Button("Отмена", role: .cancel) { newCollection = nil }
+            Button("Создать") {
+                let name = newCollection ?? ""
+                newCollection = nil
+                Task { await model.createCollection(name) }
+            }
+        }
+        .task { await model.refresh() }
+        // Окно книги могло сдвинуть прогресс — полка обновляется, когда к ней вернулись.
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
+            Task { await model.refresh() }
+        }
+    }
+
+    @ViewBuilder
+    private var shelf: some View {
+        if model.books.isEmpty {
+            ContentUnavailableView {
+                Label("Книг пока нет", systemImage: "books.vertical")
+            } description: {
+                Text("Перетащите EPUB или FB2 в это окно или нажмите ⌘O.")
+            } actions: {
+                Button("Добавить книги") { isImporterPresented = true }
+                if let sampleBookURL {
+                    Button("Открыть пример") { Task { await model.importBooks([sampleBookURL]) } }
+                }
+            }
+        } else if model.visibleBooks.isEmpty {
+            ContentUnavailableView.search(text: model.query)
+        } else {
+            ScrollView {
+                LazyVGrid(columns: Self.columns, spacing: 26) {
+                    ForEach(model.visibleBooks) { record in
+                        MacCoverView(record: record, image: model.covers[record.id], selected: selection.contains(record.id))
+                            .onTapGesture(count: 2) { openWindow(value: record.id) }
+                            .onTapGesture { selection = [record.id] }
+                            .contextMenu { actions(record) }
+                    }
+                }
+                .padding(24)
+            }
+            .overlay(alignment: .bottom) {
+                if model.isImporting { ProgressView("Добавляю…").padding().background(.regularMaterial, in: Capsule()).padding() }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func actions(_ record: BookRecord) -> some View {
+        Button("Открыть") { openWindow(value: record.id) }
+        Button("Показать в Finder") { Task { await model.reveal(record) } }
+        Menu("Коллекции") {
+            ForEach(model.collections) { collection in
+                Toggle(collection.name, isOn: Binding(
+                    get: { collection.bookIDs.contains(record.id) },
+                    set: { value in Task { await model.setBook(record, in: collection, member: value) } }
+                ))
+            }
+        }
+        Divider()
+        Button("Удалить", role: .destructive) { Task { await model.delete(record) } }
+    }
+
+    static var importTypes: [UTType] {
+        var types: [UTType] = [.epub, .zip, .xml]
+        if let fb2 = UTType(filenameExtension: "fb2") { types.insert(fb2, at: 0) }
+        return types
+    }
+
+    static func isBookFile(_ url: URL) -> Bool {
+        ["epub", "fb2", "fbz"].contains(url.pathExtension.lowercased()) || url.lastPathComponent.lowercased().hasSuffix(".fb2.zip")
+    }
+}
+
+struct MacCoverView: View {
+    let record: BookRecord
+    let image: NSImage?
+    let selected: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ZStack {
+                if let image {
+                    Image(nsImage: image).resizable().aspectRatio(contentMode: .fill)
+                } else {
+                    LinearGradient(colors: [.indigo.opacity(0.85), .teal.opacity(0.75)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                        .overlay(
+                            VStack(spacing: 6) {
+                                Text(record.title).font(.callout.weight(.semibold)).multilineTextAlignment(.center).lineLimit(4)
+                                Text(record.authorLine).font(.caption).opacity(0.85).lineLimit(2)
+                            }
+                            .foregroundStyle(.white)
+                            .padding(10)
+                        )
+                }
+            }
+            .frame(height: 210)
+            .frame(maxWidth: .infinity)
+            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(selected ? Color.accentColor : Color.secondary.opacity(0.25), lineWidth: selected ? 3 : 1))
+            .overlay(alignment: .bottom) {
+                if record.progression > 0.001, record.progression < Shelf.finishedThreshold {
+                    GeometryReader { proxy in
+                        Rectangle().fill(Color.accentColor).frame(width: proxy.size.width * record.progression)
+                    }
+                    .frame(height: 4)
+                }
+            }
+            .overlay(alignment: .topTrailing) {
+                if record.progression >= Shelf.finishedThreshold {
+                    Image(systemName: "checkmark.circle.fill").symbolRenderingMode(.palette)
+                        .foregroundStyle(.white, .green).font(.title3).padding(6)
+                }
+            }
+            .shadow(color: .black.opacity(0.15), radius: 4, y: 2)
+            Text(record.title).font(.callout.weight(.medium)).lineLimit(2)
+            Text(record.authorLine).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+        }
+        .contentShape(Rectangle())
+    }
+}
+
+/// Окно книги: грузит книгу по идентификатору и выбирает нужную читалку.
+public struct MacBookWindow: View {
+    let bookID: UUID?
+    let store: LibraryStore
+    let settingsStore: ReaderSettingsStore
+    @State private var opened: (record: BookRecord, document: any BookDocument)?
+    @State private var failure: String?
+
+    public init(bookID: UUID?, store: LibraryStore, settingsStore: ReaderSettingsStore) {
+        self.bookID = bookID
+        self.store = store
+        self.settingsStore = settingsStore
+    }
+
+    public var body: some View {
+        Group {
+            if let opened {
+                if opened.document.layout.isFixed, let epub = opened.document as? EPUBDocument {
+                    MacFixedLayoutView(record: opened.record, document: epub, store: store)
+                } else {
+                    MacReaderView(record: opened.record, document: opened.document, store: store, settingsStore: settingsStore)
+                }
+            } else if let failure {
+                ContentUnavailableView("Не открывается", systemImage: "exclamationmark.triangle", description: Text(failure))
+            } else {
+                ProgressView()
+            }
+        }
+        .frame(minWidth: 520, minHeight: 480)
+        .task(id: bookID) {
+            guard let bookID, let record = await store.book(id: bookID) else {
+                failure = "Книги больше нет в библиотеке."
+                return
+            }
+            do { opened = (record, try await store.open(record)) } catch { failure = error.localizedDescription }
+        }
+    }
+}
+
+/// Настройки (⌘,): шрифт, кегль, интерлиньяж, поля, выключка, тема.
+public struct MacSettingsView: View {
+    @Bindable var store: ReaderSettingsStore
+
+    public init(store: ReaderSettingsStore) {
+        self.store = store
+    }
+
+    public var body: some View {
+        Form {
+            Picker("Гарнитура", selection: $store.settings.fontFamily) {
+                ForEach(["Georgia", "Charter", "Iowan Old Style", "Palatino", "New York", "Helvetica Neue"], id: \.self) { Text($0).tag($0) }
+            }
+            LabeledContent("Кегль") {
+                Stepper("\(Int(store.settings.fontSize))", value: $store.settings.fontSize, in: 12...40)
+            }
+            LabeledContent("Интерлиньяж") {
+                Stepper(store.settings.lineHeightMultiple.formatted(.number.precision(.fractionLength(1))),
+                        value: $store.settings.lineHeightMultiple, in: 1.0...2.2, step: 0.1)
+            }
+            LabeledContent("Поля") {
+                Stepper("\(Int(store.settings.horizontalMargin))", value: $store.settings.horizontalMargin, in: 8...80, step: 4)
+            }
+            Toggle("Выключка по формату", isOn: $store.settings.justified)
+            Toggle("Переносы", isOn: $store.settings.hyphenation)
+            Toggle("Уважать оформление книги", isOn: $store.settings.respectBookStyles)
+            Picker("Тема", selection: $store.settings.theme) {
+                ForEach(ReaderTheme.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+        }
+        .formStyle(.grouped)
+        .frame(width: 420)
+        .padding()
+    }
+}
+#endif

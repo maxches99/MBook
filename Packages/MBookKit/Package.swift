@@ -39,7 +39,7 @@ let package = Package(
         ]),
         .testTarget(name: "MBookKitTests", dependencies: [
             "MBookDomain", "MBookXML", "MBookFormatEPUB", "MBookFormatFB2", "MBookTypeset", "MBookLibrary",
-            "MBookOPDS", "MBookCheck", "MBookSpeech",
+            "MBookOPDS", "MBookCheck", "MBookSpeech", "MBookMacUI",
         ], resources: [.copy("Fixtures")]),
     ],
     swiftLanguageModes: [.v6]
