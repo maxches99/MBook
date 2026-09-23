@@ -251,6 +251,25 @@ public final class ReaderViewModel {
 
     // MARK: - Навигация
 
+    /// Соседняя страница без перехода к ней: её рисуют под пальцем, пока страницу
+    /// тянут. Глава соседа обычно уже прогрета предзагрузкой.
+    public func neighbour(forward: Bool) async -> (chapter: TypesetService.Chapter, pageIndex: Int)? {
+        guard let chapter else { return nil }
+        if forward {
+            if position.pageIndex + 1 < chapter.pages.count { return (chapter, position.pageIndex + 1) }
+            let next = position.spineIndex + 1
+            guard document.spine.indices.contains(next),
+                  let loaded = try? await service.chapter(at: next), !loaded.pages.isEmpty else { return nil }
+            return (loaded, 0)
+        } else {
+            if position.pageIndex > 0 { return (chapter, position.pageIndex - 1) }
+            let previous = position.spineIndex - 1
+            guard document.spine.indices.contains(previous),
+                  let loaded = try? await service.chapter(at: previous), !loaded.pages.isEmpty else { return nil }
+            return (loaded, loaded.pages.count - 1)
+        }
+    }
+
     @discardableResult
     public func goToNextPage() async -> Bool {
         guard let chapter else { return false }

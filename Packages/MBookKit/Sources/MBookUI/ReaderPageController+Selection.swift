@@ -174,10 +174,17 @@ extension ReaderPageController: UIGestureRecognizerDelegate, @preconcurrency UIE
         endHandle.setNeedsDisplay()
     }
 
-    /// Пока идёт выделение, свайп не листает страницу.
+    /// Листание пальцем начинается только горизонтальным движением и не во время
+    /// выделения: вертикальный жест и растягивание выделения — не перелистывание.
     public func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-        if gestureRecognizer is UISwipeGestureRecognizer { return selection == nil }
-        return true
+        guard let pan = gestureRecognizer as? UIPanGestureRecognizer, pan === pagePan else { return true }
+        guard selection == nil, !isTurning, presentedViewController == nil else { return false }
+        // В первый момент жеста скорость бывает ещё нулевой — тогда направление
+        // решает смещение пальца. Иначе такой жест тихо проваливался бы в тап.
+        let velocity = pan.velocity(in: view)
+        if velocity != .zero { return abs(velocity.x) > abs(velocity.y) }
+        let translation = pan.translation(in: view)
+        return abs(translation.x) >= abs(translation.y)
     }
 
     // MARK: - Меню

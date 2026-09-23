@@ -11,8 +11,8 @@ import UIKit
 public final class ReaderPageController: UIViewController {
     let model: ReaderViewModel
     var front = PageView()
-    private var back = PageView()
-    private var isTurning = false
+    var back = PageView()
+    var isTurning = false
 
     // Выделение текста: диапазон в строке вёрстки текущей главы.
     var selection: NSRange?
@@ -24,7 +24,14 @@ public final class ReaderPageController: UIViewController {
     /// Для какой цитаты открыто меню (nil — меню нового выделения).
     var menuHighlight: Highlight?
     private var longPress: UILongPressGestureRecognizer?
-    private var swipes: [UISwipeGestureRecognizer] = []
+    /// Жест листания «за пальцем».
+    var pagePan: UIPanGestureRecognizer?
+    /// Идущее перелистывание пальцем.
+    var interactive: InteractiveTurn?
+    /// Готовые к показу соседние страницы: по жесту они нужны сразу, без ожидания.
+    var neighbours: [Bool: PageView.Content] = [:]
+    var neighboursKey: String?
+    var neighboursTask: Task<Void, Never>?
 
     /// Тап по центру — показать/скрыть панели.
     public var onToggleChrome: (() -> Void)?
@@ -54,19 +61,16 @@ public final class ReaderPageController: UIViewController {
         let tap = UITapGestureRecognizer(target: self, action: #selector(handleTap))
         view.addGestureRecognizer(tap)
 
-        let left = UISwipeGestureRecognizer(target: self, action: #selector(handleSwipe))
-        left.direction = .left
-        let right = UISwipeGestureRecognizer(target: self, action: #selector(handleSwipe))
-        right.direction = .right
-        view.addGestureRecognizer(left)
-        view.addGestureRecognizer(right)
-        swipes = [left, right]
+        let pan = UIPanGestureRecognizer(target: self, action: #selector(handlePagePan))
+        pan.maximumNumberOfTouches = 1
+        view.addGestureRecognizer(pan)
+        pagePan = pan
 
         let press = UILongPressGestureRecognizer(target: self, action: #selector(handleLongPress))
         press.minimumPressDuration = 0.35
         view.addGestureRecognizer(press)
         longPress = press
-        for swipe in swipes { swipe.delegate = self }
+        pan.delegate = self
         tap.require(toFail: press)
 
         setUpSelection()
@@ -82,7 +86,7 @@ public final class ReaderPageController: UIViewController {
     }
 
     /// Сверху и снизу — поля под шапку и подвал (ReaderLayout), сбоку — поля из настроек.
-    private var insets: UIEdgeInsets {
+    var insets: UIEdgeInsets {
         let horizontal = model.settings.horizontalMargin
         let safe = view.safeAreaInsets
         return UIEdgeInsets(
@@ -102,9 +106,11 @@ public final class ReaderPageController: UIViewController {
 
     /// Перерисовать текущую страницу без анимации.
     public func refresh() {
-        for swipe in swipes { swipe.isEnabled = model.settings.swipeToTurn }
-        guard let content = content() else { return }
+        pagePan?.isEnabled = model.settings.swipeToTurn
+        // Пока страницу тянут, её не перерисовываем — иначе под пальцем мигнёт.
+        guard interactive == nil, let content = content() else { return }
         front.content = content
+        prepareNeighbours()
         view.backgroundColor = UIColor(cgColor: content.theme.background)
         updateFootnoteActions()
         updateBookmarkAction()
@@ -113,14 +119,23 @@ public final class ReaderPageController: UIViewController {
 
     func content() -> PageView.Content? {
         guard let chapter = model.chapter, let page = model.currentPage else { return nil }
+        return content(chapter: chapter, page: page, isCurrent: true)
+    }
+
+    /// Содержимое любой страницы. Цитаты подсвечиваются только в текущей главе:
+    /// у соседней главы они появятся, как только она станет текущей.
+    func content(chapter: TypesetService.Chapter, page: PageBox, isCurrent: Bool) -> PageView.Content {
         let theme = model.settings.theme
-        var highlights: [PageHighlight] = model.chapterHighlights
-            .filter { NSIntersectionRange($0.range, page.range).length > 0 }
-            .map { PageHighlight(range: $0.range, color: $0.highlight.color.fill(in: theme)) }
-        if let search = model.highlight {
+        var highlights: [PageHighlight] = []
+        if chapter.typeset === model.chapter?.typeset {
+            highlights = model.chapterHighlights
+                .filter { NSIntersectionRange($0.range, page.range).length > 0 }
+                .map { PageHighlight(range: $0.range, color: $0.highlight.color.fill(in: theme)) }
+        }
+        if isCurrent, let search = model.highlight {
             highlights.append(PageHighlight(range: search, color: theme.searchHighlight))
         }
-        if let selection {
+        if isCurrent, let selection {
             highlights.append(PageHighlight(range: selection, color: UIColor.tintColor.withAlphaComponent(0.28).cgColor))
         }
         return PageView.Content(
@@ -182,10 +197,6 @@ public final class ReaderPageController: UIViewController {
         case .off:
             onToggleChrome?()
         }
-    }
-
-    @objc private func handleSwipe(_ gesture: UISwipeGestureRecognizer) {
-        turn(forward: gesture.direction == .left)
     }
 
     public func turn(forward: Bool) {
@@ -274,7 +285,7 @@ public final class ReaderPageController: UIViewController {
         }
     }
 
-    private func finishTurn(swapped: Bool) {
+    func finishTurn(swapped: Bool) {
         if swapped {
             front.transform = .identity
             front.isHidden = true
@@ -289,7 +300,7 @@ public final class ReaderPageController: UIViewController {
         onPageChange?()
     }
 
-    private func setEdgeShadow(on page: UIView, visible: Bool) {
+    func setEdgeShadow(on page: UIView, visible: Bool) {
         page.layer.shadowColor = UIColor.black.cgColor
         page.layer.shadowOpacity = visible ? 0.25 : 0
         page.layer.shadowRadius = 8
