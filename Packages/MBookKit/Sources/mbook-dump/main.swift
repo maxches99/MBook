@@ -2,6 +2,7 @@ import CoreGraphics
 import Foundation
 import MBookDomain
 import MBookLibrary
+import MBookOPDS
 import MBookTypeset
 
 /// Разбор книги из консоли: метаданные, оглавление, главы, замеры вёрстки, поиск.
@@ -10,6 +11,28 @@ import MBookTypeset
 ///     swift run -c release mbook-dump book.epub [--typeset] [--search слово] [--chapter N]
 
 let arguments = Array(CommandLine.arguments.dropFirst())
+
+// mbook-dump --opds URL [запрос] — фид каталога и, если задан, поиск в нём.
+if arguments.first == "--opds", arguments.count >= 2, let url = URL(string: arguments[1]) {
+    let client = OPDSClient()
+    func show(_ feed: OPDSFeed) {
+        print("«\(feed.title)» — записей: \(feed.entries.count), дальше: \(feed.nextURL?.absoluteString ?? "—")")
+        print("Поиск: \(feed.search.map { "\($0)" } ?? "нет")")
+        for entry in feed.entries.prefix(6) {
+            let kind = entry.isBook ? (entry.preferredAcquisition?.format?.title ?? "не наш формат") : "раздел"
+            print("  [\(kind)] \(entry.title)\(entry.authors.isEmpty ? "" : " — " + entry.authors.joined(separator: ", "))")
+        }
+    }
+    let feed = try await client.feed(at: url)
+    show(feed)
+    if arguments.count >= 3, let search = feed.search,
+       let searchURL = try await client.searchURL(for: search, query: arguments[2]) {
+        print("\nИщу «\(arguments[2])»: \(searchURL.absoluteString)")
+        show(try await client.feed(at: searchURL))
+    }
+    exit(0)
+}
+
 guard let path = arguments.first else {
     print("usage: mbook-dump <book.epub|book.fb2> [--typeset] [--search query] [--chapter N]")
     exit(2)

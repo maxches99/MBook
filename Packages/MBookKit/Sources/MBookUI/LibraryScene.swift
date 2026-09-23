@@ -1,6 +1,7 @@
 #if canImport(UIKit)
 import MBookDomain
 import MBookLibrary
+import MBookOPDS
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -11,6 +12,10 @@ public struct LibraryScene: View {
     @State private var opening: OpenedBook?
     @State private var isOpening = false
     @State private var showsStats = false
+    @State private var showsCatalogs = false
+    /// Загрузки живут дольше листа каталогов: закрыли лист — книга докачается.
+    @State private var downloads: DownloadCenter
+    private let catalogStore: CatalogStore
 
     private let settingsStore: ReaderSettingsStore
     private let sampleBookURL: URL?
@@ -23,6 +28,8 @@ public struct LibraryScene: View {
 
     public init(store: LibraryStore, settingsStore: ReaderSettingsStore, sampleBookURL: URL? = nil) {
         _model = State(wrappedValue: LibraryViewModel(store: store))
+        _downloads = State(wrappedValue: DownloadCenter(store: store))
+        catalogStore = CatalogStore(root: LibraryStore.defaultRoot())
         self.settingsStore = settingsStore
         self.sampleBookURL = sampleBookURL
     }
@@ -48,6 +55,10 @@ public struct LibraryScene: View {
                     Button { showsStats = true } label: { Image(systemName: "chart.bar") }
                         .accessibilityLabel("Статистика чтения")
                 }
+                ToolbarItem(placement: .primaryAction) {
+                    Button { showsCatalogs = true } label: { Image(systemName: "globe") }
+                        .accessibilityLabel("Каталоги OPDS")
+                }
             }
             .overlay { if model.isBusy || isOpening { ProgressView().controlSize(.large) } }
         }
@@ -60,6 +71,13 @@ public struct LibraryScene: View {
             case .success(let urls): Task { await model.importBooks(at: urls) }
             case .failure(let error): model.errorMessage = error.localizedDescription
             }
+        }
+        .sheet(isPresented: $showsCatalogs) {
+            CatalogsView(
+                catalogStore: catalogStore,
+                downloads: downloads,
+                libraryTitles: Set(model.books.map { $0.title.lowercased() })
+            )
         }
         .sheet(isPresented: $showsStats) {
             StatsView(store: model.store, books: model.books)
@@ -80,7 +98,10 @@ public struct LibraryScene: View {
         } message: {
             Text(model.errorMessage ?? "")
         }
-        .task { await model.refresh() }
+        .task {
+            downloads.onImported = { Task { await model.refresh() } }
+            await model.refresh()
+        }
         .onOpenURL { url in
             // «Открыть в…» из «Файлов» и других приложений.
             Task { await model.importBooks(at: [url]) }

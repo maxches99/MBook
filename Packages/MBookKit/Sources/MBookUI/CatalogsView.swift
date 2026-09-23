@@ -1,0 +1,306 @@
+#if canImport(UIKit)
+import MBookLibrary
+import MBookOPDS
+import SwiftUI
+
+/// Открытый каталог: сам каталог и клиент с его паролем.
+struct CatalogSession: Hashable {
+    let catalog: OPDSCatalog
+    let client: OPDSClient
+
+    static func == (lhs: CatalogSession, rhs: CatalogSession) -> Bool { lhs.catalog.id == rhs.catalog.id }
+    func hash(into hasher: inout Hasher) { hasher.combine(catalog.id) }
+}
+
+/// Страница каталога в стеке навигации: адрес фида (или выдачи поиска).
+struct FeedRoute: Hashable {
+    let session: CatalogSession
+    let url: URL
+    let title: String
+}
+
+/// Список каталогов: добавить по адресу, изменить, удалить, открыть.
+struct CatalogsView: View {
+    let catalogStore: CatalogStore
+    let downloads: DownloadCenter
+    /// Книги библиотеки — чтобы показывать «уже есть» у того, что скачано раньше.
+    let libraryTitles: Set<String>
+
+    @State private var catalogs: [OPDSCatalog] = []
+    @State private var path: [FeedRoute] = []
+    @State private var editing: EditTarget?
+    @Environment(\.dismiss) private var dismiss
+
+    enum EditTarget: Identifiable {
+        case new(prefill: URL?)
+        case existing(OPDSCatalog)
+        var id: String {
+            switch self {
+            case .new(let url): "new-\(url?.absoluteString ?? "")"
+            case .existing(let catalog): catalog.id.uuidString
+            }
+        }
+    }
+
+    /// Публичный каталог книг, перешедших в общественное достояние, — как пример,
+    /// с чего начать. Добавляется только по нажатию.
+    static let gutenberg = URL(string: "https://www.gutenberg.org/ebooks.opds/")!
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            List {
+                if catalogs.isEmpty {
+                    Section {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Каталоги OPDS")
+                                .font(.headline)
+                            Text("Свой Calibre, домашний сервер или публичная библиотека: книги из каталога скачиваются прямо на полку.")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(.vertical, 4)
+                        Button {
+                            editing = .new(prefill: nil)
+                        } label: {
+                            Label("Добавить по адресу", systemImage: "plus")
+                        }
+                        Button {
+                            editing = .new(prefill: Self.gutenberg)
+                        } label: {
+                            Label("Попробовать Project Gutenberg", systemImage: "books.vertical")
+                        }
+                    }
+                } else {
+                    Section {
+                        ForEach(catalogs) { catalog in
+                            catalogRow(catalog)
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Каталоги")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Закрыть") { dismiss() }
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    Button { editing = .new(prefill: nil) } label: { Image(systemName: "plus") }
+                        .accessibilityLabel("Добавить каталог")
+                }
+            }
+            .navigationDestination(for: FeedRoute.self) { route in
+                FeedView(route: route, downloads: downloads, libraryTitles: libraryTitles)
+            }
+            .sheet(item: $editing) { target in
+                CatalogEditor(target: target, store: catalogStore) { saved in
+                    editing = nil
+                    Task { await reload(opening: saved) }
+                }
+            }
+            .safeAreaInset(edge: .bottom) {
+                if downloads.activeCount > 0 {
+                    Label("Загружается: \(downloads.activeCount)", systemImage: "arrow.down.circle")
+                        .font(.footnote.weight(.medium))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(.regularMaterial, in: Capsule())
+                        .padding(.bottom, 8)
+                }
+            }
+        }
+        .task { await reload(opening: nil) }
+    }
+
+    private func catalogRow(_ catalog: OPDSCatalog) -> some View {
+        Button {
+            Task { await open(catalog) }
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: catalog.username == nil ? "globe" : "lock.shield")
+                    .font(.title3)
+                    .foregroundStyle(Color.accentColor)
+                    .frame(width: 28)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(catalog.title).foregroundStyle(.primary)
+                    HStack(spacing: 4) {
+                        if catalog.isInsecure {
+                            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                                .accessibilityLabel("Незащищённое соединение")
+                        }
+                        Text(catalog.url.host() ?? catalog.url.absoluteString)
+                    }
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+            }
+            .contentShape(Rectangle())
+        }
+        // Без этого список красит весь текст строки в цвет кнопки.
+        .buttonStyle(.plain)
+        .swipeActions {
+            Button(role: .destructive) {
+                Task {
+                    try? await catalogStore.delete(catalog)
+                    await reload(opening: nil)
+                }
+            } label: { Label("Удалить", systemImage: "trash") }
+            Button { editing = .existing(catalog) } label: { Label("Изменить", systemImage: "pencil") }
+                .tint(.indigo)
+        }
+        .contextMenu {
+            Button { editing = .existing(catalog) } label: { Label("Изменить", systemImage: "pencil") }
+        }
+    }
+
+    private func reload(opening saved: OPDSCatalog?) async {
+        catalogs = await catalogStore.catalogs().sorted {
+            ($0.lastUsedAt ?? $0.addedAt) > ($1.lastUsedAt ?? $1.addedAt)
+        }
+        if let saved { await open(saved) }
+    }
+
+    private func open(_ catalog: OPDSCatalog) async {
+        let credentials = await catalogStore.credentials(for: catalog)
+        await catalogStore.touch(catalog)
+        let session = CatalogSession(catalog: catalog, client: OPDSClient(credentials: credentials))
+        path = [FeedRoute(session: session, url: catalog.url, title: catalog.title)]
+    }
+}
+
+/// Добавление и правка каталога. Адрес проверяется запросом: если по нему
+/// не каталог — сохранять нечего, а название берётся из самого фида.
+struct CatalogEditor: View {
+    let target: CatalogsView.EditTarget
+    let store: CatalogStore
+    let onSave: (OPDSCatalog) -> Void
+
+    @State private var address = ""
+    @State private var title = ""
+    @State private var needsLogin = false
+    @State private var username = ""
+    @State private var password = ""
+    @State private var isChecking = false
+    @State private var error: String?
+    @State private var didFill = false
+    @Environment(\.dismiss) private var dismiss
+
+    private var existing: OPDSCatalog? {
+        if case .existing(let catalog) = target { return catalog }
+        return nil
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField(text: $address, prompt: Text(verbatim: "https://example.org/opds")) {
+                        Text("Адрес")
+                    }
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    TextField("Название (по умолчанию — из каталога)", text: $title)
+                } header: {
+                    Text("Адрес каталога")
+                } footer: {
+                    if normalizedURL?.scheme == "http" {
+                        Label("Соединение без шифрования: логин, пароль и книги идут по сети открытым текстом. Для домашнего Calibre это обычно нормально, для интернета — нет.",
+                              systemImage: "exclamationmark.triangle")
+                            .foregroundStyle(.orange)
+                    } else {
+                        Text(verbatim: "Для Calibre: адрес сервера и /opds, например http://192.168.1.10:8080/opds.")
+                    }
+                }
+                Section {
+                    Toggle("Нужен логин", isOn: $needsLogin.animation())
+                    if needsLogin {
+                        TextField("Логин", text: $username)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .textContentType(.username)
+                        SecureField(existing?.username != nil ? "Пароль (оставьте пустым, чтобы не менять)" : "Пароль",
+                                    text: $password)
+                            .textContentType(.password)
+                    }
+                } footer: {
+                    if needsLogin { Text("Пароль хранится в Связке ключей только на этом устройстве.") }
+                }
+                if let error {
+                    Section { Text(error).foregroundStyle(.red).font(.footnote) }
+                }
+            }
+            .navigationTitle(existing == nil ? "Новый каталог" : "Каталог")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    if isChecking {
+                        ProgressView()
+                    } else {
+                        Button("Сохранить") { Task { await save() } }
+                            .disabled(normalizedURL == nil)
+                    }
+                }
+            }
+            .onAppear(perform: fill)
+        }
+    }
+
+    /// Адрес без схемы дополняем https — люди редко её пишут.
+    private var normalizedURL: URL? {
+        let raw = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !raw.isEmpty else { return nil }
+        let withScheme = raw.contains("://") ? raw : "https://\(raw)"
+        guard let url = URL(string: withScheme), url.host() != nil,
+              ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return nil }
+        return url
+    }
+
+    /// Поля заполняются один раз: форма может «появиться» снова (например, когда
+    /// раскрываются поля логина), и повторное заполнение сбрасывало бы ввод.
+    private func fill() {
+        guard !didFill else { return }
+        didFill = true
+        switch target {
+        case .new(let prefill):
+            address = prefill?.absoluteString ?? ""
+        case .existing(let catalog):
+            address = catalog.url.absoluteString
+            title = catalog.title
+            needsLogin = catalog.username != nil
+            username = catalog.username ?? ""
+        }
+    }
+
+    private func save() async {
+        guard let url = normalizedURL else { return }
+        isChecking = true
+        error = nil
+        defer { isChecking = false }
+
+        var credentials: OPDSClient.Credentials?
+        if needsLogin {
+            let keep = existing.flatMap { password.isEmpty ? $0 : nil }
+            if let keep, let saved = await store.credentials(for: keep) {
+                credentials = OPDSClient.Credentials(user: username, password: saved.password)
+            } else {
+                credentials = OPDSClient.Credentials(user: username, password: password)
+            }
+        }
+        do {
+            let feed = try await OPDSClient(credentials: credentials).feed(at: url)
+            var catalog = existing ?? OPDSCatalog(title: "", url: url)
+            catalog.url = url
+            catalog.title = title.trimmingCharacters(in: .whitespaces).isEmpty ? feed.title : title
+            catalog.username = needsLogin ? username : nil
+            try await store.save(catalog, password: needsLogin && !password.isEmpty ? password : nil)
+            onSave(catalog)
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+}
+#endif

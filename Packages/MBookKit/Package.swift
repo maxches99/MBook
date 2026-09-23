@@ -7,7 +7,7 @@ let package = Package(
     products: [
         .library(name: "MBookKit", targets: [
             "MBookDomain", "MBookFormatEPUB", "MBookFormatFB2",
-            "MBookTypeset", "MBookLibrary", "MBookUI",
+            "MBookTypeset", "MBookLibrary", "MBookOPDS", "MBookUI",
         ]),
     ],
     targets: [
@@ -17,12 +17,14 @@ let package = Package(
         .target(name: "MBookFormatEPUB", dependencies: ["MBookDomain", "MBookXML"]),
         .target(name: "MBookTypeset", dependencies: ["MBookDomain"]),
         .target(name: "MBookLibrary", dependencies: ["MBookDomain", "MBookFormatEPUB", "MBookFormatFB2"]),
-        .target(name: "MBookUI", dependencies: ["MBookDomain", "MBookTypeset", "MBookLibrary"]),
+        .target(name: "MBookOPDS", dependencies: ["MBookDomain", "MBookXML"]),
+        .target(name: "MBookUI", dependencies: ["MBookDomain", "MBookTypeset", "MBookLibrary", "MBookOPDS"]),
         .executableTarget(name: "mbook-dump", dependencies: [
-            "MBookDomain", "MBookFormatEPUB", "MBookFormatFB2", "MBookTypeset", "MBookLibrary",
+            "MBookDomain", "MBookFormatEPUB", "MBookFormatFB2", "MBookTypeset", "MBookLibrary", "MBookOPDS",
         ]),
         .testTarget(name: "MBookKitTests", dependencies: [
             "MBookDomain", "MBookXML", "MBookFormatEPUB", "MBookFormatFB2", "MBookTypeset", "MBookLibrary",
+            "MBookOPDS",
         ]),
     ],
     swiftLanguageModes: [.v6]

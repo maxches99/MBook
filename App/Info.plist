@@ -20,6 +20,17 @@
     <string>$(MARKETING_VERSION)</string>
     <key>CFBundleVersion</key>
     <string>$(CURRENT_PROJECT_VERSION)</string>
+    <key>NSAppTransportSecurity</key>
+    <dict>
+        <!-- Каталоги OPDS бывают по http: домашний Calibre, старые серверы.
+             Приложение предупреждает о таком каталоге при добавлении. -->
+        <key>NSAllowsArbitraryLoads</key>
+        <true/>
+        <key>NSAllowsLocalNetworking</key>
+        <true/>
+    </dict>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>Чтобы открывать каталоги книг в домашней сети, например сервер Calibre.</string>
     <key>UILaunchScreen</key>
     <dict/>
     <key>UIFileSharingEnabled</key>

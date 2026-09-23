@@ -1,0 +1,341 @@
+#if canImport(UIKit)
+import MBookOPDS
+import SwiftUI
+import UIKit
+
+/// Страница каталога: разделы, книги, подгрузка следующих страниц, поиск.
+struct FeedView: View {
+    let route: FeedRoute
+    let downloads: DownloadCenter
+    let libraryTitles: Set<String>
+
+    @State private var feed: OPDSFeed?
+    @State private var entries: [OPDSEntry] = []
+    @State private var nextURL: URL?
+    @State private var isLoadingMore = false
+    @State private var error: String?
+    @State private var query = ""
+    @State private var searchRoute: FeedRoute?
+    @State private var selected: OPDSEntry?
+    @State private var searchError: String?
+
+    private var client: OPDSClient { route.session.client }
+
+    var body: some View {
+        Group {
+            if let error, entries.isEmpty {
+                ContentUnavailableView {
+                    Label("Каталог не открылся", systemImage: "wifi.exclamationmark")
+                } description: {
+                    Text(error)
+                } actions: {
+                    Button("Повторить") { Task { await load() } }
+                }
+            } else if feed == nil {
+                ProgressView("Загружаю каталог…")
+            } else if entries.isEmpty {
+                ContentUnavailableView("Здесь пусто", systemImage: "tray",
+                                       description: Text("В этом разделе каталога нет ни книг, ни подразделов."))
+            } else {
+                list
+            }
+        }
+        .navigationTitle(feed?.title ?? route.title)
+        .navigationBarTitleDisplayMode(.inline)
+        // Поле поиска всегда на месте: если его добавлять только когда фид
+        // загрузился, SwiftUI пересоздаёт экран — пропадало поле и терялись тапы.
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
+                    prompt: feed == nil || feed?.search != nil ? "Поиск в каталоге" : "Поиска в этом каталоге нет")
+        .onSubmit(of: .search, search)
+        .alert("Поиск", isPresented: Binding(get: { searchError != nil }, set: { if !$0 { searchError = nil } })) {
+            Button("Понятно", role: .cancel) {}
+        } message: {
+            Text(searchError ?? "")
+        }
+        .navigationDestination(item: $searchRoute) { route in
+            FeedView(route: route, downloads: downloads, libraryTitles: libraryTitles)
+        }
+        .sheet(item: $selected) { entry in
+            EntryDetail(entry: entry, client: client, downloads: downloads, isInLibrary: isInLibrary(entry))
+                .presentationDetents([.medium, .large])
+        }
+        .task { if feed == nil { await load() } }
+        .refreshable { await load(isRefresh: true) }
+    }
+
+    private var list: some View {
+        List {
+            ForEach(entries) { entry in
+                Group {
+                    if let target = entry.navigationURL, !entry.isBook {
+                        NavigationLink(value: FeedRoute(session: route.session, url: target, title: entry.title)) {
+                            navigationRow(entry)
+                        }
+                    } else {
+                        Button { selected = entry } label: { bookRow(entry) }
+                            .buttonStyle(.plain)
+                    }
+                }
+            }
+            // Строка-сторож в конце: пока есть следующая страница, она её грузит.
+            // Привязка к числу записей перезапускает загрузку и после обновления
+            // списка — `onAppear` последней строки в этом случае не срабатывал.
+            if let nextURL {
+                HStack { Spacer(); ProgressView(); Spacer() }
+                    .listRowSeparator(.hidden)
+                    .task(id: "\(nextURL.absoluteString)|\(entries.count)") { await loadMore() }
+            }
+        }
+        .listStyle(.plain)
+    }
+
+    private func navigationRow(_ entry: OPDSEntry) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(entry.title)
+            if let summary = entry.summary {
+                Text(summary).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+            }
+        }
+        .padding(.vertical, 2)
+    }
+
+    private func bookRow(_ entry: OPDSEntry) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            RemoteThumbnail(url: entry.thumbnailURL, client: client, title: entry.title)
+                .frame(width: 48, height: 70)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(entry.title)
+                    .font(.subheadline.weight(.medium))
+                    .lineLimit(2)
+                if !entry.authors.isEmpty {
+                    Text(entry.authors.joined(separator: ", "))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                if let summary = entry.summary {
+                    Text(summary)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
+            }
+            Spacer(minLength: 4)
+            DownloadButton(entry: entry, client: client, downloads: downloads, isInLibrary: isInLibrary(entry))
+        }
+        .contentShape(Rectangle())
+        .padding(.vertical, 4)
+    }
+
+    private func isInLibrary(_ entry: OPDSEntry) -> Bool {
+        libraryTitles.contains(entry.title.lowercased())
+    }
+
+    // MARK: - Загрузка фида
+
+    /// Первая страница фида. Если уже подгружены следующие, их не выбрасываем:
+    /// закрытие карточки или возврат назад не должны сбрасывать прокрутку.
+    /// «Потянуть, чтобы обновить» — тогда начинаем с начала.
+    private func load(isRefresh: Bool = false) async {
+        error = nil
+        do {
+            let loaded = try await client.feed(at: route.url)
+            feed = loaded
+            if isRefresh || entries.isEmpty {
+                entries = loaded.entries
+                nextURL = loaded.nextURL
+            }
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    /// Следующая страница выдачи — когда долистали до конца. Уже виденные
+    /// записи (некоторые каталоги повторяют их на стыке страниц) не дублируем.
+    private func loadMore() async {
+        guard let next = nextURL, !isLoadingMore else { return }
+        isLoadingMore = true
+        defer { isLoadingMore = false }
+        do {
+            let page = try await client.feed(at: next)
+            let known = Set(entries.map(\.id))
+            entries += page.entries.filter { !known.contains($0.id) }
+            nextURL = page.nextURL == next ? nil : page.nextURL
+        } catch {
+            nextURL = nil
+        }
+    }
+
+    private func search() {
+        let text = query.trimmingCharacters(in: .whitespaces)
+        guard !text.isEmpty else { return }
+        guard let search = feed?.search else {
+            searchError = "Этот каталог не поддерживает поиск."
+            return
+        }
+        Task {
+            do {
+                guard let url = try await client.searchURL(for: search, query: text, feedURL: route.url) else {
+                    searchError = "Каталог не сообщил, как у него искать."
+                    return
+                }
+                searchRoute = FeedRoute(session: route.session, url: url, title: "«\(text)»")
+            } catch {
+                searchError = error.localizedDescription
+            }
+        }
+    }
+}
+
+/// Кнопка загрузки в строке: состояние видно сразу — очередь, прогресс, на полке.
+struct DownloadButton: View {
+    let entry: OPDSEntry
+    let client: OPDSClient
+    let downloads: DownloadCenter
+    let isInLibrary: Bool
+
+    var body: some View {
+        if let acquisition = entry.preferredAcquisition {
+            switch downloads.state(for: acquisition.url) {
+            case .queued?:
+                ProgressView().accessibilityLabel("В очереди")
+            case .downloading(let fraction)?:
+                ProgressView(value: fraction)
+                    .progressViewStyle(.circular)
+                    .accessibilityLabel("Загружается, \(Int(fraction * 100)) процентов")
+            case .importing?:
+                ProgressView().accessibilityLabel("Добавляется на полку")
+            case .done?:
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.title2)
+                    .foregroundStyle(.green)
+                    .accessibilityLabel("На полке")
+            case .failed?:
+                Button { downloads.retry(acquisition.url, client: client) } label: {
+                    Image(systemName: "arrow.clockwise.circle")
+                        .font(.title2)
+                        .foregroundStyle(.orange)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Не загрузилось, повторить")
+            case nil:
+                if isInLibrary {
+                    Image(systemName: "checkmark.circle")
+                        .font(.title2)
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel("Уже на полке")
+                } else {
+                    Button { downloads.enqueue(acquisition.url, client: client) } label: {
+                        VStack(spacing: 2) {
+                            Image(systemName: "arrow.down.circle").font(.title2)
+                            Text(acquisition.format?.title ?? "").font(.system(size: 9, weight: .semibold))
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Color.accentColor)
+                    .accessibilityLabel("Скачать \(acquisition.format?.title ?? "")")
+                }
+            }
+        } else {
+            Text("PDF и др.")
+                .font(.caption2)
+                .foregroundStyle(.tertiary)
+                .accessibilityLabel("Формат не поддерживается")
+        }
+    }
+}
+
+/// Карточка книги из каталога: обложка, аннотация, загрузка.
+struct EntryDetail: View {
+    let entry: OPDSEntry
+    let client: OPDSClient
+    let downloads: DownloadCenter
+    let isInLibrary: Bool
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(alignment: .top, spacing: 16) {
+                    RemoteThumbnail(url: entry.imageURL ?? entry.thumbnailURL, client: client, title: entry.title)
+                        .frame(width: 110, height: 160)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(entry.title).font(.title3.weight(.semibold))
+                        if !entry.authors.isEmpty {
+                            Text(entry.authors.joined(separator: ", ")).foregroundStyle(.secondary)
+                        }
+                        if let format = entry.preferredAcquisition?.format {
+                            Text(format.title)
+                                .font(.caption.weight(.semibold))
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(Color(.tertiarySystemFill), in: Capsule())
+                        }
+                        Spacer(minLength: 8)
+                        DownloadButton(entry: entry, client: client, downloads: downloads, isInLibrary: isInLibrary)
+                    }
+                }
+                if let acquisition = entry.preferredAcquisition,
+                   case .failed(let message)? = downloads.state(for: acquisition.url) {
+                    Label(message, systemImage: "exclamationmark.triangle")
+                        .font(.footnote)
+                        .foregroundStyle(.orange)
+                }
+                if entry.preferredAcquisition == nil, !entry.acquisitions.isEmpty {
+                    Text("Каталог предлагает эту книгу только в форматах, которые читалка не открывает (PDF, MOBI и т. п.), или за плату.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                if let summary = entry.summary {
+                    Text(summary).font(.body)
+                }
+            }
+            .padding(20)
+        }
+    }
+}
+
+/// Обложка из каталога. Грузится тем же клиентом, что и фид: у закрытых
+/// каталогов (Calibre с паролем) картинки тоже за логином.
+struct RemoteThumbnail: View {
+    let url: URL?
+    let client: OPDSClient
+    let title: String
+
+    @State private var image: UIImage?
+
+    var body: some View {
+        ZStack {
+            if let image {
+                Image(uiImage: image).resizable().aspectRatio(contentMode: .fill)
+            } else {
+                LinearGradient(colors: [Color(.systemIndigo).opacity(0.7), Color(.systemTeal).opacity(0.6)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+                    .overlay(Text(title).font(.system(size: 8, weight: .semibold)).foregroundStyle(.white)
+                        .multilineTextAlignment(.center).padding(4).lineLimit(4))
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 4))
+        .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(.quaternary))
+        .accessibilityHidden(true)
+        .task(id: url) {
+            guard let url else { return }
+            if let cached = ThumbnailCache.shared.object(forKey: url as NSURL) {
+                image = cached
+                return
+            }
+            guard let data = try? await client.data(at: url), let loaded = UIImage(data: data) else { return }
+            let thumbnail = await loaded.byPreparingThumbnail(ofSize: CGSize(width: 240, height: 360)) ?? loaded
+            ThumbnailCache.shared.setObject(thumbnail, forKey: url as NSURL)
+            image = thumbnail
+        }
+    }
+}
+
+enum ThumbnailCache {
+    nonisolated(unsafe) static let shared: NSCache<NSURL, UIImage> = {
+        let cache = NSCache<NSURL, UIImage>()
+        cache.countLimit = 300
+        return cache
+    }()
+}
+#endif
