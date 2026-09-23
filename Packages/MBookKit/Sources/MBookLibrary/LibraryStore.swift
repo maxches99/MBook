@@ -40,6 +40,8 @@ public actor LibraryStore {
     // MARK: - Импорт
 
     public func importBook(from url: URL) async throws -> ImportResult {
+        let interval = Trace.signposter.beginInterval("Импорт книги", id: Trace.signposter.makeSignpostID())
+        defer { Trace.signposter.endInterval("Импорт книги", interval) }
         await load()
 
         let accessed = url.startAccessingSecurityScopedResource()

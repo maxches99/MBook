@@ -1,5 +1,6 @@
 #if canImport(UIKit)
 import CoreGraphics
+import MBookDomain
 import MBookTypeset
 import UIKit
 
@@ -23,12 +24,23 @@ final class PageView: UIView {
         let columns: Int
 
         var page: PageBox { pages[0] }
+
+        /// Та же картинка: SwiftUI дёргает обновление на любое изменение модели,
+        /// и без этой проверки каждая мелочь в подвале перерисовывала бы страницу.
+        func draws(like other: Content) -> Bool {
+            chapter === other.chapter && pages == other.pages && theme == other.theme
+                && insets == other.insets && gutter == other.gutter && columns == other.columns
+                && highlights == other.highlights && images.count == other.images.count
+        }
     }
 
     private let renderer = PageRenderer()
+    /// Страница нарисована — для замера открытия книги.
+    var onDraw: (() -> Void)?
 
     var content: Content? {
         didSet {
+            if let oldValue, let content, oldValue.draws(like: content) { return }
             backgroundColor = UIColor(cgColor: content?.theme.background ?? UIColor.systemBackground.cgColor)
             updateAccessibility()
             setNeedsDisplay()
@@ -67,6 +79,12 @@ final class PageView: UIView {
 
     override func draw(_ rect: CGRect) {
         guard let content, let context = UIGraphicsGetCurrentContext() else { return }
+        let signposter = Trace.signposter
+        let interval = signposter.beginInterval("Отрисовка страницы", id: signposter.makeSignpostID())
+        defer {
+            signposter.endInterval("Отрисовка страницы", interval)
+            onDraw?()
+        }
         context.setFillColor(content.theme.background)
         context.fill(bounds)
 

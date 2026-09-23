@@ -129,6 +129,11 @@ public actor TypesetService {
     public func indexBook(onProgress: @Sendable (IndexProgress) async -> Void) async {
         let started = generation
         let total = document.spine.count
+        let interval = Trace.signposter.beginInterval("Индексация книги", id: Trace.signposter.makeSignpostID(), "\(total) глав")
+        defer {
+            Trace.signposter.endInterval("Индексация книги", interval, "\(self.pageCounts.count) из \(total)")
+            Trace.memory("после индексации")
+        }
 
         if let key = cacheKey, let diskCache {
             for index in 0..<total where pageCounts[index] == nil {
@@ -163,11 +168,21 @@ public actor TypesetService {
         diskCache: PaginationCache?,
         loadImages: Bool = true
     ) async throws -> Chapter {
+        let signposter = Trace.signposter
+        let whole = signposter.beginInterval("Вёрстка главы", id: signposter.makeSignpostID(), "глава \(index)")
+        var outcome = "отменена"
+        defer { signposter.endInterval("Вёрстка главы", whole, "\(outcome, privacy: .public)") }
+
+        var step = signposter.beginInterval("Разбор", id: signposter.makeSignpostID(), "глава \(index)")
         let node = try await document.content(of: document.spine[index])
+        signposter.endInterval("Разбор", step)
         try Task.checkCancellation()
+        step = signposter.beginInterval("Картинки", id: signposter.makeSignpostID())
         let (images, sizes) = loadImages
             ? await Self.loadImages(in: node, document: document, columnSize: columnSize)
             : ([:], [:])
+        signposter.endInterval("Картинки", step, "\(images.count)")
+        step = signposter.beginInterval("Сборка строки", id: signposter.makeSignpostID())
         let typeset = AttributedBuilder(settings: settings).build(AttributedBuilder.Input(
             node: node,
             spineIndex: index,
@@ -176,16 +191,21 @@ public actor TypesetService {
             imageSizes: sizes,
             bookLanguage: document.metadata.language
         ))
+        signposter.endInterval("Сборка строки", step, "\(typeset.length) символов")
         try Task.checkCancellation()
 
         if let cacheKey, let diskCache,
            let pages = diskCache.pages(for: cacheKey, spineIndex: index, chapterLength: typeset.length) {
+            outcome = "\(pages.count) стр. из кэша"
             return Chapter(typeset: typeset, pages: pages, images: images, pagesFromCache: true)
         }
+        step = signposter.beginInterval("Пагинация", id: signposter.makeSignpostID())
         let pages = Paginator().paginate(typeset, columnSize: columnSize)
+        signposter.endInterval("Пагинация", step, "\(pages.count) стр.")
         if let cacheKey, let diskCache, !pages.isEmpty {
             diskCache.store(pages, for: cacheKey, spineIndex: index, chapterLength: typeset.length)
         }
+        outcome = "\(pages.count) стр."
         return Chapter(typeset: typeset, pages: pages, images: images, pagesFromCache: false)
     }
 

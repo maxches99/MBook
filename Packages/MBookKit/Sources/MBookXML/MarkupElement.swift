@@ -55,6 +55,17 @@ public struct MarkupElement: Sendable {
         return nil
     }
 
+    /// Длина текста в UTF-16 без склейки строк — для весов глав в прогрессе,
+    /// где точный подсчёт символов читателя не нужен.
+    public var textLength: Int {
+        children.reduce(0) { total, content in
+            switch content {
+            case .text(let string): total + string.utf16.count
+            case .element(let element): total + element.textLength
+            }
+        }
+    }
+
     public var text: String {
         children.map { content in
             switch content {

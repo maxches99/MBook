@@ -75,6 +75,63 @@ struct TypesetTests {
         #expect(!chapter.attributed.string.isEmpty)
     }
 
+    @Test("Перевод позиций двоичным поиском совпадает с проходом по главе")
+    func plainOffsetsMatchScan() {
+        var settings = ReaderSettings()
+        settings.hyphenation = true
+        let chapter = Self.chapter(paragraphs: 12, settings: settings)
+        let string = chapter.attributed.string as NSString
+        #expect(chapter.softHyphenPositions.count > 20, "в главе должны быть переносы")
+
+        // Эталон — прежняя реализация: посимвольный проход.
+        func scanPlain(_ index: Int) -> Int {
+            (0..<min(index, string.length)).filter { string.character(at: $0) != 0x00AD }.count
+        }
+        func scanIndex(_ offset: Int) -> Int {
+            var index = 0, plain = 0
+            while index < string.length, plain < offset {
+                if string.character(at: index) != 0x00AD { plain += 1 }
+                index += 1
+            }
+            // Переносы вплотную перед символом — ещё до него.
+            while index < string.length, string.character(at: index) == 0x00AD { index += 1 }
+            return index
+        }
+        for index in stride(from: 0, through: string.length, by: 7) {
+            #expect(chapter.plainOffset(for: index) == scanPlain(index))
+        }
+        for position in chapter.softHyphenPositions.prefix(30) {
+            for index in [position - 1, position, position + 1] where index >= 0 {
+                #expect(chapter.plainOffset(for: index) == scanPlain(index))
+            }
+        }
+        let plainLength = scanPlain(string.length)
+        #expect(chapter.plainLength == plainLength)
+        for offset in stride(from: 0, through: plainLength + 5, by: 5) {
+            #expect(chapter.index(forPlainOffset: offset) == scanIndex(offset))
+        }
+        #expect(chapter.indices(forPlainOffsets: [40, 0, 300]) == [scanIndex(40), 0, scanIndex(300)])
+    }
+
+    @Test("Страница, начатая после переноса, открывается сама, а не предыдущая")
+    func pageAfterHyphenBreak() {
+        var settings = ReaderSettings()
+        settings.hyphenation = true
+        let chapter = Self.chapter(paragraphs: 60, settings: settings)
+        let pages = Paginator().paginate(chapter, columnSize: Self.columnSize)
+        let string = chapter.attributed.string as NSString
+        let broken = pages.enumerated().filter { _, page in
+            page.range.location > 0 && string.character(at: page.range.location - 1) == 0x00AD
+        }
+        #expect(!broken.isEmpty, "нужна страница, разорванная на переносе")
+        for (index, page) in broken {
+            // Так сохраняется и восстанавливается место чтения.
+            let saved = chapter.plainOffset(for: page.range.location)
+            let restored = chapter.index(forPlainOffset: saved)
+            #expect(Paginator.pageIndex(for: restored, in: pages) == index)
+        }
+    }
+
     @Test("Смена кегля меняет разбивку, но не содержимое")
     func resizing() {
         let small = Self.chapter(settings: ReaderSettings(fontSize: 15))

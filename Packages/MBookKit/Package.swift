@@ -20,7 +20,7 @@ let package = Package(
         .target(name: "MBookOPDS", dependencies: ["MBookDomain", "MBookXML"]),
         .target(name: "MBookUI", dependencies: ["MBookDomain", "MBookTypeset", "MBookLibrary", "MBookOPDS"]),
         .executableTarget(name: "mbook-dump", dependencies: [
-            "MBookDomain", "MBookFormatEPUB", "MBookFormatFB2", "MBookTypeset", "MBookLibrary", "MBookOPDS",
+            "MBookDomain", "MBookXML", "MBookFormatEPUB", "MBookFormatFB2", "MBookTypeset", "MBookLibrary", "MBookOPDS",
         ]),
         .testTarget(name: "MBookKitTests", dependencies: [
             "MBookDomain", "MBookXML", "MBookFormatEPUB", "MBookFormatFB2", "MBookTypeset", "MBookLibrary",

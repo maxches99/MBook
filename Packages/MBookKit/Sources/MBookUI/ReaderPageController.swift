@@ -40,6 +40,10 @@ public final class ReaderPageController: UIViewController {
     var neighbours: [Bool: PageView.Content] = [:]
     var neighboursKey: String?
     var neighboursTask: Task<Void, Never>?
+    private var benchmarkStarted = false
+    /// Для каких размеров колонки уже готовили вёрстку: проход раскладки без
+    /// смены размера ничего не пересобирает и не перерисовывает.
+    private var preparedLayout: (size: CGSize, columns: Int)?
 
     /// Тап по центру — показать/скрыть панели.
     public var onToggleChrome: (() -> Void)?
@@ -69,6 +73,9 @@ public final class ReaderPageController: UIViewController {
             view.addSubview(page)
         }
         back.isHidden = true
+        for page in [back, front] {
+            page.onDraw = { [weak model] in model?.pageDrawn() }
+        }
 
         let tap = UITapGestureRecognizer(target: self, action: #selector(handleTap))
         view.addGestureRecognizer(tap)
@@ -91,8 +98,16 @@ public final class ReaderPageController: UIViewController {
     public override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         updateWindowControlsInset()
+        prepareIfNeeded()
+    }
+
+    /// Пересобрать вёрстку, если колонка стала другой: поворот, окно iPad,
+    /// поля или кегль из настроек.
+    private func prepareIfNeeded() {
         let size = columnSize
         let columns = columns
+        if let prepared = preparedLayout, prepared.size == size, prepared.columns == columns { return }
+        preparedLayout = (size, columns)
         Task { [model] in
             await model.prepare(columnSize: size, columns: columns)
             self.refresh()
@@ -153,10 +168,12 @@ public final class ReaderPageController: UIViewController {
 
     /// Перерисовать текущую страницу без анимации.
     public func refresh() {
+        if isViewLoaded, view.bounds.width > 1 { prepareIfNeeded() }
         updateCurlMode()
         pagePan?.isEnabled = model.settings.swipeToTurn && curl == nil
         // Пока страницу тянут, её не перерисовываем — иначе под пальцем мигнёт.
         guard interactive == nil, let content = content() else { return }
+        let changed = !(page.content?.draws(like: content) ?? false)
         if let curlCurrent {
             curlCurrent.update(content: content)
         } else {
@@ -164,9 +181,27 @@ public final class ReaderPageController: UIViewController {
         }
         prepareNeighbours()
         view.backgroundColor = UIColor(cgColor: content.theme.background)
-        updateFootnoteActions()
+        if changed { updateFootnoteActions() }
         updateBookmarkAction()
         layoutSelectionHandles()
+        startBenchmarkIfNeeded()
+    }
+
+    /// Режим замера: пролистать книгу вперёд с шагом, как читатель, листающий быстро.
+    private func startBenchmarkIfNeeded() {
+        guard Benchmark.isActive, !benchmarkStarted else { return }
+        benchmarkStarted = true
+        if let transition = Benchmark.transition { model.settings.transition = transition }
+        Task {
+            try? await Task.sleep(for: .seconds(2))
+            for step in 1...Benchmark.turns {
+                turn(forward: true)
+                try? await Task.sleep(for: .milliseconds(350))
+                if step % 20 == 0 { Trace.memory("каждые 20 страниц") }
+            }
+            Trace.memory("замер окончен")
+            Trace.signposter.emitEvent("Замер окончен")
+        }
     }
 
     func content() -> PageView.Content? {
@@ -263,11 +298,19 @@ public final class ReaderPageController: UIViewController {
     public func turn(forward: Bool) {
         guard !isTurning else { return }
         clearSelection()
-        if curl != nil, curlTurn(forward: forward) { return }
+        // Работа до начала анимации: сдвинуть позицию и собрать новую страницу.
+        // Бюджет — 16 мс (ARCHITECTURE §4.6); отрисовка меряется отдельно.
+        let signposter = Trace.signposter
+        let interval = signposter.beginInterval("Смена страницы", id: signposter.makeSignpostID())
+        if curl != nil, curlTurn(forward: forward) {
+            signposter.endInterval("Смена страницы", interval, "загиб")
+            return
+        }
         isTurning = true
         Task {
             let moved = forward ? await model.goToNextPage() : await model.goToPreviousPage()
             if moved { animate(forward: forward) } else { isTurning = false }
+            signposter.endInterval("Смена страницы", interval)
         }
     }
 

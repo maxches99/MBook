@@ -28,6 +28,11 @@ public final class TypesetChapter: @unchecked Sendable {
     public let breaks: [BlockBreak]
     public let anchors: [String: Int]
     public let images: [Int: ImagePlacement]
+    /// Позиции мягких переносов по возрастанию. Перевод между позицией в строке
+    /// вёрстки и смещением «как у читателя» — двоичным поиском по ним, а не
+    /// проходом по главе: эти переводы идут на главном потоке при каждом
+    /// перелистывании и каждом пересчёте подвала.
+    let softHyphenPositions: [Int]
 
     init(
         spineIndex: Int,
@@ -41,6 +46,12 @@ public final class TypesetChapter: @unchecked Sendable {
         self.breaks = breaks
         self.anchors = anchors
         self.images = images
+        let string = attributed.string as NSString
+        var positions: [Int] = []
+        for index in 0..<string.length where string.character(at: index) == 0x00AD {
+            positions.append(index)
+        }
+        softHyphenPositions = positions
     }
 
     public var length: Int { attributed.length }
@@ -51,36 +62,31 @@ public final class TypesetChapter: @unchecked Sendable {
         index - softHyphens(before: min(index, length))
     }
 
+    /// Позиция символа читателя с номером `offset` — перед ним, но после мягких
+    /// переносов, которые стоят перед ним вплотную. Смещение «сразу за переносом»
+    /// и «перед переносом» для читателя одно и то же, а страница, разорванная на
+    /// переносе, начинается после него: без этого место чтения, сохранённое на
+    /// такой странице, открывалось страницей раньше.
+    ///
+    /// Перенос с номером `j` стоит перед символом читателя `position − j`; до цели
+    /// лежат те, у которых `position − j ≤ offset`. Эта величина не убывает —
+    /// границу ищем двоичным поиском.
     public func index(forPlainOffset offset: Int) -> Int {
-        var index = 0
-        var plain = 0
-        let string = attributed.string as NSString
-        while index < string.length, plain < offset {
-            if string.character(at: index) != 0x00AD { plain += 1 }
-            index += 1
+        guard offset >= 0 else { return 0 }
+        var low = 0
+        var high = softHyphenPositions.count
+        while low < high {
+            let middle = (low + high) / 2
+            if softHyphenPositions[middle] - middle <= offset { low = middle + 1 } else { high = middle }
         }
-        return index
+        return min(offset + low, length)
     }
 
-    public var plainLength: Int { plainOffset(for: length) }
+    public var plainLength: Int { length - softHyphenPositions.count }
 
-    /// Много смещений за один проход — для цитат главы.
+    /// Много смещений сразу — для цитат главы.
     public func indices(forPlainOffsets offsets: [Int]) -> [Int] {
-        guard !offsets.isEmpty else { return [] }
-        let order = offsets.indices.sorted { offsets[$0] < offsets[$1] }
-        var result = [Int](repeating: length, count: offsets.count)
-        let string = attributed.string as NSString
-        var index = 0
-        var plain = 0
-        for position in order {
-            let target = offsets[position]
-            while index < string.length, plain < target {
-                if string.character(at: index) != 0x00AD { plain += 1 }
-                index += 1
-            }
-            result[position] = index
-        }
-        return result
+        offsets.map(index(forPlainOffset:))
     }
 
     /// Текст диапазона так, как его видит читатель: без мягких переносов.
@@ -90,11 +96,15 @@ public final class TypesetChapter: @unchecked Sendable {
             .replacingOccurrences(of: "\u{00AD}", with: "")
     }
 
-    private func softHyphens(before index: Int) -> Int {
-        let string = attributed.string as NSString
-        var count = 0
-        for position in 0..<index where string.character(at: position) == 0x00AD { count += 1 }
-        return count
+    /// Сколько мягких переносов стоит строго до позиции.
+    func softHyphens(before index: Int) -> Int {
+        var low = 0
+        var high = softHyphenPositions.count
+        while low < high {
+            let middle = (low + high) / 2
+            if softHyphenPositions[middle] < index { low = middle + 1 } else { high = middle }
+        }
+        return low
     }
 
     /// Ближайший якорь, начинающийся не позже позиции, — для восстановления места.

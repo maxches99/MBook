@@ -11,7 +11,7 @@ public enum XMLReader {
     ]
 
     public static func parse(_ source: String) -> MarkupElement {
-        var scanner = Scanner(source: Array(source.unicodeScalars))
+        var scanner = Scanner(source: Array(source.utf8))
         var stack: [MarkupElement] = [MarkupElement(name: "#document")]
 
         while let token = scanner.nextToken() {
@@ -53,26 +53,36 @@ public enum XMLReader {
         case text(String)
     }
 
+    /// Сканер по байтам UTF-8. Вся разметка XML — ASCII, а байты многобайтных
+    /// символов UTF-8 никогда не совпадают с ASCII, поэтому границы тегов ищутся
+    /// по байтам, а текст вырезается срезом целиком. На FB2 в 7 МБ это вчетверо
+    /// меньше памяти и в разы быстрее посимвольной сборки строк.
     struct Scanner {
-        let source: [Unicode.Scalar]
+        let source: [UInt8]
         var index: Int = 0
 
-        init(source: [Unicode.Scalar]) { self.source = source }
+        init(source: [UInt8]) { self.source = source }
 
         var isAtEnd: Bool { index >= source.count }
 
+        private static let lessThan = UInt8(ascii: "<")
+        private static let greaterThan = UInt8(ascii: ">")
+        private static let slash = UInt8(ascii: "/")
+        private static let equals = UInt8(ascii: "=")
+
+        private func string(_ range: Range<Int>) -> String {
+            String(decoding: source[range], as: UTF8.self)
+        }
+
         mutating func nextToken() -> Token? {
             guard !isAtEnd else { return nil }
-            if source[index] == "<" {
+            if source[index] == Self.lessThan {
                 if let token = readTag() { return token }
                 return nextToken()
             }
-            var text = String.UnicodeScalarView()
-            while !isAtEnd, source[index] != "<" {
-                text.append(source[index])
-                index += 1
-            }
-            return .text(String(text))
+            let start = index
+            while !isAtEnd, source[index] != Self.lessThan { index += 1 }
+            return .text(string(start..<index))
         }
 
         /// Возвращает nil для комментариев, деклараций и прочего, что нас не интересует.
@@ -81,19 +91,18 @@ public enum XMLReader {
             index += 1  // '<'
             guard !isAtEnd else { return .text("<") }
 
-            if source[index] == "!" {
+            if source[index] == UInt8(ascii: "!") {
                 if matches("!--") { skip(past: "-->"); return nil }
                 if matches("![CDATA[") {
                     index += 8
-                    let text = readUntil("]]>")
-                    return .text(String(String.UnicodeScalarView(text)))
+                    return .text(string(readUntil("]]>")))
                 }
                 skipDeclaration()
                 return nil
             }
-            if source[index] == "?" { skip(past: "?>"); return nil }
+            if source[index] == UInt8(ascii: "?") { skip(past: "?>"); return nil }
 
-            let closing = source[index] == "/"
+            let closing = source[index] == Self.slash
             if closing { index += 1 }
 
             let name = readName()
@@ -111,8 +120,8 @@ public enum XMLReader {
             while !isAtEnd {
                 skipWhitespace()
                 guard !isAtEnd else { break }
-                if source[index] == ">" { index += 1; break }
-                if source[index] == "/" {
+                if source[index] == Self.greaterThan { index += 1; break }
+                if source[index] == Self.slash {
                     selfClosing = true
                     index += 1
                     continue
@@ -121,7 +130,7 @@ public enum XMLReader {
                 if attributeName.isEmpty { index += 1; continue }
                 skipWhitespace()
                 var value = ""
-                if !isAtEnd, source[index] == "=" {
+                if !isAtEnd, source[index] == Self.equals {
                     index += 1
                     skipWhitespace()
                     value = readAttributeValue()
@@ -135,65 +144,62 @@ public enum XMLReader {
         private mutating func skipDeclaration() {
             var bracketDepth = 0
             while !isAtEnd {
-                let scalar = source[index]
+                let byte = source[index]
                 index += 1
-                if scalar == "[" { bracketDepth += 1 }
-                if scalar == "]" { bracketDepth = max(0, bracketDepth - 1) }
-                if scalar == ">", bracketDepth == 0 { return }
+                if byte == UInt8(ascii: "[") { bracketDepth += 1 }
+                if byte == UInt8(ascii: "]") { bracketDepth = max(0, bracketDepth - 1) }
+                if byte == Self.greaterThan, bracketDepth == 0 { return }
             }
         }
 
         private mutating func readName() -> String {
-            var name = String.UnicodeScalarView()
+            let start = index
+            var needsLowercasing = false
+            var colon: Int?
             while !isAtEnd {
-                let scalar = source[index]
-                if scalar == ">" || scalar == "/" || scalar == "=" || isWhitespace(scalar) { break }
-                name.append(scalar)
+                let byte = source[index]
+                if byte == Self.greaterThan || byte == Self.slash || byte == Self.equals || isWhitespace(byte) { break }
+                if byte >= 0x80 || (byte >= UInt8(ascii: "A") && byte <= UInt8(ascii: "Z")) { needsLowercasing = true }
+                if byte == UInt8(ascii: ":") { colon = index }
                 index += 1
             }
-            let full = String(name).lowercased()
             // Отбрасываем префикс пространства имён: dc:title → title.
-            if let colon = full.lastIndex(of: ":"), colon != full.startIndex {
-                return String(full[full.index(after: colon)...])
-            }
-            return full
+            let from = colon.map { $0 == start ? start : $0 + 1 } ?? start
+            let name = string(from..<index)
+            return needsLowercasing ? name.lowercased() : name
         }
 
         private mutating func readAttributeValue() -> String {
             guard !isAtEnd else { return "" }
             let quote = source[index]
-            var value = String.UnicodeScalarView()
-            if quote == "\"" || quote == "'" {
+            if quote == UInt8(ascii: "\"") || quote == UInt8(ascii: "'") {
                 index += 1
-                while !isAtEnd, source[index] != quote {
-                    value.append(source[index])
-                    index += 1
-                }
+                let start = index
+                while !isAtEnd, source[index] != quote { index += 1 }
+                let value = string(start..<index)
                 if !isAtEnd { index += 1 }
-            } else {
-                while !isAtEnd, !isWhitespace(source[index]), source[index] != ">" {
-                    value.append(source[index])
-                    index += 1
-                }
+                return value
             }
-            return String(value)
+            let start = index
+            while !isAtEnd, !isWhitespace(source[index]), source[index] != Self.greaterThan { index += 1 }
+            return string(start..<index)
         }
 
-        private mutating func readUntil(_ terminator: String) -> [Unicode.Scalar] {
-            let needle = Array(terminator.unicodeScalars)
-            var collected: [Unicode.Scalar] = []
+        /// Байты до терминатора (не включая); сам терминатор пропускается.
+        private mutating func readUntil(_ terminator: StaticString) -> Range<Int> {
+            let start = index
             while !isAtEnd {
-                if matchesAhead(needle) {
-                    index += needle.count
-                    return collected
+                if matchesAhead(terminator) {
+                    let end = index
+                    index += terminator.utf8CodeUnitCount
+                    return start..<end
                 }
-                collected.append(source[index])
                 index += 1
             }
-            return collected
+            return start..<index
         }
 
-        private mutating func skip(past terminator: String) {
+        private mutating func skip(past terminator: StaticString) {
             _ = readUntil(terminator)
         }
 
@@ -201,20 +207,21 @@ public enum XMLReader {
             while !isAtEnd, isWhitespace(source[index]) { index += 1 }
         }
 
-        private func matches(_ prefix: String) -> Bool {
-            matchesAhead(Array(prefix.unicodeScalars))
+        private func matches(_ prefix: StaticString) -> Bool {
+            matchesAhead(prefix)
         }
 
-        private func matchesAhead(_ needle: [Unicode.Scalar]) -> Bool {
-            guard index + needle.count <= source.count else { return false }
-            for offset in 0..<needle.count where source[index + offset] != needle[offset] {
-                return false
+        private func matchesAhead(_ needle: StaticString) -> Bool {
+            let count = needle.utf8CodeUnitCount
+            guard index + count <= source.count else { return false }
+            return needle.withUTF8Buffer { bytes in
+                for offset in 0..<count where source[index + offset] != bytes[offset] { return false }
+                return true
             }
-            return true
         }
 
-        private func isWhitespace(_ scalar: Unicode.Scalar) -> Bool {
-            scalar == " " || scalar == "\n" || scalar == "\r" || scalar == "\t"
+        private func isWhitespace(_ byte: UInt8) -> Bool {
+            byte == 0x20 || byte == 0x0A || byte == 0x0D || byte == 0x09
         }
     }
 }

@@ -77,7 +77,9 @@ public final class FB2Document: BookDocument {
             SpineItem(
                 id: section["id"] ?? "section-\(index)",
                 index: index,
-                characterCount: TextNormalizer.normalize(section.text).count
+                // Вес главы для прогресса, а не точная длина: нормализация всей
+                // книги ради весов стоила половину времени открытия FB2.
+                characterCount: section.textLength
             )
         }
 

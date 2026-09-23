@@ -22,7 +22,7 @@ public struct LinkMark: Sendable, Hashable {
 }
 
 /// Подсветка куска текста на странице: цитата, выделение или найденное.
-public struct PageHighlight: @unchecked Sendable {
+public struct PageHighlight: @unchecked Sendable, Equatable {
     public enum Style: Sendable { case fill, underline }
 
     public let range: NSRange

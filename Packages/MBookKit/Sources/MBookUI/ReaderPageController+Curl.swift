@@ -22,6 +22,7 @@ final class CurlPageController: UIViewController {
 
     /// Обновить страницу вместе с оборотом: тема и подсветка меняются на обоих.
     func update(content: PageView.Content?) {
+        if let old = pageView.content, let content, old.draws(like: content) { return }
         pageView.content = content
         backSide.render(content)
     }
@@ -96,7 +97,7 @@ extension ReaderPageController: @preconcurrency UIPageViewControllerDataSource,
         controller.dataSource = self
         controller.delegate = self
 
-        let current = CurlPageController(content: front.content)
+        let current = traced(CurlPageController(content: front.content))
         // При корешке слева передаётся только лицо листа, даже в двустороннем режиме:
         // оборот UIKit сам спросит у источника страниц (лицо → оборот).
         controller.setViewControllers([current], direction: .forward, animated: false)
@@ -133,12 +134,18 @@ extension ReaderPageController: @preconcurrency UIPageViewControllerDataSource,
         front.isHidden = false
     }
 
+    /// Лист загиба сообщает модели об отрисовке — для замера открытия книги.
+    func traced(_ page: CurlPageController) -> CurlPageController {
+        page.pageView.onDraw = { [weak model] in model?.pageDrawn() }
+        return page
+    }
+
     /// Загиб по тапу или с клавиатуры: та же анимация, что под пальцем.
     /// Возвращает false, если соседняя страница ещё не готова.
     func curlTurn(forward: Bool) -> Bool {
         guard let curl, let next = neighbours[forward] else { return false }
         isTurning = true
-        let target = CurlPageController(content: next)
+        let target = traced(CurlPageController(content: next))
         // Анимированный загиб двустороннего листа требует пару: лицо новой
         // страницы и её оборот. Первым UIKit показывает лицо.
         curl.setViewControllers(
@@ -185,7 +192,7 @@ extension ReaderPageController: @preconcurrency UIPageViewControllerDataSource,
     /// прошлый переворот, соседей не отдаём: они ещё от старой страницы.
     private func curlNeighbour(forward: Bool) -> CurlPageController? {
         guard !isTurning, selection == nil, let content = neighbours[forward] else { return nil }
-        let controller = CurlPageController(content: content)
+        let controller = traced(CurlPageController(content: content))
         controller.view.tag = forward ? 1 : -1
         // Назад UIKit сначала берёт оборот предыдущего листа, а лицо спрашивает
         // у оборота. Оборот держит лицо слабо — держим соседей сами, иначе лицо

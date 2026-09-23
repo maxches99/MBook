@@ -9,7 +9,7 @@ public enum TextNormalizer {
     /// `<em>курсивом</em>` пробел смысловой, и терять его нельзя.
     public static func normalize(_ raw: String) -> String {
         var result = ""
-        result.reserveCapacity(raw.count)
+        result.reserveCapacity(raw.utf8.count)
         var pendingSpace = false
         for scalar in raw.precomposedStringWithCanonicalMapping.unicodeScalars {
             switch scalar {

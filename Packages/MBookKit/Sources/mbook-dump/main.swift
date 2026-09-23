@@ -4,6 +4,8 @@ import MBookDomain
 import MBookLibrary
 import MBookOPDS
 import MBookTypeset
+import MBookFormatFB2
+import MBookXML
 
 /// Разбор книги из консоли: метаданные, оглавление, главы, замеры вёрстки, поиск.
 /// Нужен, чтобы гонять реальные книги без симулятора (ROADMAP, M1).
@@ -47,6 +49,31 @@ func measure<T>(_ body: () async throws -> T) async rethrows -> (T, Double) {
     let start = DispatchTime.now().uptimeNanoseconds
     let result = try await body()
     return (result, Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000)
+}
+
+if arguments.first == "--xml-digest" {
+    // Отпечаток дерева разбора: сверка парсера до и после изменений.
+    func serialize(_ element: MarkupElement, into out: inout String) {
+        out += "<\(element.name)"
+        for key in element.attributes.keys.sorted() { out += " \(key)=\(element.attributes[key]!)" }
+        out += ">"
+        for child in element.children {
+            switch child {
+            case .text(let text): out += "[\(text)]"
+            case .element(let inner): serialize(inner, into: &out)
+            }
+        }
+        out += "</>"
+    }
+    for file in arguments.dropFirst() {
+        let data = try Data(contentsOf: URL(fileURLWithPath: file))
+        var out = ""
+        serialize(XMLReader.parse(String(decoding: data, as: UTF8.self)), into: &out)
+        var hash: UInt64 = 0xcbf29ce484222325
+        for byte in out.utf8 { hash = (hash ^ UInt64(byte)) &* 0x100000001b3 }
+        print(String(format: "%016llx %8d %@", hash, out.utf8.count, (file as NSString).lastPathComponent))
+    }
+    exit(0)
 }
 
 let url = URL(fileURLWithPath: path)
@@ -181,6 +208,55 @@ if arguments.contains("--cache-bench") {
     print(String(format: "Счётчики страниц из кэша для всей книги: %.0f мс", countsMs))
 }
 
+if arguments.contains("--open-profile"), format == .fb2 {
+    // Из чего складывается открытие FB2: кодировка, XML, модель документа.
+    func time(_ label: String, _ body: () -> Void) {
+        let start = DispatchTime.now().uptimeNanoseconds
+        body()
+        print(String(format: "  %-26@ %6.0f мс", label as NSString, Double(DispatchTime.now().uptimeNanoseconds - start) / 1e6))
+    }
+    print("\nОткрытие FB2 по фазам:")
+    var text = ""
+    time("кодировка → строка") { text = FB2Encoding.decode(data) }
+    var root: MarkupElement?
+    time("XML-разбор") { root = XMLReader.parse(text) }
+    var joined = 0
+    time("текст всех секций") {
+        let sections = root?.firstDescendant(named: "fictionbook")?.children(named: "body").flatMap { $0.children(named: "section") } ?? []
+        joined = sections.reduce(0) { $0 + $1.text.count }
+    }
+    time("normalize всех секций") {
+        let sections = root?.firstDescendant(named: "fictionbook")?.children(named: "body").flatMap { $0.children(named: "section") } ?? []
+        _ = sections.reduce(0) { $0 + TextNormalizer.normalize($1.text).count }
+    }
+    time("FB2Document целиком") { _ = try? FB2Document(data: data) }
+    print("  (символов текста: \(joined))")
+}
+
+if arguments.contains("--memory") {
+    // Сколько памяти занимает сверстанная глава: строка с атрибутами, страницы.
+    let service = TypesetService(document: document, settings: settings, columnSize: column)
+    let base = Trace.footprintMB()
+    print("\nПамять: до вёрстки \(base) МБ")
+    var kept: [TypesetService.Chapter] = []
+    for index in document.spine.indices.prefix(12) {
+        guard let chapter = try? await service.chapter(at: index) else { continue }
+        kept.append(chapter)
+        let chars = chapter.typeset.length
+        print(String(format: "  глава %2d: %6d символов, %3d стр. → %4d МБ", index, chars, chapter.pages.count, Trace.footprintMB()))
+    }
+    let total = kept.reduce(0) { $0 + $1.typeset.length }
+    let grown = Trace.footprintMB() - base
+    print(String(format: "Итого %d символов в %d главах: +%d МБ (%.0f байт на символ)",
+                 total, kept.count, grown, Double(grown << 20) / Double(max(total, 1))))
+    kept.removeAll()
+    // Индексация всей книги: сверстанные главы не держит, только счётчики страниц.
+    let beforeIndex = Trace.footprintMB()
+    let indexer = TypesetService(document: document, settings: settings, columnSize: column)
+    await indexer.indexBook { _ in }
+    print("Индексация всей книги: \(beforeIndex) → \(Trace.footprintMB()) МБ")
+}
+
 if arguments.contains("--build-profile") {
     var nodes: [(Int, DocumentNode)] = []
     for item in document.spine { nodes.append((item.index, try await document.content(of: item))) }
@@ -204,7 +280,7 @@ if arguments.contains("--build-profile") {
                      paginate > 0 ? String(format: " (пагинация %.0f)", paginate) : ""))
     }
     print("\nСборка всех глав:")
-    run("только текст", { _ in }, textOnly: true)
+    run("только текст (как поиск)", { $0.hyphenation = false }, textOnly: true)
     run("атрибуты, без переносов", { $0.hyphenation = false })
     run("атрибуты + переносы", { $0.hyphenation = true })
     run("атрибуты + переносы +пагинация", { $0.hyphenation = true })

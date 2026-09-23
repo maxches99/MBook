@@ -50,6 +50,8 @@ public final class LibraryViewModel {
     }
 
     public func document(for record: BookRecord) async -> (any BookDocument)? {
+        let interval = Trace.signposter.beginInterval("Открытие документа", id: Trace.signposter.makeSignpostID())
+        defer { Trace.signposter.endInterval("Открытие документа", interval) }
         do {
             return try await store.open(record)
         } catch {

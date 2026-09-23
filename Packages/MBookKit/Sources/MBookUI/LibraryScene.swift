@@ -107,7 +107,10 @@ public struct LibraryScene: View {
         }
         .task {
             await model.refresh()
-            if opening == nil, let id = UUID(uuidString: openBookID),
+            if let query = Benchmark.bookQuery,
+               let record = model.books.first(where: { $0.title.localizedCaseInsensitiveContains(query) }) {
+                open(record)
+            } else if opening == nil, let id = UUID(uuidString: openBookID),
                let record = model.books.first(where: { $0.id == id }) {
                 open(record)
             }

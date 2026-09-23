@@ -16,7 +16,8 @@ public enum Entities {
     ]
 
     public static func decode(_ input: String) -> String {
-        guard input.contains("&") else { return input }
+        // По байтам, а не по графемам: проверка идёт на каждом текстовом узле книги.
+        guard input.utf8.contains(UInt8(ascii: "&")) else { return input }
         var result = ""
         result.reserveCapacity(input.count)
         var rest = Substring(input)

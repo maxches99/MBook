@@ -5,6 +5,7 @@ import MBookDomain
 import MBookLibrary
 import MBookTypeset
 import Observation
+import os
 import UIKit
 
 /// Состояние открытой книги. Один экземпляр на сцену читалки.
@@ -93,12 +94,15 @@ public final class ReaderViewModel {
     private var saveTask: Task<Void, Never>?
     private var searchTask: Task<Void, Never>?
     private let search: BookSearchService
+    /// Интервал «Первая страница»: от создания читалки до первой отрисовки.
+    private var openInterval: OSSignpostIntervalState?
 
     public init(record: BookRecord, document: any BookDocument, store: LibraryStore, settings: ReaderSettings) {
         self.record = record
         self.document = document
         self.store = store
         self.settings = settings
+        openInterval = Trace.signposter.beginInterval("Первая страница", id: Trace.signposter.makeSignpostID())
         let initialColumn = CGSize(width: 320, height: 520)
         columnSize = initialColumn
         service = TypesetService(
@@ -120,6 +124,14 @@ public final class ReaderViewModel {
     }
 
     public var title: String { record.title }
+
+    /// Страница нарисована. Первая отрисовка закрывает интервал открытия книги.
+    func pageDrawn() {
+        guard let interval = openInterval else { return }
+        openInterval = nil
+        Trace.signposter.endInterval("Первая страница", interval)
+        Trace.memory("книга открыта")
+    }
 
     public var pages: [PageBox] { chapter?.pages ?? [] }
 
