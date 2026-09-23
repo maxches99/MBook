@@ -3,6 +3,7 @@ import Foundation
 import ImageIO
 import MBookDomain
 import MBookLibrary
+import MBookFormatEPUB
 import MBookTypeset
 
 /// Проверка книги для прогона корпуса (`scripts/corpus.sh`): открыть, разобрать
@@ -21,6 +22,8 @@ public struct CheckReport: Codable, Sendable {
     public var sizeKB: Int = 0
     public var chapters = 0
     public var tocEntries = 0
+    /// Фиксированная вёрстка: страницы не верстаются, а показываются как есть.
+    public var fixedLayout = false
     public var emptyChapters = 0
     public var pages = 0
     public var characters = 0
@@ -76,6 +79,11 @@ public enum BookCheck {
         report.chapters = document.spine.count
         guard !document.spine.isEmpty else {
             report.fail("пустой spine")
+            return
+        }
+
+        if document.layout.isFixed {
+            checkFixed(document, into: &report)
             return
         }
 
@@ -152,6 +160,21 @@ public enum BookCheck {
         if brokenImages > 0 { report.warn("картинки: \(brokenImages) из \(images.count) не открываются") }
 
         inspectText(textSample, into: &report)
+    }
+
+    /// Книга-макет: у каждой страницы должен быть файл и размер макета.
+    private static func checkFixed(_ document: any BookDocument, into report: inout CheckReport) {
+        report.fixedLayout = true
+        report.pages = document.spine.count
+        guard let epub = document as? EPUBDocument else { return }
+        let fallback: CGSize? = if case .fixed(let size, _) = document.layout { size } else { nil }
+        var missing = 0, unsized = 0
+        for item in document.spine {
+            guard let href = epub.href(of: item), epub.file(at: href) != nil else { missing += 1; continue }
+            if epub.pageSize(of: item) == nil, fallback == nil { unsized += 1 }
+        }
+        if missing > 0 { report.fail("страниц без файла: \(missing)") }
+        if unsized > 0 { report.warn("размер страницы: у \(unsized) из \(document.spine.count) не задан viewport") }
     }
 
     /// Инварианты вёрстки главы: страницы покрывают её без дыр и нахлёстов, и

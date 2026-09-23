@@ -1,0 +1,116 @@
+{
+  "format" : "epub",
+  "metadata" : {
+    "authors" : [
+
+    ],
+    "language" : "ru",
+    "title" : "Книжка-картинка"
+  },
+  "spine" : [
+    {
+      "id" : "OEBPS/p1.xhtml",
+      "tree" : {
+        "block" : "section",
+        "children" : [
+          {
+            "block" : "paragraph",
+            "children" : [
+              {
+                "alt" : "",
+                "image" : "OEBPS/images/pic.png"
+              }
+            ],
+            "style" : {
+              "indent" : 1.2
+            }
+          },
+          {
+            "block" : "paragraph",
+            "children" : [
+              "Страница 1: жил-был кот."
+            ],
+            "style" : {
+              "fontScale" : 1.75,
+              "indent" : 1.2
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id" : "OEBPS/p2.xhtml",
+      "tree" : {
+        "block" : "section",
+        "children" : [
+          {
+            "block" : "paragraph",
+            "children" : [
+              {
+                "alt" : "",
+                "image" : "OEBPS/images/pic.png"
+              }
+            ],
+            "style" : {
+              "indent" : 1.2
+            }
+          },
+          {
+            "block" : "paragraph",
+            "children" : [
+              "Страница 2: жил-был кот."
+            ],
+            "style" : {
+              "fontScale" : 1.75,
+              "indent" : 1.2
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id" : "OEBPS/p3.xhtml",
+      "tree" : {
+        "block" : "section",
+        "children" : [
+          {
+            "block" : "paragraph",
+            "children" : [
+              {
+                "alt" : "",
+                "image" : "OEBPS/images/pic.png"
+              }
+            ],
+            "style" : {
+              "indent" : 1.2
+            }
+          },
+          {
+            "block" : "paragraph",
+            "children" : [
+              "Страница 3: жил-был кот."
+            ],
+            "style" : {
+              "fontScale" : 1.75,
+              "indent" : 1.2
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "toc" : [
+    {
+      "spine" : 0,
+      "title" : "Глава 1"
+    },
+    {
+      "spine" : 1,
+      "title" : "Глава 2"
+    },
+    {
+      "spine" : 2,
+      "title" : "Глава 3"
+    }
+  ]
+}

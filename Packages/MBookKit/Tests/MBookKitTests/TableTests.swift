@@ -92,3 +92,45 @@ struct TableTests {
         #expect(afterTab - letter > 10, "табуляция в коде схлопнулась: \(afterTab - letter)")
     }
 }
+
+@Suite("Фиксированная вёрстка")
+struct FixedLayoutTests {
+    @Test("viewport: ширина и высота в любом порядке и написании")
+    func viewport() {
+        #expect(FixedLayout.viewport("width=600, height=800") == CGSize(width: 600, height: 800))
+        #expect(FixedLayout.viewport("height=1024;width=768px") == CGSize(width: 768, height: 1024))
+        #expect(FixedLayout.viewport("width=device-width, initial-scale=1") == nil)
+    }
+
+    @Test("Книга-макет: признак, размер, развороты, путь страницы")
+    func document() throws {
+        let url = CorpusTests.directory.appendingPathComponent("epub-fixed-layout.epub")
+        let book = try EPUBDocument(data: Data(contentsOf: url))
+        #expect(book.layout == .fixed(pageSize: CGSize(width: 600, height: 800), spread: true))
+        #expect(book.href(of: book.spine[1]) == "OEBPS/p2.xhtml")
+        #expect(book.pageSize(of: book.spine[2]) == CGSize(width: 600, height: 800))
+        #expect(book.file(at: "OEBPS/images/pic.png") != nil)
+
+        let apple = try EPUBDocument(data: Data(contentsOf: CorpusTests.directory.appendingPathComponent("epub-fixed-apple.epub")))
+        #expect(apple.layout.isFixed)
+        let plain = try EPUBDocument(data: Data(contentsOf: CorpusTests.directory.appendingPathComponent("epub-basic.epub")))
+        #expect(plain.layout == .reflowable)
+    }
+}
+
+@Suite("Свойства EPUB 3")
+struct EPUBPropertyTests {
+    @Test("Серия из belongs-to-collection с номером через refines")
+    func series() throws {
+        let opf = """
+        <package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+        <dc:title>Мессия Дюны</dc:title><meta property="belongs-to-collection" id="c01">Дюна</meta>
+        <meta refines="#c01" property="collection-type">series</meta><meta refines="#c01" property="group-position">2</meta>
+        </metadata></package>
+        """
+        let metadata = XMLReader.parse(opf).firstDescendant(named: "metadata")
+        let parsed = EPUBMetadata.parse(metadata, isDRMProtected: false)
+        #expect(parsed.series == "Дюна")
+        #expect(parsed.seriesIndex == 2)
+    }
+}

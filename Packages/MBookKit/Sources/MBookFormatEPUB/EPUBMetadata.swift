@@ -3,6 +3,32 @@ import MBookDomain
 import MBookXML
 
 enum EPUBMetadata {
+    struct Property {
+        let name: String
+        let value: String
+        let id: String?
+        let refines: String?
+    }
+
+    /// Свойства EPUB 3: `<meta property="…">значение</meta>`. Терпимый разбор
+    /// считает `meta` пустым тегом (как в HTML), поэтому значение оказывается
+    /// следующим за ним текстом — берём и его.
+    static func properties(_ metadata: MarkupElement?) -> [Property] {
+        guard let metadata else { return [] }
+        var result: [Property] = []
+        let children = metadata.children
+        for (index, child) in children.enumerated() {
+            guard case .element(let meta) = child, meta.name == "meta", let name = meta["property"] else { continue }
+            var value = meta.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if value.isEmpty, index + 1 < children.count, case .text(let following) = children[index + 1] {
+                value = following.trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+            result.append(Property(name: name.lowercased(), value: value, id: meta["id"],
+                                   refines: meta["refines"].map { $0.hasPrefix("#") ? String($0.dropFirst()) : $0 }))
+        }
+        return result
+    }
+
     static func parse(_ element: MarkupElement?, isDRMProtected: Bool) -> BookMetadata {
         let title = element?.firstChild(named: "title")?.text.trimmed ?? ""
         let authors = (element?.children(named: "creator") ?? [])
@@ -17,6 +43,18 @@ enum EPUBMetadata {
             case "calibre:series": series = meta["content"]
             case "calibre:series_index": seriesIndex = meta["content"].flatMap(Double.init)
             default: break
+            }
+        }
+        // EPUB 3: <meta property="belongs-to-collection" id="c1">Дюна</meta>
+        // и <meta refines="#c1" property="group-position">2</meta>.
+        if series == nil {
+            let properties = Self.properties(element)
+            if let collection = properties.first(where: { $0.name == "belongs-to-collection" && !$0.value.isEmpty }) {
+                series = collection.value
+                if let id = collection.id {
+                    seriesIndex = properties.first { $0.refines == id && $0.name == "group-position" }
+                        .flatMap { Double($0.value) }
+                }
             }
         }
 

@@ -23,7 +23,7 @@ public struct BookWindowScene: View {
     public var body: some View {
         Group {
             if let opened {
-                ReaderScene(
+                BookReader(
                     record: opened.record,
                     document: opened.document,
                     store: store,

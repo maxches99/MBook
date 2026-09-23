@@ -21,8 +21,10 @@ let package = Package(
         // Чтение вслух: предложения главы и синтез речи, без UIKit — пригодится и на macOS.
         .target(name: "MBookSpeech", dependencies: ["MBookDomain", "MBookTypeset"]),
         // Проверка книги целиком — для прогона корпуса (mbook-dump --check) и тестов.
-        .target(name: "MBookCheck", dependencies: ["MBookDomain", "MBookLibrary", "MBookTypeset"]),
-        .target(name: "MBookUI", dependencies: ["MBookDomain", "MBookTypeset", "MBookLibrary", "MBookOPDS", "MBookSpeech"]),
+        .target(name: "MBookCheck", dependencies: ["MBookDomain", "MBookLibrary", "MBookTypeset", "MBookFormatEPUB"]),
+        .target(name: "MBookUI", dependencies: [
+            "MBookDomain", "MBookTypeset", "MBookLibrary", "MBookOPDS", "MBookSpeech", "MBookFormatEPUB",
+        ]),
         .executableTarget(name: "mbook-dump", dependencies: [
             "MBookDomain", "MBookXML", "MBookFormatEPUB", "MBookFormatFB2", "MBookTypeset", "MBookLibrary", "MBookOPDS",
             "MBookCheck",

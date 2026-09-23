@@ -110,12 +110,7 @@ public struct LibraryScene: View {
             BookDetailView(bookID: ref.id, model: model) { record in open(record) }
         }
         .fullScreenCover(item: $opening) { opened in
-            ReaderScene(
-                record: opened.record,
-                document: opened.document,
-                store: model.store,
-                settingsStore: settingsStore
-            )
+            BookReader(record: opened.record, document: opened.document, store: model.store, settingsStore: settingsStore)
         }
         .alert(
             "Не получилось",

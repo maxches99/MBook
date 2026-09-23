@@ -291,6 +291,29 @@ xmlns:enc="http://www.w3.org/2001/04/xmlenc#"><enc:EncryptedData><enc:Encryption
     epub("epub-empty-chapters.epub", files, list(files), metadata="<dc:identifier id=\"uid\">x</dc:identifier>")
     expect("epub-empty-chapters.epub", "warn", ["нет названия"])
 
+    # Фиксированная вёрстка EPUB 3: страницы-макеты с viewport, картинка и текст
+    # абсолютными координатами, развороты.
+    def fxl_page(n):
+        return f"""<?xml version="1.0" encoding="utf-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Стр. {n}</title>
+<meta name="viewport" content="width=600, height=800"/>
+<style>body{{margin:0;width:600px;height:800px;background:#fdf6e3}} img{{position:absolute;left:50px;top:60px;width:500px}}
+p{{position:absolute;left:60px;top:620px;width:480px;font-size:28px}}</style></head>
+<body><img src="images/pic.png" alt=""/><p>Страница {n}: жил-был кот.</p></body></html>"""
+    pages = {f"p{n}.xhtml": fxl_page(n) for n in range(1, 4)}
+    pages["images/pic.png"] = PNG
+    meta = ('<dc:title>Книжка-картинка</dc:title><dc:language>ru</dc:language><dc:identifier id="uid">fxl</dc:identifier>'
+            '<meta property="rendition:layout">pre-paginated</meta><meta property="rendition:spread">landscape</meta>')
+    epub("epub-fixed-layout.epub", pages, [f"p{n}.xhtml" for n in range(1, 4)], version="3.0", metadata=meta)
+    expect("epub-fixed-layout.epub", fixed=True, chapters=3)
+
+    # Фиксированная вёрстка «по-эппловски»: EPUB 2 с файлом настроек iBooks.
+    options = """<?xml version="1.0"?><display_options><platform name="*">
+<option name="fixed-layout">true</option></platform></display_options>"""
+    epub("epub-fixed-apple.epub", {"p1.xhtml": fxl_page(1)}, ["p1.xhtml"],
+         extra_files={"META-INF/com.apple.ibooks.display-options.xml": options})
+    expect("epub-fixed-apple.epub", fixed=True, chapters=1)
+
     # ZIP, но не EPUB.
     with zipfile.ZipFile(os.path.join(OUT, "not-an-epub.epub"), "w") as z:
         z.writestr("readme.txt", "просто архив")

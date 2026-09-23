@@ -10,6 +10,7 @@ public final class EPUBDocument: BookDocument {
     public let toc: [TOCEntry]
     public let footnotes: [String: DocumentNode] = [:]
     public let coverData: Data?
+    public let layout: BookLayout
 
     private let archive: ZIPArchive
     private let hrefBySpineIndex: [String]
@@ -81,7 +82,32 @@ public final class EPUBDocument: BookDocument {
             baseDirectory: baseDirectory
         ).flatMap { try? archive.data(for: $0) }
 
+        if FixedLayout.detect(metadata: root.firstChild(named: "metadata"), archive: archive) {
+            // Размер макета — по первой странице: у фиксированной книги он общий.
+            let first = (try? archive.data(for: hrefs[0])).map { XMLReader.parse(String(decoding: $0.prefix(16_384), as: UTF8.self)) }
+            layout = .fixed(pageSize: first.flatMap(FixedLayout.viewport), spread: FixedLayout.spread(metadata: root.firstChild(named: "metadata")))
+        } else {
+            layout = .reflowable
+        }
+
         if drm { throw BookError.drmProtected }
+    }
+
+    /// Путь файла главы в архиве — для просмотрщика фиксированной вёрстки,
+    /// который показывает страницу как есть.
+    public func href(of item: SpineItem) -> String? {
+        hrefBySpineIndex.indices.contains(item.index) ? hrefBySpineIndex[item.index] : nil
+    }
+
+    /// Размер страницы-макета главы: у каждой страницы может быть свой.
+    public func pageSize(of item: SpineItem) -> CGSize? {
+        guard let href = href(of: item), let data = try? archive.data(for: href) else { return nil }
+        return FixedLayout.viewport(in: XMLReader.parse(String(decoding: data.prefix(16_384), as: UTF8.self)))
+    }
+
+    /// Любой файл архива по пути — для загрузки страницы в WebKit.
+    public func file(at path: String) -> Data? {
+        try? archive.data(for: path)
     }
 
     public func content(of item: SpineItem) async throws -> DocumentNode {

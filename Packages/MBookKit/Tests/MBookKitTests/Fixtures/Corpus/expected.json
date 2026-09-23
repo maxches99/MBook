@@ -32,6 +32,18 @@
   "status": "ok",
   "warnings": []
  },
+ "epub-fixed-apple.epub": {
+  "chapters": 1,
+  "fixed": true,
+  "status": "ok",
+  "warnings": []
+ },
+ "epub-fixed-layout.epub": {
+  "chapters": 3,
+  "fixed": true,
+  "status": "ok",
+  "warnings": []
+ },
  "epub-font-obfuscation.epub": {
   "chapters": 1,
   "status": "ok",

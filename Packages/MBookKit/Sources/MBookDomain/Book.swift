@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 public enum BookFormat: String, Sendable, Codable {
@@ -70,8 +71,20 @@ public struct TOCEntry: Sendable, Identifiable, Equatable {
 }
 
 /// Документ книги. Главы разбираются лениво: разворачивать всю книгу в память нельзя.
+/// Как книга раскладывается на экран. Фиксированная вёрстка (EPUB 3
+/// `rendition:layout pre-paginated`) — комиксы, детские и иллюстрированные книги:
+/// каждая глава — готовая страница-макет, её не верстают, а масштабируют.
+public enum BookLayout: Sendable, Equatable {
+    case reflowable
+    /// Размер страницы-макета по умолчанию (`rendition:viewport` или первая страница).
+    case fixed(pageSize: CGSize?, spread: Bool)
+
+    public var isFixed: Bool { if case .fixed = self { true } else { false } }
+}
+
 public protocol BookDocument: Sendable {
     var metadata: BookMetadata { get }
+    var layout: BookLayout { get }
     var spine: [SpineItem] { get }
     var toc: [TOCEntry] { get }
     var footnotes: [String: DocumentNode] { get }
@@ -85,6 +98,7 @@ public protocol BookDocument: Sendable {
 }
 
 extension BookDocument {
+    public var layout: BookLayout { .reflowable }
     public func footnote(_ id: String) async -> DocumentNode? { footnotes[id] }
     public func resolveLink(_ target: String) -> LinkLocation? { nil }
 }

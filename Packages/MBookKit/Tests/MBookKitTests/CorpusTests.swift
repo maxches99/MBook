@@ -18,6 +18,7 @@ struct CorpusTests {
         let contains: String?
         let minPages: Int?
         let minParagraphs: Int?
+        let fixed: Bool?
     }
 
     static let directory = Bundle.module.resourceURL!.appendingPathComponent("Fixtures/Corpus")
@@ -47,6 +48,7 @@ struct CorpusTests {
         if let chapters = expected.chapters { #expect(report.chapters == chapters, "\(summary)") }
         if let toc = expected.toc { #expect(report.tocEntries == toc, "\(summary)") }
         if let minPages = expected.minPages { #expect(report.pages >= minPages) }
+        #expect(report.fixedLayout == (expected.fixed ?? false), "фиксированная вёрстка: \(report.fixedLayout)")
 
         guard expected.contains != nil || expected.minParagraphs != nil else { return }
         let data = try Data(contentsOf: url)
