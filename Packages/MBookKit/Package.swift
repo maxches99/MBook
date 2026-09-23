@@ -7,7 +7,7 @@ let package = Package(
     products: [
         .library(name: "MBookKit", targets: [
             "MBookDomain", "MBookFormatEPUB", "MBookFormatFB2",
-            "MBookTypeset", "MBookLibrary", "MBookOPDS", "MBookUI",
+            "MBookTypeset", "MBookLibrary", "MBookOPDS", "MBookSpeech", "MBookUI",
         ]),
     ],
     targets: [
@@ -18,16 +18,18 @@ let package = Package(
         .target(name: "MBookTypeset", dependencies: ["MBookDomain"]),
         .target(name: "MBookLibrary", dependencies: ["MBookDomain", "MBookFormatEPUB", "MBookFormatFB2"]),
         .target(name: "MBookOPDS", dependencies: ["MBookDomain", "MBookXML"]),
+        // Чтение вслух: предложения главы и синтез речи, без UIKit — пригодится и на macOS.
+        .target(name: "MBookSpeech", dependencies: ["MBookDomain", "MBookTypeset"]),
         // Проверка книги целиком — для прогона корпуса (mbook-dump --check) и тестов.
         .target(name: "MBookCheck", dependencies: ["MBookDomain", "MBookLibrary", "MBookTypeset"]),
-        .target(name: "MBookUI", dependencies: ["MBookDomain", "MBookTypeset", "MBookLibrary", "MBookOPDS"]),
+        .target(name: "MBookUI", dependencies: ["MBookDomain", "MBookTypeset", "MBookLibrary", "MBookOPDS", "MBookSpeech"]),
         .executableTarget(name: "mbook-dump", dependencies: [
             "MBookDomain", "MBookXML", "MBookFormatEPUB", "MBookFormatFB2", "MBookTypeset", "MBookLibrary", "MBookOPDS",
             "MBookCheck",
         ]),
         .testTarget(name: "MBookKitTests", dependencies: [
             "MBookDomain", "MBookXML", "MBookFormatEPUB", "MBookFormatFB2", "MBookTypeset", "MBookLibrary",
-            "MBookOPDS", "MBookCheck",
+            "MBookOPDS", "MBookCheck", "MBookSpeech",
         ], resources: [.copy("Fixtures")]),
     ],
     swiftLanguageModes: [.v6]

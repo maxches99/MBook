@@ -7,6 +7,7 @@ import SwiftUI
 /// Полноэкранная читалка: страница на UIKit, панели и листы — SwiftUI.
 public struct ReaderScene: View {
     @State private var model: ReaderViewModel
+    @State private var readAloud: ReadAloudController
     @State private var showsChrome = false
     @State private var showsTOC = false
     @State private var showsTypography = false
@@ -32,9 +33,9 @@ public struct ReaderScene: View {
     ) {
         self.settingsStore = settingsStore
         self.onClose = onClose
-        _model = State(wrappedValue: ReaderViewModel(
-            record: record, document: document, store: store, settings: settingsStore.settings
-        ))
+        let model = ReaderViewModel(record: record, document: document, store: store, settings: settingsStore.settings)
+        _model = State(wrappedValue: model)
+        _readAloud = State(wrappedValue: ReadAloudController(model: model))
     }
 
     public var body: some View {
@@ -128,7 +129,9 @@ public struct ReaderScene: View {
             if !isDraggingSlider { sliderValue = new }
         }
         .task { sliderValue = model.progression }
+        .onChange(of: model.position) { _, position in readAloud.positionChanged(to: position) }
         .onDisappear {
+            readAloud.stop()
             model.close()
             Task { await model.saveNow() }
         }
@@ -252,6 +255,13 @@ public struct ReaderScene: View {
             Button { showsTypography = true } label: {
                 Label("Оформление и листание", systemImage: "textformat.size")
             }
+            Button {
+                withAnimation(.easeOut(duration: 0.18)) { showsChrome = false }
+                readAloud.start()
+            } label: {
+                Label("Читать вслух", systemImage: "headphones")
+            }
+            .disabled(readAloud.isActive)
         } label: {
             Image(systemName: "line.3.horizontal")
                 .font(.system(size: 15, weight: .semibold))
@@ -276,12 +286,13 @@ public struct ReaderScene: View {
     // MARK: - Плашки
 
     private enum OverlayCapsule {
-        case search, back(ReaderViewModel.BackEntry)
+        case speech, search, back(ReaderViewModel.BackEntry)
     }
 
     /// Одновременно — одна плашка: поиск важнее возврата. После закрытия поиска
     /// возврат снова на месте.
     private var activeCapsule: OverlayCapsule? {
+        if readAloud.isActive { return .speech }
         if model.currentHitIndex != nil, !model.searchHits.isEmpty { return .search }
         if let entry = model.backStack.last { return .back(entry) }
         return nil
@@ -290,9 +301,42 @@ public struct ReaderScene: View {
     @ViewBuilder
     private func capsuleView(_ capsule: OverlayCapsule) -> some View {
         switch capsule {
+        case .speech: speechCapsule
         case .search: searchCapsule
         case .back(let entry): backCapsule(entry)
         }
+    }
+
+    /// Чтение вслух: предложение назад, пауза, вперёд, скорость, стоп.
+    private var speechCapsule: some View {
+        HStack(spacing: 16) {
+            Button { readAloud.skip(forward: false) } label: { Image(systemName: "backward.fill") }
+                .accessibilityLabel("Предыдущее предложение")
+            Button { readAloud.togglePause() } label: {
+                Image(systemName: readAloud.state == .speaking ? "pause.fill" : "play.fill")
+                    .frame(width: 18)
+            }
+            .accessibilityLabel(readAloud.state == .speaking ? "Пауза" : "Продолжить")
+            Button { readAloud.skip(forward: true) } label: { Image(systemName: "forward.fill") }
+                .accessibilityLabel("Следующее предложение")
+            Button { readAloud.cycleRate() } label: {
+                Text(readAloud.rate.formatted(.number.precision(.fractionLength(0...2))) + "×")
+                    .monospacedDigit()
+                    .frame(minWidth: 38)
+            }
+            .accessibilityLabel("Скорость чтения")
+            .accessibilityValue(readAloud.rate.formatted() + " от обычной")
+
+            Divider().frame(height: 14)
+
+            Button { readAloud.stop() } label: { Image(systemName: "xmark") }
+                .accessibilityLabel("Остановить чтение вслух")
+        }
+        .font(.footnote.weight(.medium))
+        .padding(.horizontal, 16)
+        .padding(.vertical, 7)
+        .background(.regularMaterial, in: Capsule())
+        .transition(.opacity)
     }
 
     /// «‹ Назад · Глава 3, стр. 12» — как в бумажной книге палец в прежнем месте.
@@ -385,6 +429,7 @@ struct PageHostView: UIViewControllerRepresentable {
         _ = model.settings
         _ = model.isLoading
         _ = model.highlight
+        _ = model.speechRange.map(\.range)
         _ = model.annotations
         // Пересборка может сменить главу, оставив тот же номер страницы, — перерисовка нужна и тогда.
         _ = model.chapter?.typeset

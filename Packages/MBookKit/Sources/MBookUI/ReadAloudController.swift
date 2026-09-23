@@ -1,0 +1,201 @@
+#if canImport(UIKit)
+import AVFoundation
+import MBookSpeech
+import MBookTypeset
+import MediaPlayer
+import Observation
+import UIKit
+
+/// Чтение вслух в читалке: ведёт синтезатор по главе, подсвечивает звучащее
+/// предложение, листает страницы и переходит к следующей главе. Звук играет и
+/// с выключенным экраном; пауза и перемотка — с экрана блокировки и наушников.
+@MainActor
+@Observable
+final class ReadAloudController {
+    private(set) var state: Speaker.State = .idle
+    var isActive: Bool { state != .idle }
+
+    /// Скорость, запоминается между книгами.
+    private(set) var rate: Double = UserDefaults.standard.object(forKey: "readAloud.rate") as? Double ?? 1
+
+    static let rates: [Double] = [0.75, 1, 1.25, 1.5, 2]
+
+    @ObservationIgnored private let speaker = Speaker()
+    @ObservationIgnored private weak var model: ReaderViewModel?
+    /// Куда читалка пришла сама. Любая другая позиция — читатель перелистнул
+    /// или прыгнул по оглавлению: читаем оттуда.
+    @ObservationIgnored private var expectedPosition: ReaderViewModel.Position?
+    @ObservationIgnored private var turning = false
+    @ObservationIgnored private var observers: [NSObjectProtocol] = []
+    @ObservationIgnored private var remoteTargets: [(MPRemoteCommand, Any)] = []
+
+    init(model: ReaderViewModel) {
+        self.model = model
+        speaker.rate = rate
+        speaker.onSentence = { [weak self] sentence in self?.sentenceStarted(sentence) }
+        speaker.onFinished = { [weak self] in self?.chapterFinished() }
+        speaker.onStateChange = { [weak self] state in
+            self?.state = state
+            self?.updateNowPlaying()
+        }
+    }
+
+    // MARK: - Управление
+
+    func start() {
+        guard let model, model.visibleRange != nil else { return }
+        activateAudio()
+        registerRemoteCommands()
+        speakFromVisible()
+    }
+
+    func togglePause() {
+        switch state {
+        case .speaking: speaker.pause()
+        case .paused: speaker.resume()
+        case .idle: start()
+        }
+    }
+
+    func stop() {
+        speaker.stop()
+        model?.speechRange = nil
+        expectedPosition = nil
+        unregisterRemoteCommands()
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
+    func skip(forward: Bool) {
+        if !speaker.skip(by: forward ? 1 : -1), forward { chapterFinished() }
+    }
+
+    func cycleRate() {
+        let index = Self.rates.firstIndex { $0 >= rate - 0.01 } ?? 0
+        rate = Self.rates[(index + 1) % Self.rates.count]
+        UserDefaults.standard.set(rate, forKey: "readAloud.rate")
+        speaker.rate = rate
+        speaker.applyRate()
+    }
+
+    /// Позиция читалки сменилась. Если не нами — читатель сам перелистнул:
+    /// продолжаем с новой страницы, как Apple Books.
+    func positionChanged(to position: ReaderViewModel.Position) {
+        guard isActive, !turning, position != expectedPosition else { return }
+        speakFromVisible()
+    }
+
+    // MARK: - Ход чтения
+
+    private func speakFromVisible() {
+        guard let model, let chapter = model.chapter, let visible = model.visibleRange else { return }
+        expectedPosition = model.position
+        let sentences = SentenceSplitter.sentences(in: chapter.typeset, from: visible.location)
+        let wasPaused = state == .paused
+        speaker.speak(sentences, language: model.bookLanguage)
+        if wasPaused { speaker.pause() }
+    }
+
+    private func sentenceStarted(_ sentence: SpokenSentence) {
+        guard let model, let chapter = model.chapter else { return }
+        model.speechRange = (chapter.typeset.spineIndex, sentence.range)
+        updateNowPlaying()
+        // Предложение ушло за край экрана — листаем, пока оно не станет видно.
+        guard let visible = model.visibleRange, sentence.range.location >= visible.location + visible.length else { return }
+        turning = true
+        Task {
+            defer { turning = false }
+            while let visible = model.visibleRange, sentence.range.location >= visible.location + visible.length,
+                  model.chapter?.typeset === chapter.typeset {
+                guard await model.goToNextPage() else { break }
+            }
+            expectedPosition = model.position
+        }
+    }
+
+    /// Глава дочитана — открываем следующую и читаем с начала. Книга кончилась — стоп.
+    private func chapterFinished() {
+        guard let model else { return }
+        let spine = model.position.spineIndex
+        turning = true
+        Task {
+            defer { turning = false }
+            while model.position.spineIndex == spine {
+                guard await model.goToNextPage() else {
+                    stop()
+                    return
+                }
+            }
+            speakFromVisible()
+        }
+    }
+
+    // MARK: - Звук и экран блокировки
+
+    private func activateAudio() {
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playback, mode: .spokenAudio)
+        try? session.setActive(true)
+        guard observers.isEmpty else { return }
+        // Звонок или будильник: встаём на паузу; если система разрешит — продолжаем.
+        observers.append(NotificationCenter.default.addObserver(
+            forName: AVAudioSession.interruptionNotification, object: session, queue: .main
+        ) { [weak self] note in
+            let type = (note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt).flatMap(AVAudioSession.InterruptionType.init)
+            let options = (note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt).map(AVAudioSession.InterruptionOptions.init)
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                if type == .began, self.state == .speaking { self.speaker.pause() }
+                if type == .ended, options?.contains(.shouldResume) == true, self.state == .paused { self.speaker.resume() }
+            }
+        })
+        // Выдернули наушники — пауза, а не чтение на всю комнату.
+        observers.append(NotificationCenter.default.addObserver(
+            forName: AVAudioSession.routeChangeNotification, object: session, queue: .main
+        ) { [weak self] note in
+            let reason = (note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt).flatMap(AVAudioSession.RouteChangeReason.init)
+            MainActor.assumeIsolated {
+                if reason == .oldDeviceUnavailable, self?.state == .speaking { self?.speaker.pause() }
+            }
+        })
+    }
+
+    private func registerRemoteCommands() {
+        guard remoteTargets.isEmpty else { return }
+        let center = MPRemoteCommandCenter.shared()
+        func add(_ command: MPRemoteCommand, _ action: @escaping @MainActor (ReadAloudController) -> Void) {
+            command.isEnabled = true
+            let target = command.addTarget { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    action(self)
+                }
+                return .success
+            }
+            remoteTargets.append((command, target))
+        }
+        add(center.playCommand) { if $0.state == .paused { $0.speaker.resume() } }
+        add(center.pauseCommand) { $0.speaker.pause() }
+        add(center.togglePlayPauseCommand) { $0.togglePause() }
+        add(center.nextTrackCommand) { $0.skip(forward: true) }
+        add(center.previousTrackCommand) { $0.skip(forward: false) }
+    }
+
+    private func unregisterRemoteCommands() {
+        for (command, target) in remoteTargets { command.removeTarget(target) }
+        remoteTargets.removeAll()
+        observers.forEach(NotificationCenter.default.removeObserver)
+        observers.removeAll()
+    }
+
+    private func updateNowPlaying() {
+        guard let model, isActive else { return }
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = [
+            MPMediaItemPropertyTitle: model.chapterTitle,
+            MPMediaItemPropertyArtist: model.record.authorLine,
+            MPMediaItemPropertyAlbumTitle: model.title,
+            MPNowPlayingInfoPropertyPlaybackRate: state == .speaking ? 1.0 : 0.0,
+        ]
+    }
+}
+#endif

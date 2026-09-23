@@ -227,6 +227,11 @@ public final class ReaderPageController: UIViewController {
                 .filter { NSIntersectionRange($0.range, range).length > 0 }
                 .map { PageHighlight(range: $0.range, color: $0.highlight.color.fill(in: theme)) }
         }
+        // Читаемое вслух предложение — мягкой подложкой цвета ссылок.
+        if let speech = model.speechRange, speech.spineIndex == chapter.typeset.spineIndex,
+           chapter.typeset === model.chapter?.typeset {
+            highlights.append(PageHighlight(range: speech.range, color: theme.link.copy(alpha: 0.16) ?? theme.link))
+        }
         if isCurrent, let search = model.highlight {
             highlights.append(PageHighlight(range: search, color: theme.searchHighlight))
         }

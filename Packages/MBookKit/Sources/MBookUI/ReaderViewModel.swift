@@ -367,6 +367,12 @@ public final class ReaderViewModel {
 
     public var chapterTitle: String { title(forSpineIndex: position.spineIndex) }
 
+    /// Язык книги — для голоса чтения вслух.
+    public var bookLanguage: String? { document.metadata.language }
+
+    /// Предложение, которое сейчас читается вслух: глава и диапазон в её строке вёрстки.
+    public var speechRange: (spineIndex: Int, range: NSRange)?
+
     // MARK: - Жизненный цикл
 
     public func prepare(columnSize: CGSize, columns: Int = 1) async {
