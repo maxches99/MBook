@@ -14,6 +14,12 @@ public struct LibraryScene: View {
     @State private var showsStats = false
     @State private var showsCatalogs = false
     @State private var section: Section? = .shelf
+    /// Карточка книги, подтверждение удаления, имя новой коллекции.
+    @State private var details: BookRef?
+    @State private var deleting: BookRecord?
+    @State private var newCollection: NewCollection?
+    @State private var renaming: BookCollection?
+    @State private var renameText = ""
     /// Открытая книга окна: iPadOS восстанавливает её, когда возвращает окно.
     @SceneStorage("library.openBook") private var openBookID = ""
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -25,6 +31,11 @@ public struct LibraryScene: View {
 
     private let settingsStore: ReaderSettingsStore
     private let sampleBookURL: URL?
+
+    struct BookRef: Identifiable { let id: UUID }
+
+    /// Новая коллекция — пустая или сразу с книгой, из меню которой её создали.
+    struct NewCollection { var name = ""; var book: BookRecord? }
 
     struct OpenedBook: Identifiable {
         let record: BookRecord
@@ -46,15 +57,20 @@ public struct LibraryScene: View {
 
     private static let columns = [GridItem(.adaptive(minimum: 116, maximum: 180), spacing: 18)]
 
-    /// Разделы боковой панели на iPad. На iPhone каталоги и статистика — листы.
-    enum Section: String, Hashable, CaseIterable {
+    /// Разделы боковой панели на iPad. На iPhone каталоги и статистика — листы,
+    /// коллекции — в меню отбора.
+    enum Section: Hashable {
         case shelf, catalogs, stats
+        case collection(UUID)
+
+        static let main: [Section] = [.shelf, .catalogs, .stats]
 
         var title: String {
             switch self {
             case .shelf: "Полка"
             case .catalogs: "Каталоги"
             case .stats: "Статистика"
+            case .collection: ""
             }
         }
 
@@ -63,6 +79,7 @@ public struct LibraryScene: View {
             case .shelf: "books.vertical"
             case .catalogs: "globe"
             case .stats: "chart.bar"
+            case .collection: "rectangle.stack"
             }
         }
     }
@@ -89,6 +106,9 @@ public struct LibraryScene: View {
         .sheet(isPresented: $showsStats) {
             StatsView(store: model.store, books: model.books)
         }
+        .sheet(item: $details) { ref in
+            BookDetailView(bookID: ref.id, model: model) { record in open(record) }
+        }
         .fullScreenCover(item: $opening) { opened in
             ReaderScene(
                 record: opened.record,
@@ -104,6 +124,39 @@ public struct LibraryScene: View {
             Button("Ладно", role: .cancel) { model.errorMessage = nil }
         } message: {
             Text(model.errorMessage ?? "")
+        }
+        .alert("Новая коллекция", isPresented: Binding(get: { newCollection != nil }, set: { if !$0 { newCollection = nil } })) {
+            TextField("Название", text: Binding(get: { newCollection?.name ?? "" }, set: { newCollection?.name = $0 }))
+            Button("Отмена", role: .cancel) { newCollection = nil }
+            Button("Создать") {
+                guard let request = newCollection else { return }
+                newCollection = nil
+                Task { await model.createCollection(named: request.name, with: request.book) }
+            }
+        } message: {
+            if let book = newCollection?.book { Text("В неё сразу попадёт «\(book.title)».") }
+        }
+        .alert("Переименовать коллекцию", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+            TextField("Название", text: $renameText)
+            Button("Отмена", role: .cancel) { renaming = nil }
+            Button("Сохранить") {
+                guard let collection = renaming else { return }
+                renaming = nil
+                Task { await model.renameCollection(collection, to: renameText) }
+            }
+        }
+        .confirmationDialog(
+            "Удалить «\(deleting?.title ?? "")»?",
+            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+            titleVisibility: .visible
+        ) {
+            Button("Удалить книгу, закладки и цитаты", role: .destructive) {
+                guard let record = deleting else { return }
+                deleting = nil
+                Task { await model.delete(record) }
+            }
+        } message: {
+            Text("Файл книги удалится с устройства. Это не отменить.")
         }
         .task {
             await model.refresh()
@@ -127,6 +180,14 @@ public struct LibraryScene: View {
                 Task { await model.refresh() }
             }
         }
+        // Коллекция в боковой панели iPad — та же полка с отбором.
+        .onChange(of: section) { _, selected in
+            switch selected {
+            case .collection(let id): model.filter = .collection(id)
+            case .shelf: if case .collection = model.filter { model.filter = .all }
+            default: break
+            }
+        }
     }
 
     // MARK: - Разметка
@@ -144,6 +205,7 @@ public struct LibraryScene: View {
                         Button { showsCatalogs = true } label: { Image(systemName: "globe") }
                             .accessibilityLabel("Каталоги OPDS")
                     }
+                    ToolbarItem(placement: .primaryAction) { arrangeMenu }
                     ToolbarItem(placement: .primaryAction) { addButton }
                 }
         }
@@ -153,18 +215,32 @@ public struct LibraryScene: View {
     private var splitView: some View {
         NavigationSplitView {
             List(selection: $section) {
-                ForEach(Section.allCases, id: \.self) { item in
+                ForEach(Section.main, id: \.self) { item in
                     Label(item.title, systemImage: item.icon)
                         .badge(badge(for: item))
                         .tag(item)
+                }
+                SwiftUI.Section("Коллекции") {
+                    ForEach(model.collections) { collection in
+                        Label(collection.name, systemImage: "rectangle.stack")
+                            .badge(collection.bookIDs.count)
+                            .tag(Section.collection(collection.id))
+                            .contextMenu { collectionActions(collection) }
+                    }
+                    Button { newCollection = NewCollection() } label: {
+                        Label("Новая коллекция", systemImage: "plus")
+                    }
                 }
             }
             .navigationTitle("MBook")
         } detail: {
             switch section ?? .shelf {
-            case .shelf:
+            case .shelf, .collection:
                 NavigationStack {
-                    shelf.toolbar { ToolbarItem(placement: .primaryAction) { addButton } }
+                    shelf.toolbar {
+                        ToolbarItem(placement: .primaryAction) { arrangeMenu }
+                        ToolbarItem(placement: .primaryAction) { addButton }
+                    }
                 }
             case .catalogs:
                 catalogsView(embedded: true)
@@ -178,7 +254,20 @@ public struct LibraryScene: View {
         switch section {
         case .shelf: model.books.count
         case .catalogs: downloads.activeCount
-        case .stats: 0
+        case .stats, .collection: 0
+        }
+    }
+
+    @ViewBuilder
+    private func collectionActions(_ collection: BookCollection) -> some View {
+        Button("Переименовать", systemImage: "pencil") {
+            renameText = collection.name
+            renaming = collection
+        }
+        Button("Удалить коллекцию", systemImage: "trash", role: .destructive) {
+            if section == .collection(collection.id) { section = .shelf }
+            if model.filter == .collection(collection.id) { model.filter = .all }
+            Task { await model.deleteCollection(collection) }
         }
     }
 
@@ -186,12 +275,98 @@ public struct LibraryScene: View {
         Group {
             if model.books.isEmpty {
                 emptyState
+            } else if model.visibleBooks.isEmpty {
+                if model.query.isEmpty {
+                    ContentUnavailableView(
+                        "Здесь пусто",
+                        systemImage: "books.vertical",
+                        description: Text(emptyFilterHint)
+                    )
+                } else {
+                    ContentUnavailableView.search(text: model.query)
+                }
             } else {
                 grid
             }
         }
-        .navigationTitle("Библиотека")
-        .overlay { if model.isBusy || isOpening { ProgressView().controlSize(.large) } }
+        .navigationTitle(model.filterTitle)
+        .searchable(text: $model.query, prompt: "Название, автор, серия")
+        // Книги можно бросить на полку прямо из «Файлов» (iPad, Split View).
+        .dropDestination(for: URL.self) { urls, _ in
+            let books = urls.filter { Self.isBookFile($0) }
+            guard !books.isEmpty else { return false }
+            Task { await model.importBooks(at: books) }
+            return true
+        }
+        .overlay { if isOpening || (model.isBusy && model.importProgress == nil) { ProgressView().controlSize(.large) } }
+        .safeAreaInset(edge: .bottom) { importBar }
+    }
+
+    private var emptyFilterHint: String {
+        switch model.filter {
+        case .collection: "Добавьте книги в коллекцию из меню обложки или из карточки книги."
+        case .reading: "Начатые книги появятся здесь."
+        case .finished: "Дочитанные книги появятся здесь."
+        default: "Под отбор не попала ни одна книга."
+        }
+    }
+
+    /// Пакетный импорт идёт с прогрессом и отменой: сотня книг из папки — это минуты.
+    @ViewBuilder
+    private var importBar: some View {
+        if let progress = model.importProgress {
+            HStack(spacing: 12) {
+                ProgressView(value: Double(progress.done), total: Double(progress.total))
+                    .frame(maxWidth: 160)
+                Text("Добавлено \(progress.done) из \(progress.total)")
+                    .font(.footnote.monospacedDigit())
+                Button("Отменить") { model.cancelImport() }
+                    .font(.footnote.weight(.semibold))
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .background(.regularMaterial, in: Capsule())
+            .padding(.bottom, 8)
+        }
+    }
+
+    /// Порядок и отбор полки: одно меню, как «Вид» в «Файлах».
+    private var arrangeMenu: some View {
+        Menu {
+            Picker("Порядок", selection: $model.sort) {
+                ForEach(Shelf.Sort.allCases) { sort in Text(sort.title).tag(sort) }
+            }
+            Picker("Показать", selection: $model.filter) {
+                Text("Все книги").tag(Shelf.Filter.all)
+                Text("Читаю").tag(Shelf.Filter.reading)
+                Text("Не начатые").tag(Shelf.Filter.unread)
+                Text("Прочитанные").tag(Shelf.Filter.finished)
+            }
+            if !model.collections.isEmpty {
+                Picker("Коллекции", selection: $model.filter) {
+                    ForEach(model.collections) { collection in
+                        Text(collection.name).tag(Shelf.Filter.collection(collection.id))
+                    }
+                }
+                .pickerStyle(.menu)
+            }
+            if !model.series.isEmpty {
+                Picker("Серии", selection: $model.filter) {
+                    ForEach(model.series, id: \.self) { name in Text(name).tag(Shelf.Filter.series(name)) }
+                }
+                .pickerStyle(.menu)
+            }
+            Button("Новая коллекция…", systemImage: "plus") { newCollection = NewCollection() }
+            // Открытой коллекцией можно управлять прямо отсюда — на iPhone боковой панели нет.
+            if case .collection(let id) = model.filter, let collection = model.collections.first(where: { $0.id == id }) {
+                SwiftUI.Section(collection.name) { collectionActions(collection) }
+            }
+        } label: {
+            Image(systemName: model.filter == .all
+                  ? "line.3.horizontal.decrease.circle"
+                  : "line.3.horizontal.decrease.circle.fill")
+        }
+        .accessibilityLabel("Порядок и отбор")
     }
 
     private var addButton: some View {
@@ -215,28 +390,47 @@ public struct LibraryScene: View {
         return types
     }
 
+    static func isBookFile(_ url: URL) -> Bool {
+        let name = url.lastPathComponent.lowercased()
+        return ["epub", "fb2", "fbz"].contains(url.pathExtension.lowercased()) || name.hasSuffix(".fb2.zip")
+    }
+
     private var grid: some View {
         ScrollView {
             LazyVGrid(columns: Self.columns, spacing: 22) {
-                ForEach(model.books) { record in
+                ForEach(model.visibleBooks) { record in
                     Button { open(record) } label: {
                         BookCoverView(record: record, image: model.covers[record.id])
                     }
                     .buttonStyle(.plain)
-                    .contextMenu {
-                        if supportsMultipleWindows {
-                            Button("Открыть в новом окне", systemImage: "macwindow.badge.plus") {
-                                openWindow(value: record.id)
-                            }
-                        }
-                        Button("Удалить", systemImage: "trash", role: .destructive) {
-                            Task { await model.delete(record) }
-                        }
-                    }
+                    .contextMenu { bookActions(record) }
                 }
             }
             .padding(18)
         }
+    }
+
+    @ViewBuilder
+    private func bookActions(_ record: BookRecord) -> some View {
+        Button("О книге", systemImage: "info.circle") { details = BookRef(id: record.id) }
+        Menu {
+            let member = model.collections(containing: record)
+            ForEach(model.collections) { collection in
+                Toggle(collection.name, isOn: Binding(
+                    get: { member.contains(collection.id) },
+                    set: { value in Task { await model.setBook(record, in: collection, member: value) } }
+                ))
+            }
+            Button("Новая коллекция…", systemImage: "plus") { newCollection = NewCollection(book: record) }
+        } label: {
+            Label("Коллекции", systemImage: "rectangle.stack")
+        }
+        if supportsMultipleWindows {
+            Button("Открыть в новом окне", systemImage: "macwindow.badge.plus") {
+                openWindow(value: record.id)
+            }
+        }
+        Button("Удалить", systemImage: "trash", role: .destructive) { deleting = record }
     }
 
     private var emptyState: some View {
@@ -272,20 +466,13 @@ struct BookCoverView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            ZStack {
-                if let image {
-                    Image(uiImage: image)
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                } else {
-                    placeholder
-                }
-            }
-            .frame(height: 190)
-            .frame(maxWidth: .infinity)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.quaternary))
-            .overlay(alignment: .bottom) { progressBar }
+            Cover(record: record, image: image)
+                .frame(height: 190)
+                .frame(maxWidth: .infinity)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.quaternary))
+                .overlay(alignment: .bottom) { progressBar }
+                .overlay(alignment: .topTrailing) { finishedBadge }
 
             Text(record.title)
                 .font(.footnote.weight(.medium))
@@ -297,33 +484,68 @@ struct BookCoverView: View {
                 .lineLimit(1)
         }
         .accessibilityElement(children: .combine)
+        .accessibilityValue(accessibilityProgress)
     }
 
-    /// Книге без картинки рисуем обложку из названия — полка не должна быть серой.
-    private var placeholder: some View {
-        LinearGradient(
-            colors: [Color(.systemIndigo).opacity(0.85), Color(.systemTeal).opacity(0.75)],
-            startPoint: .topLeading, endPoint: .bottomTrailing
-        )
-        .overlay(
-            VStack(spacing: 6) {
-                Text(record.title)
-                    .font(.caption.weight(.semibold))
-                    .multilineTextAlignment(.center)
-                    .lineLimit(4)
-                Text(record.authorLine)
-                    .font(.caption2)
-                    .opacity(0.85)
-                    .lineLimit(2)
+    /// Картинка обложки или обложка из названия — полка не должна быть серой.
+    struct Cover: View {
+        let record: BookRecord
+        let image: UIImage?
+
+        var body: some View {
+            ZStack {
+                if let image {
+                    Image(uiImage: image)
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                } else {
+                    LinearGradient(
+                        colors: [Color(.systemIndigo).opacity(0.85), Color(.systemTeal).opacity(0.75)],
+                        startPoint: .topLeading, endPoint: .bottomTrailing
+                    )
+                    .overlay(
+                        VStack(spacing: 6) {
+                            Text(record.title)
+                                .font(.caption.weight(.semibold))
+                                .multilineTextAlignment(.center)
+                                .lineLimit(4)
+                            Text(record.authorLine)
+                                .font(.caption2)
+                                .opacity(0.85)
+                                .lineLimit(2)
+                        }
+                        .foregroundStyle(.white)
+                        .padding(10)
+                    )
+                }
             }
-            .foregroundStyle(.white)
-            .padding(10)
-        )
+        }
+    }
+
+    private var isFinished: Bool { record.progression >= Shelf.finishedThreshold }
+
+    private var accessibilityProgress: String {
+        if isFinished { return "Прочитана" }
+        if record.progression > 0.001 { return "Прочитано \(Int((record.progression * 100).rounded())) процентов" }
+        return ""
+    }
+
+    /// Дочитанной — галочка вместо полной полосы прогресса.
+    @ViewBuilder
+    private var finishedBadge: some View {
+        if isFinished {
+            Image(systemName: "checkmark.circle.fill")
+                .symbolRenderingMode(.palette)
+                .foregroundStyle(.white, .green)
+                .font(.title3)
+                .padding(6)
+                .shadow(radius: 2)
+        }
     }
 
     @ViewBuilder
     private var progressBar: some View {
-        if record.progression > 0.001 {
+        if record.progression > 0.001, !isFinished {
             GeometryReader { proxy in
                 ZStack(alignment: .leading) {
                     Rectangle().fill(.ultraThinMaterial)

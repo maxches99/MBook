@@ -170,6 +170,75 @@ public actor LibraryStore {
         records.removeAll { $0.id == record.id }
         try? FileManager.default.removeItem(at: bookDirectory(record.id))
         try? save()
+        // Удалённая книга не висит призраком в коллекциях.
+        var list = collections()
+        for index in list.indices { list[index].bookIDs.removeAll { $0 == record.id } }
+        try? saveCollections(list)
+    }
+
+    // MARK: - Правка
+
+    /// Название, авторы и серия, исправленные вручную: метаданные из файла бывают
+    /// кривыми (royallib подписывает переводчика автором, ficbook пишет «Без названия»).
+    public func update(_ record: BookRecord) async throws {
+        await load()
+        guard let index = records.firstIndex(where: { $0.id == record.id }) else { return }
+        records[index].title = record.title
+        records[index].authors = record.authors
+        records[index].series = record.series
+        records[index].seriesIndex = record.seriesIndex
+        try save()
+    }
+
+    // MARK: - Коллекции
+
+    private var collectionsCache: [BookCollection]?
+
+    private var collectionsURL: URL { root.appendingPathComponent("collections.json") }
+
+    public func collections() -> [BookCollection] {
+        if let collectionsCache { return collectionsCache }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let loaded = (try? Data(contentsOf: collectionsURL))
+            .flatMap { try? decoder.decode([BookCollection].self, from: $0) } ?? []
+        collectionsCache = loaded
+        return loaded
+    }
+
+    @discardableResult
+    public func createCollection(named name: String, with bookIDs: [UUID] = []) throws -> BookCollection {
+        let collection = BookCollection(name: name, bookIDs: bookIDs)
+        try saveCollections(collections() + [collection])
+        return collection
+    }
+
+    public func renameCollection(_ id: UUID, to name: String) throws {
+        var list = collections()
+        guard let index = list.firstIndex(where: { $0.id == id }) else { return }
+        list[index].name = name
+        try saveCollections(list)
+    }
+
+    public func deleteCollection(_ id: UUID) throws {
+        try saveCollections(collections().filter { $0.id != id })
+    }
+
+    public func setBook(_ bookID: UUID, in collectionID: UUID, member: Bool) throws {
+        var list = collections()
+        guard let index = list.firstIndex(where: { $0.id == collectionID }) else { return }
+        list[index].bookIDs.removeAll { $0 == bookID }
+        if member { list[index].bookIDs.append(bookID) }
+        try saveCollections(list)
+    }
+
+    private func saveCollections(_ list: [BookCollection]) throws {
+        collectionsCache = list
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try encoder.encode(list).write(to: collectionsURL, options: .atomic)
     }
 
     // MARK: - Диск

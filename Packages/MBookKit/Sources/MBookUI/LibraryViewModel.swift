@@ -11,8 +11,19 @@ import UIKit
 public final class LibraryViewModel {
     public private(set) var books: [BookRecord] = []
     public private(set) var covers: [UUID: UIImage] = [:]
+    public private(set) var collections: [BookCollection] = []
     public private(set) var isBusy = false
     public var errorMessage: String?
+
+    /// Импорт пачкой: сколько сделано и сколько всего — для полосы с кнопкой «Отменить».
+    public private(set) var importProgress: (done: Int, total: Int)?
+    private var importTask: Task<Void, Never>?
+
+    public var sort: Shelf.Sort = Shelf.Sort(rawValue: UserDefaults.standard.string(forKey: "library.sort") ?? "") ?? .recent {
+        didSet { UserDefaults.standard.set(sort.rawValue, forKey: "library.sort") }
+    }
+    public var filter: Shelf.Filter = .all
+    public var query = ""
 
     public let store: LibraryStore
 
@@ -20,21 +31,68 @@ public final class LibraryViewModel {
         self.store = store
     }
 
+    /// Полка в выбранном порядке, с отбором и поиском.
+    public var visibleBooks: [BookRecord] {
+        Shelf.arrange(books, sort: sort, filter: filter, query: query, collections: collections)
+    }
+
+    public var series: [String] { Shelf.series(in: books) }
+
+    /// Подпись отбора для заголовка полки.
+    public var filterTitle: String {
+        switch filter {
+        case .all: "Библиотека"
+        case .reading: "Читаю"
+        case .finished: "Прочитанные"
+        case .unread: "Не начатые"
+        case .collection(let id): collections.first { $0.id == id }?.name ?? "Коллекция"
+        case .series(let name): name
+        }
+    }
+
     public func refresh() async {
         books = await store.books()
+        collections = await store.collections()
+        // Отбор по удалённой коллекции или исчезнувшей серии — обратно ко всей полке.
+        switch filter {
+        case .collection(let id) where !collections.contains(where: { $0.id == id }): filter = .all
+        case .series(let name) where !series.contains(name): filter = .all
+        default: break
+        }
         await loadCovers()
     }
 
+    // MARK: - Импорт
+
     public func importBooks(at urls: [URL]) async {
+        guard importTask == nil else { return }
+        let task = Task { await runImport(urls) }
+        importTask = task
+        await task.value
+        importTask = nil
+    }
+
+    /// Остановить пачку: уже добавленные книги остаются на полке.
+    public func cancelImport() {
+        importTask?.cancel()
+    }
+
+    private func runImport(_ urls: [URL]) async {
         isBusy = true
-        defer { isBusy = false }
+        importProgress = urls.count > 1 ? (0, urls.count) : nil
+        defer {
+            isBusy = false
+            importProgress = nil
+        }
         var failures: [String] = []
-        for url in urls {
+        for (index, url) in urls.enumerated() {
+            if Task.isCancelled { break }
             do {
                 _ = try await store.importBook(from: url)
             } catch {
                 failures.append("\(url.lastPathComponent): \(error.localizedDescription)")
             }
+            if urls.count > 1 { importProgress = (index + 1, urls.count) }
         }
         await refresh()
         if !failures.isEmpty {
@@ -42,11 +100,26 @@ public final class LibraryViewModel {
         }
     }
 
+    // MARK: - Книга
+
     public func delete(_ record: BookRecord) async {
         await store.delete(record)
         PaginationCache().removeAll(book: record.contentHash)
         covers[record.id] = nil
         await refresh()
+    }
+
+    public func update(_ record: BookRecord) async {
+        do {
+            try await store.update(record)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+        await refresh()
+    }
+
+    public func fileURL(for record: BookRecord) async -> URL {
+        await store.fileURL(for: record)
     }
 
     public func document(for record: BookRecord) async -> (any BookDocument)? {
@@ -58,6 +131,40 @@ public final class LibraryViewModel {
             errorMessage = error.localizedDescription
             return nil
         }
+    }
+
+    // MARK: - Коллекции
+
+    public func collections(containing record: BookRecord) -> Set<UUID> {
+        Set(collections.filter { $0.bookIDs.contains(record.id) }.map(\.id))
+    }
+
+    public func createCollection(named name: String, with record: BookRecord? = nil) async {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        do {
+            try await store.createCollection(named: name, with: record.map { [$0.id] } ?? [])
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+        await refresh()
+    }
+
+    public func renameCollection(_ collection: BookCollection, to name: String) async {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        try? await store.renameCollection(collection.id, to: name)
+        await refresh()
+    }
+
+    public func deleteCollection(_ collection: BookCollection) async {
+        try? await store.deleteCollection(collection.id)
+        await refresh()
+    }
+
+    public func setBook(_ record: BookRecord, in collection: BookCollection, member: Bool) async {
+        try? await store.setBook(record.id, in: collection.id, member: member)
+        await refresh()
     }
 
     private func loadCovers() async {
