@@ -21,6 +21,7 @@ public enum XMLReader {
                 stack[stack.count - 1].children.append(.text(Entities.decode(raw)))
 
             case .open(let name, let attributes, let selfClosing):
+                closeOpenParagraph(before: name, in: &stack)
                 let element = MarkupElement(name: name, attributes: attributes)
                 if selfClosing || voidElements.contains(name) {
                     stack[stack.count - 1].children.append(.element(element))
@@ -43,6 +44,32 @@ public enum XMLReader {
             stack[stack.count - 1].children.append(.element(finished))
         }
         return stack[0]
+    }
+
+    /// Теги, перед которыми незакрытый `<p>` закрывается сам — правило HTML.
+    static let closesParagraph: Set<String> = [
+        "p", "div", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "table", "blockquote", "pre",
+        "section", "article", "aside", "header", "footer", "figure",
+    ]
+
+    /// Контейнеры, внутрь которых неявное закрытие не заглядывает: `<p>` в `<li>`
+    /// или `<td>` закрывается только внутри них.
+    static let paragraphBoundaries: Set<String> = [
+        "div", "li", "td", "th", "blockquote", "section", "article", "aside", "table", "ul", "ol",
+        "figure", "body", "html", "epigraph", "cite", "poem", "stanza", "annotation", "title",
+    ]
+
+    /// Незакрытый `<p>` перед новым блоком закрывается вместе со всем, что в нём
+    /// осталось открытым: иначе один забытый `</p>` или `</emphasis>` вкладывает
+    /// в абзац всю главу — и вся глава становится одним абзацем курсивом.
+    private static func closeOpenParagraph(before name: String, in stack: inout [MarkupElement]) {
+        guard closesParagraph.contains(name) else { return }
+        guard let paragraph = stack.lastIndex(where: { $0.name == "p" }), paragraph > 0,
+              !stack[(paragraph + 1)...].contains(where: { paragraphBoundaries.contains($0.name) }) else { return }
+        while stack.count > paragraph {
+            let finished = stack.removeLast()
+            stack[stack.count - 1].children.append(.element(finished))
+        }
     }
 
     // MARK: - Токенизатор

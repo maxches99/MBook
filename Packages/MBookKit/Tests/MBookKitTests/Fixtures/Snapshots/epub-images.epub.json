@@ -1,0 +1,117 @@
+{
+  "format" : "epub",
+  "metadata" : {
+    "authors" : [
+      "Иван Тестов"
+    ],
+    "language" : "ru",
+    "title" : "Тестовый EPUB"
+  },
+  "spine" : [
+    {
+      "id" : "OEBPS/cover.xhtml",
+      "tree" : {
+        "block" : "section",
+        "children" : [
+          {
+            "block" : "paragraph",
+            "children" : [
+              {
+                "alt" : "Обложка",
+                "image" : "OEBPS/images/cover.png"
+              }
+            ],
+            "style" : {
+              "indent" : 1.2
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id" : "OEBPS/ch1.xhtml",
+      "tree" : {
+        "block" : "section",
+        "children" : [
+          {
+            "block" : "paragraph",
+            "children" : [
+              "До картинки."
+            ],
+            "style" : {
+              "indent" : 1.2
+            }
+          },
+          {
+            "block" : "paragraph",
+            "children" : [
+              {
+                "image" : "OEBPS/images/cover.png"
+              }
+            ],
+            "style" : {
+              "indent" : 1.2
+            }
+          },
+          {
+            "block" : "paragraph",
+            "children" : [
+              {
+                "image" : "OEBPS/images/missing.png"
+              }
+            ],
+            "style" : {
+              "indent" : 1.2
+            }
+          },
+          {
+            "block" : "paragraph",
+            "children" : [
+              "Прошло уже больше месяца с тех пор, как он вернулся в город, и всё это время дождь не прекращался ни на день."
+            ],
+            "style" : {
+              "indent" : 1.2
+            }
+          },
+          {
+            "block" : "paragraph",
+            "children" : [
+              "— Ты опять за своё? — спросила она, не отрываясь от книги. — Я думала, мы договорились."
+            ],
+            "style" : {
+              "indent" : 1.2
+            }
+          },
+          {
+            "block" : "paragraph",
+            "children" : [
+              "Ветер гнал по мостовой жёлтые листья, и фонари отражались в лужах длинными дрожащими полосами."
+            ],
+            "style" : {
+              "indent" : 1.2
+            }
+          },
+          {
+            "block" : "paragraph",
+            "children" : [
+              "Прошло уже больше месяца с тех пор, как он вернулся в город, и всё это время дождь не прекращался ни на день."
+            ],
+            "style" : {
+              "indent" : 1.2
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "toc" : [
+    {
+      "spine" : 0,
+      "title" : "Глава 1"
+    },
+    {
+      "spine" : 1,
+      "title" : "Глава 2"
+    }
+  ]
+}

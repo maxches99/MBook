@@ -1,0 +1,101 @@
+{
+  "format" : "epub",
+  "metadata" : {
+    "authors" : [
+      "Иван Тестов"
+    ],
+    "language" : "ru",
+    "title" : "Тестовый EPUB"
+  },
+  "spine" : [
+    {
+      "id" : "OEBPS/ch1.html",
+      "tree" : {
+        "block" : "section",
+        "children" : [
+          {
+            "block" : "heading",
+            "children" : [
+              "Глава 1"
+            ],
+            "level" : 1,
+            "style" : {
+              "align" : "center",
+              "bold" : true,
+              "fontScale" : 1.6,
+              "keepWithNext" : true,
+              "spaceAfter" : 0.7,
+              "spaceBefore" : 1.4
+            }
+          },
+          {
+            "block" : "paragraph",
+            "children" : [
+              "Первый абзац — с тире"
+            ],
+            "style" : {
+              "indent" : 1.2
+            }
+          },
+          {
+            "block" : "paragraph",
+            "children" : [
+              "Второй абзац без закрытия",
+              " ",
+              "с переводом строки"
+            ],
+            "style" : {
+              "indent" : 1.2
+            }
+          },
+          {
+            "block" : "paragraph",
+            "children" : [
+              "«Третий» абзац"
+            ],
+            "style" : {
+              "indent" : 1.2
+            }
+          },
+          {
+            "block" : "paragraph",
+            "children" : [
+              "Абзац с ",
+              {
+                "children" : [
+                  "жирным ",
+                  {
+                    "children" : [
+                      "курсивом"
+                    ],
+                    "inline" : "emphasis"
+                  }
+                ],
+                "inline" : "strong"
+              }
+            ],
+            "style" : {
+              "indent" : 1.2
+            }
+          },
+          {
+            "block" : "paragraph",
+            "children" : [
+              "Вложенный ",
+              "текст"
+            ],
+            "style" : {
+              "indent" : 1.2
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "toc" : [
+    {
+      "spine" : 0,
+      "title" : "Глава 1"
+    }
+  ]
+}

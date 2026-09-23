@@ -14,7 +14,12 @@ enum FB2NodeBuilder {
         if let title, !title.isEmpty { return TextNormalizer.normalize(title) }
         let firstParagraph = section.firstDescendant(named: "p")?.text.trimmed ?? ""
         guard !firstParagraph.isEmpty else { return nil }
-        return String(TextNormalizer.normalize(firstParagraph).prefix(60))
+        // Первый абзац вместо заголовка — обрезаем по слову, с многоточием.
+        let text = TextNormalizer.normalize(firstParagraph)
+        guard text.count > 60 else { return text }
+        let cut = text.prefix(60)
+        let word = cut.lastIndex(of: " ").map { cut[..<$0] } ?? cut
+        return word.trimmingCharacters(in: .punctuationCharacters.union(.whitespaces)) + "…"
     }
 
     private static func blocks(in element: MarkupElement, depth: Int) -> [DocumentNode] {

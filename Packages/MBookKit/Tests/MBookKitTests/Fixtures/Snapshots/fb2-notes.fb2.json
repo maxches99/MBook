@@ -1,0 +1,136 @@
+{
+  "footnotes" : {
+    "n1" : {
+      "block" : "section",
+      "children" : [
+        {
+          "block" : "heading",
+          "children" : [
+            "1"
+          ],
+          "level" : 1,
+          "style" : {
+            "align" : "center",
+            "bold" : true,
+            "fontScale" : 1.5,
+            "keepWithNext" : true,
+            "spaceAfter" : 0.8
+          }
+        },
+        {
+          "block" : "paragraph",
+          "children" : [
+            "Текст сноски."
+          ],
+          "style" : {
+            "indent" : 1.2
+          }
+        }
+      ],
+      "id" : "n1",
+      "sectionID" : "n1"
+    },
+    "n2" : null
+  },
+  "format" : "fb2",
+  "metadata" : {
+    "authors" : [
+      "Иван Тестов"
+    ],
+    "language" : "ru",
+    "title" : "Тестовая книга"
+  },
+  "spine" : [
+    {
+      "id" : "section-0",
+      "tree" : {
+        "block" : "section",
+        "children" : [
+          {
+            "block" : "paragraph",
+            "children" : [
+              "Слово",
+              {
+                "children" : [
+                  "1"
+                ],
+                "footnote" : "n1"
+              },
+              " и ещё",
+              {
+                "children" : [
+                  "2"
+                ],
+                "footnote" : "n2"
+              },
+              "."
+            ],
+            "style" : {
+              "indent" : 1.2
+            }
+          },
+          {
+            "block" : "paragraph",
+            "children" : [
+              "Прошло уже больше месяца с тех пор, как он вернулся в город, и всё это время дождь не прекращался ни на день."
+            ],
+            "style" : {
+              "indent" : 1.2
+            }
+          },
+          {
+            "block" : "paragraph",
+            "children" : [
+              "— Ты опять за своё? — спросила она, не отрываясь от книги. — Я думала, мы договорились."
+            ],
+            "style" : {
+              "indent" : 1.2
+            }
+          },
+          {
+            "block" : "paragraph",
+            "children" : [
+              "Ветер гнал по мостовой жёлтые листья, и фонари отражались в лужах длинными дрожащими полосами."
+            ],
+            "style" : {
+              "indent" : 1.2
+            }
+          },
+          {
+            "block" : "paragraph",
+            "children" : [
+              "Прошло уже больше месяца с тех пор, как он вернулся в город, и всё это время дождь не прекращался ни на день."
+            ],
+            "style" : {
+              "indent" : 1.2
+            }
+          },
+          {
+            "block" : "paragraph",
+            "children" : [
+              "— Ты опять за своё? — спросила она, не отрываясь от книги. — Я думала, мы договорились."
+            ],
+            "style" : {
+              "indent" : 1.2
+            }
+          },
+          {
+            "block" : "paragraph",
+            "children" : [
+              "Ветер гнал по мостовой жёлтые листья, и фонари отражались в лужах длинными дрожащими полосами."
+            ],
+            "style" : {
+              "indent" : 1.2
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "toc" : [
+    {
+      "spine" : 0,
+      "title" : "Слово1 и ещё2."
+    }
+  ]
+}

@@ -6,6 +6,10 @@
 #
 # Итог: build/corpus/<время>.jsonl (строка на книгу) и сводка — что не открылось,
 # что нарушает инварианты вёрстки, какие потери встречаются чаще всего.
+#
+# CORPUS_SNAPSHOTS=папка — ещё и снапшоты дерева разбора каждой книги (как в
+# SnapshotTests, но для своей библиотеки, которую в репозиторий не положишь).
+# Следующий прогон с той же папкой покажет книги, чей разбор изменился.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -13,7 +17,6 @@ TIMEOUT="${CORPUS_TIMEOUT:-120}"
 OUT="$ROOT/build/corpus"
 mkdir -p "$OUT"
 LIST="$(mktemp)"
-trap 'rm -f "$LIST"' EXIT
 
 for source in "${@:-${CORPUS:?укажите папку или список книг}}"; do
   if [ -d "$source" ]; then
@@ -28,6 +31,10 @@ echo "▸ сборка mbook-dump"
 (cd "$ROOT/Packages/MBookKit" && swift build -c release --product mbook-dump -q)
 DUMP="$ROOT/Packages/MBookKit/.build/release/mbook-dump"
 REPORT="$OUT/$(date +%Y%m%d-%H%M%S).jsonl"
+SNAPSHOTS="${CORPUS_SNAPSHOTS:-}"
+CHANGED="$(mktemp)"
+trap 'rm -f "$LIST" "$CHANGED"' EXIT
+[ -n "$SNAPSHOTS" ] && mkdir -p "$SNAPSHOTS"
 
 echo "▸ $TOTAL книг, тайм-аут $TIMEOUT с"
 N=0
@@ -44,6 +51,15 @@ while IFS= read -r book; do
       "$book" "$status" "$code" >> "$REPORT"
   else
     echo "$line" >> "$REPORT"
+  fi
+  if [ -n "$SNAPSHOTS" ]; then
+    # Имя снапшота — по пути книги: одинаковые имена в разных папках не столкнутся.
+    snapshot="$SNAPSHOTS/$(printf '%s' "$book" | shasum | cut -c1-12)-$(basename "$book").json"
+    fresh="$(perl -e 'alarm shift; exec @ARGV' "$TIMEOUT" "$DUMP" --snapshot "$book" 2>/dev/null || true)"
+    if [ -f "$snapshot" ] && [ "$fresh" != "$(cat "$snapshot")" ]; then
+      echo "$(basename "$book")" >> "$CHANGED"
+    fi
+    printf '%s\n' "$fresh" > "$snapshot"
   fi
 done < "$LIST"
 echo >&2
@@ -86,3 +102,12 @@ if ok:
     print(f"\nОткрытие: медиана {sorted(r['openMs'] for r in ok)[len(ok)//2]:.0f} мс, макс {max(r['openMs'] for r in ok):.0f} мс")
 print(f"\nотчёт: {sys.argv[1]}")
 PY
+
+if [ -n "$SNAPSHOTS" ]; then
+  if [ -s "$CHANGED" ]; then
+    echo; echo "Разбор изменился ($(wc -l < "$CHANGED" | tr -d ' ') книг, старые снапшоты перезаписаны):"
+    sed 's/^/  /' "$CHANGED"
+  else
+    echo; echo "Снапшоты: разбор не изменился ($SNAPSHOTS)"
+  fi
+fi

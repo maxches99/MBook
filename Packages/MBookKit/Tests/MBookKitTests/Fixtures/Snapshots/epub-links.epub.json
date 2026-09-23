@@ -1,0 +1,177 @@
+{
+  "footnotes" : {
+    "OEBPS/ch1.xhtml#n1" : {
+      "block" : "section",
+      "children" : [
+        {
+          "block" : "paragraph",
+          "children" : [
+            "Сноска."
+          ],
+          "style" : {
+            "indent" : 1.2
+          }
+        }
+      ],
+      "id" : "n1",
+      "sectionID" : "n1"
+    }
+  },
+  "format" : "epub",
+  "metadata" : {
+    "authors" : [
+      "Иван Тестов"
+    ],
+    "language" : "ru",
+    "title" : "Тестовый EPUB"
+  },
+  "spine" : [
+    {
+      "id" : "OEBPS/ch1.xhtml",
+      "tree" : {
+        "block" : "section",
+        "children" : [
+          {
+            "block" : "paragraph",
+            "children" : [
+              "Слово",
+              {
+                "children" : [
+                  "1"
+                ],
+                "footnote" : "OEBPS/ch1.xhtml#n1"
+              },
+              ", ",
+              {
+                "children" : [
+                  "дальше"
+                ],
+                "link" : "OEBPS/ch2.xhtml#target"
+              },
+              ", ",
+              {
+                "children" : [
+                  "в никуда"
+                ],
+                "link" : "OEBPS/nowhere.xhtml#x"
+              },
+              "."
+            ],
+            "style" : {
+              "indent" : 1.2
+            }
+          },
+          {
+            "block" : "paragraph",
+            "children" : [
+              "Прошло уже больше месяца с тех пор, как он вернулся в город, и всё это время дождь не прекращался ни на день."
+            ],
+            "style" : {
+              "indent" : 1.2
+            }
+          },
+          {
+            "block" : "paragraph",
+            "children" : [
+              "— Ты опять за своё? — спросила она, не отрываясь от книги. — Я думала, мы договорились."
+            ],
+            "style" : {
+              "indent" : 1.2
+            }
+          },
+          {
+            "block" : "paragraph",
+            "children" : [
+              "Ветер гнал по мостовой жёлтые листья, и фонари отражались в лужах длинными дрожащими полосами."
+            ],
+            "style" : {
+              "indent" : 1.2
+            }
+          },
+          {
+            "block" : "paragraph",
+            "children" : [
+              "Прошло уже больше месяца с тех пор, как он вернулся в город, и всё это время дождь не прекращался ни на день."
+            ],
+            "style" : {
+              "indent" : 1.2
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id" : "OEBPS/ch2.xhtml",
+      "tree" : {
+        "block" : "section",
+        "children" : [
+          {
+            "block" : "paragraph",
+            "children" : [
+              "Начало."
+            ],
+            "style" : {
+              "indent" : 1.2
+            }
+          },
+          {
+            "block" : "paragraph",
+            "children" : [
+              "Цель ссылки."
+            ],
+            "id" : "target",
+            "style" : {
+              "indent" : 1.2
+            }
+          },
+          {
+            "block" : "paragraph",
+            "children" : [
+              "Прошло уже больше месяца с тех пор, как он вернулся в город, и всё это время дождь не прекращался ни на день."
+            ],
+            "style" : {
+              "indent" : 1.2
+            }
+          },
+          {
+            "block" : "paragraph",
+            "children" : [
+              "— Ты опять за своё? — спросила она, не отрываясь от книги. — Я думала, мы договорились."
+            ],
+            "style" : {
+              "indent" : 1.2
+            }
+          },
+          {
+            "block" : "paragraph",
+            "children" : [
+              "Ветер гнал по мостовой жёлтые листья, и фонари отражались в лужах длинными дрожащими полосами."
+            ],
+            "style" : {
+              "indent" : 1.2
+            }
+          },
+          {
+            "block" : "paragraph",
+            "children" : [
+              "Прошло уже больше месяца с тех пор, как он вернулся в город, и всё это время дождь не прекращался ни на день."
+            ],
+            "style" : {
+              "indent" : 1.2
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "toc" : [
+    {
+      "spine" : 0,
+      "title" : "Глава 1"
+    },
+    {
+      "spine" : 1,
+      "title" : "Глава 2"
+    }
+  ]
+}

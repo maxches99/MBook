@@ -77,6 +77,12 @@ if arguments.first == "--xml-digest" {
     exit(0)
 }
 
+if arguments.first == "--snapshot", arguments.count == 2 {
+    // mbook-dump --snapshot книга — дерево разбора в JSON, как в снапшот-тестах.
+    print(await DocumentSnapshot.json(for: URL(fileURLWithPath: arguments[1])), terminator: "")
+    exit(0)
+}
+
 if arguments.first == "--check" {
     // mbook-dump --check книга… — строка JSON на книгу, для scripts/corpus.sh.
     let encoder = JSONEncoder()

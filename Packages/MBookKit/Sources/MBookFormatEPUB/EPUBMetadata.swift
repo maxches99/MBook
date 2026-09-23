@@ -48,6 +48,21 @@ enum EPUBMetadata {
 }
 
 enum EPUBNavigation {
+    /// Заголовок из начала файла: разбирать главу целиком ради оглавления незачем,
+    /// терпимый разбор справится и с оборванным куском.
+    private static func fallbackTitle(of href: String, in archive: ZIPArchive) -> String? {
+        guard let data = try? archive.data(for: href) else { return nil }
+        let head = XMLReader.parse(String(decoding: data.prefix(8192), as: UTF8.self))
+        for name in ["h1", "h2", "h3"] {
+            if let heading = head.firstDescendant(named: name),
+               case let text = TextNormalizer.normalize(heading.text).trimmed, !text.isEmpty {
+                return String(text.prefix(80))
+            }
+        }
+        // <title> не берём: у шаблонных книг он одинаковый во всех главах.
+        return nil
+    }
+
     static func parse(
         manifest: [String: (href: String, type: String, properties: String)],
         spineElement: MarkupElement?,
@@ -78,9 +93,11 @@ enum EPUBNavigation {
             }
         }
 
-        // Оглавления нет — показываем плоский список файлов, это лучше пустого экрана.
+        // Оглавления нет: плоский список глав, это лучше пустого экрана. Название —
+        // первый заголовок главы, иначе «Глава N»: имя файла (`ch1.html`) читателю
+        // ничего не говорит.
         return hrefs.enumerated().map { index, href in
-            TOCEntry(title: (href as NSString).lastPathComponent, spineIndex: index)
+            TOCEntry(title: fallbackTitle(of: href, in: archive) ?? "Глава \(index + 1)", spineIndex: index)
         }
     }
 

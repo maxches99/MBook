@@ -1,0 +1,196 @@
+{
+  "format" : "fb2",
+  "metadata" : {
+    "authors" : [
+      "Иван Тестов"
+    ],
+    "language" : "ru",
+    "title" : "Тестовая книга"
+  },
+  "spine" : [
+    {
+      "id" : "section-0",
+      "tree" : {
+        "block" : "section",
+        "children" : [
+          {
+            "block" : "heading",
+            "children" : [
+              "Стихи"
+            ],
+            "level" : 1,
+            "style" : {
+              "align" : "center",
+              "bold" : true,
+              "fontScale" : 1.5,
+              "keepWithNext" : true,
+              "spaceAfter" : 0.8
+            }
+          },
+          {
+            "block" : "epigraph",
+            "children" : [
+              {
+                "block" : "paragraph",
+                "children" : [
+                  "Эпиграф к главе."
+                ],
+                "style" : {
+                  "indent" : 1.2
+                }
+              },
+              {
+                "block" : "paragraph",
+                "children" : [
+                  "Автор эпиграфа"
+                ],
+                "style" : {
+                  "align" : "trailing",
+                  "italic" : true,
+                  "spaceAfter" : 0.6
+                }
+              }
+            ],
+            "style" : {
+              "align" : "trailing",
+              "italic" : true,
+              "marginLeading" : 2,
+              "spaceAfter" : 0.8,
+              "spaceBefore" : 0.8
+            }
+          },
+          {
+            "block" : "poem",
+            "children" : [
+              {
+                "block" : "heading",
+                "children" : [
+                  "Зимнее утро"
+                ],
+                "level" : 1,
+                "style" : {
+                  "align" : "center",
+                  "bold" : true,
+                  "fontScale" : 1.5,
+                  "keepWithNext" : true,
+                  "spaceAfter" : 0.8
+                }
+              },
+              {
+                "block" : "verse",
+                "children" : [
+                  "Мороз и солнце; день чудесный!"
+                ],
+                "style" : {
+                  "align" : "leading",
+                  "indent" : -1.2
+                }
+              },
+              {
+                "block" : "verse",
+                "children" : [
+                  "Ещё ты дремлешь, друг прелестный —"
+                ],
+                "style" : {
+                  "align" : "leading",
+                  "indent" : -1.2,
+                  "spaceAfter" : 0.9
+                }
+              },
+              {
+                "block" : "verse",
+                "children" : [
+                  "Пора, красавица, проснись:"
+                ],
+                "style" : {
+                  "align" : "leading",
+                  "indent" : -1.2
+                }
+              },
+              {
+                "block" : "verse",
+                "children" : [
+                  "Открой сомкнуты негой взоры"
+                ],
+                "style" : {
+                  "align" : "leading",
+                  "indent" : -1.2,
+                  "spaceAfter" : 0.9
+                }
+              },
+              {
+                "block" : "paragraph",
+                "children" : [
+                  "А. С. Пушкин"
+                ],
+                "style" : {
+                  "align" : "trailing",
+                  "italic" : true,
+                  "spaceAfter" : 0.6
+                }
+              }
+            ],
+            "style" : {
+              "marginLeading" : 1.5,
+              "spaceAfter" : 0.8,
+              "spaceBefore" : 0.8
+            }
+          },
+          {
+            "rule" : true
+          },
+          {
+            "block" : "heading",
+            "children" : [
+              "* * *"
+            ],
+            "level" : 2,
+            "style" : {
+              "align" : "center",
+              "bold" : true,
+              "keepWithNext" : true,
+              "spaceAfter" : 0.5,
+              "spaceBefore" : 1
+            }
+          },
+          {
+            "block" : "blockquote",
+            "children" : [
+              {
+                "block" : "paragraph",
+                "children" : [
+                  "Цитата в тексте."
+                ],
+                "style" : {
+                  "indent" : 1.2
+                }
+              }
+            ],
+            "style" : {
+              "italic" : true,
+              "marginLeading" : 1.5,
+              "marginTrailing" : 1.5,
+              "spaceAfter" : 0.6,
+              "spaceBefore" : 0.6
+            }
+          },
+          {
+            "block" : "paragraph",
+            "children" : [
+              "Конец."
+            ],
+            "style" : {
+              "indent" : 1.2
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "toc" : [
+    {
+      "spine" : 0,
+      "title" : "Стихи"
+    }
+  ]
+}
