@@ -121,7 +121,17 @@ public final class OPDSClient: Sendable {
         let delegate = DownloadProgress(onProgress: progress)
         let (location, response) = try await session.download(from: url, delegate: delegate)
         _ = try validate(response)
+        let directory = FileManager.default.temporaryDirectory
+        return try BookFile.stage(location, suggestedName: response.suggestedFilename, into: directory)
+    }
+}
 
+/// Скачанный файл книги: проверка по содержимому и перенос на постоянное место.
+public enum BookFile {
+    /// Переносит скачанное в свою папку внутри `directory` с правильным расширением.
+    /// Что пришло, определяется по содержимому, а не по заголовкам: сервер легко
+    /// отдаёт HTML-страницу входа с кодом 200. Не книга — файл удаляется.
+    public static func stage(_ location: URL, suggestedName: String?, into directory: URL) throws -> URL {
         let handle = try FileHandle(forReadingFrom: location)
         let head = (try? handle.read(upToCount: 4096)) ?? Data()
         // Оглавление ZIP — в конце файла: там видно, EPUB это или FB2.ZIP.
@@ -145,10 +155,9 @@ public final class OPDSClient: Sendable {
             throw OPDSError.unsupportedFormat
         }
 
-        let name = (response.suggestedFilename.map { ($0 as NSString).deletingPathExtension } ?? UUID().uuidString)
+        let name = (suggestedName.map { ($0 as NSString).deletingPathExtension } ?? "")
             .replacingOccurrences(of: "/", with: "-")
-        let target = FileManager.default.temporaryDirectory
-            .appendingPathComponent("opds-\(UUID().uuidString)", isDirectory: true)
+        let target = directory.appendingPathComponent("opds-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
         let file = target.appendingPathComponent("\(name.isEmpty ? "book" : name).\(fileExtension)")
         try FileManager.default.moveItem(at: location, to: file)

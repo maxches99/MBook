@@ -3,12 +3,15 @@ import Foundation
 import MBookLibrary
 import MBookOPDS
 import Observation
+import UIKit
 
-/// Очередь загрузок из каталогов: не больше двух одновременно, скачанное сразу
-/// импортируется в библиотеку (дубликат по SHA-256 не создаётся — ROADMAP M5).
+/// Загрузки из каталогов. Качает фоновая сессия системы (ADR-022): закрыли
+/// каталог, свернули приложение, система его выгрузила — книга докачается и
+/// ляжет на полку. Один экземпляр на приложение: фоновую сессию с тем же
+/// идентификатором нельзя открывать дважды, а окон на iPad может быть несколько.
 @MainActor
 @Observable
-final class DownloadCenter {
+public final class DownloadCenter {
     enum State: Equatable {
         case queued
         case downloading(Double)
@@ -24,72 +27,131 @@ final class DownloadCenter {
         }
     }
 
-    private struct Job {
-        let url: URL
-        let client: OPDSClient
-    }
-
     private(set) var states: [URL: State] = [:]
-    private var queue: [Job] = []
-    private var running = 0
-    private let limit = 2
-    let store: LibraryStore
-    /// Библиотека изменилась — полке пора обновиться.
-    var onImported: (() -> Void)?
+    /// Растёт после каждого импорта — полки всех окон обновляются по нему.
+    private(set) var importedCount = 0
+    private var jobs: [URL: BackgroundDownloader.Job] = [:]
+    /// С какого места докачивать после обрыва.
+    private var resumeData: [URL: Data] = [:]
+    /// Папки входящих, которые сейчас импортируются, → для какой загрузки.
+    /// Хвост после перезапуска и событие о той же загрузке не должны взять
+    /// один файл дважды.
+    private var importing: [URL: URL?] = [:]
 
-    init(store: LibraryStore) {
+    let store: LibraryStore
+    let catalogStore: CatalogStore
+    private let downloader: BackgroundDownloader
+
+    public init(store: LibraryStore, catalogStore: CatalogStore, identifier: String) {
         self.store = store
+        self.catalogStore = catalogStore
+        downloader = BackgroundDownloader(
+            identifier: identifier,
+            incoming: LibraryStore.defaultRoot().appendingPathComponent("Incoming", isDirectory: true),
+            credentials: { id in await catalogStore.credentials(forCatalogID: id) }
+        )
+        downloader.setEventHandler { [weak self] event in
+            Task { @MainActor in self?.handle(event) }
+        }
+        Task { await restore() }
     }
 
     var activeCount: Int { states.values.filter(\.isActive).count }
 
     func state(for url: URL) -> State? { states[url] }
 
-    func enqueue(_ url: URL, client: OPDSClient) {
+    func enqueue(_ url: URL, catalog: OPDSCatalog, title: String) {
         if let state = states[url], state.isActive { return }
         if case .done? = states[url] { return }
+        let job = BackgroundDownloader.Job(url: url, catalogID: catalog.id, title: title)
+        jobs[url] = job
         states[url] = .queued
-        queue.append(Job(url: url, client: client))
-        pump()
+        downloader.start(job)
     }
 
-    func retry(_ url: URL, client: OPDSClient) {
+    /// Повтор после ошибки: с того же места, если сервер это позволяет.
+    func retry(_ url: URL) {
+        guard let job = jobs[url] else {
+            states[url] = nil
+            return
+        }
+        states[url] = .queued
+        downloader.start(job, resumeData: resumeData.removeValue(forKey: url))
+    }
+
+    func cancel(_ url: URL) {
+        downloader.cancel(url)
         states[url] = nil
-        enqueue(url, client: client)
+        resumeData[url] = nil
     }
 
-    private func pump() {
-        while running < limit, !queue.isEmpty {
-            let job = queue.removeFirst()
-            running += 1
-            Task { await run(job) }
+    // MARK: - События сессии
+
+    private func handle(_ event: BackgroundDownloader.Event) {
+        switch event {
+        case .progress(let job, let fraction):
+            jobs[job.url] = job
+            // Отменённая загрузка может прислать последний процент вдогонку.
+            guard states[job.url]?.isActive == true || states[job.url] == nil else { return }
+            states[job.url] = .downloading(fraction)
+        case .finished(let job, let file):
+            jobs[job.url] = job
+            states[job.url] = .importing
+            Task { await importFile(file, for: job.url) }
+        case .failed(let job, let message, let data):
+            jobs[job.url] = job
+            resumeData[job.url] = data
+            states[job.url] = .failed(message)
+        case .cancelled(let job):
+            states[job.url] = nil
         }
     }
 
-    private func run(_ job: Job) async {
+    /// Импорт скачанного. Приложение могли разбудить в фоне ради одной этой книги:
+    /// просим у системы время, чтобы успеть положить её на полку.
+    private func importFile(_ file: URL, for url: URL?) async {
+        let folder = file.deletingLastPathComponent()
+        if let owner = importing[folder] {
+            // Уже импортируется: только запоминаем, чью строку обновить в конце.
+            if owner == nil, let url { importing[folder] = url }
+            return
+        }
+        importing[folder] = url
+        let background = UIApplication.shared.beginBackgroundTask(withName: "Импорт книги")
+        defer { UIApplication.shared.endBackgroundTask(background) }
         defer {
-            running -= 1
-            pump()
+            try? FileManager.default.removeItem(at: folder)
+            importing[folder] = nil
         }
-        states[job.url] = .downloading(0)
         do {
-            let url = job.url
-            let file = try await job.client.download(url) { [weak self] fraction in
-                Task { @MainActor in
-                    guard case .downloading? = self?.states[url] else { return }
-                    self?.states[url] = .downloading(fraction)
+            let result = try await store.importBook(from: file)
+            if let url = importing[folder] ?? url {
+                switch result {
+                case .imported(let record), .duplicate(let record):
+                    states[url] = .done(record.id)
                 }
             }
-            states[url] = .importing
-            defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
-            let result = try await store.importBook(from: file)
-            switch result {
-            case .imported(let record), .duplicate(let record):
-                states[url] = .done(record.id)
-            }
-            onImported?()
+            importedCount += 1
         } catch {
-            states[job.url] = .failed(error.localizedDescription)
+            if let url = importing[folder] ?? url { states[url] = .failed(error.localizedDescription) }
+        }
+    }
+
+    /// После перезапуска: загрузки, которые система продолжала без нас, и файлы,
+    /// скачанные, но не успевшие попасть на полку.
+    private func restore() async {
+        for running in await downloader.running() where states[running.job.url] == nil {
+            jobs[running.job.url] = running.job
+            states[running.job.url] = .downloading(running.fraction)
+        }
+        let incoming = downloader.incoming
+        let folders = (try? FileManager.default.contentsOfDirectory(at: incoming, includingPropertiesForKeys: nil)) ?? []
+        for folder in folders {
+            guard let file = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil).first else {
+                try? FileManager.default.removeItem(at: folder)
+                continue
+            }
+            await importFile(file, for: nil)
         }
     }
 }

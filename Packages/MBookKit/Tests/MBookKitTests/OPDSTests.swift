@@ -179,6 +179,61 @@ struct OPDSTests {
         #expect(FileManager.default.fileExists(atPath: file.path))
     }
 
+    @Test("Фоновая загрузка: пароль только своему хосту и не по http после https")
+    func backgroundChallenge() {
+        let original = URL(string: "https://books.example.org/get/1.epub")!
+        #expect(BackgroundDownloader.mayAnswerChallenge(host: "books.example.org", securely: true, original: original))
+        #expect(BackgroundDownloader.mayAnswerChallenge(host: "BOOKS.example.org", securely: true, original: original))
+        // Перенаправили на чужой хост — пароль не его.
+        #expect(!BackgroundDownloader.mayAnswerChallenge(host: "cdn.example.net", securely: true, original: original))
+        // Тот же хост, но уже без TLS.
+        #expect(!BackgroundDownloader.mayAnswerChallenge(host: "books.example.org", securely: false, original: original))
+        // Домашний Calibre по http — так и задумано.
+        let local = URL(string: "http://192.168.1.10:8080/get/1.epub")!
+        #expect(BackgroundDownloader.mayAnswerChallenge(host: "192.168.1.10", securely: false, original: local))
+        #expect(!BackgroundDownloader.mayAnswerChallenge(host: "192.168.1.10", securely: false, original: nil))
+    }
+
+    @Test("Фоновая загрузка: ответ сервера и перенаправление на http")
+    func backgroundResponse() {
+        let https = URL(string: "https://a.org/book")!
+        func response(_ url: URL, _ code: Int) -> HTTPURLResponse {
+            HTTPURLResponse(url: url, statusCode: code, httpVersion: nil, headerFields: nil)!
+        }
+        #expect(BackgroundDownloader.check(response: response(https, 200), original: https) == nil)
+        #expect(BackgroundDownloader.check(response: response(https, 401), original: https) == .unauthorized)
+        #expect(BackgroundDownloader.check(response: response(https, 404), original: https) == .http(404))
+        let downgraded = URL(string: "http://a.org/book")!
+        #expect(BackgroundDownloader.check(response: response(downgraded, 200), original: https) == .insecureRedirect)
+        #expect(BackgroundDownloader.check(response: response(downgraded, 200), original: downgraded) == nil)
+    }
+
+    @Test("Фоновая загрузка: задача переживает перезапуск в своём описании")
+    func backgroundJob() {
+        let job = BackgroundDownloader.Job(url: URL(string: "https://a.org/1.epub")!, catalogID: UUID(), title: "Шинель")
+        #expect(BackgroundDownloader.Job(encoded: job.encoded) == job)
+        #expect(BackgroundDownloader.Job(encoded: "не JSON") == nil)
+        #expect(BackgroundDownloader.Job(encoded: nil) == nil)
+    }
+
+    @Test("Входящие: книга с расширением по содержимому, страница входа удаляется")
+    func staging() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("in-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let book = root.appendingPathComponent("CFNetworkDownload_1.tmp")
+        try EPUBTests.makeEPUB().write(to: book)
+        let staged = try BookFile.stage(book, suggestedName: "shinel.bin", into: root)
+        #expect(staged.lastPathComponent == "shinel.epub")
+        #expect(!FileManager.default.fileExists(atPath: book.path))
+
+        let login = root.appendingPathComponent("CFNetworkDownload_2.tmp")
+        try Data("<!DOCTYPE html><html><body>Войдите</body></html>".utf8).write(to: login)
+        #expect(throws: OPDSError.self) { try BookFile.stage(login, suggestedName: nil, into: root) }
+        #expect(!FileManager.default.fileExists(atPath: login.path))
+    }
+
     @Test("Список каталогов сохраняется, http отмечен как небезопасный")
     func catalogStore() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("cat-\(UUID().uuidString)")

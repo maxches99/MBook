@@ -56,7 +56,7 @@ struct FeedView: View {
             FeedView(route: route, downloads: downloads, libraryTitles: libraryTitles)
         }
         .sheet(item: $selected) { entry in
-            EntryDetail(entry: entry, client: client, downloads: downloads, isInLibrary: isInLibrary(entry))
+            EntryDetail(entry: entry, session: route.session, downloads: downloads, isInLibrary: isInLibrary(entry))
                 .presentationDetents([.medium, .large])
         }
         .task { if feed == nil { await load() } }
@@ -121,7 +121,7 @@ struct FeedView: View {
                 }
             }
             Spacer(minLength: 4)
-            DownloadButton(entry: entry, client: client, downloads: downloads, isInLibrary: isInLibrary(entry))
+            DownloadButton(entry: entry, catalog: route.session.catalog, downloads: downloads, isInLibrary: isInLibrary(entry))
         }
         .contentShape(Rectangle())
         .padding(.vertical, 4)
@@ -188,9 +188,10 @@ struct FeedView: View {
 }
 
 /// Кнопка загрузки в строке: состояние видно сразу — очередь, прогресс, на полке.
+/// Тап по идущей загрузке её отменяет, как в App Store.
 struct DownloadButton: View {
     let entry: OPDSEntry
-    let client: OPDSClient
+    let catalog: OPDSCatalog
     let downloads: DownloadCenter
     let isInLibrary: Bool
 
@@ -198,11 +199,30 @@ struct DownloadButton: View {
         if let acquisition = entry.preferredAcquisition {
             switch downloads.state(for: acquisition.url) {
             case .queued?:
-                ProgressView().accessibilityLabel("В очереди")
+                Button { downloads.cancel(acquisition.url) } label: {
+                    ProgressView()
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("В очереди, отменить")
             case .downloading(let fraction)?:
-                ProgressView(value: fraction)
-                    .progressViewStyle(.circular)
-                    .accessibilityLabel("Загружается, \(Int(fraction * 100)) процентов")
+                Button { downloads.cancel(acquisition.url) } label: {
+                    // Своё кольцо: круговой ProgressView с долей в iOS 26 рисуется
+                    // бесконечным спиннером, и процента не видно.
+                    ZStack {
+                        Circle().stroke(Color.accentColor.opacity(0.2), lineWidth: 3)
+                        Circle()
+                            .trim(from: 0, to: max(fraction, 0.03))
+                            .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                            .rotationEffect(.degrees(-90))
+                            .animation(.linear(duration: 0.2), value: fraction)
+                        Image(systemName: "stop.fill")
+                            .font(.system(size: 9))
+                            .foregroundStyle(Color.accentColor)
+                    }
+                    .frame(width: 26, height: 26)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Загружается, \(Int(fraction * 100)) процентов. Отменить")
             case .importing?:
                 ProgressView().accessibilityLabel("Добавляется на полку")
             case .done?:
@@ -211,7 +231,7 @@ struct DownloadButton: View {
                     .foregroundStyle(.green)
                     .accessibilityLabel("На полке")
             case .failed?:
-                Button { downloads.retry(acquisition.url, client: client) } label: {
+                Button { downloads.retry(acquisition.url) } label: {
                     Image(systemName: "arrow.clockwise.circle")
                         .font(.title2)
                         .foregroundStyle(.orange)
@@ -225,7 +245,7 @@ struct DownloadButton: View {
                         .foregroundStyle(.secondary)
                         .accessibilityLabel("Уже на полке")
                 } else {
-                    Button { downloads.enqueue(acquisition.url, client: client) } label: {
+                    Button { downloads.enqueue(acquisition.url, catalog: catalog, title: entry.title) } label: {
                         VStack(spacing: 2) {
                             Image(systemName: "arrow.down.circle").font(.title2)
                             Text(acquisition.format?.title ?? "").font(.system(size: 9, weight: .semibold))
@@ -248,7 +268,7 @@ struct DownloadButton: View {
 /// Карточка книги из каталога: обложка, аннотация, загрузка.
 struct EntryDetail: View {
     let entry: OPDSEntry
-    let client: OPDSClient
+    let session: CatalogSession
     let downloads: DownloadCenter
     let isInLibrary: Bool
 
@@ -256,7 +276,7 @@ struct EntryDetail: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(alignment: .top, spacing: 16) {
-                    RemoteThumbnail(url: entry.imageURL ?? entry.thumbnailURL, client: client, title: entry.title)
+                    RemoteThumbnail(url: entry.imageURL ?? entry.thumbnailURL, client: session.client, title: entry.title)
                         .frame(width: 110, height: 160)
                     VStack(alignment: .leading, spacing: 6) {
                         Text(entry.title).font(.title3.weight(.semibold))
@@ -271,7 +291,7 @@ struct EntryDetail: View {
                                 .background(Color(.tertiarySystemFill), in: Capsule())
                         }
                         Spacer(minLength: 8)
-                        DownloadButton(entry: entry, client: client, downloads: downloads, isInLibrary: isInLibrary)
+                        DownloadButton(entry: entry, catalog: session.catalog, downloads: downloads, isInLibrary: isInLibrary)
                     }
                 }
                 if let acquisition = entry.preferredAcquisition,

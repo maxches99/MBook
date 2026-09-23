@@ -19,9 +19,9 @@ public struct LibraryScene: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.openWindow) private var openWindow
     @Environment(\.supportsMultipleWindows) private var supportsMultipleWindows
-    /// Загрузки живут дольше листа каталогов: закрыли лист — книга докачается.
-    @State private var downloads: DownloadCenter
-    private let catalogStore: CatalogStore
+    /// Загрузки живут дольше окна и даже процесса — они общие на приложение.
+    private let downloads: DownloadCenter
+    private var catalogStore: CatalogStore { downloads.catalogStore }
 
     private let settingsStore: ReaderSettingsStore
     private let sampleBookURL: URL?
@@ -32,10 +32,14 @@ public struct LibraryScene: View {
         var id: UUID { record.id }
     }
 
-    public init(store: LibraryStore, settingsStore: ReaderSettingsStore, sampleBookURL: URL? = nil) {
+    public init(
+        store: LibraryStore,
+        settingsStore: ReaderSettingsStore,
+        downloads: DownloadCenter,
+        sampleBookURL: URL? = nil
+    ) {
         _model = State(wrappedValue: LibraryViewModel(store: store))
-        _downloads = State(wrappedValue: DownloadCenter(store: store))
-        catalogStore = CatalogStore(root: LibraryStore.defaultRoot())
+        self.downloads = downloads
         self.settingsStore = settingsStore
         self.sampleBookURL = sampleBookURL
     }
@@ -102,13 +106,14 @@ public struct LibraryScene: View {
             Text(model.errorMessage ?? "")
         }
         .task {
-            downloads.onImported = { Task { await model.refresh() } }
             await model.refresh()
             if opening == nil, let id = UUID(uuidString: openBookID),
                let record = model.books.first(where: { $0.id == id }) {
                 open(record)
             }
         }
+        // Книга из каталога легла на полку — в любом окне, даже скачанная в фоне.
+        .onChange(of: downloads.importedCount) { Task { await model.refresh() } }
         .onOpenURL { url in
             // «Открыть в…» из «Файлов» и других приложений.
             Task { await model.importBooks(at: [url]) }
@@ -147,7 +152,7 @@ public struct LibraryScene: View {
             List(selection: $section) {
                 ForEach(Section.allCases, id: \.self) { item in
                     Label(item.title, systemImage: item.icon)
-                        .badge(item == .shelf ? model.books.count : 0)
+                        .badge(badge(for: item))
                         .tag(item)
                 }
             }
@@ -163,6 +168,14 @@ public struct LibraryScene: View {
             case .stats:
                 StatsView(store: model.store, books: model.books, isEmbedded: true)
             }
+        }
+    }
+
+    private func badge(for section: Section) -> Int {
+        switch section {
+        case .shelf: model.books.count
+        case .catalogs: downloads.activeCount
+        case .stats: 0
         }
     }
 

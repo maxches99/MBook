@@ -68,6 +68,11 @@ public actor CatalogStore {
         try? write(list)
     }
 
+    /// Пароль для фоновой загрузки: там известен только идентификатор каталога.
+    public func credentials(forCatalogID id: UUID) -> OPDSClient.Credentials? {
+        catalogs().first { $0.id == id }.flatMap { credentials(for: $0) }
+    }
+
     public func credentials(for catalog: OPDSCatalog) -> OPDSClient.Credentials? {
         guard let user = catalog.username, let password = keychain.get(account: catalog.id.uuidString) else { return nil }
         return OPDSClient.Credentials(user: user, password: password)
