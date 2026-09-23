@@ -17,9 +17,19 @@ public struct ReaderScene: View {
     @Environment(\.scenePhase) private var scenePhase
 
     private let settingsStore: ReaderSettingsStore
+    /// Как закрыть читалку. Книга в отдельном окне iPad закрывает окно,
+    /// а не возвращается на полку.
+    private let onClose: (() -> Void)?
 
-    public init(record: BookRecord, document: any BookDocument, store: LibraryStore, settingsStore: ReaderSettingsStore) {
+    public init(
+        record: BookRecord,
+        document: any BookDocument,
+        store: LibraryStore,
+        settingsStore: ReaderSettingsStore,
+        onClose: (() -> Void)? = nil
+    ) {
         self.settingsStore = settingsStore
+        self.onClose = onClose
         _model = State(wrappedValue: ReaderViewModel(
             record: record, document: document, store: store, settings: settingsStore.settings
         ))
@@ -32,7 +42,9 @@ public struct ReaderScene: View {
             PageHostView(
                 model: model,
                 onToggleChrome: { withAnimation(.easeOut(duration: 0.18)) { showsChrome.toggle() } },
-                onFind: { showsSearch = true }
+                onFind: { showsSearch = true },
+                onContents: { showsTOC = true },
+                onClose: close
             )
             .ignoresSafeArea()
 
@@ -51,7 +63,10 @@ public struct ReaderScene: View {
             }
             .padding(.horizontal, 12)
         }
-        .statusBarHidden(!showsChrome)
+        // На iPad у статус-бара нет выреза под ним: скрытый статус-бар отдаёт
+        // безопасную зону странице, и каждый тап по центру пересобирал бы книгу
+        // под новую высоту колонки. Поэтому там он виден всегда.
+        .statusBarHidden(!showsChrome && UIDevice.current.userInterfaceIdiom != .pad)
         .preferredColorScheme(model.settings.theme.isDarkContent ? .dark : .light)
         .persistentSystemOverlays(showsChrome ? .automatic : .hidden)
         .sheet(isPresented: $showsTOC) {
@@ -94,6 +109,11 @@ public struct ReaderScene: View {
         }
     }
 
+    private func close() {
+        Task { await model.saveNow() }
+        if let onClose { onClose() } else { dismiss() }
+    }
+
     private var foreground: Color { Color(cgColor: model.settings.theme.foreground) }
 
     // MARK: - Шапка
@@ -103,10 +123,12 @@ public struct ReaderScene: View {
         ZStack {
             if showsChrome {
                 HStack {
-                    circleButton("chevron.left", label: "Библиотека") {
-                        Task { await model.saveNow() }
-                        dismiss()
-                    }
+                    circleButton(
+                        onClose == nil ? "chevron.left" : "xmark",
+                        label: onClose == nil ? "Библиотека" : "Закрыть окно",
+                        action: close
+                    )
+                    .padding(.leading, model.windowControlsInset)
                     Spacer()
                     circleButton(
                         model.isCurrentPageBookmarked ? "bookmark.fill" : "bookmark",
@@ -126,10 +148,10 @@ public struct ReaderScene: View {
                             .lineLimit(1)
                     }
                 }
-                .padding(.horizontal, 48)
+                .padding(.horizontal, 48 + model.windowControlsInset)
             } else {
                 // На первой странице главы её название и так стоит заголовком.
-                Text(model.position.pageIndex == 0 ? "" : model.chapterTitle)
+                Text(model.spreadStart == 0 ? "" : model.chapterTitle)
                     .font(.caption)
                     .foregroundStyle(foreground.opacity(0.45))
                     .lineLimit(1)
@@ -215,6 +237,8 @@ public struct ReaderScene: View {
                 .font(.system(size: 15, weight: .semibold))
                 .frame(width: 34, height: 34)
                 .background(.thinMaterial, in: Circle())
+                .contentShape(.hoverEffect, Circle())
+                .hoverEffect(.highlight)
         }
         .accessibilityLabel(label)
     }
@@ -311,11 +335,15 @@ struct PageHostView: UIViewControllerRepresentable {
     let model: ReaderViewModel
     let onToggleChrome: () -> Void
     let onFind: () -> Void
+    let onContents: () -> Void
+    let onClose: () -> Void
 
     func makeUIViewController(context: Context) -> ReaderPageController {
         let controller = ReaderPageController(model: model)
         controller.onToggleChrome = onToggleChrome
         controller.onFind = onFind
+        controller.onContents = onContents
+        controller.onClose = onClose
         return controller
     }
 

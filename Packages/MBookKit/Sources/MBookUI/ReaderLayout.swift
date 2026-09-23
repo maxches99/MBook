@@ -9,5 +9,7 @@ enum ReaderLayout {
     static let headerHeight: CGFloat = 40
     /// Над нижней границей: номер страницы, плашки, ползунок.
     static let footerHeight: CGFloat = 46
+    /// Наибольшая ширина колонки в кеглях: около 70–75 знаков в строке.
+    static let maxMeasure: CGFloat = 34
 }
 #endif

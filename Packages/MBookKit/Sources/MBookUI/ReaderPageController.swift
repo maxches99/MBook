@@ -45,6 +45,10 @@ public final class ReaderPageController: UIViewController {
     public var onToggleChrome: (() -> Void)?
     /// ⌘F с внешней клавиатуры.
     public var onFind: (() -> Void)?
+    /// ⌘T — оглавление.
+    public var onContents: (() -> Void)?
+    /// Esc — закрыть книгу.
+    public var onClose: (() -> Void)?
     /// Страница сменилась (после анимации) — SwiftUI обновляет подвал.
     public var onPageChange: (() -> Void)?
 
@@ -86,28 +90,63 @@ public final class ReaderPageController: UIViewController {
 
     public override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
+        updateWindowControlsInset()
         let size = columnSize
+        let columns = columns
         Task { [model] in
-            await model.prepare(columnSize: size)
+            await model.prepare(columnSize: size, columns: columns)
             self.refresh()
         }
     }
 
+    /// Окно iPadOS 26 рисует свои кнопки в левом верхнем углу, поверх шапки.
+    /// Безопасная зона с подстройкой под углы говорит, сколько места они занимают.
+    private func updateWindowControlsInset() {
+        var inset: CGFloat = 0
+        if #available(iOS 26.0, *) {
+            inset = max(0, view.edgeInsets(for: .safeArea(cornerAdaptation: .horizontal)).left - view.safeAreaInsets.left)
+        }
+        if model.windowControlsInset != inset { model.windowControlsInset = inset }
+    }
+
+    /// Разворот из двух страниц — когда экран широкий и лежит на боку: iPad в
+    /// альбомной ориентации или большое окно в Split View. Узкая колонка на
+    /// широком экране читается хуже двух нормальных (ARCHITECTURE §9).
+    var columns: Int {
+        let size = view.bounds.size
+        return size.width > size.height && size.width >= 900 ? 2 : 1
+    }
+
+    /// Промежуток между страницами разворота — там же проходит «корешок».
+    var gutter: CGFloat { columns > 1 ? max(48, model.settings.horizontalMargin * 2) : 0 }
+
     /// Сверху и снизу — поля под шапку и подвал (ReaderLayout), сбоку — поля из настроек.
     var insets: UIEdgeInsets {
-        let horizontal = model.settings.horizontalMargin
         let safe = view.safeAreaInsets
+        var left = max(safe.left, model.settings.horizontalMargin)
+        var right = max(safe.right, model.settings.horizontalMargin)
+        // Строка длиннее ~75 знаков читается тяжело: на iPad в портрете колонку
+        // не растягиваем на весь экран, а центрируем с широкими полями.
+        let columns = CGFloat(columns)
+        let measure = CGFloat(model.settings.fontSize) * ReaderLayout.maxMeasure
+        let available = (view.bounds.width - left - right - gutter * (columns - 1)) / columns
+        if available > measure {
+            let extra = (available - measure) * columns / 2
+            left += extra
+            right += extra
+        }
         return UIEdgeInsets(
             top: safe.top + ReaderLayout.headerHeight,
-            left: max(safe.left, horizontal),
+            left: left,
             bottom: safe.bottom + ReaderLayout.footerHeight,
-            right: max(safe.right, horizontal)
+            right: right
         )
     }
 
     private var columnSize: CGSize {
-        CGSize(
-            width: max(1, view.bounds.width - insets.left - insets.right),
+        let columns = CGFloat(columns)
+        return CGSize(
+            width: max(1, (view.bounds.width - insets.left - insets.right - gutter * (columns - 1)) / columns),
             height: max(1, view.bounds.height - insets.top - insets.bottom)
         )
     }
@@ -131,18 +170,24 @@ public final class ReaderPageController: UIViewController {
     }
 
     func content() -> PageView.Content? {
-        guard let chapter = model.chapter, let page = model.currentPage else { return nil }
-        return content(chapter: chapter, page: page, isCurrent: true)
+        guard let chapter = model.chapter, model.currentPage != nil else { return nil }
+        return content(chapter: chapter, pageIndex: model.spreadStart, isCurrent: true)
     }
 
-    /// Содержимое любой страницы. Цитаты подсвечиваются только в текущей главе:
-    /// у соседней главы они появятся, как только она станет текущей.
-    func content(chapter: TypesetService.Chapter, page: PageBox, isCurrent: Bool) -> PageView.Content {
+    /// Содержимое любого экрана — страницы `pageIndex` и, в развороте, следующей
+    /// за ней. Цитаты подсвечиваются только в текущей главе: у соседней главы
+    /// они появятся, как только она станет текущей.
+    func content(chapter: TypesetService.Chapter, pageIndex: Int, isCurrent: Bool) -> PageView.Content {
         let theme = model.settings.theme
+        let pages = ReaderViewModel.spread(of: chapter, at: pageIndex, columns: model.columns)
+        let range = NSRange(
+            location: pages.first?.range.location ?? 0,
+            length: (pages.last.map { $0.range.location + $0.range.length } ?? 0) - (pages.first?.range.location ?? 0)
+        )
         var highlights: [PageHighlight] = []
         if chapter.typeset === model.chapter?.typeset {
             highlights = model.chapterHighlights
-                .filter { NSIntersectionRange($0.range, page.range).length > 0 }
+                .filter { NSIntersectionRange($0.range, range).length > 0 }
                 .map { PageHighlight(range: $0.range, color: $0.highlight.color.fill(in: theme)) }
         }
         if isCurrent, let search = model.highlight {
@@ -153,11 +198,13 @@ public final class ReaderPageController: UIViewController {
         }
         return PageView.Content(
             chapter: chapter.typeset,
-            page: page,
+            pages: pages,
             images: chapter.images,
             theme: theme,
             insets: insets,
-            highlights: highlights
+            gutter: gutter,
+            highlights: highlights,
+            columns: model.columns
         )
     }
 
@@ -436,12 +483,19 @@ public final class ReaderPageController: UIViewController {
             UIKeyCommand(input: "f", modifierFlags: .command, action: #selector(keyFind), discoverabilityTitle: "Поиск"),
             UIKeyCommand(input: "[", modifierFlags: .command, action: #selector(keyBackLink), discoverabilityTitle: "Назад"),
             UIKeyCommand(input: "d", modifierFlags: .command, action: #selector(keyBookmark), discoverabilityTitle: "Закладка"),
+            UIKeyCommand(input: "t", modifierFlags: .command, action: #selector(keyContents), discoverabilityTitle: "Оглавление"),
+            UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(keyClose), discoverabilityTitle: "Закрыть книгу"),
         ]
     }
 
     @objc private func keyForward() { turn(forward: true) }
     @objc private func keyBack() { turn(forward: false) }
     @objc private func keyFind() { onFind?() }
+    @objc private func keyContents() { onContents?() }
+    @objc private func keyClose() {
+        // Esc сначала снимает выделение, а книгу закрывает только следующим нажатием.
+        if selection != nil { clearSelection() } else { onClose?() }
+    }
     @objc private func keyBookmark() {
         model.toggleBookmark()
         refresh()

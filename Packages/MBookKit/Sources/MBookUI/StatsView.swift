@@ -7,6 +7,8 @@ import SwiftUI
 struct StatsView: View {
     let store: LibraryStore
     let books: [BookRecord]
+    /// Встроен в боковую панель iPad, а не открыт листом: закрывать нечего.
+    var isEmbedded = false
 
     @State private var sessions: [ReadingSession] = []
     @State private var range: Range = .week
@@ -38,8 +40,10 @@ struct StatsView: View {
             .navigationTitle("Статистика")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Готово") { dismiss() }
+                if !isEmbedded {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Готово") { dismiss() }
+                    }
                 }
             }
         }

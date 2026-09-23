@@ -3,17 +3,26 @@ import CoreGraphics
 import MBookTypeset
 import UIKit
 
-/// Одна страница книги. Ничего не хранит между отрисовками: страница — диапазон,
-/// картинка выводится из него заново (ARCHITECTURE §4.3).
+/// Экран книги: одна страница или разворот из двух колонок (iPad, альбомная
+/// ориентация — ARCHITECTURE §9). Ничего не хранит между отрисовками: страница —
+/// диапазон, картинка выводится из него заново (ARCHITECTURE §4.3).
 final class PageView: UIView {
     struct Content {
         let chapter: TypesetChapter
-        let page: PageBox
+        /// Одна или две страницы главы, слева направо.
+        let pages: [PageBox]
         let images: [String: CGImage]
         let theme: ReaderTheme
         let insets: UIEdgeInsets
+        /// Промежуток между колонками разворота.
+        let gutter: CGFloat
         /// Цитаты, выделение и найденное — в порядке отрисовки, снизу вверх.
         let highlights: [PageHighlight]
+        /// Сколько колонок у экрана. В развороте последняя страница главы может
+        /// остаться одна — правая колонка тогда пустая, а не растянутая.
+        let columns: Int
+
+        var page: PageBox { pages[0] }
     }
 
     private let renderer = PageRenderer()
@@ -37,16 +46,24 @@ final class PageView: UIView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) не используется") }
 
+    /// Размер одной колонки текста.
     var columnSize: CGSize {
-        guard let insets = content?.insets else { return bounds.size }
-        return CGSize(
-            width: bounds.width - insets.left - insets.right,
-            height: bounds.height - insets.top - insets.bottom
-        )
+        guard let content else { return bounds.size }
+        let insets = content.insets
+        let columns = CGFloat(max(content.columns, 1))
+        let width = bounds.width - insets.left - insets.right - content.gutter * (columns - 1)
+        return CGSize(width: width / columns, height: bounds.height - insets.top - insets.bottom)
     }
 
-    /// Раскладка текущей страницы: из неё и рисуем, и ищем сноску под пальцем.
-    private(set) var layout: PageLayout?
+    /// Левый край колонки в координатах вьюхи.
+    private func columnOriginX(_ index: Int) -> CGFloat {
+        guard let content else { return 0 }
+        return content.insets.left + CGFloat(index) * (columnSize.width + content.gutter)
+    }
+
+    /// Раскладки видимых колонок: из них и рисуем, и ищем, что под пальцем.
+    private(set) var layouts: [PageLayout] = []
+    private var layoutKey: LayoutKey?
 
     override func draw(_ rect: CGRect) {
         guard let content, let context = UIGraphicsGetCurrentContext() else { return }
@@ -55,46 +72,99 @@ final class PageView: UIView {
 
         let column = columnSize
         guard column.width > 1, column.height > 1 else { return }
-        let layout = currentLayout(for: content, column: column)
+        let layouts = currentLayouts(for: content, column: column)
+        if content.columns > 1 { drawSpine(in: context, content: content) }
 
-        // CoreText рисует в системе координат с осью Y вверх.
-        context.textMatrix = .identity
-        context.translateBy(x: 0, y: bounds.height)
-        context.scaleBy(x: 1, y: -1)
-        context.translateBy(x: content.insets.left, y: content.insets.bottom)
-
-        renderer.draw(
-            layout: layout,
-            chapter: content.chapter,
-            in: context,
-            theme: content.theme,
-            images: content.images,
-            highlights: content.highlights
-        )
+        for (index, layout) in layouts.enumerated() {
+            context.saveGState()
+            // CoreText рисует в системе координат с осью Y вверх.
+            context.textMatrix = .identity
+            context.translateBy(x: 0, y: bounds.height)
+            context.scaleBy(x: 1, y: -1)
+            context.translateBy(x: columnOriginX(index), y: content.insets.bottom)
+            renderer.draw(
+                layout: layout,
+                chapter: content.chapter,
+                in: context,
+                theme: content.theme,
+                images: content.images,
+                highlights: content.highlights
+            )
+            context.restoreGState()
+        }
     }
 
-    /// Раскладку пересоздаём, только если сменилась страница или размер колонки:
-    /// смена темы или подсветки её не трогает.
-    private func currentLayout(for content: Content, column: CGSize) -> PageLayout {
-        if let layout, layout.columnSize == column, layoutKey == LayoutKey(content) { return layout }
-        let fresh = PageLayout(page: content.page, chapter: content.chapter, columnSize: column)
-        layout = fresh
-        layoutKey = LayoutKey(content)
-        return fresh
+    /// Корешок разворота: едва заметная тень посередине промежутка, как сгиб
+    /// раскрытой книги. Цвет — от цвета текста, чтобы работал в любой теме.
+    private func drawSpine(in context: CGContext, content: Content) {
+        let center = columnOriginX(1) - content.gutter / 2
+        let width = min(content.gutter, 36)
+        let ink = UIColor(cgColor: content.theme.foreground)
+        let colors = [ink.withAlphaComponent(0), ink.withAlphaComponent(0.07), ink.withAlphaComponent(0)]
+            .map(\.cgColor) as CFArray
+        guard let gradient = CGGradient(colorsSpace: nil, colors: colors, locations: [0, 0.5, 1]) else { return }
+        context.saveGState()
+        context.clip(to: CGRect(x: center - width / 2, y: 0, width: width, height: bounds.height))
+        context.drawLinearGradient(
+            gradient,
+            start: CGPoint(x: center - width / 2, y: 0),
+            end: CGPoint(x: center + width / 2, y: 0),
+            options: []
+        )
+        context.restoreGState()
+    }
+
+    /// Раскладки пересоздаём, только если сменились страницы или размер колонки:
+    /// смена темы или подсветки их не трогает.
+    private func currentLayouts(for content: Content, column: CGSize) -> [PageLayout] {
+        let key = LayoutKey(content, column: column)
+        if key == layoutKey, layouts.count == content.pages.count { return layouts }
+        layouts = content.pages.map { PageLayout(page: $0, chapter: content.chapter, columnSize: column) }
+        layoutKey = key
+        return layouts
     }
 
     private struct LayoutKey: Equatable {
         let chapter: ObjectIdentifier
-        let page: PageBox
-        init(_ content: Content) {
+        let pages: [PageBox]
+        let column: CGSize
+
+        init(_ content: Content, column: CGSize) {
             chapter = ObjectIdentifier(content.chapter)
-            page = content.page
+            pages = content.pages
+            self.column = column
         }
     }
 
-    private var layoutKey: LayoutKey?
+    // MARK: - Колонки и координаты
 
-    // MARK: - Сноски
+    /// Колонка под точкой: ближайшая по горизонтали, чтобы тап в промежутке
+    /// между колонками тоже попадал в текст.
+    private func columnIndex(at point: CGPoint) -> Int? {
+        guard !layouts.isEmpty else { return nil }
+        let width = columnSize.width
+        return (0..<layouts.count).min { a, b in
+            abs(columnOriginX(a) + width / 2 - point.x) < abs(columnOriginX(b) + width / 2 - point.x)
+        }
+    }
+
+    /// Точка вьюхи (Y вниз) → координаты колонки CoreText (Y вверх).
+    private func columnPoint(_ point: CGPoint, column: Int) -> CGPoint {
+        let bottom = content?.insets.bottom ?? 0
+        return CGPoint(x: point.x - columnOriginX(column), y: bounds.height - point.y - bottom)
+    }
+
+    private func viewRect(_ rect: CGRect, column: Int) -> CGRect {
+        let bottom = content?.insets.bottom ?? 0
+        return CGRect(
+            x: rect.minX + columnOriginX(column),
+            y: bounds.height - bottom - rect.maxY,
+            width: rect.width,
+            height: rect.height
+        )
+    }
+
+    // MARK: - Сноски и ссылки
 
     struct FootnoteHit {
         let mark: FootnoteMark
@@ -103,80 +173,73 @@ final class PageView: UIView {
     }
 
     func footnote(at point: CGPoint) -> FootnoteHit? {
-        guard let content, let layout else { return nil }
-        guard let mark = layout.footnote(at: columnPoint(point, insets: content.insets), in: content.chapter) else {
+        guard let content, let column = columnIndex(at: point) else { return nil }
+        guard let mark = layouts[column].footnote(at: columnPoint(point, column: column), in: content.chapter) else {
             return nil
         }
-        return FootnoteHit(mark: mark, rect: viewRect(mark.rect, insets: content.insets))
-    }
-
-    // MARK: - Выделение
-
-    /// Позиция между символами под точкой вьюхи.
-    func stringIndex(at point: CGPoint) -> Int? {
-        guard let content, let layout else { return nil }
-        return layout.stringIndex(at: columnPoint(point, insets: content.insets))
-    }
-
-    func wordRange(at point: CGPoint) -> NSRange? {
-        guard let content, let layout else { return nil }
-        return layout.wordRange(at: columnPoint(point, insets: content.insets), in: content.chapter)
-    }
-
-    /// Видимый диапазон страницы: выделение за его края не выходит.
-    var visibleRange: NSRange? { layout?.visibleRange }
-
-    /// Прямоугольники диапазона в координатах вьюхи, сверху вниз.
-    func rects(for range: NSRange) -> [CGRect] {
-        guard let content, let layout else { return [] }
-        return layout.rects(for: range).map { viewRect($0, insets: content.insets) }
-    }
-
-    func link(at point: CGPoint) -> LinkMark? {
-        guard let content, let layout else { return nil }
-        return layout.link(at: columnPoint(point, insets: content.insets), in: content.chapter)
+        return FootnoteHit(mark: mark, rect: viewRect(mark.rect, column: column))
     }
 
     func footnotes() -> [FootnoteHit] {
         guard let content else { return [] }
         let column = columnSize
         guard column.width > 1, column.height > 1 else { return [] }
-        let layout = currentLayout(for: content, column: column)
-        return layout.footnotes(in: content.chapter).map {
-            FootnoteHit(mark: $0, rect: viewRect($0.rect, insets: content.insets))
+        return currentLayouts(for: content, column: column).enumerated().flatMap { index, layout in
+            layout.footnotes(in: content.chapter).map {
+                FootnoteHit(mark: $0, rect: viewRect($0.rect, column: index))
+            }
         }
     }
 
-    /// Точка вьюхи (Y вниз) → координаты колонки CoreText (Y вверх).
-    private func columnPoint(_ point: CGPoint, insets: UIEdgeInsets) -> CGPoint {
-        CGPoint(x: point.x - insets.left, y: bounds.height - point.y - insets.bottom)
+    func link(at point: CGPoint) -> LinkMark? {
+        guard let content, let column = columnIndex(at: point) else { return nil }
+        return layouts[column].link(at: columnPoint(point, column: column), in: content.chapter)
     }
 
-    private func viewRect(_ rect: CGRect, insets: UIEdgeInsets) -> CGRect {
-        CGRect(
-            x: rect.minX + insets.left,
-            y: bounds.height - insets.bottom - rect.maxY,
-            width: rect.width,
-            height: rect.height
-        )
+    // MARK: - Выделение
+
+    /// Позиция между символами под точкой вьюхи.
+    func stringIndex(at point: CGPoint) -> Int? {
+        guard let column = columnIndex(at: point) else { return nil }
+        return layouts[column].stringIndex(at: columnPoint(point, column: column))
     }
 
-    /// VoiceOver читает страницу как один элемент: текста диапазона достаточно,
+    func wordRange(at point: CGPoint) -> NSRange? {
+        guard let content, let column = columnIndex(at: point) else { return nil }
+        return layouts[column].wordRange(at: columnPoint(point, column: column), in: content.chapter)
+    }
+
+    /// Видимый диапазон экрана — от начала первой колонки до конца последней.
+    var visibleRange: NSRange? {
+        guard let first = layouts.first?.visibleRange, let last = layouts.last?.visibleRange else { return nil }
+        return NSRange(location: first.location, length: last.location + last.length - first.location)
+    }
+
+    /// Прямоугольники диапазона в координатах вьюхи, сверху вниз и слева направо.
+    func rects(for range: NSRange) -> [CGRect] {
+        layouts.enumerated().flatMap { index, layout in
+            layout.rects(for: range).map { viewRect($0, column: index) }
+        }
+    }
+
+    // MARK: - Доступность
+
+    /// VoiceOver читает экран как один элемент: текста диапазона достаточно,
     /// движок синтеза для этого не нужен (ARCHITECTURE §10).
     private func updateAccessibility() {
-        guard let content else {
+        guard let content, let first = content.pages.first, let last = content.pages.last else {
             accessibilityLabel = nil
             return
         }
+        let range = NSRange(location: first.range.location,
+                            length: last.range.location + last.range.length - first.range.location)
         var text = (content.chapter.attributed.string as NSString)
-            .substring(with: content.page.range)
+            .substring(with: range)
             .replacingOccurrences(of: "\u{00AD}", with: "")
 
         // Картинка в тексте — один символ-заполнитель: подменяем его подписью,
         // иначе VoiceOver прочитает страницу с пропуском.
-        content.chapter.attributed.enumerateAttribute(
-            imageAltAttributeName, in: content.page.range
-        ) { value, _, _ in
+        content.chapter.attributed.enumerateAttribute(imageAltAttributeName, in: range) { value, _, _ in
             guard let alt = value as? String else { return }
             text = text.replacingOccurrences(of: "\u{FFFC}", with: alt, options: [], range: nil)
         }

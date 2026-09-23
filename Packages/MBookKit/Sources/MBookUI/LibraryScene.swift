@@ -13,6 +13,12 @@ public struct LibraryScene: View {
     @State private var isOpening = false
     @State private var showsStats = false
     @State private var showsCatalogs = false
+    @State private var section: Section? = .shelf
+    /// Открытая книга окна: iPadOS восстанавливает её, когда возвращает окно.
+    @SceneStorage("library.openBook") private var openBookID = ""
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.supportsMultipleWindows) private var supportsMultipleWindows
     /// Загрузки живут дольше листа каталогов: закрыли лист — книга докачается.
     @State private var downloads: DownloadCenter
     private let catalogStore: CatalogStore
@@ -36,31 +42,34 @@ public struct LibraryScene: View {
 
     private static let columns = [GridItem(.adaptive(minimum: 116, maximum: 180), spacing: 18)]
 
+    /// Разделы боковой панели на iPad. На iPhone каталоги и статистика — листы.
+    enum Section: String, Hashable, CaseIterable {
+        case shelf, catalogs, stats
+
+        var title: String {
+            switch self {
+            case .shelf: "Полка"
+            case .catalogs: "Каталоги"
+            case .stats: "Статистика"
+            }
+        }
+
+        var icon: String {
+            switch self {
+            case .shelf: "books.vertical"
+            case .catalogs: "globe"
+            case .stats: "chart.bar"
+            }
+        }
+    }
+
     public var body: some View {
-        NavigationStack {
-            Group {
-                if model.books.isEmpty {
-                    emptyState
-                } else {
-                    grid
-                }
+        Group {
+            if sizeClass == .regular {
+                splitView
+            } else {
+                compactStack
             }
-            .navigationTitle("Библиотека")
-            .toolbar {
-                ToolbarItem(placement: .primaryAction) {
-                    Button { isImporterPresented = true } label: { Image(systemName: "plus") }
-                        .accessibilityLabel("Добавить книгу")
-                }
-                ToolbarItem(placement: .topBarLeading) {
-                    Button { showsStats = true } label: { Image(systemName: "chart.bar") }
-                        .accessibilityLabel("Статистика чтения")
-                }
-                ToolbarItem(placement: .primaryAction) {
-                    Button { showsCatalogs = true } label: { Image(systemName: "globe") }
-                        .accessibilityLabel("Каталоги OPDS")
-                }
-            }
-            .overlay { if model.isBusy || isOpening { ProgressView().controlSize(.large) } }
         }
         .fileImporter(
             isPresented: $isImporterPresented,
@@ -72,13 +81,7 @@ public struct LibraryScene: View {
             case .failure(let error): model.errorMessage = error.localizedDescription
             }
         }
-        .sheet(isPresented: $showsCatalogs) {
-            CatalogsView(
-                catalogStore: catalogStore,
-                downloads: downloads,
-                libraryTitles: Set(model.books.map { $0.title.lowercased() })
-            )
-        }
+        .sheet(isPresented: $showsCatalogs) { catalogsView(embedded: false) }
         .sheet(isPresented: $showsStats) {
             StatsView(store: model.store, books: model.books)
         }
@@ -101,14 +104,93 @@ public struct LibraryScene: View {
         .task {
             downloads.onImported = { Task { await model.refresh() } }
             await model.refresh()
+            if opening == nil, let id = UUID(uuidString: openBookID),
+               let record = model.books.first(where: { $0.id == id }) {
+                open(record)
+            }
         }
         .onOpenURL { url in
             // «Открыть в…» из «Файлов» и других приложений.
             Task { await model.importBooks(at: [url]) }
         }
         .onChange(of: opening == nil) { _, closed in
-            if closed { Task { await model.refresh() } }
+            if closed {
+                openBookID = ""
+                Task { await model.refresh() }
+            }
         }
+    }
+
+    // MARK: - Разметка
+
+    /// iPhone и узкое окно iPad: полка, остальное — листами из панели инструментов.
+    private var compactStack: some View {
+        NavigationStack {
+            shelf
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button { showsStats = true } label: { Image(systemName: "chart.bar") }
+                            .accessibilityLabel("Статистика чтения")
+                    }
+                    ToolbarItem(placement: .primaryAction) {
+                        Button { showsCatalogs = true } label: { Image(systemName: "globe") }
+                            .accessibilityLabel("Каталоги OPDS")
+                    }
+                    ToolbarItem(placement: .primaryAction) { addButton }
+                }
+        }
+    }
+
+    /// iPad: разделы в боковой панели, как в «Книгах» и «Файлах».
+    private var splitView: some View {
+        NavigationSplitView {
+            List(selection: $section) {
+                ForEach(Section.allCases, id: \.self) { item in
+                    Label(item.title, systemImage: item.icon)
+                        .badge(item == .shelf ? model.books.count : 0)
+                        .tag(item)
+                }
+            }
+            .navigationTitle("MBook")
+        } detail: {
+            switch section ?? .shelf {
+            case .shelf:
+                NavigationStack {
+                    shelf.toolbar { ToolbarItem(placement: .primaryAction) { addButton } }
+                }
+            case .catalogs:
+                catalogsView(embedded: true)
+            case .stats:
+                StatsView(store: model.store, books: model.books, isEmbedded: true)
+            }
+        }
+    }
+
+    private var shelf: some View {
+        Group {
+            if model.books.isEmpty {
+                emptyState
+            } else {
+                grid
+            }
+        }
+        .navigationTitle("Библиотека")
+        .overlay { if model.isBusy || isOpening { ProgressView().controlSize(.large) } }
+    }
+
+    private var addButton: some View {
+        Button { isImporterPresented = true } label: { Image(systemName: "plus") }
+            .accessibilityLabel("Добавить книгу")
+            .keyboardShortcut("o", modifiers: .command)
+    }
+
+    private func catalogsView(embedded: Bool) -> some View {
+        CatalogsView(
+            catalogStore: catalogStore,
+            downloads: downloads,
+            libraryTitles: Set(model.books.map { $0.title.lowercased() }),
+            isEmbedded: embedded
+        )
     }
 
     static var importTypes: [UTType] {
@@ -126,6 +208,11 @@ public struct LibraryScene: View {
                     }
                     .buttonStyle(.plain)
                     .contextMenu {
+                        if supportsMultipleWindows {
+                            Button("Открыть в новом окне", systemImage: "macwindow.badge.plus") {
+                                openWindow(value: record.id)
+                            }
+                        }
                         Button("Удалить", systemImage: "trash", role: .destructive) {
                             Task { await model.delete(record) }
                         }
@@ -158,6 +245,7 @@ public struct LibraryScene: View {
             defer { isOpening = false }
             guard let document = await model.document(for: record) else { return }
             opening = OpenedBook(record: record, document: document)
+            openBookID = record.id.uuidString
         }
     }
 }

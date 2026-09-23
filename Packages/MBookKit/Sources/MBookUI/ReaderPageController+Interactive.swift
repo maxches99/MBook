@@ -168,7 +168,7 @@ extension ReaderPageController {
         guard let chapter = model.chapter, let page = model.currentPage else { return }
         let key = [
             "\(ObjectIdentifier(chapter.typeset).hashValue)", "\(page.range.location)",
-            model.settings.theme.rawValue, "\(model.chapterHighlights.count)", "\(insets)",
+            model.settings.theme.rawValue, "\(model.chapterHighlights.count)", "\(insets)", "\(model.columns)",
         ].joined(separator: "|")
         guard key != neighboursKey else { return }
         neighboursKey = key
@@ -179,7 +179,7 @@ extension ReaderPageController {
                 guard let self, let found = await self.model.neighbour(forward: forward) else { continue }
                 guard !Task.isCancelled, self.neighboursKey == key else { return }
                 self.neighbours[forward] = self.content(
-                    chapter: found.chapter, page: found.chapter.pages[found.pageIndex], isCurrent: false
+                    chapter: found.chapter, pageIndex: found.pageIndex, isCurrent: false
                 )
             }
         }

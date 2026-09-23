@@ -83,6 +83,11 @@ public final class ReaderViewModel {
     private let store: LibraryStore
     private let service: TypesetService
     private var columnSize: CGSize
+    /// Колонок на экране: 2 — разворот на iPad в альбомной ориентации.
+    public private(set) var columns = 1
+    /// Сколько места слева в шапке занимают кнопки окна iPadOS («светофор»):
+    /// кнопку «назад» сдвигаем, чтобы она не оказалась под ними.
+    public var windowControlsInset: CGFloat = 0
     private var characterTotals: [Int] = []
     private var totalCharacters: Int = 1
     private var saveTask: Task<Void, Never>?
@@ -118,14 +123,45 @@ public final class ReaderViewModel {
 
     public var pages: [PageBox] { chapter?.pages ?? [] }
 
+    /// Первая страница разворота, в который попадает позиция. В позиции хранится
+    /// сама страница цели (совпадение, сноска, закладка): при повороте iPad
+    /// разворот пересчитывается, а цель остаётся на экране.
+    public var spreadStart: Int { Self.spreadStart(position.pageIndex, columns: columns) }
+
+    static func spreadStart(_ pageIndex: Int, columns: Int) -> Int {
+        max(0, pageIndex - pageIndex % max(columns, 1))
+    }
+
+    /// Первая страница экрана — по ней считаются место чтения, закладки и прогресс.
     public var currentPage: PageBox? {
-        guard let chapter, chapter.pages.indices.contains(position.pageIndex) else { return nil }
-        return chapter.pages[position.pageIndex]
+        guard let chapter, chapter.pages.indices.contains(spreadStart) else { return nil }
+        return chapter.pages[spreadStart]
+    }
+
+    /// Страницы экрана: одна или две. Глава всегда начинается с левой колонки,
+    /// поэтому последний разворот главы может быть неполным.
+    public var currentPages: [PageBox] {
+        guard let chapter else { return [] }
+        return Self.spread(of: chapter, at: spreadStart, columns: columns)
+    }
+
+    static func spread(of chapter: TypesetService.Chapter, at start: Int, columns: Int) -> [PageBox] {
+        guard chapter.pages.indices.contains(start) else { return [] }
+        return Array(chapter.pages[start..<min(start + max(columns, 1), chapter.pages.count)])
+    }
+
+    /// Диапазон всего экрана в строке вёрстки: от начала первой страницы до конца последней.
+    public var visibleRange: NSRange? {
+        guard let first = currentPages.first, let last = currentPages.last else { return nil }
+        return NSRange(location: first.range.location,
+                       length: last.range.location + last.range.length - first.range.location)
     }
 
     public var pageLabel: String {
         guard let chapter, !chapter.pages.isEmpty else { return "" }
-        return "\(position.pageIndex + 1) / \(chapter.pages.count)"
+        let last = spreadStart + max(currentPages.count, 1)
+        let current = last - spreadStart > 1 ? "\(spreadStart + 1)–\(last)" : "\(spreadStart + 1)"
+        return "\(current) / \(chapter.pages.count)"
     }
 
     /// Сквозной номер страницы, когда индексация закончена.
@@ -133,18 +169,20 @@ public final class ReaderViewModel {
         guard !document.spine.isEmpty, bookPageCounts.count == document.spine.count, chapter != nil else { return nil }
         let before = (0..<position.spineIndex).reduce(0) { $0 + (bookPageCounts[$1] ?? 0) }
         let total = bookPageCounts.values.reduce(0, +)
-        return (min(before + position.pageIndex + 1, total), total)
+        return (min(before + spreadStart + 1, total), total)
     }
 
     /// Страниц до конца главы — как в Apple Books, пока полной нумерации нет.
     public var pagesLeftInChapter: Int? {
         guard let chapter, !chapter.pages.isEmpty else { return nil }
-        return chapter.pages.count - position.pageIndex - 1
+        return max(0, chapter.pages.count - spreadStart - max(currentPages.count, 1))
     }
 
     /// Подпись для подвала страницы.
     public var footerLabel: String {
         if let page = bookPage {
+            let shown = currentPages.count
+            if shown > 1 { return "\(page.current)–\(min(page.current + shown - 1, page.total)) из \(page.total)" }
             return "\(page.current) из \(page.total)"
         }
         guard let left = pagesLeftInChapter else { return "" }
@@ -153,7 +191,10 @@ public final class ReaderViewModel {
 
     /// Короткая подпись рядом с ползунком: сквозной номер или страница главы.
     public var footerLabelShort: String {
-        if let page = bookPage { return "\(page.current)/\(page.total)" }
+        if let page = bookPage {
+            let last = min(page.current + max(currentPages.count, 1) - 1, page.total)
+            return last > page.current ? "\(page.current)–\(last)/\(page.total)" : "\(page.current)/\(page.total)"
+        }
         return pageLabel.replacingOccurrences(of: " ", with: "")
     }
 
@@ -241,9 +282,9 @@ public final class ReaderViewModel {
 
     /// Секунд до конца главы: остаток текста главы известен точно.
     public var chapterTimeLeft: Double? {
-        guard let pace = charactersPerSecond, pace > 0, let chapter, let page = currentPage else { return nil }
+        guard let pace = charactersPerSecond, pace > 0, let chapter, let range = visibleRange else { return nil }
         let remaining = chapter.typeset.plainLength
-            - chapter.typeset.plainOffset(for: page.range.location + page.range.length)
+            - chapter.typeset.plainOffset(for: range.location + range.length)
         return Double(max(remaining, 0)) / pace
     }
 
@@ -252,7 +293,7 @@ public final class ReaderViewModel {
         guard let pace = charactersPerSecond, pace > 0, let page = bookPage,
               let chapter, !chapter.pages.isEmpty else { return nil }
         let perPage = Double(chapter.typeset.plainLength) / Double(chapter.pages.count)
-        return Double(page.total - page.current) * perPage / pace
+        return Double(max(page.total - page.current - currentPages.count + 1, 0)) * perPage / pace
     }
 
     /// Что показывает подвал: переключается тапом по нему, как в Apple Books.
@@ -295,10 +336,11 @@ public final class ReaderViewModel {
 
     // MARK: - Жизненный цикл
 
-    public func prepare(columnSize: CGSize) async {
+    public func prepare(columnSize: CGSize, columns: Int = 1) async {
         guard columnSize.width > 1, columnSize.height > 1 else { return }
-        let changed = columnSize != self.columnSize
+        let changed = columnSize != self.columnSize || columns != self.columns
         self.columnSize = columnSize
+        self.columns = max(columns, 1)
         await service.update(settings: settings, columnSize: columnSize)
 
         if !annotationsLoaded {
@@ -356,6 +398,10 @@ public final class ReaderViewModel {
                 position.pageIndex = pageFromEnd ? max(0, loaded.pages.count - 1) : 0
             }
             updateProgress()
+        } catch is CancellationError {
+            // Макет сменился, пока главу верстали (например, окно iPad тянут за
+            // угол): эту главу уже загружает следующий вызов, ошибки тут нет.
+            return
         } catch BookError.drmProtected {
             errorMessage = "Книга защищена DRM — открыть её нельзя"
         } catch {
@@ -373,29 +419,30 @@ public final class ReaderViewModel {
     /// тянут. Глава соседа обычно уже прогрета предзагрузкой.
     public func neighbour(forward: Bool) async -> (chapter: TypesetService.Chapter, pageIndex: Int)? {
         guard let chapter else { return nil }
+        let start = spreadStart
         if forward {
-            if position.pageIndex + 1 < chapter.pages.count { return (chapter, position.pageIndex + 1) }
+            if start + columns < chapter.pages.count { return (chapter, start + columns) }
             let next = position.spineIndex + 1
             guard document.spine.indices.contains(next),
                   let loaded = try? await service.chapter(at: next), !loaded.pages.isEmpty else { return nil }
             return (loaded, 0)
         } else {
-            if position.pageIndex > 0 { return (chapter, position.pageIndex - 1) }
+            if start > 0 { return (chapter, start - columns) }
             let previous = position.spineIndex - 1
             guard document.spine.indices.contains(previous),
                   let loaded = try? await service.chapter(at: previous), !loaded.pages.isEmpty else { return nil }
-            return (loaded, loaded.pages.count - 1)
+            return (loaded, Self.spreadStart(loaded.pages.count - 1, columns: columns))
         }
     }
 
     @discardableResult
     public func goToNextPage() async -> Bool {
         guard let chapter else { return false }
-        // Страница, которую дочитали, — до перехода: её символы идут в темп.
-        let finished = currentPage.map { chapter.typeset.plainOffset(for: $0.range.location + $0.range.length)
-            - chapter.typeset.plainOffset(for: $0.range.location) } ?? 0
-        if position.pageIndex + 1 < chapter.pages.count {
-            position.pageIndex += 1
+        // Экран, который дочитали, — до перехода: его символы идут в темп.
+        let finished = visibleRange.map { chapter.typeset.plainOffset(for: $0.location + $0.length)
+            - chapter.typeset.plainOffset(for: $0.location) } ?? 0
+        if spreadStart + columns < chapter.pages.count {
+            position.pageIndex = spreadStart + columns
             highlight = nil
             updateProgress()
             notePageTurn(forward: true, characters: finished)
@@ -409,8 +456,8 @@ public final class ReaderViewModel {
 
     @discardableResult
     public func goToPreviousPage() async -> Bool {
-        if position.pageIndex > 0 {
-            position.pageIndex -= 1
+        if spreadStart > 0 {
+            position.pageIndex = spreadStart - columns
             highlight = nil
             updateProgress()
             notePageTurn(forward: false, characters: 0)
@@ -545,7 +592,8 @@ public final class ReaderViewModel {
         guard relayoutDepth == 0 else { return }
         // Якорь остаётся, пока он на видимой странице: так переход к закладке или
         // цитате держится за саму цель, а листание переносит якорь на новую страницу.
-        let pageEnd = chapter.typeset.plainOffset(for: page.range.location + page.range.length)
+        let screenEnd = visibleRange.map { $0.location + $0.length } ?? (page.range.location + page.range.length)
+        let pageEnd = chapter.typeset.plainOffset(for: screenEnd)
         if let anchor = readingAnchor, anchor.spineIndex == position.spineIndex,
            anchor.characterOffset >= inChapter, anchor.characterOffset < pageEnd {
             // якорь на странице — не трогаем
@@ -594,9 +642,9 @@ public final class ReaderViewModel {
     public var isCurrentPageBookmarked: Bool { !bookmarksOnCurrentPage.isEmpty }
 
     private var bookmarksOnCurrentPage: [Bookmark] {
-        guard let chapter, let page = currentPage else { return [] }
-        let start = chapter.typeset.plainOffset(for: page.range.location)
-        let end = chapter.typeset.plainOffset(for: page.range.location + page.range.length)
+        guard let chapter, let range = visibleRange else { return [] }
+        let start = chapter.typeset.plainOffset(for: range.location)
+        let end = chapter.typeset.plainOffset(for: range.location + range.length)
         return annotations.bookmarks.filter {
             $0.spineIndex == position.spineIndex && $0.characterOffset >= start && $0.characterOffset < end
         }
@@ -783,7 +831,7 @@ public final class ReaderViewModel {
     /// Запомнить текущее место перед прыжком: ссылка, оглавление, поиск, ползунок.
     private func rememberPosition() {
         guard let origin = currentLocator() else { return }
-        let entry = BackEntry(locator: origin, chapterTitle: chapterTitle, page: position.pageIndex + 1)
+        let entry = BackEntry(locator: origin, chapterTitle: chapterTitle, page: spreadStart + 1)
         // Два прыжка подряд с одного места — одна запись.
         if backStack.last?.locator == entry.locator { return }
         backStack.append(entry)

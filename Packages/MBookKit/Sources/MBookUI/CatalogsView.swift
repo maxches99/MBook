@@ -25,6 +25,8 @@ struct CatalogsView: View {
     let downloads: DownloadCenter
     /// Книги библиотеки — чтобы показывать «уже есть» у того, что скачано раньше.
     let libraryTitles: Set<String>
+    /// Встроен в боковую панель iPad, а не открыт листом: закрывать нечего.
+    var isEmbedded = false
 
     @State private var catalogs: [OPDSCatalog] = []
     @State private var path: [FeedRoute] = []
@@ -81,8 +83,10 @@ struct CatalogsView: View {
             .navigationTitle("Каталоги")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Закрыть") { dismiss() }
+                if !isEmbedded {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Закрыть") { dismiss() }
+                    }
                 }
                 ToolbarItem(placement: .primaryAction) {
                     Button { editing = .new(prefill: nil) } label: { Image(systemName: "plus") }

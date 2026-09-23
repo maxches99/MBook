@@ -15,5 +15,10 @@ struct MBookApp: App {
                 sampleBookURL: Bundle.main.url(forResource: "sample", withExtension: "fb2")
             )
         }
+
+        // Книга в отдельном окне (iPad): рядом с полкой или с другой книгой.
+        WindowGroup(for: UUID.self) { $bookID in
+            BookWindowScene(bookID: bookID, store: store, settingsStore: settingsStore)
+        }
     }
 }
