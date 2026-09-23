@@ -331,6 +331,9 @@ struct TypographyView: View {
             parts.append("Свайпы тоже выключены — листать можно только кнопками клавиатуры.")
         }
         parts.append("Тап по центру показывает и прячет панели.")
+        if settings.transition == .curl {
+            parts.append("Загиб тянется за пальцем с края страницы, как в Apple Books.")
+        }
         if UIAccessibility.isReduceMotionEnabled {
             parts.append("Включено «Уменьшение движения»: вместо анимации — растворение.")
         }
@@ -371,7 +374,8 @@ struct TypographyView: View {
                             Label(transition.title, systemImage: transition.symbol).tag(transition)
                         }
                     }
-                    if settings.transition != .none {
+                    // Скорость системного загиба не настраивается.
+                    if settings.transition != .none, settings.transition != .curl {
                         LabeledContent("Скорость") {
                             Slider(value: $settings.transitionDuration, in: 0.12...0.6, step: 0.04) {
                                 Text("Скорость")

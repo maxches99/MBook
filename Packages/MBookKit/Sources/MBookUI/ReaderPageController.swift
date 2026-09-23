@@ -11,6 +11,9 @@ import UIKit
 public final class ReaderPageController: UIViewController {
     let model: ReaderViewModel
     var front = PageView()
+    /// Страница, которая сейчас на экране: в режиме загиба она живёт внутри
+    /// `UIPageViewController`, в остальных — это `front`.
+    var page: PageView { curlCurrent?.pageView ?? front }
     var back = PageView()
     var isTurning = false
 
@@ -26,6 +29,11 @@ public final class ReaderPageController: UIViewController {
     private var longPress: UILongPressGestureRecognizer?
     /// Жест листания «за пальцем».
     var pagePan: UIPanGestureRecognizer?
+    /// Загиб страницы, как в Apple Books: системный `UIPageViewController`.
+    var curl: UIPageViewController?
+    var curlCurrent: CurlPageController?
+    /// Соседние листы, отданные `UIPageViewController`, — до конца переворота.
+    var curlKeepAlive: [Bool: CurlPageController] = [:]
     /// Идущее перелистывание пальцем.
     var interactive: InteractiveTurn?
     /// Готовые к показу соседние страницы: по жесту они нужны сразу, без ожидания.
@@ -106,10 +114,15 @@ public final class ReaderPageController: UIViewController {
 
     /// Перерисовать текущую страницу без анимации.
     public func refresh() {
-        pagePan?.isEnabled = model.settings.swipeToTurn
+        updateCurlMode()
+        pagePan?.isEnabled = model.settings.swipeToTurn && curl == nil
         // Пока страницу тянут, её не перерисовываем — иначе под пальцем мигнёт.
         guard interactive == nil, let content = content() else { return }
-        front.content = content
+        if let curlCurrent {
+            curlCurrent.update(content: content)
+        } else {
+            front.content = content
+        }
         prepareNeighbours()
         view.backgroundColor = UIColor(cgColor: content.theme.background)
         updateFootnoteActions()
@@ -151,7 +164,7 @@ public final class ReaderPageController: UIViewController {
     /// Закладка для VoiceOver — действием ротора на странице.
     private func updateBookmarkAction() {
         let marked = model.isCurrentPageBookmarked
-        front.accessibilityCustomActions = (front.accessibilityCustomActions ?? [])
+        page.accessibilityCustomActions = (page.accessibilityCustomActions ?? [])
             .filter { !$0.name.contains("закладк") }
             + [UIAccessibilityCustomAction(name: marked ? "Убрать закладку" : "Добавить закладку") { [weak self] _ in
                 self?.model.toggleBookmark()
@@ -169,18 +182,18 @@ public final class ReaderPageController: UIViewController {
             return
         }
         // Сноска важнее зон листания: маркер часто стоит у края строки.
-        if let hit = front.footnote(at: gesture.location(in: front)) {
+        if let hit = page.footnote(at: gesture.location(in: page)) {
             showFootnote(hit)
             return
         }
-        if let link = front.link(at: gesture.location(in: front)) {
+        if let link = page.link(at: gesture.location(in: page)) {
             open(link)
             return
         }
         // Тап по цитате — её меню: цвет, заметка, удалить.
-        if let index = front.stringIndex(at: gesture.location(in: front)),
+        if let index = page.stringIndex(at: gesture.location(in: page)),
            let hit = model.highlight(atTypesetIndex: index),
-           front.rects(for: hit.range).contains(where: { $0.insetBy(dx: -2, dy: -2).contains(gesture.location(in: front)) }) {
+           page.rects(for: hit.range).contains(where: { $0.insetBy(dx: -2, dy: -2).contains(gesture.location(in: page)) }) {
             showMenu(for: hit.highlight, range: hit.range)
             return
         }
@@ -202,6 +215,7 @@ public final class ReaderPageController: UIViewController {
     public func turn(forward: Bool) {
         guard !isTurning else { return }
         clearSelection()
+        if curl != nil, curlTurn(forward: forward) { return }
         isTurning = true
         Task {
             let moved = forward ? await model.goToNextPage() : await model.goToPreviousPage()
@@ -212,6 +226,13 @@ public final class ReaderPageController: UIViewController {
     private func animate(forward: Bool) {
         guard let content = content() else {
             isTurning = false
+            return
+        }
+        // В режиме загиба `front`/`back` скрыты: соседняя страница не успела
+        // подготовиться — просто показываем новую страницу без анимации.
+        if let curlCurrent {
+            curlCurrent.update(content: content)
+            finishTurn(swapped: false)
             return
         }
         var transition = model.settings.transition
@@ -329,7 +350,7 @@ public final class ReaderPageController: UIViewController {
         host.overrideUserInterfaceStyle = settings.theme.isDarkContent ? .dark : .light
 
         if let popover = host.popoverPresentationController {
-            popover.sourceView = front
+            popover.sourceView = page
             popover.sourceRect = sourceRect.insetBy(dx: -4, dy: -2)
             popover.permittedArrowDirections = [.up, .down]
             popover.backgroundColor = UIColor(cgColor: settings.theme.background)
@@ -359,7 +380,7 @@ public final class ReaderPageController: UIViewController {
     /// VoiceOver читает страницу одним элементом, поэтому сноски на ней доступны
     /// через действия ротора: «Сноска 1», «Сноска 2».
     private func updateFootnoteActions() {
-        front.accessibilityCustomActions = front.footnotes().map { hit in
+        page.accessibilityCustomActions = page.footnotes().map { hit in
             UIAccessibilityCustomAction(name: hit.mark.label.isEmpty ? "Сноска" : "Сноска \(hit.mark.label)") { [weak self] _ in
                 self?.showFootnote(hit)
                 return true

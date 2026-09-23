@@ -55,17 +55,17 @@ extension ReaderPageController: UIGestureRecognizerDelegate, @preconcurrency UIE
 
     /// Долгое нажатие выделяет слово, ведение пальцем — растягивает выделение.
     @objc func handleLongPress(_ gesture: UILongPressGestureRecognizer) {
-        let point = gesture.location(in: front)
+        let point = gesture.location(in: page)
         switch gesture.state {
         case .began:
             editMenu?.dismissMenu()
-            guard let word = front.wordRange(at: point) else { return }
+            guard let word = page.wordRange(at: point) else { return }
             selectionAnchor = word
             menuHighlight = nil
             setSelection(word)
             UISelectionFeedbackGenerator().selectionChanged()
         case .changed:
-            guard let anchor = selectionAnchor, let index = front.stringIndex(at: point) else { return }
+            guard let anchor = selectionAnchor, let index = page.stringIndex(at: point) else { return }
             let start = min(anchor.location, index)
             let end = max(anchor.location + anchor.length, index)
             setSelection(NSRange(location: start, length: end - start))
@@ -85,9 +85,9 @@ extension ReaderPageController: UIGestureRecognizerDelegate, @preconcurrency UIE
             editMenu?.dismissMenu()
         case .changed:
             // Палец держит ручку за кружок; целимся в середину строки.
-            var point = gesture.location(in: front)
+            var point = gesture.location(in: page)
             point.y += handle.isStart ? handle.lineHeight / 2 : -handle.lineHeight / 2
-            guard let index = front.stringIndex(at: point) else { return }
+            guard let index = page.stringIndex(at: point) else { return }
             let end = current.location + current.length
             if handle.isStart {
                 let start = min(index, end - 1)
@@ -120,7 +120,7 @@ extension ReaderPageController: UIGestureRecognizerDelegate, @preconcurrency UIE
             }
             range = NSRange(location: start, length: end - start)
         }
-        if let visible = front.visibleRange {
+        if let visible = page.visibleRange {
             range = NSIntersectionRange(range, visible)
         }
         if let text = model.chapter?.typeset.attributed.string as NSString? {
@@ -157,7 +157,7 @@ extension ReaderPageController: UIGestureRecognizerDelegate, @preconcurrency UIE
             endHandle.isHidden = true
             return
         }
-        let rects = front.rects(for: selection)
+        let rects = page.rects(for: selection)
         guard let first = rects.first, let last = rects.last else { return }
         let width = SelectionHandle.touchWidth
         let knob = SelectionHandle.knob
@@ -177,6 +177,7 @@ extension ReaderPageController: UIGestureRecognizerDelegate, @preconcurrency UIE
     /// Листание пальцем начинается только горизонтальным движением и не во время
     /// выделения: вертикальный жест и растягивание выделения — не перелистывание.
     public func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        if let curl = curlGestureShouldBegin(gestureRecognizer) { return curl }
         guard let pan = gestureRecognizer as? UIPanGestureRecognizer, pan === pagePan else { return true }
         guard selection == nil, !isTurning, presentedViewController == nil else { return false }
         // В первый момент жеста скорость бывает ещё нулевой — тогда направление
@@ -190,25 +191,25 @@ extension ReaderPageController: UIGestureRecognizerDelegate, @preconcurrency UIE
     // MARK: - Меню
 
     private func presentSelectionMenu() {
-        guard let selection, let rect = front.rects(for: selection).first else { return }
+        guard let selection, let rect = page.rects(for: selection).first else { return }
         menuHighlight = nil
-        let union = front.rects(for: selection).reduce(rect) { $0.union($1) }
+        let union = page.rects(for: selection).reduce(rect) { $0.union($1) }
         let configuration = UIEditMenuConfiguration(
             identifier: nil,
-            sourcePoint: front.convert(CGPoint(x: union.midX, y: union.minY), to: view)
+            sourcePoint: page.convert(CGPoint(x: union.midX, y: union.minY), to: view)
         )
         editMenu?.presentEditMenu(with: configuration)
     }
 
     func showMenu(for highlight: Highlight, range: NSRange) {
-        guard let rect = front.rects(for: range).first else { return }
+        guard let rect = page.rects(for: range).first else { return }
         menuHighlight = highlight
         selection = nil
         startHandle.isHidden = true
         endHandle.isHidden = true
         let configuration = UIEditMenuConfiguration(
             identifier: nil,
-            sourcePoint: front.convert(CGPoint(x: rect.midX, y: rect.minY), to: view)
+            sourcePoint: page.convert(CGPoint(x: rect.midX, y: rect.minY), to: view)
         )
         editMenu?.presentEditMenu(with: configuration)
     }
