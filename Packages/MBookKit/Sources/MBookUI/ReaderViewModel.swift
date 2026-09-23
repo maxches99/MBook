@@ -212,8 +212,12 @@ public final class ReaderViewModel {
 
     /// Фоновый подсчёт страниц всей книги. Перезапускается после смены макета.
     private func startIndexing() {
-        indexTask?.cancel()
         bookPageCounts = [:]
+        runIndexing()
+    }
+
+    private func runIndexing() {
+        indexTask?.cancel()
         indexTask = Task(priority: .utility) { [service, weak self] in
             await service.indexBook { progress in
                 await MainActor.run { self?.bookPageCounts = progress.pageCounts }
@@ -221,8 +225,25 @@ public final class ReaderViewModel {
         }
     }
 
+    /// Приложение ушло в фон: вёрстка всей книги не должна греть телефон, пока
+    /// его не читают (ARCHITECTURE §4.6). Посчитанное остаётся в кэше.
+    public func suspendIndexing() {
+        indexTask?.cancel()
+        indexTask = nil
+    }
+
+    /// Вернулись — считаем дальше с той главы, где остановились.
+    public func resumeIndexing() {
+        guard !isClosed, indexTask == nil, chapter != nil,
+              bookPageCounts.count < document.spine.count else { return }
+        runIndexing()
+    }
+
+    private var isClosed = false
+
     /// Книгу закрыли: фоновая работа больше не нужна.
     public func close() {
+        isClosed = true
         indexTask?.cancel()
         indexTask = nil
         tracker?.pause(at: Date())

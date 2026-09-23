@@ -34,9 +34,14 @@ public struct Paginator: Sendable {
         let path = CGPath(rect: CGRect(origin: .zero, size: columnSize), transform: nil)
         var pages: [PageBox] = []
         var start = 0
+        // Кадр следующей страницы, уже сверстанный проверкой висячей строки: если
+        // разрыв не сдвинулся, он и есть следующая страница — второй раз не верстаем.
+        var prepared: (start: Int, frame: CTFrame)?
 
         while start < length {
-            let frame = CTFramesetterCreateFrame(framesetter, CFRange(location: start, length: 0), path, nil)
+            let frame = prepared.flatMap { $0.start == start ? $0.frame : nil }
+                ?? CTFramesetterCreateFrame(framesetter, CFRange(location: start, length: 0), path, nil)
+            prepared = nil
             let visible = CTFrameGetVisibleStringRange(frame)
             var end = start + max(Int(visible.length), 0)
 
@@ -47,6 +52,14 @@ public struct Paginator: Sendable {
                 if end <= start { end = length }
             } else if end < length {
                 end = adjustedBreak(rawEnd: end, start: start, frame: frame, chapter: chapter)
+                if end < length {
+                    let next = CTFramesetterCreateFrame(framesetter, CFRange(location: end, length: 0), path, nil)
+                    if let moved = pulledBackForWidow(end: end, start: start, frame: frame, next: next, chapter: chapter) {
+                        end = moved
+                    } else {
+                        prepared = (end, next)
+                    }
+                }
             }
 
             let usedHeight = height(of: frame, upTo: end, columnHeight: columnSize.height)
@@ -107,6 +120,25 @@ public struct Paginator: Sendable {
             return rawEnd
         }
         return candidate
+    }
+
+    /// Висячая строка: абзац, разрезанный разрывом, кончается первой же строкой
+    /// следующей страницы. Одна строка сверху выглядит обрывком — переносим
+    /// к ней ещё одну с этой страницы, если здесь от абзаца останется хотя бы две.
+    /// Возвращает новый конец страницы или nil, если сдвигать не нужно.
+    private func pulledBackForWidow(end: Int, start: Int, frame: CTFrame, next: CTFrame, chapter: TypesetChapter) -> Int? {
+        guard let split = chapter.breaks.last(where: { $0.location < end && $0.end > end }), !split.atomic,
+              let firstNext = (CTFrameGetLines(next) as? [CTLine])?.first else { return nil }
+        let range = CTLineGetStringRange(firstNext)
+        guard split.end <= Int(range.location + range.length) else { return nil }
+
+        let lineStarts = ((CTFrameGetLines(frame) as? [CTLine]) ?? [])
+            .map { Int(CTLineGetStringRange($0).location) }
+            .filter { $0 < end }
+        let paragraphLines = lineStarts.filter { $0 >= split.location }
+        guard paragraphLines.count >= 3, let last = paragraphLines.last, last > start,
+              Double(lineStarts.count - 1) >= Double(lineStarts.count) * Self.minimumFill else { return nil }
+        return last
     }
 
     private func linesCount(from location: Int, to end: Int, lineStarts: [Int]) -> Int {

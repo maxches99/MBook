@@ -112,6 +112,9 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
     public var swipeToTurn: Bool
     /// Длительность анимации листания, секунды.
     public var transitionDuration: Double
+    /// Приглушение страницы поверх системной яркости: ночью минимума экрана
+    /// бывает мало. 0 — выключено, 0,7 — самое тёмное.
+    public var dimming: Double
 
     public init(
         fontFamily: String = "Georgia",
@@ -126,7 +129,8 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
         transition: PageTransition = .slide,
         tapZones: TapZones = .leftBackRightForward,
         swipeToTurn: Bool = true,
-        transitionDuration: Double = 0.25
+        transitionDuration: Double = 0.25,
+        dimming: Double = 0
     ) {
         self.fontFamily = fontFamily
         self.fontSize = fontSize
@@ -141,6 +145,7 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
         self.tapZones = tapZones
         self.swipeToTurn = swipeToTurn
         self.transitionDuration = transitionDuration
+        self.dimming = dimming
     }
 
     /// Поля, которые решают, как текст ляжет на страницы. Тема, листание и зоны
@@ -169,7 +174,7 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
     private enum CodingKeys: String, CodingKey {
         case fontFamily, fontSize, lineHeightMultiple, horizontalMargin, verticalMargin
         case justified, hyphenation, respectBookStyles, theme, transition
-        case tapZones, swipeToTurn, transitionDuration
+        case tapZones, swipeToTurn, transitionDuration, dimming
     }
 
     public init(from decoder: Decoder) throws {
@@ -188,11 +193,12 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
         tapZones = (try? c.decodeIfPresent(TapZones.self, forKey: .tapZones)) ?? defaults.tapZones
         swipeToTurn = try c.decodeIfPresent(Bool.self, forKey: .swipeToTurn) ?? defaults.swipeToTurn
         transitionDuration = try c.decodeIfPresent(Double.self, forKey: .transitionDuration) ?? defaults.transitionDuration
+        dimming = min(max(try c.decodeIfPresent(Double.self, forKey: .dimming) ?? defaults.dimming, 0), 0.7)
     }
 
     /// Версия вёрстки: меняется вместе с парсерами и сборкой строки — всё, что
     /// сдвигает разбивку, должно делать старый кэш пагинации недействительным.
-    public static let engineVersion = 5
+    public static let engineVersion = 6
 
     public static let availableFonts = ["Georgia", "Palatino", "Charter", "Times New Roman", "Helvetica Neue", "Menlo"]
 

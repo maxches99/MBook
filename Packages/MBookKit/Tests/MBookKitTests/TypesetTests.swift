@@ -1,4 +1,5 @@
 import CoreGraphics
+import CoreText
 import Foundation
 import MBookDomain
 import Testing
@@ -130,6 +131,42 @@ struct TypesetTests {
             let restored = chapter.index(forPlainOffset: saved)
             #expect(Paginator.pageIndex(for: restored, in: pages) == index)
         }
+    }
+
+    @Test("Наверху страницы нет одинокой последней строки абзаца", arguments: [480.0, 520.0, 560.0, 600.0])
+    func noWidows(height: Double) {
+        // Абзацы разной длины: так разрыв рано или поздно попадает на предпоследнюю строку.
+        var children: [DocumentNode] = []
+        for index in 0..<60 {
+            let words = 18 + (index * 37) % 70
+            children.append(.block(.paragraph, attrs: NodeAttributes(), children: [
+                .text((0..<words).map { "слово\($0 % 7)" }.joined(separator: " ") + "."),
+            ]))
+        }
+        let column = CGSize(width: 320, height: height)
+        let chapter = AttributedBuilder(settings: ReaderSettings()).build(.init(
+            node: .block(.section(id: nil), attrs: NodeAttributes(), children: children), spineIndex: 0,
+            columnWidth: column.width, columnHeight: column.height, bookLanguage: "ru"
+        ))
+        let pages = Paginator().paginate(chapter, columnSize: column)
+        let framesetter = CTFramesetterCreateWithAttributedString(chapter.attributed)
+        let path = CGPath(rect: CGRect(origin: .zero, size: column), transform: nil)
+        func lineStarts(_ page: PageBox) -> [Int] {
+            let frame = CTFramesetterCreateFrame(framesetter, CFRange(location: page.range.location, length: page.range.length), path, nil)
+            return ((CTFrameGetLines(frame) as? [CTLine]) ?? []).map { Int(CTLineGetStringRange($0).location) }
+        }
+
+        var pulledBack = 0
+        for index in pages.indices.dropFirst() {
+            let page = pages[index]
+            guard let paragraph = chapter.breaks.first(where: { $0.location < page.range.location && $0.end > page.range.location })
+            else { continue }
+            let here = lineStarts(page).filter { $0 < paragraph.end }.count
+            let before = lineStarts(pages[index - 1]).filter { $0 >= paragraph.location }.count
+            #expect(!(here == 1 && before >= 3), "страница \(index): одинокая строка, а на прошлой \(before) строк абзаца")
+            if here == 2 { pulledBack += 1 }
+        }
+        #expect(pulledBack > 0, "правило ни разу не понадобилось — тест ничего не проверяет")
     }
 
     @Test("Смена кегля меняет разбивку, но не содержимое")

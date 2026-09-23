@@ -48,6 +48,15 @@ public struct ReaderScene: View {
             )
             .ignoresSafeArea()
 
+            // Приглушение — поверх страницы, но под панелями: кнопки остаются видны.
+            if model.settings.dimming > 0 {
+                Color.black
+                    .opacity(model.settings.dimming)
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+
             if let message = model.errorMessage {
                 ContentUnavailableView("Не открывается", systemImage: "exclamationmark.triangle", description: Text(message))
             }
@@ -62,6 +71,10 @@ public struct ReaderScene: View {
                     .frame(height: ReaderLayout.footerHeight)
             }
             .padding(.horizontal, 12)
+            // Шапка и подвал живут в полях страницы фиксированной высоты: крупный
+            // шрифт системы уважаем, но до размера, который ещё помещается в поле.
+            // Листы (оглавление, поиск, настройки) растут без ограничений.
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         }
         // На iPad у статус-бара нет выреза под ним: скрытый статус-бар отдаёт
         // безопасную зону странице, и каждый тап по центру пересобирал бы книгу
@@ -94,8 +107,16 @@ public struct ReaderScene: View {
         // Время в фоне — не время чтения.
         .onChange(of: scenePhase) { _, phase in
             switch phase {
-            case .active: model.resumeTracking()
-            case .background, .inactive: model.pauseTracking()
+            case .active:
+                model.resumeTracking()
+                model.resumeIndexing()
+            case .inactive:
+                // Пункт управления, входящий звонок: чтение на паузе, а вёрстка
+                // идёт дальше — приложение видно.
+                model.pauseTracking()
+            case .background:
+                model.pauseTracking()
+                model.suspendIndexing()
             @unknown default: break
             }
         }
@@ -405,11 +426,34 @@ struct TypographyView: View {
                     Toggle("Уважать оформление книги", isOn: $settings.respectBookStyles)
                 }
 
-                Section("Тема") {
+                Section {
                     Picker("Тема", selection: $settings.theme) {
                         ForEach(ReaderTheme.allCases, id: \.self) { Text($0.title).tag($0) }
                     }
                     .pickerStyle(.segmented)
+                    // Поверх системной яркости: ночью её минимума бывает мало.
+                    HStack(spacing: 12) {
+                        Image(systemName: "sun.min").foregroundStyle(.secondary)
+                        Slider(value: Binding(
+                            get: { 0.7 - settings.dimming },
+                            set: { settings.dimming = (0.7 - $0 < 0.02) ? 0 : 0.7 - $0 }
+                        ), in: 0...0.7)
+                        Image(systemName: "sun.max").foregroundStyle(.secondary)
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Яркость страницы")
+                    .accessibilityValue("\(Int(((0.7 - settings.dimming) / 0.7 * 100).rounded())) процентов")
+                    .accessibilityAdjustableAction { direction in
+                        switch direction {
+                        case .increment: settings.dimming = max(settings.dimming - 0.07, 0)
+                        case .decrement: settings.dimming = min(settings.dimming + 0.07, 0.7)
+                        @unknown default: break
+                        }
+                    }
+                } header: {
+                    Text("Тема")
+                } footer: {
+                    Text("Ползунок приглушает страницу сильнее, чем позволяет яркость экрана.")
                 }
 
                 Section {
