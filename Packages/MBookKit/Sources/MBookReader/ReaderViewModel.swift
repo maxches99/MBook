@@ -1,4 +1,3 @@
-#if canImport(UIKit)
 import CoreGraphics
 import Foundation
 import MBookDomain
@@ -6,7 +5,6 @@ import MBookLibrary
 import MBookTypeset
 import Observation
 import os
-import UIKit
 
 /// Состояние открытой книги. Один экземпляр на сцену читалки.
 @MainActor
@@ -126,7 +124,7 @@ public final class ReaderViewModel {
     public var title: String { record.title }
 
     /// Страница нарисована. Первая отрисовка закрывает интервал открытия книги.
-    func pageDrawn() {
+    public func pageDrawn() {
         guard let interval = openInterval else { return }
         openInterval = nil
         Trace.signposter.endInterval("Первая страница", interval)
@@ -140,7 +138,7 @@ public final class ReaderViewModel {
     /// разворот пересчитывается, а цель остаётся на экране.
     public var spreadStart: Int { Self.spreadStart(position.pageIndex, columns: columns) }
 
-    static func spreadStart(_ pageIndex: Int, columns: Int) -> Int {
+    public static func spreadStart(_ pageIndex: Int, columns: Int) -> Int {
         max(0, pageIndex - pageIndex % max(columns, 1))
     }
 
@@ -157,7 +155,7 @@ public final class ReaderViewModel {
         return Self.spread(of: chapter, at: spreadStart, columns: columns)
     }
 
-    static func spread(of chapter: TypesetService.Chapter, at start: Int, columns: Int) -> [PageBox] {
+    public static func spread(of chapter: TypesetService.Chapter, at start: Int, columns: Int) -> [PageBox] {
         guard chapter.pages.indices.contains(start) else { return [] }
         return Array(chapter.pages[start..<min(start + max(columns, 1), chapter.pages.count)])
     }
@@ -710,7 +708,7 @@ public final class ReaderViewModel {
     }
 
     /// Начало страницы для списка закладок: обрезаем по слову, а не посреди.
-    static func preview(_ text: String, limit: Int) -> String {
+    public static func preview(_ text: String, limit: Int) -> String {
         guard text.count > limit else { return text }
         let cut = text.prefix(limit)
         let trimmed = cut.lastIndex(of: " ").map { cut[..<$0] } ?? cut
@@ -885,4 +883,4 @@ public final class ReaderViewModel {
     public func dismissBack() {
         backStack.removeAll()
     }
-}#endif
+}

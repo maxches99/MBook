@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import MBookReader
 import MBookDomain
 import MBookLibrary
 import MBookOPDS

@@ -7,7 +7,7 @@ let package = Package(
     products: [
         .library(name: "MBookKit", targets: [
             "MBookDomain", "MBookFormatEPUB", "MBookFormatFB2",
-            "MBookTypeset", "MBookLibrary", "MBookOPDS", "MBookSpeech", "MBookUI",
+            "MBookTypeset", "MBookLibrary", "MBookOPDS", "MBookSpeech", "MBookReader", "MBookUI", "MBookMacUI",
         ]),
     ],
     targets: [
@@ -22,8 +22,16 @@ let package = Package(
         .target(name: "MBookSpeech", dependencies: ["MBookDomain", "MBookTypeset"]),
         // Проверка книги целиком — для прогона корпуса (mbook-dump --check) и тестов.
         .target(name: "MBookCheck", dependencies: ["MBookDomain", "MBookLibrary", "MBookTypeset", "MBookFormatEPUB"]),
+        // Модель читалки, настройки и чтение вслух — общие для iOS и macOS.
+        .target(name: "MBookReader", dependencies: [
+            "MBookDomain", "MBookTypeset", "MBookLibrary", "MBookSpeech", "MBookFormatEPUB",
+        ]),
         .target(name: "MBookUI", dependencies: [
-            "MBookDomain", "MBookTypeset", "MBookLibrary", "MBookOPDS", "MBookSpeech", "MBookFormatEPUB",
+            "MBookDomain", "MBookTypeset", "MBookLibrary", "MBookOPDS", "MBookSpeech", "MBookFormatEPUB", "MBookReader",
+        ]),
+        // Приложение для Mac: AppKit и SwiftUI поверх того же движка.
+        .target(name: "MBookMacUI", dependencies: [
+            "MBookDomain", "MBookTypeset", "MBookLibrary", "MBookSpeech", "MBookFormatEPUB", "MBookReader",
         ]),
         .executableTarget(name: "mbook-dump", dependencies: [
             "MBookDomain", "MBookXML", "MBookFormatEPUB", "MBookFormatFB2", "MBookTypeset", "MBookLibrary", "MBookOPDS",

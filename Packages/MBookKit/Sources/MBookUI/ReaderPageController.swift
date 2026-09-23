@@ -1,6 +1,7 @@
 #if canImport(UIKit)
 import MBookDomain
 import MBookLibrary
+import MBookReader
 import MBookTypeset
 import SwiftUI
 import UIKit

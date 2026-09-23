@@ -1,24 +1,22 @@
-#if canImport(UIKit)
 import AVFoundation
 import MBookSpeech
 import MBookTypeset
 import MediaPlayer
 import Observation
-import UIKit
 
 /// Чтение вслух в читалке: ведёт синтезатор по главе, подсвечивает звучащее
 /// предложение, листает страницы и переходит к следующей главе. Звук играет и
 /// с выключенным экраном; пауза и перемотка — с экрана блокировки и наушников.
 @MainActor
 @Observable
-final class ReadAloudController {
-    private(set) var state: Speaker.State = .idle
-    var isActive: Bool { state != .idle }
+public final class ReadAloudController {
+    public private(set) var state: Speaker.State = .idle
+    public var isActive: Bool { state != .idle }
 
     /// Скорость, запоминается между книгами.
-    private(set) var rate: Double = UserDefaults.standard.object(forKey: "readAloud.rate") as? Double ?? 1
+    public private(set) var rate: Double = UserDefaults.standard.object(forKey: "readAloud.rate") as? Double ?? 1
 
-    static let rates: [Double] = [0.75, 1, 1.25, 1.5, 2]
+    public static let rates: [Double] = [0.75, 1, 1.25, 1.5, 2]
 
     @ObservationIgnored private let speaker = Speaker()
     @ObservationIgnored private weak var model: ReaderViewModel?
@@ -29,7 +27,7 @@ final class ReadAloudController {
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
     @ObservationIgnored private var remoteTargets: [(MPRemoteCommand, Any)] = []
 
-    init(model: ReaderViewModel) {
+    public init(model: ReaderViewModel) {
         self.model = model
         speaker.rate = rate
         speaker.onSentence = { [weak self] sentence in self?.sentenceStarted(sentence) }
@@ -42,14 +40,14 @@ final class ReadAloudController {
 
     // MARK: - Управление
 
-    func start() {
+    public func start() {
         guard let model, model.visibleRange != nil else { return }
         activateAudio()
         registerRemoteCommands()
         speakFromVisible()
     }
 
-    func togglePause() {
+    public func togglePause() {
         switch state {
         case .speaking: speaker.pause()
         case .paused: speaker.resume()
@@ -57,20 +55,22 @@ final class ReadAloudController {
         }
     }
 
-    func stop() {
+    public func stop() {
         speaker.stop()
         model?.speechRange = nil
         expectedPosition = nil
         unregisterRemoteCommands()
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+        #if os(iOS)
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        #endif
     }
 
-    func skip(forward: Bool) {
+    public func skip(forward: Bool) {
         if !speaker.skip(by: forward ? 1 : -1), forward { chapterFinished() }
     }
 
-    func cycleRate() {
+    public func cycleRate() {
         let index = Self.rates.firstIndex { $0 >= rate - 0.01 } ?? 0
         rate = Self.rates[(index + 1) % Self.rates.count]
         UserDefaults.standard.set(rate, forKey: "readAloud.rate")
@@ -80,7 +80,7 @@ final class ReadAloudController {
 
     /// Позиция читалки сменилась. Если не нами — читатель сам перелистнул:
     /// продолжаем с новой страницы, как Apple Books.
-    func positionChanged(to position: ReaderViewModel.Position) {
+    public func positionChanged(to position: ReaderViewModel.Position) {
         guard isActive, !turning, position != expectedPosition else { return }
         speakFromVisible()
     }
@@ -133,6 +133,7 @@ final class ReadAloudController {
     // MARK: - Звук и экран блокировки
 
     private func activateAudio() {
+        #if os(iOS)
         let session = AVAudioSession.sharedInstance()
         try? session.setCategory(.playback, mode: .spokenAudio)
         try? session.setActive(true)
@@ -158,6 +159,7 @@ final class ReadAloudController {
                 if reason == .oldDeviceUnavailable, self?.state == .speaking { self?.speaker.pause() }
             }
         })
+        #endif
     }
 
     private func registerRemoteCommands() {
@@ -198,4 +200,3 @@ final class ReadAloudController {
         ]
     }
 }
-#endif
