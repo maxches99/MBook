@@ -247,12 +247,65 @@ extension ReaderPageController: UIGestureRecognizerDelegate, @preconcurrency UIE
             self.askNote(for: highlight)
         }
         let copy = UIAction(title: "Копировать", image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in
-            guard let self, let selection = self.selection, let chapter = self.model.chapter else { return }
-            UIPasteboard.general.string = chapter.typeset.plainText(in: selection)
-                .replacingOccurrences(of: "\u{2028}", with: "\n")
+            guard let self, let text = self.selectedText else { return }
+            UIPasteboard.general.string = text
             self.clearSelection()
         }
-        return UIMenu(children: [quote, note, copy])
+        return UIMenu(children: [quote, note, copy] + lookupActions(for: selectedText))
+    }
+
+    /// Выделенный текст так, как его видит читатель: без мягких переносов,
+    /// с обычными переводами строк.
+    var selectedText: String? {
+        guard let selection, let chapter = model.chapter else { return nil }
+        let text = chapter.typeset.plainText(in: selection)
+            .replacingOccurrences(of: "\u{2028}", with: "\n")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? nil : text
+    }
+
+    /// Словарь, перевод и поиск по книге — для выделения и для цитаты.
+    /// Словарь — только для слова или короткого оборота: фразу он не найдёт.
+    func lookupActions(for text: String?) -> [UIMenuElement] {
+        guard let text else { return [] }
+        var actions: [UIMenuElement] = []
+        let words = text.split(whereSeparator: { $0.isWhitespace }).count
+        if words <= 4 {
+            actions.append(UIAction(title: "Словарь", image: UIImage(systemName: "character.book.closed")) { [weak self] _ in
+                self?.showDictionary(for: text)
+            })
+        }
+        if onTranslate != nil {
+            actions.append(UIAction(title: "Перевести", image: UIImage(systemName: "translate")) { [weak self] _ in
+                self?.menuHighlight = nil
+                self?.onTranslate?(text)
+            })
+        }
+        if words <= 6 {
+            actions.append(UIAction(title: "Найти в книге", image: UIImage(systemName: "magnifyingglass")) { [weak self] _ in
+                guard let self else { return }
+                self.clearSelection()
+                self.menuHighlight = nil
+                self.model.runSearch(text)
+                self.onFind?()
+            })
+        }
+        return actions
+    }
+
+    /// Системный словарь. Показывает и «Словарь не найден» с кнопкой загрузки —
+    /// словари ставятся в настройках системы, а не приложением.
+    private func showDictionary(for term: String) {
+        guard presentedViewController == nil else { return }
+        let rect = selection.flatMap { page.rects(for: $0).first } ?? CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
+        let dictionary = UIReferenceLibraryViewController(term: term)
+        dictionary.modalPresentationStyle = .popover
+        if let popover = dictionary.popoverPresentationController {
+            popover.sourceView = page
+            popover.sourceRect = rect
+            popover.permittedArrowDirections = [.up, .down]
+        }
+        present(dictionary, animated: true)
     }
 
     private func highlightMenu(_ highlight: Highlight) -> UIMenu {
@@ -285,8 +338,8 @@ extension ReaderPageController: UIGestureRecognizerDelegate, @preconcurrency UIE
         }
         return UIMenu(children: [
             UIMenu(options: .displayInline, children: colors),
-            note, copy, delete,
-        ])
+            note, copy,
+        ] + lookupActions(for: highlight.text) + [delete])
     }
 
     @discardableResult

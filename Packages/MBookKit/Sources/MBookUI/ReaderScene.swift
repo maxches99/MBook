@@ -11,6 +11,8 @@ public struct ReaderScene: View {
     @State private var showsTOC = false
     @State private var showsTypography = false
     @State private var showsSearch = false
+    /// Текст, который просили перевести, — пока открыт лист перевода.
+    @State private var translation: String?
     @State private var sliderValue: Double = 0
     @State private var isDraggingSlider = false
     @Environment(\.dismiss) private var dismiss
@@ -44,6 +46,7 @@ public struct ReaderScene: View {
                 onToggleChrome: { withAnimation(.easeOut(duration: 0.18)) { showsChrome.toggle() } },
                 onFind: { showsSearch = true },
                 onContents: { showsTOC = true },
+                onTranslate: Self.canTranslate ? { translation = $0 } : nil,
                 onClose: close
             )
             .ignoresSafeArea()
@@ -103,6 +106,7 @@ public struct ReaderScene: View {
             .presentationDetents([.medium, .large])
             .preferredColorScheme(model.settings.theme.isDarkContent ? .dark : .light)
         }
+        .modifier(TranslationSheet(text: $translation))
         .onChange(of: settingsStore.settings) { _, new in model.settings = new }
         // Время в фоне — не время чтения.
         .onChange(of: scenePhase) { _, phase in
@@ -128,6 +132,11 @@ public struct ReaderScene: View {
             model.close()
             Task { await model.saveNow() }
         }
+    }
+
+    /// Системный перевод появился в iOS 17.4; на более ранних пункта в меню нет.
+    static var canTranslate: Bool {
+        if #available(iOS 17.4, *) { true } else { false }
     }
 
     private func close() {
@@ -357,6 +366,7 @@ struct PageHostView: UIViewControllerRepresentable {
     let onToggleChrome: () -> Void
     let onFind: () -> Void
     let onContents: () -> Void
+    let onTranslate: ((String) -> Void)?
     let onClose: () -> Void
 
     func makeUIViewController(context: Context) -> ReaderPageController {
@@ -364,6 +374,7 @@ struct PageHostView: UIViewControllerRepresentable {
         controller.onToggleChrome = onToggleChrome
         controller.onFind = onFind
         controller.onContents = onContents
+        controller.onTranslate = onTranslate
         controller.onClose = onClose
         return controller
     }
@@ -491,6 +502,28 @@ struct TypographyView: View {
                     Button("Готово") { dismiss() }
                 }
             }
+        }
+    }
+}
+#endif
+
+#if canImport(UIKit) && canImport(Translation)
+import Translation
+
+/// Системный лист перевода: язык определяет сам. Переводит Apple — на устройстве,
+/// если скачаны языки и в настройках включён офлайн-режим, иначе на серверах Apple;
+/// при первом переводе система сама спрашивает согласие. Сторонних сервисов нет.
+struct TranslationSheet: ViewModifier {
+    @Binding var text: String?
+
+    func body(content: Content) -> some View {
+        if #available(iOS 17.4, *) {
+            content.translationPresentation(
+                isPresented: Binding(get: { text != nil }, set: { if !$0 { text = nil } }),
+                text: text ?? ""
+            )
+        } else {
+            content
         }
     }
 }

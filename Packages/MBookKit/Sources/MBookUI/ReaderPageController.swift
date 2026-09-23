@@ -49,6 +49,8 @@ public final class ReaderPageController: UIViewController {
     public var onToggleChrome: (() -> Void)?
     /// ⌘F с внешней клавиатуры.
     public var onFind: (() -> Void)?
+    /// «Перевести» в меню выделения: системный лист перевода живёт в SwiftUI.
+    public var onTranslate: ((String) -> Void)?
     /// ⌘T — оглавление.
     public var onContents: (() -> Void)?
     /// Esc — закрыть книгу.
