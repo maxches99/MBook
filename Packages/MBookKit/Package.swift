@@ -18,14 +18,17 @@ let package = Package(
         .target(name: "MBookTypeset", dependencies: ["MBookDomain"]),
         .target(name: "MBookLibrary", dependencies: ["MBookDomain", "MBookFormatEPUB", "MBookFormatFB2"]),
         .target(name: "MBookOPDS", dependencies: ["MBookDomain", "MBookXML"]),
+        // Проверка книги целиком — для прогона корпуса (mbook-dump --check) и тестов.
+        .target(name: "MBookCheck", dependencies: ["MBookDomain", "MBookLibrary", "MBookTypeset"]),
         .target(name: "MBookUI", dependencies: ["MBookDomain", "MBookTypeset", "MBookLibrary", "MBookOPDS"]),
         .executableTarget(name: "mbook-dump", dependencies: [
             "MBookDomain", "MBookXML", "MBookFormatEPUB", "MBookFormatFB2", "MBookTypeset", "MBookLibrary", "MBookOPDS",
+            "MBookCheck",
         ]),
         .testTarget(name: "MBookKitTests", dependencies: [
             "MBookDomain", "MBookXML", "MBookFormatEPUB", "MBookFormatFB2", "MBookTypeset", "MBookLibrary",
-            "MBookOPDS",
-        ]),
+            "MBookOPDS", "MBookCheck",
+        ], resources: [.copy("Fixtures")]),
     ],
     swiftLanguageModes: [.v6]
 )

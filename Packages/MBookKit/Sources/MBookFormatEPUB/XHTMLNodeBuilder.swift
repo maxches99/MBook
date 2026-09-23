@@ -72,7 +72,11 @@ enum XHTMLNodeBuilder {
                 paragraphs.addText(string)
             case .element(let child) where child.name == "br":
                 paragraphs.lineBreak()
-            case .element(let child) where blockTags.contains(child.name):
+            case .element(let child) where blockTags.contains(child.name) || containsBlocks(child):
+                // Инлайн с блоками внутри (`<span id><div>…</div></span>`) — так
+                // конвертеры заворачивают целые главы. Разбираем его как контейнер:
+                // иначе заголовок и эпиграф слипаются в один абзац, а `id` —
+                // цель оглавления — теряется.
                 flush()
                 result.append(contentsOf: block(child, baseDirectory: baseDirectory, filePath: filePath, depth: depth))
             case .element(let child):
@@ -81,6 +85,11 @@ enum XHTMLNodeBuilder {
         }
         flush()
         return result
+    }
+
+    /// Есть ли внутри блочные элементы (кроме ссылок-сносок — их тело разбирается отдельно).
+    private static func containsBlocks(_ element: MarkupElement) -> Bool {
+        element.elements.contains { blockTags.contains($0.name) || containsBlocks($0) }
     }
 
     /// Содержимое абзаца, разрезанное по `<br><br>`: так размечают абзацы
@@ -399,8 +408,19 @@ struct InlineAccumulator {
         pendingBreaks = 0
         let group = Self.trimLeading(current)
         current.removeAll()
-        guard !TextNormalizer.isBlank(group.map(\.plainText).joined()) else { return }
+        // Абзац без текста выбрасываем, но не картинку (`<p><img/></p>` — самая
+        // частая разметка иллюстраций) и не якорь — цель оглавления или ссылки.
+        guard !TextNormalizer.isBlank(group.map(\.plainText).joined()) || group.contains(where: Self.isContent) else { return }
         groups.append(group)
+    }
+
+    private static func isContent(_ node: DocumentNode) -> Bool {
+        switch node {
+        case .image: true
+        case .inline(.anchor, _): true
+        case .inline(_, let children), .block(_, _, let children): children.contains(where: isContent)
+        case .text, .rule: false
+        }
     }
 
     static func isIndentation(_ string: String) -> Bool {

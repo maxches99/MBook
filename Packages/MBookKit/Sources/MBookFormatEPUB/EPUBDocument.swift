@@ -51,10 +51,12 @@ public final class EPUBDocument: BookDocument {
         for itemref in spineElement?.children(named: "itemref") ?? [] {
             guard let idref = itemref["idref"], let item = manifest[idref] else { continue }
             guard item.type.contains("html") || item.type.isEmpty else { continue }
+            // Файла нет в архиве — главу пропускаем, а не роняем всю книгу на ней.
+            guard archive.contains(item.href) else { continue }
             hrefs.append(item.href)
         }
         if hrefs.isEmpty {
-            hrefs = manifest.values.filter { $0.type.contains("html") }.map(\.href).sorted()
+            hrefs = manifest.values.filter { $0.type.contains("html") && archive.contains($0.href) }.map(\.href).sorted()
         }
         guard !hrefs.isEmpty else { throw BookError.corrupted("пустой spine") }
         hrefBySpineIndex = hrefs
@@ -62,7 +64,7 @@ public final class EPUBDocument: BookDocument {
         // Вес главы для прогресса берём из размера файла: разбирать всю книгу при
         // открытии нельзя, а точный `characterCount` проставит фоновая индексация.
         spine = hrefs.enumerated().map { index, href in
-            SpineItem(id: href, index: index, characterCount: archive.entries[href]?.uncompressedSize ?? 0)
+            SpineItem(id: href, index: index, characterCount: archive.size(of: href) ?? 0)
         }
 
         toc = EPUBNavigation.parse(

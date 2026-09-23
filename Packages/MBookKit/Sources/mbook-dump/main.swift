@@ -6,6 +6,7 @@ import MBookOPDS
 import MBookTypeset
 import MBookFormatFB2
 import MBookXML
+import MBookCheck
 
 /// Разбор книги из консоли: метаданные, оглавление, главы, замеры вёрстки, поиск.
 /// Нужен, чтобы гонять реальные книги без симулятора (ROADMAP, M1).
@@ -76,6 +77,17 @@ if arguments.first == "--xml-digest" {
     exit(0)
 }
 
+if arguments.first == "--check" {
+    // mbook-dump --check книга… — строка JSON на книгу, для scripts/corpus.sh.
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+    for file in arguments.dropFirst() {
+        let report = await BookCheck.run(URL(fileURLWithPath: file))
+        print(String(decoding: try encoder.encode(report), as: UTF8.self))
+    }
+    exit(0)
+}
+
 let url = URL(fileURLWithPath: path)
 let data = try Data(contentsOf: url)
 let format = try BookFormatDetector.detect(url: url, data: data)
@@ -95,6 +107,28 @@ if document.toc.count > 8 { print("  … ещё \(document.toc.count - 8)") }
 // Колонка iPhone 17 с полями по умолчанию.
 let column = CGSize(width: 358, height: 760)
 let settings = ReaderSettings()
+
+if let anchorArgument = value(after: "--anchors"), let index = Int(anchorArgument) {
+    let node = try await document.content(of: document.spine[index])
+    let chapter = AttributedBuilder(settings: settings).build(.init(
+        node: node, spineIndex: index, columnWidth: column.width, columnHeight: column.height
+    ))
+    print("\nЯкоря главы \(index) (\(document.spine[index].id)): \(chapter.anchors.keys.sorted().prefix(20))")
+    func outline(_ node: DocumentNode, _ depth: Int) {
+        guard depth < 4 else { return }
+        switch node {
+        case .block(let kind, let attrs, let children):
+            print(String(repeating: "  ", count: depth) + "block \(kind) id=\(attrs.id ?? "-")")
+            children.prefix(4).forEach { outline($0, depth + 1) }
+        case .inline(let kind, let children):
+            print(String(repeating: "  ", count: depth) + "inline \(kind)")
+            children.prefix(3).forEach { outline($0, depth + 1) }
+        case .text(let text): print(String(repeating: "  ", count: depth) + "text \(text.prefix(30))")
+        default: break
+        }
+    }
+    outline(node, 0)
+}
 
 if let chapterArgument = value(after: "--chapter"), let index = Int(chapterArgument) {
     let node = try await document.content(of: document.spine[index])

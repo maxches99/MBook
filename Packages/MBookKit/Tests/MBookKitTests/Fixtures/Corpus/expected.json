@@ -1,0 +1,159 @@
+{
+ "epub-basic.epub": {
+  "chapters": 3,
+  "status": "ok",
+  "warnings": []
+ },
+ "epub-br-paragraphs.epub": {
+  "chapters": 1,
+  "minParagraphs": 15,
+  "status": "ok",
+  "warnings": []
+ },
+ "epub-case-mismatch.epub": {
+  "chapters": 1,
+  "contains": "дождь не прекращался",
+  "status": "ok",
+  "warnings": []
+ },
+ "epub-drm.epub": {
+  "status": "drm",
+  "warnings": []
+ },
+ "epub-empty-chapters.epub": {
+  "status": "warn",
+  "warnings": [
+   "нет названия"
+  ]
+ },
+ "epub-encoded-paths.epub": {
+  "chapters": 2,
+  "contains": "дождь не прекращался",
+  "status": "ok",
+  "warnings": []
+ },
+ "epub-font-obfuscation.epub": {
+  "chapters": 1,
+  "status": "ok",
+  "warnings": []
+ },
+ "epub-html-soup.epub": {
+  "chapters": 1,
+  "contains": "«Третий»",
+  "status": "ok",
+  "warnings": []
+ },
+ "epub-images.epub": {
+  "status": "warn",
+  "warnings": [
+   "картинки"
+  ]
+ },
+ "epub-layout-stress.epub": {
+  "chapters": 1,
+  "minPages": 5,
+  "status": "ok",
+  "warnings": []
+ },
+ "epub-links.epub": {
+  "status": "warn",
+  "warnings": [
+   "ссылки"
+  ]
+ },
+ "epub-mimetype-last.epub": {
+  "chapters": 2,
+  "status": "ok",
+  "warnings": []
+ },
+ "epub-missing-chapter.epub": {
+  "chapters": 2,
+  "status": "ok",
+  "warnings": []
+ },
+ "epub-nested-toc-span-blocks.epub": {
+  "chapters": 3,
+  "contains": "Эпиграф части.",
+  "status": "ok",
+  "toc": 3,
+  "warnings": []
+ },
+ "epub3-nav-only.epub": {
+  "chapters": 3,
+  "status": "ok",
+  "toc": 3,
+  "warnings": []
+ },
+ "fb2-bom.fb2": {
+  "chapters": 3,
+  "status": "ok",
+  "warnings": []
+ },
+ "fb2-cp1251-undeclared.fb2": {
+  "chapters": 3,
+  "contains": "дождь не прекращался",
+  "status": "ok",
+  "warnings": []
+ },
+ "fb2-cp1251.fb2": {
+  "chapters": 3,
+  "contains": "дождь не прекращался",
+  "status": "ok",
+  "warnings": []
+ },
+ "fb2-entities.fb2": {
+  "contains": "«ёлочки»",
+  "status": "ok",
+  "warnings": []
+ },
+ "fb2-images.fb2": {
+  "status": "warn",
+  "warnings": [
+   "картинки"
+  ]
+ },
+ "fb2-no-sections.fb2": {
+  "chapters": 1,
+  "status": "ok",
+  "warnings": []
+ },
+ "fb2-notes.fb2": {
+  "status": "warn",
+  "warnings": [
+   "сноски"
+  ]
+ },
+ "fb2-poetry.fb2": {
+  "contains": "Мороз и солнце",
+  "status": "ok",
+  "warnings": []
+ },
+ "fb2-truncated.fb2": {
+  "status": "any",
+  "warnings": []
+ },
+ "fb2-utf16.fb2": {
+  "chapters": 3,
+  "contains": "дождь не прекращался",
+  "status": "ok",
+  "warnings": []
+ },
+ "fb2-utf8.fb2": {
+  "chapters": 3,
+  "status": "ok",
+  "warnings": []
+ },
+ "fb2-zipped.fb2.zip": {
+  "chapters": 3,
+  "status": "ok",
+  "warnings": []
+ },
+ "not-a-book.fb2": {
+  "status": "error",
+  "warnings": []
+ },
+ "not-an-epub.epub": {
+  "status": "error",
+  "warnings": []
+ }
+}

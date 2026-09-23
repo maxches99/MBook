@@ -16,6 +16,9 @@ public struct ZIPArchive: Sendable {
 
     private let bytes: [UInt8]
     public private(set) var entries: [String: Entry] = [:]
+    /// Имена в нижнем регистре → настоящие: конвертеры под Windows пишут в OPF
+    /// `Chapter1.xhtml`, а в архив кладут `chapter1.xhtml`.
+    private var namesByLowercase: [String: String] = [:]
 
     public init(data: Data) throws {
         bytes = [UInt8](data)
@@ -36,8 +39,11 @@ public struct ZIPArchive: Sendable {
             let localOffset = Int(Self.readUInt32(bytes, offset + 42))
             let nameStart = offset + 46
             guard nameStart + nameLength <= bytes.count else { break }
+            // Архиваторы под Windows пишут разделитель пути обратным слэшем.
             let name = String(decoding: bytes[nameStart..<nameStart + nameLength], as: UTF8.self)
+                .replacingOccurrences(of: "\\", with: "/")
             if !name.hasSuffix("/") {
+                namesByLowercase[name.lowercased()] = name
                 entries[name] = Entry(
                     name: name,
                     method: method,
@@ -52,10 +58,25 @@ public struct ZIPArchive: Sendable {
         guard !entries.isEmpty else { throw BookError.corrupted("ZIP не содержит файлов") }
     }
 
-    public func contains(_ name: String) -> Bool { entries[name] != nil }
+    public func contains(_ name: String) -> Bool { entry(named: name) != nil }
+
+    /// Размер файла в распакованном виде, если он есть в архиве.
+    public func size(of name: String) -> Int? { entry(named: name)?.uncompressedSize }
+
+    /// Файл по имени: точно, затем без учёта регистра и с раскодированным `%XX` —
+    /// ссылки в OPF и XHTML расходятся с именами в архиве постоянно.
+    private func entry(named name: String) -> Entry? {
+        if let entry = entries[name] { return entry }
+        let decoded = name.removingPercentEncoding ?? name
+        if let entry = entries[decoded] { return entry }
+        for candidate in [name, decoded] {
+            if let actual = namesByLowercase[candidate.lowercased()] { return entries[actual] }
+        }
+        return nil
+    }
 
     public func data(for name: String) throws -> Data {
-        guard let entry = entries[name] else { throw BookError.resourceMissing(name) }
+        guard let entry = entry(named: name) else { throw BookError.resourceMissing(name) }
         let header = entry.localHeaderOffset
         guard header + 30 <= bytes.count, Self.readUInt32(bytes, header) == 0x0403_4b50 else {
             throw BookError.corrupted("битый локальный заголовок для \(name)")

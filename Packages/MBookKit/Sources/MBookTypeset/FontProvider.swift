@@ -3,8 +3,20 @@ import Foundation
 import MBookDomain
 
 /// Создание CTFont — операция недешёвая, а запрашиваются одни и те же несколько
-/// вариантов на всю книгу. Кэш обязателен.
+/// вариантов на всю книгу. Кэш обязателен и общий на процесс: каждый новый шрифт —
+/// синхронный запрос к демону шрифтов по XPC, а главы верстаются параллельно
+/// (текущая, соседние, индексация). С кэшем на сборщик каждая глава заново
+/// спрашивала демона, и параллельная вёрстка вставала в очередь к нему.
+/// `CTFont` неизменяем и потокобезопасен.
+///
+/// Создание — под одним замком: одновременные первые запросы к демону шрифтов из
+/// нескольких потоков на macOS зависают намертво (восемь параллельных тестов
+/// корпуса вставали в `XTCopyFontWithName` навсегда), а по одному он отвечает
+/// мгновенно. Каждый шрифт создаётся один раз, так что замок почти не ждут.
 final class FontProvider {
+    private static let shared = LockedBox<[Key: CTFont]>([:])
+    private static let creation = NSLock()
+
     private struct Key: Hashable {
         let family: String
         let size: Double
@@ -18,6 +30,17 @@ final class FontProvider {
     func font(family: String, size: Double, weight: FontWeight, italic: Bool, monospaced: Bool) -> CTFont {
         let key = Key(family: family, size: size, bold: weight == .bold, italic: italic, monospaced: monospaced)
         if let cached = cache[key] { return cached }
+        if let shared = Self.shared.value[key] {
+            cache[key] = shared
+            return shared
+        }
+        Self.creation.lock()
+        defer { Self.creation.unlock() }
+        // Пока ждали замок, этот шрифт мог создать другой поток.
+        if let shared = Self.shared.value[key] {
+            cache[key] = shared
+            return shared
+        }
 
         let baseName = monospaced ? "Menlo" : family
         let base = CTFontCreateWithName(baseName as CFString, size, nil)
@@ -32,6 +55,7 @@ final class FontProvider {
             font = CTFontCreateCopyWithSymbolicTraits(base, size, nil, traits, traits) ?? base
         }
         cache[key] = font
+        Self.shared.mutate { $0[key] = font }
         return font
     }
 }
