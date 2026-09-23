@@ -176,6 +176,7 @@ public final class ReaderPageController: UIViewController {
     // MARK: - Жесты
 
     @objc private func handleTap(_ gesture: UITapGestureRecognizer) {
+        model.noteActivity()
         // Пока есть выделение, тап его снимает, а не листает.
         if selection != nil {
             clearSelection()

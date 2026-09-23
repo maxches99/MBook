@@ -10,6 +10,7 @@ public struct LibraryScene: View {
     @State private var isImporterPresented = false
     @State private var opening: OpenedBook?
     @State private var isOpening = false
+    @State private var showsStats = false
 
     private let settingsStore: ReaderSettingsStore
     private let sampleBookURL: URL?
@@ -43,6 +44,10 @@ public struct LibraryScene: View {
                     Button { isImporterPresented = true } label: { Image(systemName: "plus") }
                         .accessibilityLabel("Добавить книгу")
                 }
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { showsStats = true } label: { Image(systemName: "chart.bar") }
+                        .accessibilityLabel("Статистика чтения")
+                }
             }
             .overlay { if model.isBusy || isOpening { ProgressView().controlSize(.large) } }
         }
@@ -55,6 +60,9 @@ public struct LibraryScene: View {
             case .success(let urls): Task { await model.importBooks(at: urls) }
             case .failure(let error): model.errorMessage = error.localizedDescription
             }
+        }
+        .sheet(isPresented: $showsStats) {
+            StatsView(store: model.store, books: model.books)
         }
         .fullScreenCover(item: $opening) { opened in
             ReaderScene(

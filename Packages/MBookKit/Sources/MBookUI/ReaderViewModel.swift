@@ -172,6 +172,123 @@ public final class ReaderViewModel {
     public func close() {
         indexTask?.cancel()
         indexTask = nil
+        tracker?.pause(at: Date())
+        saveSession()
+    }
+
+    // MARK: - Статистика чтения
+
+    private var tracker: ReadingTracker?
+    /// Прошлые сессии: этой книги — для её темпа, всех — пока своих мало.
+    private var bookSessions: [ReadingSession] = []
+    private var allSessions: [ReadingSession] = []
+    private var sessionSaveTask: Task<Void, Never>?
+
+    private func startTracking() async {
+        let sessions = await store.readingSessions()
+        allSessions = sessions
+        bookSessions = sessions.filter { $0.bookID == record.id }
+        tracker = ReadingTracker(bookID: record.id, progression: progression, now: Date())
+    }
+
+    private func notePageTurn(forward: Bool, characters: Int) {
+        tracker?.pageTurned(forward: forward, characters: characters, progression: progression, at: Date())
+        scheduleSessionSave()
+    }
+
+    /// Тап, панели, выделение — читатель здесь, время идёт.
+    public func noteActivity() {
+        tracker?.activity(at: Date())
+    }
+
+    /// Приложение ушло в фон: время чтения останавливается, сессия сохраняется.
+    public func pauseTracking() {
+        tracker?.pause(at: Date())
+        saveSession()
+    }
+
+    public func resumeTracking() {
+        tracker?.resume(at: Date())
+    }
+
+    /// Сессию пишем по ходу чтения, не чаще раза в 20 секунд: если приложение
+    /// выгрузят, потеряется не больше.
+    private func scheduleSessionSave() {
+        guard sessionSaveTask == nil else { return }
+        sessionSaveTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(20))
+            guard !Task.isCancelled else { return }
+            self?.saveSession()
+        }
+    }
+
+    private func saveSession() {
+        sessionSaveTask?.cancel()
+        sessionSaveTask = nil
+        guard var session = tracker?.session else { return }
+        session.endProgression = progression
+        let store = store
+        Task { await store.record(session) }
+    }
+
+    /// Темп, символов в секунду: сначала по этой книге с текущей сессией,
+    /// потом по всем книгам. Пока данных мало — nil, и оценки не показываются.
+    public var charactersPerSecond: Double? {
+        let current = tracker.map { [$0.session] } ?? []
+        return ReadingStats.charactersPerSecond(bookSessions + current)
+            ?? ReadingStats.charactersPerSecond(allSessions + current)
+    }
+
+    /// Секунд до конца главы: остаток текста главы известен точно.
+    public var chapterTimeLeft: Double? {
+        guard let pace = charactersPerSecond, pace > 0, let chapter, let page = currentPage else { return nil }
+        let remaining = chapter.typeset.plainLength
+            - chapter.typeset.plainOffset(for: page.range.location + page.range.length)
+        return Double(max(remaining, 0)) / pace
+    }
+
+    /// Секунд до конца книги: страниц осталось × символов на странице этой главы.
+    public var bookTimeLeft: Double? {
+        guard let pace = charactersPerSecond, pace > 0, let page = bookPage,
+              let chapter, !chapter.pages.isEmpty else { return nil }
+        let perPage = Double(chapter.typeset.plainLength) / Double(chapter.pages.count)
+        return Double(page.total - page.current) * perPage / pace
+    }
+
+    /// Что показывает подвал: переключается тапом по нему, как в Apple Books.
+    public enum FooterMode: String, CaseIterable {
+        case page, chapterLeft, bookLeft
+    }
+
+    public var footerMode: FooterMode = FooterMode(
+        rawValue: UserDefaults.standard.string(forKey: "reader.footerMode") ?? ""
+    ) ?? .page {
+        didSet { UserDefaults.standard.set(footerMode.rawValue, forKey: "reader.footerMode") }
+    }
+
+    public func cycleFooterMode() {
+        let all = FooterMode.allCases
+        footerMode = all[(all.firstIndex(of: footerMode)! + 1) % all.count]
+    }
+
+    /// Подпись подвала в выбранном режиме. Если оценки ещё нет (мало прочитано
+    /// или книга не проиндексирована) — честно говорим, что считаем.
+    public var footerText: String {
+        switch footerMode {
+        case .page:
+            return footerLabel
+        case .chapterLeft:
+            guard let seconds = chapterTimeLeft else {
+                return charactersPerSecond == nil ? "Узнаю ваш темп чтения…" : footerLabel
+            }
+            return seconds < 60 ? "Меньше минуты до конца главы" : "\(ReadingStats.duration(seconds)) до конца главы"
+        case .bookLeft:
+            guard let seconds = bookTimeLeft else {
+                if charactersPerSecond == nil { return "Узнаю ваш темп чтения…" }
+                return bookPage == nil ? "Считаю страницы книги…" : footerLabel
+            }
+            return "\(ReadingStats.duration(seconds)) до конца книги"
+        }
     }
 
     public var chapterTitle: String { title(forSpineIndex: position.spineIndex) }
@@ -192,6 +309,7 @@ public final class ReaderViewModel {
             let locator = record.locator ?? .start
             await load(spineIndex: locator.spineIndex, restoring: locator)
             startIndexing()
+            await startTracking()
         } else if changed {
             await relayout()
             startIndexing()
@@ -273,14 +391,19 @@ public final class ReaderViewModel {
     @discardableResult
     public func goToNextPage() async -> Bool {
         guard let chapter else { return false }
+        // Страница, которую дочитали, — до перехода: её символы идут в темп.
+        let finished = currentPage.map { chapter.typeset.plainOffset(for: $0.range.location + $0.range.length)
+            - chapter.typeset.plainOffset(for: $0.range.location) } ?? 0
         if position.pageIndex + 1 < chapter.pages.count {
             position.pageIndex += 1
             highlight = nil
             updateProgress()
+            notePageTurn(forward: true, characters: finished)
             return true
         }
         guard position.spineIndex + 1 < document.spine.count else { return false }
         await load(spineIndex: position.spineIndex + 1, restoring: nil)
+        notePageTurn(forward: true, characters: finished)
         return true
     }
 
@@ -290,10 +413,12 @@ public final class ReaderViewModel {
             position.pageIndex -= 1
             highlight = nil
             updateProgress()
+            notePageTurn(forward: false, characters: 0)
             return true
         }
         guard position.spineIndex > 0 else { return false }
         await load(spineIndex: position.spineIndex - 1, restoring: nil, pageFromEnd: true)
+        notePageTurn(forward: false, characters: 0)
         return true
     }
 

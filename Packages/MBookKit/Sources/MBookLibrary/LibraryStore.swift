@@ -109,6 +109,36 @@ public actor LibraryStore {
         try? save()
     }
 
+    // MARK: - Статистика
+
+    private var sessionsCache: [ReadingSession]?
+
+    private var statsURL: URL { root.appendingPathComponent("reading-stats.json") }
+
+    public func readingSessions() -> [ReadingSession] {
+        if let sessionsCache { return sessionsCache }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let loaded = (try? Data(contentsOf: statsURL))
+            .flatMap { try? decoder.decode([ReadingSession].self, from: $0) } ?? []
+        sessionsCache = loaded
+        return loaded
+    }
+
+    /// Сессия пишется по ходу чтения: запись с тем же id заменяется. Пустые
+    /// сессии не хранятся, а записанная раньше пустой не становится.
+    public func record(_ session: ReadingSession) {
+        guard session.isMeaningful else { return }
+        var sessions = readingSessions()
+        sessions.removeAll { $0.id == session.id }
+        sessions.append(session)
+        sessionsCache = sessions
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try? encoder.encode(sessions).write(to: statsURL, options: .atomic)
+    }
+
     // MARK: - Закладки и цитаты
 
     /// Аннотации лежат отдельным файлом рядом с книгой: пишутся часто, а индекс

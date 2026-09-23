@@ -1,0 +1,273 @@
+#if canImport(UIKit)
+import Charts
+import MBookLibrary
+import SwiftUI
+
+/// Статистика чтения: сегодня, неделя, серия, темп, минуты по дням и книги.
+struct StatsView: View {
+    let store: LibraryStore
+    let books: [BookRecord]
+
+    @State private var sessions: [ReadingSession] = []
+    @State private var range: Range = .week
+    @State private var selectedDay: Date?
+    @State private var showsTable = false
+    @Environment(\.dismiss) private var dismiss
+
+    enum Range: Int, CaseIterable, Identifiable {
+        case week = 7, month = 30
+        var id: Int { rawValue }
+        var title: String { self == .week ? "7 дней" : "30 дней" }
+    }
+
+    private var now: Date { Date() }
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if sessions.isEmpty {
+                    ContentUnavailableView(
+                        "Статистики пока нет",
+                        systemImage: "chart.bar",
+                        description: Text("Откройте книгу и почитайте — время и страницы начнут считаться сами.")
+                    )
+                } else {
+                    content
+                }
+            }
+            .navigationTitle("Статистика")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Готово") { dismiss() }
+                }
+            }
+        }
+        .task { sessions = await store.readingSessions() }
+    }
+
+    private var content: some View {
+        List {
+            Section {
+                summaryTiles
+                    .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
+            }
+            Section {
+                Picker("Период", selection: $range.animation()) {
+                    ForEach(Range.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                chart
+                    .frame(height: 200)
+                    .padding(.vertical, 6)
+                DisclosureGroup("Показать таблицей", isExpanded: $showsTable) {
+                    ForEach(days.reversed()) { day in
+                        LabeledContent(day.date.formatted(.dateTime.weekday(.wide).day().month())) {
+                            Text(day.seconds > 0 ? ReadingStats.duration(day.seconds) : "—")
+                                .monospacedDigit()
+                        }
+                    }
+                }
+            } header: {
+                Text("Минуты чтения по дням")
+            }
+            Section("Книги") {
+                ForEach(ReadingStats.books(sessions)) { summary in
+                    bookRow(summary)
+                }
+            }
+        }
+    }
+
+    // MARK: - Показатели
+
+    private var days: [ReadingStats.Day] {
+        ReadingStats.days(sessions, count: range.rawValue, now: now)
+    }
+
+    private var summaryTiles: some View {
+        let week = ReadingStats.days(sessions, count: 7, now: now)
+        let today = week.last?.seconds ?? 0
+        let weekTotal = week.reduce(0) { $0 + $1.seconds }
+        let streak = ReadingStats.streak(sessions, now: now)
+        return Grid(horizontalSpacing: 12, verticalSpacing: 12) {
+            GridRow {
+                tile("Сегодня", value: today > 0 ? ReadingStats.duration(today) : "0 мин")
+                tile("За 7 дней", value: ReadingStats.duration(weekTotal))
+            }
+            GridRow {
+                tile("Дней подряд", value: "\(streak)", caption: streak == 0 ? "начните сегодня" : nil)
+                tile("Темп", value: paceText.value, caption: paceText.caption)
+            }
+        }
+    }
+
+    /// Темп в страницах в час при кегле по умолчанию понятнее, чем «знаков
+    /// в секунду», — но страницы плавают с кеглем, поэтому считаем через знаки.
+    private var paceText: (value: String, caption: String?) {
+        guard let pace = ReadingStats.charactersPerSecond(sessions) else {
+            return ("—", "нужно больше чтения")
+        }
+        let perMinute = Int((pace * 60 / 50).rounded()) * 50
+        return ("\(perMinute.formatted())", "знаков в минуту")
+    }
+
+    private func tile(_ label: String, value: String, caption: String? = nil) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(label)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Text(value)
+                .font(.title2.weight(.semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .fixedSize(horizontal: false, vertical: true)
+            if let caption {
+                Text(caption)
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .padding(12)
+        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+        .accessibilityElement(children: .combine)
+    }
+
+    // MARK: - График
+
+    /// Одна серия — одна краска и никакой легенды: название над графиком говорит,
+    /// что это. Столбцы тонкие, скруглены сверху, растут от общей базы.
+    private var chart: some View {
+        let data = days
+        let barWidth: CGFloat = range == .week ? 24 : 7
+        return Chart(data) { day in
+            BarMark(
+                x: .value("День", day.date, unit: .day),
+                y: .value("Минуты", day.seconds / 60),
+                width: .fixed(barWidth)
+            )
+            .foregroundStyle(Color.accentColor.opacity(selectedDay == nil || isSelected(day) ? 1 : 0.35))
+            .clipShape(UnevenRoundedRectangle(topLeadingRadius: 4, topTrailingRadius: 4))
+            .accessibilityLabel(day.date.formatted(.dateTime.weekday(.wide).day().month()))
+            .accessibilityValue(ReadingStats.duration(day.seconds))
+
+            if let selectedDay, Calendar.current.isDate(selectedDay, inSameDayAs: day.date) {
+                RuleMark(x: .value("День", day.date, unit: .day))
+                    .foregroundStyle(Color.secondary.opacity(0.25))
+                    .lineStyle(StrokeStyle(lineWidth: 1))
+                    .annotation(position: .top, spacing: 0, overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
+                        VStack(spacing: 2) {
+                            Text(day.date.formatted(.dateTime.weekday(.abbreviated).day().month()))
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                            Text(day.seconds > 0 ? ReadingStats.duration(day.seconds) : "не читали")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.primary)
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 6))
+                    }
+            }
+        }
+        // Тап закрепляет подсказку дня, повторный — снимает. Жест выбора
+        // с удержанием в списке спорил бы с прокруткой.
+        .chartOverlay { proxy in
+            GeometryReader { geometry in
+                Rectangle()
+                    .fill(.clear)
+                    .contentShape(Rectangle())
+                    .gesture(SpatialTapGesture().onEnded { tap in
+                        guard let plot = proxy.plotFrame else { return }
+                        let x = tap.location.x - geometry[plot].origin.x
+                        guard let date: Date = proxy.value(atX: x) else { return }
+                        let day = Calendar.current.startOfDay(for: date)
+                        withAnimation(.easeOut(duration: 0.15)) {
+                            if let selectedDay, Calendar.current.isDate(selectedDay, inSameDayAs: day) {
+                                self.selectedDay = nil
+                            } else {
+                                self.selectedDay = day
+                            }
+                        }
+                    })
+            }
+        }
+        .chartYAxis {
+            AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { value in
+                AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5))
+                    .foregroundStyle(Color.secondary.opacity(0.25))
+                AxisValueLabel {
+                    if let minutes = value.as(Double.self) {
+                        Text("\(Int(minutes))")
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(Color(.secondaryLabel))
+                    }
+                }
+            }
+        }
+        .chartXAxis {
+            AxisMarks(values: xTicks(data)) { value in
+                // Подписи — цветом текста, не цветом столбцов: `.secondary` внутри
+                // графика берётся от его акцента.
+                AxisValueLabel {
+                    if let date = value.as(Date.self) {
+                        Text(range == .week
+                             ? date.formatted(.dateTime.weekday(.abbreviated))
+                             : date.formatted(.dateTime.day().month(.abbreviated)))
+                            .font(.caption2)
+                            .foregroundStyle(Color(.secondaryLabel))
+                    }
+                }
+            }
+        }
+        .chartYScale(domain: 0...max(yCeiling(data), 5))
+        .accessibilityLabel("Минуты чтения по дням за \(range.title)")
+    }
+
+    /// Неделя — каждый день. Месяц — раз в неделю, с отступом от краёв: подпись
+    /// у самого края обрезалась бы.
+    private func xTicks(_ data: [ReadingStats.Day]) -> [Date] {
+        guard range == .month else { return data.map(\.date) }
+        return stride(from: 3, to: data.count - 3, by: 7).map { data[$0].date }
+    }
+
+    private func isSelected(_ day: ReadingStats.Day) -> Bool {
+        guard let selectedDay else { return false }
+        return Calendar.current.isDate(selectedDay, inSameDayAs: day.date)
+    }
+
+    /// Верх оси — чистое число с запасом над самым долгим днём.
+    private func yCeiling(_ data: [ReadingStats.Day]) -> Double {
+        let top = (data.map(\.seconds).max() ?? 0) / 60
+        let step: Double = top <= 30 ? 10 : (top <= 120 ? 30 : 60)
+        return (top / step).rounded(.up) * step
+    }
+
+    // MARK: - Книги
+
+    private func bookRow(_ summary: ReadingStats.BookSummary) -> some View {
+        let record = books.first { $0.id == summary.bookID }
+        return VStack(alignment: .leading, spacing: 4) {
+            Text(record?.title ?? "Книга удалена")
+                .font(.subheadline.weight(.medium))
+                .lineLimit(2)
+            HStack(spacing: 12) {
+                Label(ReadingStats.duration(summary.seconds), systemImage: "clock")
+                Label("\(summary.pages) стр.", systemImage: "book.pages")
+                if let record {
+                    Label("\(Int(record.progression * 100)) %", systemImage: "chart.bar.fill")
+                }
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .labelStyle(.titleAndIcon)
+            Text("Последний раз — \(summary.lastReadAt.formatted(.relative(presentation: .named)))")
+                .font(.caption2)
+                .foregroundStyle(.tertiary)
+        }
+        .padding(.vertical, 2)
+        .accessibilityElement(children: .combine)
+    }
+}
+#endif

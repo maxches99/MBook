@@ -14,6 +14,7 @@ public struct ReaderScene: View {
     @State private var sliderValue: Double = 0
     @State private var isDraggingSlider = false
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
 
     private let settingsStore: ReaderSettingsStore
 
@@ -75,6 +76,14 @@ public struct ReaderScene: View {
             .preferredColorScheme(model.settings.theme.isDarkContent ? .dark : .light)
         }
         .onChange(of: settingsStore.settings) { _, new in model.settings = new }
+        // Время в фоне — не время чтения.
+        .onChange(of: scenePhase) { _, phase in
+            switch phase {
+            case .active: model.resumeTracking()
+            case .background, .inactive: model.pauseTracking()
+            @unknown default: break
+            }
+        }
         .onChange(of: model.progression) { _, new in
             if !isDraggingSlider { sliderValue = new }
         }
@@ -165,10 +174,17 @@ public struct ReaderScene: View {
         } else if let capsule = activeCapsule {
             capsuleView(capsule)
         } else {
-            Text(model.footerLabel)
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(foreground.opacity(0.45))
-                .lineLimit(1)
+            // Тап по подписи переключает: страница → до конца главы → до конца книги.
+            Button { model.cycleFooterMode() } label: {
+                Text(model.footerText)
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(foreground.opacity(0.45))
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Переключить: номер страницы, время до конца главы или книги")
         }
     }
 
