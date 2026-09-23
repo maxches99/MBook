@@ -13,6 +13,7 @@ public final class EPUBDocument: BookDocument {
 
     private let archive: ZIPArchive
     private let hrefBySpineIndex: [String]
+    private let styleCache = StyleSheetCache()
 
     public init(data: Data) throws {
         let archive = try ZIPArchive(data: data)
@@ -91,7 +92,7 @@ public final class EPUBDocument: BookDocument {
         let raw = try archive.data(for: href)
         let document = XMLReader.parse(String(decoding: raw, as: UTF8.self))
         let body = document.firstDescendant(named: "body") ?? document
-        return XHTMLNodeBuilder.build(body, filePath: href)
+        return XHTMLNodeBuilder.build(body, filePath: href, styles: styleSheet(for: document, filePath: href))
     }
 
     /// «путь#якорь» → глава spine. Ссылка на файл вне spine (оглавление, файл сносок)
@@ -108,7 +109,32 @@ public final class EPUBDocument: BookDocument {
         let parts = id.split(separator: "#", maxSplits: 1)
         guard parts.count == 2, let data = try? archive.data(for: String(parts[0])) else { return nil }
         let document = XMLReader.parse(String(decoding: data, as: UTF8.self))
-        return XHTMLNodeBuilder.footnote(in: document, id: String(parts[1]), filePath: String(parts[0]))
+        return XHTMLNodeBuilder.footnote(in: document, id: String(parts[1]), filePath: String(parts[0]),
+                                         styles: styleSheet(for: document, filePath: String(parts[0])))
+    }
+
+    /// CSS главы: подключённые файлы (разбираются один раз на книгу) и `<style>`
+    /// в самом документе — в порядке появления, как в браузере.
+    private func styleSheet(for document: MarkupElement, filePath: String) -> StyleSheet {
+        guard let head = document.firstDescendant(named: "head") else { return .empty }
+        let directory = (filePath as NSString).deletingLastPathComponent
+        var sheets: [StyleSheet] = []
+        for element in head.elements {
+            switch element.name {
+            case "link":
+                let rel = (element["rel"] ?? "").lowercased()
+                guard rel.contains("stylesheet"), !rel.contains("alternate"), let href = element["href"] else { continue }
+                let path = EPUBPath.resolve(href, relativeTo: directory)
+                sheets.append(styleCache.sheet(for: path) { [archive] in
+                    (try? archive.data(for: path)).map { String(decoding: $0, as: UTF8.self) }
+                })
+            case "style":
+                sheets.append(StyleSheet(css: element.text))
+            default:
+                continue
+            }
+        }
+        return sheets.count == 1 ? sheets[0] : StyleSheet(combining: sheets)
     }
 
     public func resource(_ ref: ResourceRef) async throws -> Data {

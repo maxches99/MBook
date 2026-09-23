@@ -421,9 +421,9 @@ public struct AttributedBuilder {
         return attributes
     }
 
-    fileprivate func paragraphStyle(for context: Context) -> CTParagraphStyle {
+    fileprivate func paragraphStyle(for context: Context, columnWidth: Double) -> CTParagraphStyle {
         let emSize = settings.fontSize * context.fontScale
-        let alignment: CTTextAlignment
+        var alignment: CTTextAlignment
         switch context.alignment {
         case .center: alignment = .center
         case .trailing: alignment = .right
@@ -431,6 +431,10 @@ public struct AttributedBuilder {
         case .justified: alignment = .justified
         case .inherited: alignment = settings.justified ? .justified : .left
         }
+        // В узкой строке (эпиграф с большим отступом из CSS книги) выключка по
+        // формату разгоняет слова вразрядку: меньше 16 кеглей — набираем влево.
+        let measure = columnWidth / emSize - context.marginLeading - context.marginTrailing
+        if alignment == .justified, measure < 16 { alignment = .left }
 
         let headIndent = CGFloat(context.marginLeading * emSize)
         // Буферы живут ровно до конца вызова: CTParagraphStyleCreate копирует значения.
@@ -601,7 +605,7 @@ public struct AttributedBuilder {
             if !input.textOnly {
                 paragraph.addAttribute(
                     NSAttributedString.Key(kCTParagraphStyleAttributeName as String),
-                    value: builder.paragraphStyle(for: context),
+                    value: builder.paragraphStyle(for: context, columnWidth: input.columnWidth),
                     range: NSRange(location: 0, length: paragraph.length)
                 )
             }

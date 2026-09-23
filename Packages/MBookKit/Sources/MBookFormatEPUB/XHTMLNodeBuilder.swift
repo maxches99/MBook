@@ -10,17 +10,27 @@ enum XHTMLNodeBuilder {
         "ul", "ol", "li", "pre", "table", "tr", "figure", "figcaption", "hr", "header", "footer", "main", "nav",
     ]
 
+    /// CSS главы на время разбора. Task-local, а не параметр: иначе его пришлось бы
+    /// протаскивать через каждую функцию разбора ради одного вызова в каждой.
+    @TaskLocal static var styles: StyleSheet = .empty
+
     /// `filePath` — путь главы внутри архива: от него разрешаются ссылки,
     /// в том числе на сноски в этом же файле (`#n1`).
-    static func build(_ body: MarkupElement, filePath: String) -> DocumentNode {
+    static func build(_ body: MarkupElement, filePath: String, styles: StyleSheet = .empty) -> DocumentNode {
         let baseDirectory = (filePath as NSString).deletingLastPathComponent
-        return .block(.section(id: body["id"]), attrs: NodeAttributes(id: body["id"]),
-                      children: blocks(in: body, baseDirectory: baseDirectory, filePath: filePath, depth: 0))
+        return $styles.withValue(styles) {
+            .block(.section(id: body["id"]), attrs: NodeAttributes(id: body["id"]),
+                   children: blocks(in: body, baseDirectory: baseDirectory, filePath: filePath, depth: 0))
+        }
     }
 
     /// Текст сноски по якорю. Якорь бывает на самом блоке (`<aside id>`, `<p id>`)
     /// или на пустом `<a id>` внутри абзаца — тогда берём ближайший блок-предок.
-    static func footnote(in document: MarkupElement, id: String, filePath: String) -> DocumentNode? {
+    static func footnote(in document: MarkupElement, id: String, filePath: String, styles: StyleSheet = .empty) -> DocumentNode? {
+        $styles.withValue(styles) { footnoteContent(in: document, id: id, filePath: filePath) }
+    }
+
+    private static func footnoteContent(in document: MarkupElement, id: String, filePath: String) -> DocumentNode? {
         guard let path = document.path(toElementWithID: id), !path.isEmpty else { return nil }
         let containers: Set<String> = blockTags.union(["aside", "dd", "li", "td", "body"])
         let target = path.reversed().first { element in
@@ -111,9 +121,13 @@ enum XHTMLNodeBuilder {
         let classes = (element["class"] ?? "").lowercased()
         let inlineStyle = Styles.parse(element["style"], align: element["align"])
         let lang = element["lang"]
+        let sheet = styles.resolve(element)
+        // `display: none` — служебное (скрытые оглавления, заглушки); якорь оставляем.
+        if sheet.hidden { return id.map { [.inline(.anchor(id: $0), children: [])] } ?? [] }
 
+        // По тегу → по CSS книги → инлайновый `style`: каждый следующий уточняет.
         func attributes(_ base: ComputedStyle) -> NodeAttributes {
-            NodeAttributes(id: id, style: Styles.merge(base, inlineStyle), lang: lang)
+            NodeAttributes(id: id, style: Styles.merge(Styles.merge(base, sheet.style), inlineStyle), lang: lang)
         }
 
         if isNoteBody(element) { return [] }
@@ -186,7 +200,9 @@ enum XHTMLNodeBuilder {
             if classes.contains("poem") || classes.contains("stanza") { base.marginLeading = 1.5 }
             let children = blocks(in: element, baseDirectory: baseDirectory, filePath: filePath, depth: depth + 1)
             guard !children.isEmpty else { return [] }
-            if id != nil || base.marginLeading != 0 {
+            // Контейнер со своим оформлением (`div.epigraph`, `div.title4`) — секция:
+            // курсив, выключка и кегль наследуются вложенными абзацами.
+            if id != nil || base.marginLeading != 0 || sheet.style != nil || inlineStyle != nil {
                 return [.block(.section(id: id), attrs: attributes(base), children: children)]
             }
             return children
@@ -203,8 +219,15 @@ enum XHTMLNodeBuilder {
     }
 
     private static func inline(_ element: MarkupElement, baseDirectory: String, filePath: String) -> [DocumentNode] {
+        let sheet = styles.resolve(element)
+        if sheet.hidden { return element["id"].map { [.inline(.anchor(id: $0), children: [])] } ?? [] }
         // Якорь на инлайне (`<a id>`, `<span id>`) — частая цель ссылок и оглавления.
-        let nodes = inlineContent(element, baseDirectory: baseDirectory, filePath: filePath)
+        var nodes = inlineContent(element, baseDirectory: baseDirectory, filePath: filePath)
+        // Calibre и конвертеры размечают курсив и жирный классами: `<span class="calibre3">`.
+        if let style = sheet.style {
+            if style.italic { nodes = [.inline(.emphasis, children: nodes)] }
+            if style.weight == .bold { nodes = [.inline(.strong, children: nodes)] }
+        }
         guard let id = element["id"], !id.isEmpty else { return nodes }
         return [.inline(.anchor(id: id), children: [])] + nodes
     }
@@ -314,13 +337,29 @@ enum Styles {
             case "text-indent":
                 style.firstLineIndent = length(parts[1])
             case "margin-left":
-                style.marginLeading = length(parts[1]) ?? 0
+                style.marginLeading = sideMargin(parts[1])
             case "margin-right":
-                style.marginTrailing = length(parts[1]) ?? 0
+                style.marginTrailing = sideMargin(parts[1])
             case "margin-top":
-                style.spaceBefore = length(parts[1]) ?? 0
+                style.spaceBefore = verticalMargin(parts[1])
             case "margin-bottom":
-                style.spaceAfter = length(parts[1]) ?? 0
+                style.spaceAfter = verticalMargin(parts[1])
+            case "margin":
+                // 1–4 значения: верх, право, низ, лево — как в CSS.
+                let values = parts[1].split(whereSeparator: \.isWhitespace).map(String.init)
+                guard !values.isEmpty else { break }
+                let top = values[0]
+                let right = values.count > 1 ? values[1] : top
+                let bottom = values.count > 2 ? values[2] : top
+                let left = values.count > 3 ? values[3] : right
+                style.spaceBefore = verticalMargin(top)
+                style.marginTrailing = sideMargin(right)
+                style.spaceAfter = verticalMargin(bottom)
+                style.marginLeading = sideMargin(left)
+            case "font-size":
+                if let scale = fontScale(parts[1]) { style.fontScale = scale }
+            case "page-break-after", "break-after":
+                if parts[1] == "avoid" { style.keepWithNext = true }
             default:
                 touched = touched || false
             }
@@ -350,7 +389,46 @@ enum Styles {
         if override.marginTrailing != 0 { result.marginTrailing = override.marginTrailing }
         if override.spaceBefore != 0 { result.spaceBefore = override.spaceBefore }
         if override.spaceAfter != 0 { result.spaceAfter = override.spaceAfter }
+        if override.fontScale != 1 { result.fontScale = override.fontScale }
+        if override.keepWithNext { result.keepWithNext = true }
+        if override.monospaced { result.monospaced = true }
         return result
+    }
+
+    /// Боковой отступ из CSS книги. Проценты — от ширины колонки (около 25 em),
+    /// и не больше 6 em: `margin-left: 30%` у эпиграфа не должен съедать колонку.
+    private static func sideMargin(_ value: String) -> Double {
+        let em: Double
+        if value.hasSuffix("%") {
+            em = (Double(value.dropLast().trimmed) ?? 0) / 100 * 25
+        } else {
+            em = length(value) ?? 0
+        }
+        return min(max(em, 0), 6)
+    }
+
+    /// Интервал до и после блока — не больше 3 строк, иначе страница пустеет.
+    private static func verticalMargin(_ value: String) -> Double {
+        guard !value.hasSuffix("%") else { return 0 }
+        return min(max(length(value) ?? 0, 0), 3)
+    }
+
+    /// Кегль относительно основного: em, проценты, ключевые слова. Крайности
+    /// обрезаются — читатель выбрал свой размер, книга может его лишь оттенить.
+    private static func fontScale(_ value: String) -> Double? {
+        let keywords: [String: Double] = [
+            "xx-small": 0.7, "x-small": 0.8, "small": 0.9, "smaller": 0.85, "medium": 1,
+            "large": 1.15, "larger": 1.15, "x-large": 1.35, "xx-large": 1.6,
+        ]
+        let scale: Double?
+        if let keyword = keywords[value] {
+            scale = keyword
+        } else if value.hasSuffix("pt") {
+            scale = Double(value.dropLast(2).trimmed).map { $0 / 12 }
+        } else {
+            scale = length(value)
+        }
+        return scale.map { min(max($0, 0.7), 1.8) }
     }
 
     /// em, rem и проценты — в em; пиксели приводим к em грубо, по 16 px.
