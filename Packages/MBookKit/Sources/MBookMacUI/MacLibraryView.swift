@@ -94,6 +94,7 @@ public struct MacLibraryView: View {
     @State private var isImporterPresented = false
     @State private var selection: Set<UUID> = []
     @State private var newCollection: String?
+    @State private var showsLinkImport = false
     @Environment(\.openWindow) private var openWindow
     private let sampleBookURL: URL?
     private let downloads: DownloadCenter?
@@ -169,6 +170,11 @@ public struct MacLibraryView: View {
                 .help("Порядок")
             }
             ToolbarItem {
+                Button { showsLinkImport = true } label: { Label("По ссылке", systemImage: "link") }
+                    .keyboardShortcut("l", modifiers: .command)
+                    .help("Книга по ссылке (⌘L)")
+            }
+            ToolbarItem {
                 Button { isImporterPresented = true } label: { Label("Добавить книги", systemImage: "plus") }
                     .keyboardShortcut("o", modifiers: .command)
                     .help("Добавить книги")
@@ -194,6 +200,9 @@ public struct MacLibraryView: View {
                 newCollection = nil
                 Task { await model.createCollection(name) }
             }
+        }
+        .sheet(isPresented: $showsLinkImport) {
+            LinkImportView(store: model.store) { Task { await model.refresh() } }
         }
         .task { await model.refresh() }
         // Окно книги могло сдвинуть прогресс — полка обновляется, когда к ней вернулись.

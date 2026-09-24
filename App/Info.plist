@@ -61,6 +61,18 @@
         <string>UIInterfaceOrientationLandscapeLeft</string>
         <string>UIInterfaceOrientationLandscapeRight</string>
     </array>
+    <!-- mbook://import?url=… — книга по ссылке из Команд и закладок. -->
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleURLName</key>
+            <string>com.maxchesnikov.mbook</string>
+            <key>CFBundleURLSchemes</key>
+            <array>
+                <string>mbook</string>
+            </array>
+        </dict>
+    </array>
     <key>UTExportedTypeDeclarations</key>
     <array>
         <dict>

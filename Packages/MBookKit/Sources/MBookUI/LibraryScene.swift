@@ -16,6 +16,9 @@ public struct LibraryScene: View {
     @State private var showsStats = false
     @State private var showsCatalogs = false
     @State private var showsSettings = false
+    /// Книга по ссылке: что вставить в поле и качать ли сразу.
+    @State private var linkImport: LinkRequest?
+    @Environment(\.scenePhase) private var scenePhase
     @State private var section: Section? = .shelf
     /// Карточка книги, подтверждение удаления, имя новой коллекции.
     @State private var details: BookRef?
@@ -37,6 +40,12 @@ public struct LibraryScene: View {
     private let sync: SyncController?
 
     struct BookRef: Identifiable { let id: UUID }
+
+    struct LinkRequest: Identifiable {
+        let id = UUID()
+        var text = ""
+        var autoStart = false
+    }
 
     /// Новая коллекция — пустая или сразу с книгой, из меню которой её создали.
     struct NewCollection { var name = ""; var book: BookRecord? }
@@ -115,6 +124,14 @@ public struct LibraryScene: View {
             StatsView(store: model.store, books: model.books)
         }
         .sheet(isPresented: $showsSettings) { AppSettingsView(sync: sync) }
+        .sheet(item: $linkImport) { request in
+            LinkImportView(store: model.store, text: request.text, autoStart: request.autoStart) {
+                Task { await model.refresh() }
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await takeInbox() } }
+        }
         // Синхронизация сдвинула место или принесла цитаты — прогресс на обложках.
         .onReceive(NotificationCenter.default.publisher(for: .syncDidUpdateBook)) { _ in
             Task { await model.refresh() }
@@ -176,6 +193,7 @@ public struct LibraryScene: View {
         }
         .task {
             await model.refresh()
+            await takeInbox()
             if let query = Benchmark.bookQuery,
                let record = model.books.first(where: { $0.title.localizedCaseInsensitiveContains(query) }) {
                 open(record)
@@ -187,6 +205,13 @@ public struct LibraryScene: View {
         // Книга из каталога легла на полку — в любом окне, даже скачанная в фоне.
         .onChange(of: downloads.importedCount) { Task { await model.refresh() } }
         .onOpenURL { url in
+            // mbook://import?url=… — из Команд и закладок Safari.
+            if url.scheme == "mbook" {
+                let target = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                    .queryItems?.first { $0.name == "url" }?.value ?? ""
+                linkImport = LinkRequest(text: target, autoStart: !target.isEmpty)
+                return
+            }
             // «Открыть в…» из «Файлов» и других приложений.
             Task { await model.importBooks(at: [url]) }
         }
@@ -392,9 +417,45 @@ public struct LibraryScene: View {
     }
 
     private var addButton: some View {
-        Button { isImporterPresented = true } label: { Image(systemName: "plus") }
-            .accessibilityLabel("Добавить книгу")
-            .keyboardShortcut("o", modifiers: .command)
+        Menu {
+            Button("Из файлов", systemImage: "folder") { isImporterPresented = true }
+                .keyboardShortcut("o", modifiers: .command)
+            Button("По ссылке…", systemImage: "link") { linkImport = LinkRequest() }
+                .keyboardShortcut("l", modifiers: .command)
+        } label: {
+            Image(systemName: "plus")
+        }
+        .accessibilityLabel("Добавить книгу")
+    }
+
+    /// Входящие расширения «Поделиться»: файлы — на полку, ссылки — скачать;
+    /// если на странице несколько книг — спросить, какую.
+    private func takeInbox() async {
+        // Идёт другой импорт — входящие подождут следующего раза: иначе файл
+        // удалился бы из входящих, не попав на полку.
+        guard !model.isBusy else { return }
+        let items = SharedInbox.pending()
+        let files = items.compactMap { item -> URL? in if case .file(let url) = item { return url } else { return nil } }
+        if !files.isEmpty {
+            await model.importBooks(at: files)
+            for item in items { if case .file = item { SharedInbox.remove(item) } }
+        }
+        for item in items {
+            guard case .link(let url) = item else { continue }
+            SharedInbox.remove(item)
+            do {
+                switch try await LinkImporter().resolve(url) {
+                case .file(let file):
+                    await model.importBooks(at: [file])
+                    try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
+                case .choices:
+                    linkImport = LinkRequest(text: url.absoluteString, autoStart: true)
+                    return
+                }
+            } catch {
+                model.errorMessage = "\(url.host() ?? url.absoluteString): \(error.localizedDescription)"
+            }
+        }
     }
 
     private func catalogsView(embedded: Bool) -> some View {

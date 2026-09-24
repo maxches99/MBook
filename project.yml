@@ -37,6 +37,27 @@ targets:
         INFOPLIST_FILE: App/Info.plist
         TARGETED_DEVICE_FAMILY: "1,2"
         GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_ENTITLEMENTS: App/MBook.entitlements
+    dependencies:
+      - package: MBookKit
+        product: MBookKit
+      - target: MBookShare
+
+  # «Поделиться → MBook»: ссылка или файл книги во входящие App Group.
+  MBookShare:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: ShareExtension
+        excludes:
+          - "*.entitlements"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.maxchesnikov.mbook.share
+        INFOPLIST_FILE: ShareExtension/Info.plist
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_ENTITLEMENTS: ShareExtension/MBookShare.entitlements
     dependencies:
       - package: MBookKit
         product: MBookKit
