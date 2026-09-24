@@ -141,7 +141,7 @@ public final class ReaderViewModel {
     private var relayoutDepth = 0
 
     private let document: any BookDocument
-    private let store: LibraryStore
+    public let store: LibraryStore
     private let service: TypesetService
     private var columnSize: CGSize
     /// Колонок на экране: 2 — разворот на iPad в альбомной ориентации.

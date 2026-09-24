@@ -19,6 +19,7 @@ public struct AppSettingsView: View {
     public var body: some View {
         NavigationStack {
             Form {
+                ReadingGoalSection()
                 if let sync { SyncSettingsSection(sync: sync) }
                 if let updates { UpdatesSettingsSection(updates: updates) }
                 if let export { ExportSettingsSection(export: export) }
@@ -31,6 +32,35 @@ public struct AppSettingsView: View {
                     ToolbarItem(placement: .confirmationAction) { Button("Готово") { dismiss() } }
                 }
             }
+        }
+    }
+}
+
+/// Цель на день и Live Activity.
+struct ReadingGoalSection: View {
+    @State private var goal = WidgetPublisher.goalMinutes
+    #if os(iOS)
+    @State private var liveActivity = ReadingActivityController.isEnabled
+    #endif
+
+    var body: some View {
+        Section {
+            Stepper(value: $goal, in: 5...180, step: 5) {
+                LabeledContent("Цель на день", value: "\(goal) мин")
+            }
+            .onChange(of: goal) { _, value in WidgetPublisher.goalMinutes = value }
+            #if os(iOS)
+            Toggle("Live Activity при чтении", isOn: $liveActivity)
+                .onChange(of: liveActivity) { _, value in ReadingActivityController.isEnabled = value }
+            #endif
+        } header: {
+            Text("Чтение")
+        } footer: {
+            #if os(iOS)
+            Text("Цель видна в виджете «Продолжить чтение». Live Activity показывает книгу и время до конца главы на экране блокировки, пока книга открыта.")
+            #else
+            Text("Цель видна в статистике и виджетах iPhone.")
+            #endif
         }
     }
 }

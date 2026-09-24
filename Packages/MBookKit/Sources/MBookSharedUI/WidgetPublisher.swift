@@ -1,0 +1,54 @@
+import Foundation
+import ImageIO
+import MBookLibrary
+import UniformTypeIdentifiers
+#if canImport(WidgetKit)
+import WidgetKit
+#endif
+
+/// Приложение → виджеты: собрать снимок, положить обложку, попросить систему
+/// перерисовать. Зовётся, когда сдвинули место, закрыли книгу, ушли с экрана.
+@MainActor
+public enum WidgetPublisher {
+    public static var goalMinutes: Int {
+        get { UserDefaults.standard.object(forKey: "goal.minutes") as? Int ?? 20 }
+        set { UserDefaults.standard.set(newValue, forKey: "goal.minutes") }
+    }
+
+    public static func publish(_ store: LibraryStore) async {
+        guard let directory = WidgetSnapshot.directory else { return }
+        let books = await store.books()
+        let sessions = await store.readingSessions()
+        var highlights: [UUID: [Highlight]] = [:]
+        for book in books {
+            let list = await store.annotations(for: book.id).highlights
+            if !list.isEmpty { highlights[book.id] = list }
+        }
+        let snapshot = WidgetSnapshot.make(books: books, sessions: sessions, highlights: highlights, goalMinutes: goalMinutes)
+        if let current = snapshot.current, let file = current.coverFile,
+           !FileManager.default.fileExists(atPath: directory.appendingPathComponent(file).path),
+           let record = books.first(where: { $0.id == current.id }), let data = await store.coverData(for: record) {
+            try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try? thumbnail(data)?.write(to: directory.appendingPathComponent(file))
+        }
+        guard (try? snapshot.save(to: directory)) == true else { return }
+        #if canImport(WidgetKit)
+        WidgetCenter.shared.reloadAllTimelines()
+        #endif
+    }
+
+    /// Виджету хватает обложки в 400 точек: больше — лишняя память у расширения.
+    static func thumbnail(_ data: Data) -> Data? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: 400,
+        ]
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        let output = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(output, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.8] as CFDictionary)
+        return CGImageDestinationFinalize(destination) ? output as Data : nil
+    }
+}

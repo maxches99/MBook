@@ -28,6 +28,7 @@ public struct ReaderScene: View {
     private let onOpenBook: ((BookRecord) -> Void)?
     @State private var nextInSeries: BookRecord?
     @Environment(ExportController.self) private var export: ExportController?
+    @State private var activity = ReadingActivityController()
 
     public init(
         record: BookRecord,
@@ -139,6 +140,12 @@ public struct ReaderScene: View {
         }
         .onChange(of: settingsStore.effective) { _, new in model.settings = new }
         .onAppear { settingsStore.startClock() }
+        .onChange(of: model.chapter == nil) { _, missing in
+            guard !missing else { return }
+            activity.start(bookID: model.record.id, title: model.title, author: model.record.authorLine, state: activityState)
+        }
+        .onChange(of: model.position) { activity.update(activityState) }
+        .onChange(of: readAloud.isActive) { activity.update(activityState, force: true) }
         .onDisappear { settingsStore.stopClock() }
         // Время в фоне — не время чтения.
         .onChange(of: scenePhase) { _, phase in
@@ -165,6 +172,9 @@ public struct ReaderScene: View {
             readAloud.stop()
             model.close()
             if let export { Task { await export.autoExport(await model.notesDocument()) } }
+            activity.end()
+            let store = model.store
+            Task { await WidgetPublisher.publish(store) }
             Task { await model.saveNow() }
         }
     }
@@ -313,6 +323,14 @@ public struct ReaderScene: View {
                 .hoverEffect(.highlight)
         }
         .accessibilityLabel(label)
+    }
+
+    private var activityState: ReadingActivityAttributes.ContentState {
+        .init(
+            chapter: model.chapterTitle, progression: model.progression,
+            minutesLeftInChapter: model.chapterTimeLeft.map { max(1, Int(($0 / 60).rounded())) },
+            isSpeaking: readAloud.isActive
+        )
     }
 
     // MARK: - Плашки

@@ -42,6 +42,28 @@ targets:
       - package: MBookKit
         product: MBookKit
       - target: MBookShare
+      - target: MBookWidgets
+
+  # Виджеты «Продолжить чтение», «Цитата дня» и Live Activity «Читаю».
+  MBookWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: WidgetExtension
+        excludes:
+          - "*.entitlements"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.maxchesnikov.mbook.widgets
+        INFOPLIST_FILE: WidgetExtension/Info.plist
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_ENTITLEMENTS: WidgetExtension/MBookWidgets.entitlements
+    dependencies:
+      - package: MBookKit
+        product: MBookKit
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
 
   # «Поделиться → MBook»: ссылка или файл книги во входящие App Group.
   MBookShare:

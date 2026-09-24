@@ -135,6 +135,7 @@ public struct LibraryScene: View {
                 Task { await takeInbox() }
                 updates?.checkIfDue()
             }
+            if phase == .background { Task { await WidgetPublisher.publish(model.store) } }
         }
         // Синхронизация сдвинула место или принесла цитаты — прогресс на обложках.
         .onReceive(NotificationCenter.default.publisher(for: .syncDidUpdateBook)) { _ in
@@ -198,6 +199,7 @@ public struct LibraryScene: View {
         .task {
             await model.refresh()
             await takeInbox()
+            await WidgetPublisher.publish(model.store)
             if let query = Benchmark.bookQuery,
                let record = model.books.first(where: { $0.title.localizedCaseInsensitiveContains(query) }) {
                 open(record)
@@ -210,6 +212,16 @@ public struct LibraryScene: View {
         .onChange(of: downloads.importedCount) { Task { await model.refresh() } }
         .onOpenURL { url in
             // mbook://import?url=… — из Команд и закладок Safari.
+            // mbook://open?book=… — из виджета и Live Activity.
+            if url.scheme == "mbook", url.host() == "open" {
+                let id = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                    .queryItems?.first { $0.name == "book" }?.value.flatMap(UUID.init)
+                if let id, opening?.record.id != id, let record = model.books.first(where: { $0.id == id }) {
+                    opening = nil
+                    open(record)
+                }
+                return
+            }
             if url.scheme == "mbook" {
                 let target = URLComponents(url: url, resolvingAgainstBaseURL: false)?
                     .queryItems?.first { $0.name == "url" }?.value ?? ""
