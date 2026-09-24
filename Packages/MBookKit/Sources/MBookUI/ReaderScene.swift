@@ -35,7 +35,7 @@ public struct ReaderScene: View {
     ) {
         self.settingsStore = settingsStore
         self.onClose = onClose
-        let model = ReaderViewModel(record: record, document: document, store: store, settings: settingsStore.settings)
+        let model = ReaderViewModel(record: record, document: document, store: store, settings: settingsStore.effective)
         _model = State(wrappedValue: model)
         _readAloud = State(wrappedValue: ReadAloudController(model: model))
     }
@@ -53,6 +53,11 @@ public struct ReaderScene: View {
                 onClose: close
             )
             .ignoresSafeArea()
+
+            // Тёплый оттенок ночью — умножением: белое желтеет, чёрное остаётся чёрным.
+            if model.settings.warmth > 0 {
+                WarmthOverlay(warmth: model.settings.warmth).ignoresSafeArea()
+            }
 
             // Приглушение — поверх страницы, но под панелями: кнопки остаются видны.
             if model.settings.dimming > 0 {
@@ -110,7 +115,9 @@ public struct ReaderScene: View {
             .preferredColorScheme(model.settings.theme.isDarkContent ? .dark : .light)
         }
         .modifier(TranslationSheet(text: $translation))
-        .onChange(of: settingsStore.settings) { _, new in model.settings = new }
+        .onChange(of: settingsStore.effective) { _, new in model.settings = new }
+        .onAppear { settingsStore.startClock() }
+        .onDisappear { settingsStore.stopClock() }
         // Время в фоне — не время чтения.
         .onChange(of: scenePhase) { _, phase in
             switch phase {
@@ -514,8 +521,10 @@ struct TypographyView: View {
 
                 ParagraphSettingsSection(settings: $settings)
 
+                ThemeScheduleSection(settings: $settings)
+
                 Section {
-                    Picker("Тема", selection: $settings.theme) {
+                    Picker(settings.autoTheme == .off ? "Тема" : "Днём", selection: $settings.theme) {
                         ForEach(ReaderTheme.allCases, id: \.self) { Text($0.title).tag($0) }
                     }
                     .pickerStyle(.segmented)

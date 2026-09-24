@@ -77,6 +77,23 @@ public enum PageTransition: String, Sendable, Codable, CaseIterable {
     }
 }
 
+/// Когда включать ночную тему.
+public enum AutoTheme: String, Sendable, Codable, CaseIterable {
+    case off
+    /// Вместе с тёмным оформлением системы — а его система умеет включать по закату.
+    case system
+    /// По своему расписанию: с вечера до утра.
+    case schedule
+
+    public var title: String {
+        switch self {
+        case .off: "Выключена"
+        case .system: "Как в системе"
+        case .schedule: "По расписанию"
+        }
+    }
+}
+
 /// Что делают тапы по краям страницы.
 public enum TapZones: String, Sendable, Codable, CaseIterable {
     /// Слева — назад, справа — вперёд. Как в бумажной книге.
@@ -122,6 +139,15 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
     /// Висячая пунктуация: кавычки в начале строки и точки, запятые, дефисы в конце
     /// выносятся за край колонки — край текста выглядит ровным, как в хорошем наборе.
     public var hangingPunctuation: Bool
+    /// Автосмена темы: днём — `theme`, ночью — `nightTheme`.
+    public var autoTheme: AutoTheme
+    public var nightTheme: ReaderTheme
+    /// Ночь по расписанию: минуты от полуночи, начало и конец.
+    public var nightStart: Int
+    public var nightEnd: Int
+    /// Тёплый оттенок страницы ночью (0 — нет, 1 — самый тёплый), как Night Shift,
+    /// но только для книги. При выключенной автосмене — всегда.
+    public var warmth: Double
 
     public init(
         fontFamily: String = "Georgia",
@@ -140,7 +166,12 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
         dimming: Double = 0,
         paragraphIndent: Double? = nil,
         paragraphSpacing: Double = 0,
-        hangingPunctuation: Bool = true
+        hangingPunctuation: Bool = true,
+        autoTheme: AutoTheme = .off,
+        nightTheme: ReaderTheme = .black,
+        nightStart: Int = 22 * 60,
+        nightEnd: Int = 7 * 60,
+        warmth: Double = 0
     ) {
         self.fontFamily = fontFamily
         self.fontSize = fontSize
@@ -159,6 +190,37 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
         self.paragraphIndent = paragraphIndent
         self.paragraphSpacing = paragraphSpacing
         self.hangingPunctuation = hangingPunctuation
+        self.autoTheme = autoTheme
+        self.nightTheme = nightTheme
+        self.nightStart = nightStart
+        self.nightEnd = nightEnd
+        self.warmth = warmth
+    }
+
+    /// Ночь ли сейчас — по выбранному способу автосмены.
+    public func isNight(systemIsDark: Bool, now: Date, calendar: Calendar = .current) -> Bool {
+        switch autoTheme {
+        case .off: return false
+        case .system: return systemIsDark
+        case .schedule:
+            let parts = calendar.dateComponents([.hour, .minute], from: now)
+            let minute = (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
+            // Ночь через полночь (22:00–7:00) и в пределах суток (1:00–5:00).
+            return nightStart > nightEnd
+                ? (minute >= nightStart || minute < nightEnd)
+                : (minute >= nightStart && minute < nightEnd)
+        }
+    }
+
+    /// Настройки, какими их видит страница сейчас: тема по времени суток и
+    /// тёплый оттенок только ночью. Разбивку на страницы это не меняет.
+    public func resolved(systemIsDark: Bool, now: Date = Date(), calendar: Calendar = .current) -> ReaderSettings {
+        guard autoTheme != .off else { return self }
+        var copy = self
+        let night = isNight(systemIsDark: systemIsDark, now: now, calendar: calendar)
+        if night { copy.theme = nightTheme }
+        if !night { copy.warmth = 0 }
+        return copy
     }
 
     /// Поля, которые решают, как текст ляжет на страницы. Тема, листание и зоны
@@ -194,6 +256,7 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
         case justified, hyphenation, respectBookStyles, theme, transition
         case tapZones, swipeToTurn, transitionDuration, dimming
         case paragraphIndent, paragraphSpacing, hangingPunctuation
+        case autoTheme, nightTheme, nightStart, nightEnd, warmth
     }
 
     public init(from decoder: Decoder) throws {
@@ -216,6 +279,11 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
         paragraphIndent = try c.decodeIfPresent(Double.self, forKey: .paragraphIndent)
         paragraphSpacing = try c.decodeIfPresent(Double.self, forKey: .paragraphSpacing) ?? defaults.paragraphSpacing
         hangingPunctuation = try c.decodeIfPresent(Bool.self, forKey: .hangingPunctuation) ?? defaults.hangingPunctuation
+        autoTheme = (try? c.decodeIfPresent(AutoTheme.self, forKey: .autoTheme)) ?? defaults.autoTheme
+        nightTheme = (try? c.decodeIfPresent(ReaderTheme.self, forKey: .nightTheme)) ?? defaults.nightTheme
+        nightStart = try c.decodeIfPresent(Int.self, forKey: .nightStart) ?? defaults.nightStart
+        nightEnd = try c.decodeIfPresent(Int.self, forKey: .nightEnd) ?? defaults.nightEnd
+        warmth = min(max(try c.decodeIfPresent(Double.self, forKey: .warmth) ?? defaults.warmth, 0), 1)
     }
 
     /// Версия вёрстки: меняется вместе с парсерами и сборкой строки — всё, что

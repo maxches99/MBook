@@ -3,6 +3,7 @@ import AppKit
 import MBookDomain
 import MBookLibrary
 import MBookReader
+import MBookSharedUI
 import MBookSpeech
 import MBookTypeset
 import SwiftUI
@@ -22,7 +23,7 @@ public struct MacReaderView: View {
     enum SidebarTab: Hashable { case contents, bookmarks, search }
 
     public init(record: BookRecord, document: any BookDocument, store: LibraryStore, settingsStore: ReaderSettingsStore) {
-        let model = ReaderViewModel(record: record, document: document, store: store, settings: settingsStore.settings)
+        let model = ReaderViewModel(record: record, document: document, store: store, settings: settingsStore.effective)
         _model = State(wrappedValue: model)
         _readAloud = State(wrappedValue: ReadAloudController(model: model))
         self.settingsStore = settingsStore
@@ -38,7 +39,8 @@ public struct MacReaderView: View {
         .navigationTitle(model.title)
         .navigationSubtitle(model.chapterTitle)
         .toolbar { toolbar }
-        .onChange(of: settingsStore.settings) { _, new in model.settings = new }
+        .onChange(of: settingsStore.effective) { _, new in model.settings = new }
+        .onAppear { settingsStore.startClock() }
         .onChange(of: model.position) { _, position in readAloud.positionChanged(to: position) }
         .sheet(item: $noteTarget) { highlight in noteEditor(highlight) }
         .onDisappear {
@@ -53,15 +55,11 @@ public struct MacReaderView: View {
     private var page: some View {
         GeometryReader { proxy in
             VStack(spacing: 0) {
-                MacPageRepresentable(
-                    content: content(for: proxy.size), onClick: handle, onTurn: turn,
-                    onSelect: { range, rect, view in showSelectionBar(range: range, rect: rect, in: view) },
-                    onMenu: { range, point, view in contextMenu(selection: range, at: point, in: view) },
-                    normalizeSelection: { [model] range in model.normalizedSelection(range, within: nil) }
-                )
+                pageView(proxy.size)
                 footer
             }
             .background(Color(cgColor: model.settings.theme.background))
+            .overlay { if model.settings.warmth > 0 { WarmthOverlay(warmth: model.settings.warmth) } }
             .task(id: proxy.size) {
                 viewSize = proxy.size
                 let layout = pageLayout(for: proxy.size)
@@ -74,6 +72,15 @@ public struct MacReaderView: View {
                 ContentUnavailableView("Не открывается", systemImage: "exclamationmark.triangle", description: Text(message))
             }
         }
+    }
+
+    private func pageView(_ size: CGSize) -> some View {
+                MacPageRepresentable(
+                    content: content(for: size), onClick: handle, onTurn: turn,
+                    onSelect: { range, rect, view in showSelectionBar(range: range, rect: rect, in: view) },
+                    onMenu: { range, point, view in contextMenu(selection: range, at: point, in: view) },
+                    normalizeSelection: { [model] range in model.normalizedSelection(range, within: nil) }
+                )
     }
 
     private var footer: some View {
