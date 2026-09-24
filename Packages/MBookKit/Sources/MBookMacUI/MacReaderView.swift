@@ -141,6 +141,7 @@ public struct MacReaderView: View {
             }
             Button { readAloud.skip(forward: true) } label: { Image(systemName: "forward.fill") }
             Button(readAloud.rate.formatted() + "×") { readAloud.cycleRate() }.monospacedDigit()
+            SleepTimerMenu(readAloud: readAloud).menuStyle(.borderlessButton).fixedSize()
             Button { readAloud.stop() } label: { Image(systemName: "xmark") }
         }
         .buttonStyle(.borderless)

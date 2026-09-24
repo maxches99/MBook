@@ -18,6 +18,32 @@ public final class ReadAloudController {
 
     public static let rates: [Double] = [0.75, 1, 1.25, 1.5, 2]
 
+    /// Таймер сна: остановиться через время или в конце главы.
+    public enum SleepTimer: Equatable, Sendable {
+        case minutes(Int)
+        case endOfChapter
+    }
+
+    public private(set) var sleepTimer: SleepTimer?
+    /// Когда остановимся по таймеру — для обратного отсчёта в плашке.
+    public private(set) var sleepDeadline: Date?
+    @ObservationIgnored private var sleepTask: Task<Void, Never>?
+
+    public func setSleepTimer(_ timer: SleepTimer?) {
+        sleepTask?.cancel()
+        sleepTask = nil
+        sleepTimer = timer
+        sleepDeadline = nil
+        guard case .minutes(let minutes)? = timer else { return }
+        let deadline = Date().addingTimeInterval(TimeInterval(minutes * 60))
+        sleepDeadline = deadline
+        sleepTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(Double(minutes * 60)))
+            guard !Task.isCancelled else { return }
+            self?.stop()
+        }
+    }
+
     @ObservationIgnored private let speaker = Speaker()
     @ObservationIgnored private weak var model: ReaderViewModel?
     /// Куда читалка пришла сама. Любая другая позиция — читатель перелистнул
@@ -56,6 +82,10 @@ public final class ReadAloudController {
     }
 
     public func stop() {
+        sleepTask?.cancel()
+        sleepTask = nil
+        sleepTimer = nil
+        sleepDeadline = nil
         speaker.stop()
         model?.speechRange = nil
         expectedPosition = nil
@@ -116,6 +146,11 @@ public final class ReadAloudController {
     /// Глава дочитана — открываем следующую и читаем с начала. Книга кончилась — стоп.
     private func chapterFinished() {
         guard let model else { return }
+        // «До конца главы» — глава кончилась: спокойной ночи.
+        if sleepTimer == .endOfChapter {
+            stop()
+            return
+        }
         let spine = model.position.spineIndex
         turning = true
         Task {

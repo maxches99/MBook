@@ -142,6 +142,11 @@ public struct ReaderScene: View {
         .onAppear { settingsStore.startClock() }
         .onChange(of: model.chapter == nil) { _, missing in
             guard !missing else { return }
+            // «Читай вслух» из Команд — начать сразу, с таймером сна, если просили.
+            if let minutes = IntentRouter.shared.takeReadAloud() {
+                readAloud.start()
+                if minutes > 0 { readAloud.setSleepTimer(.minutes(minutes)) }
+            }
             activity.start(bookID: model.record.id, title: model.title, author: model.record.authorLine, state: activityState)
         }
         .onChange(of: model.position) { activity.update(activityState) }
@@ -380,6 +385,8 @@ public struct ReaderScene: View {
             }
             .accessibilityLabel("Скорость чтения")
             .accessibilityValue(readAloud.rate.formatted() + " от обычной")
+
+            SleepTimerMenu(readAloud: readAloud)
 
             Divider().frame(height: 14)
 

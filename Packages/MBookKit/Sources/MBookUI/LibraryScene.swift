@@ -137,6 +137,10 @@ public struct LibraryScene: View {
             }
             if phase == .background { Task { await WidgetPublisher.publish(model.store) } }
         }
+        // Команда «Открыть книгу» или «Читать вслух» пришла, когда полка уже на экране.
+        .onChange(of: IntentRouter.shared.openBook) { _, id in
+            if id != nil { Task { await model.refresh(); takeIntent() } }
+        }
         // Синхронизация сдвинула место или принесла цитаты — прогресс на обложках.
         .onReceive(NotificationCenter.default.publisher(for: .syncDidUpdateBook)) { _ in
             Task { await model.refresh() }
@@ -199,6 +203,7 @@ public struct LibraryScene: View {
         .task {
             await model.refresh()
             await takeInbox()
+            takeIntent()
             await WidgetPublisher.publish(model.store)
             if let query = Benchmark.bookQuery,
                let record = model.books.first(where: { $0.title.localizedCaseInsensitiveContains(query) }) {
@@ -210,27 +215,7 @@ public struct LibraryScene: View {
         }
         // Книга из каталога легла на полку — в любом окне, даже скачанная в фоне.
         .onChange(of: downloads.importedCount) { Task { await model.refresh() } }
-        .onOpenURL { url in
-            // mbook://import?url=… — из Команд и закладок Safari.
-            // mbook://open?book=… — из виджета и Live Activity.
-            if url.scheme == "mbook", url.host() == "open" {
-                let id = URLComponents(url: url, resolvingAgainstBaseURL: false)?
-                    .queryItems?.first { $0.name == "book" }?.value.flatMap(UUID.init)
-                if let id, opening?.record.id != id, let record = model.books.first(where: { $0.id == id }) {
-                    opening = nil
-                    open(record)
-                }
-                return
-            }
-            if url.scheme == "mbook" {
-                let target = URLComponents(url: url, resolvingAgainstBaseURL: false)?
-                    .queryItems?.first { $0.name == "url" }?.value ?? ""
-                linkImport = LinkRequest(text: target, autoStart: !target.isEmpty)
-                return
-            }
-            // «Открыть в…» из «Файлов» и других приложений.
-            Task { await model.importBooks(at: [url]) }
-        }
+        .onOpenURL(perform: handleURL)
         .onChange(of: opening == nil) { _, closed in
             if closed {
                 openBookID = ""
@@ -442,6 +427,41 @@ public struct LibraryScene: View {
             Image(systemName: "plus")
         }
         .accessibilityLabel("Добавить книгу")
+    }
+
+    /// Ссылки в приложение: mbook://open, mbook://import, файлы из «Открыть в…».
+    private func handleURL(_ url: URL) {
+        let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        // mbook://open?book=… — из виджета и Live Activity: тем же путём, что Команды.
+        if url.scheme == "mbook", url.host() == "open" {
+            IntentRouter.shared.openBook = query.first { $0.name == "book" }?.value.flatMap(UUID.init)
+            takeIntent()
+            return
+        }
+        // mbook://import?url=… — из Команд и закладок Safari.
+        if url.scheme == "mbook" {
+            let target = query.first { $0.name == "url" }?.value ?? ""
+            linkImport = LinkRequest(text: target, autoStart: !target.isEmpty)
+            return
+        }
+        // «Открыть в…» из «Файлов» и других приложений.
+        Task { await model.importBooks(at: [url]) }
+    }
+
+    /// Книга из Команд: открыть (закрыв текущую, если это другая).
+    private func takeIntent() {
+        guard let id = IntentRouter.shared.takeOpenBook(),
+              let record = model.books.first(where: { $0.id == id }) else { return }
+        guard opening?.record.id != id else { return }
+        if opening != nil {
+            opening = nil
+            Task {
+                try? await Task.sleep(for: .milliseconds(450))
+                open(record)
+            }
+        } else {
+            open(record)
+        }
     }
 
     /// Входящие расширения «Поделиться»: файлы — на полку, ссылки — скачать;
