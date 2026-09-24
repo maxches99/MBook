@@ -7,7 +7,7 @@ let package = Package(
     products: [
         .library(name: "MBookKit", targets: [
             "MBookDomain", "MBookFormatEPUB", "MBookFormatFB2",
-            "MBookTypeset", "MBookLibrary", "MBookOPDS", "MBookSpeech", "MBookReader", "MBookSync", "MBookUpdates", "MBookSharedUI", "MBookUI", "MBookMacUI",
+            "MBookTypeset", "MBookLibrary", "MBookOPDS", "MBookSpeech", "MBookReader", "MBookSync", "MBookUpdates", "MBookExport", "MBookSharedUI", "MBookUI", "MBookMacUI",
         ]),
     ],
     targets: [
@@ -24,15 +24,17 @@ let package = Package(
         .target(name: "MBookCheck", dependencies: ["MBookDomain", "MBookLibrary", "MBookTypeset", "MBookFormatEPUB"]),
         // Модель читалки, настройки и чтение вслух — общие для iOS и macOS.
         .target(name: "MBookReader", dependencies: [
-            "MBookDomain", "MBookTypeset", "MBookLibrary", "MBookSpeech", "MBookFormatEPUB",
+            "MBookDomain", "MBookTypeset", "MBookLibrary", "MBookSpeech", "MBookFormatEPUB", "MBookExport",
         ]),
         // SwiftUI-экраны, одинаковые на iPhone и Mac: каталоги OPDS, загрузки, статистика.
         // Синхронизация места чтения и цитат между устройствами.
         .target(name: "MBookSync", dependencies: ["MBookDomain", "MBookLibrary"]),
         // Обновления: книги по их источнику, подписки на разделы каталогов.
         .target(name: "MBookUpdates", dependencies: ["MBookDomain", "MBookLibrary", "MBookOPDS"]),
+        // Экспорт заметок: Obsidian (файл в папке хранилища), Notion (API).
+        .target(name: "MBookExport", dependencies: ["MBookDomain", "MBookLibrary"]),
         .target(name: "MBookSharedUI", dependencies: [
-            "MBookDomain", "MBookLibrary", "MBookOPDS", "MBookSync", "MBookTypeset", "MBookUpdates",
+            "MBookDomain", "MBookLibrary", "MBookOPDS", "MBookSync", "MBookTypeset", "MBookUpdates", "MBookExport",
         ]),
         .target(name: "MBookUI", dependencies: [
             "MBookDomain", "MBookTypeset", "MBookLibrary", "MBookOPDS", "MBookSpeech", "MBookFormatEPUB", "MBookReader",
@@ -49,7 +51,7 @@ let package = Package(
         ]),
         .testTarget(name: "MBookKitTests", dependencies: [
             "MBookDomain", "MBookXML", "MBookFormatEPUB", "MBookFormatFB2", "MBookTypeset", "MBookLibrary",
-            "MBookOPDS", "MBookCheck", "MBookSpeech", "MBookMacUI", "MBookSync", "MBookReader", "MBookUpdates", "MBookSharedUI",
+            "MBookOPDS", "MBookCheck", "MBookSpeech", "MBookMacUI", "MBookSync", "MBookReader", "MBookUpdates", "MBookSharedUI", "MBookExport",
         ], resources: [.copy("Fixtures")]),
     ],
     swiftLanguageModes: [.v6]

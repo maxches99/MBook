@@ -27,6 +27,7 @@ public struct ReaderScene: View {
     private let onClose: (() -> Void)?
     private let onOpenBook: ((BookRecord) -> Void)?
     @State private var nextInSeries: BookRecord?
+    @Environment(ExportController.self) private var export: ExportController?
 
     public init(
         record: BookRecord,
@@ -163,6 +164,7 @@ public struct ReaderScene: View {
         .onDisappear {
             readAloud.stop()
             model.close()
+            if let export { Task { await export.autoExport(await model.notesDocument()) } }
             Task { await model.saveNow() }
         }
     }

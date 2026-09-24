@@ -2,6 +2,7 @@ import CoreGraphics
 import Foundation
 import MBookDomain
 import MBookLibrary
+import MBookExport
 import MBookTypeset
 import Observation
 import os
@@ -1004,6 +1005,17 @@ public final class ReaderViewModel {
     public func go(to highlight: Highlight) async {
         rememberPosition()
         await load(spineIndex: highlight.spineIndex, restoring: highlight.locator)
+    }
+
+    /// Заметки книги для экспорта: свежая запись (оценка, отзыв) и названия
+    /// глав, в которых есть цитаты или закладки.
+    public func notesDocument() async -> NotesDocument {
+        let fresh = await store.book(id: record.id) ?? record
+        let chapters = Set(annotations.highlights.map(\.spineIndex) + annotations.bookmarks.map(\.spineIndex))
+        return NotesDocument(
+            record: fresh, annotations: annotations,
+            chapterTitles: Dictionary(uniqueKeysWithValues: chapters.map { ($0, title(forSpineIndex: $0)) })
+        )
     }
 
     public func exportMarkdown() -> String {

@@ -19,6 +19,7 @@ public struct MacReaderView: View {
     @State private var noteTarget: Highlight?
     @State private var noteText = ""
     @State private var nextInSeries: BookRecord?
+    @Environment(ExportController.self) private var export: ExportController?
     @Environment(\.openWindow) private var openWindow
     private let settingsStore: ReaderSettingsStore
 
@@ -60,6 +61,7 @@ public struct MacReaderView: View {
         .onDisappear {
             readAloud.stop()
             model.close()
+            if let export { Task { await export.autoExport(await model.notesDocument()) } }
             Task { await model.saveNow() }
         }
     }
@@ -431,6 +433,14 @@ public struct MacReaderView: View {
                 HStack {
                     Spacer()
                     Button("Экспорт в Markdown…") { exportMarkdown() }.buttonStyle(.link).font(.caption)
+                    if let export, export.isObsidianReady {
+                        Button("В Obsidian") { Task { await export.export(await model.notesDocument(), to: .obsidian) } }
+                            .buttonStyle(.link).font(.caption)
+                    }
+                    if let export, export.isNotionReady {
+                        Button("В Notion") { Task { await export.export(await model.notesDocument(), to: .notion) } }
+                            .buttonStyle(.link).font(.caption)
+                    }
                 }
                 .padding(.horizontal, 10)
             }

@@ -14,6 +14,7 @@ struct MBookMacApp: App {
     private let downloads: DownloadCenter
     private let sync: SyncController
     private let updates: UpdateCenter
+    private let export = ExportController()
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
@@ -35,6 +36,7 @@ struct MBookMacApp: App {
             MacLibraryView(store: store, downloads: downloads, sampleBookURL: Bundle.main.url(forResource: "sample", withExtension: "fb2"))
                 .frame(minWidth: 640, minHeight: 440)
                 .environment(updates)
+                .environment(export)
         }
         .defaultSize(width: 1000, height: 700)
         .onChange(of: scenePhase, initial: true) { _, phase in
@@ -49,6 +51,7 @@ struct MBookMacApp: App {
         // Каждая книга — своё окно; система восстанавливает их после перезапуска.
         WindowGroup("Книга", for: UUID.self) { $bookID in
             MacBookWindow(bookID: bookID, store: store, settingsStore: settingsStore)
+                .environment(export)
         }
         .defaultSize(width: 1100, height: 800)
 
@@ -66,6 +69,11 @@ struct MBookMacApp: App {
                     .frame(width: 460)
                     .padding()
                     .tabItem { Label("Обновления", systemImage: "bell") }
+                Form { ExportSettingsSection(export: export) }
+                    .formStyle(.grouped)
+                    .frame(width: 480)
+                    .padding()
+                    .tabItem { Label("Экспорт", systemImage: "square.and.arrow.up") }
             }
         }
     }

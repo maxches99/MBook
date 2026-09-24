@@ -17,6 +17,7 @@ struct MBookApp: App {
     private let downloads: DownloadCenter
     private let sync: SyncController
     private let updates: UpdateCenter
+    private let export = ExportController()
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
@@ -44,6 +45,7 @@ struct MBookApp: App {
                 sampleBookURL: Bundle.main.url(forResource: "sample", withExtension: "fb2")
             )
             .environment(updates)
+            .environment(export)
         }
         // Пока приложение на экране — синхронизация раз в минуту; свернули — хватит.
         .onChange(of: scenePhase, initial: true) { _, phase in
@@ -55,6 +57,7 @@ struct MBookApp: App {
         WindowGroup(for: UUID.self) { $bookID in
             BookWindowScene(bookID: bookID, store: store, settingsStore: settingsStore)
                 .environment(updates)
+                .environment(export)
         }
     }
 }

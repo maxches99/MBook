@@ -1,0 +1,39 @@
+import Foundation
+import MBookLibrary
+
+/// Всё, что нужно экспорту: книга, её цитаты и названия глав.
+public struct NotesDocument: Sendable {
+    public let record: BookRecord
+    public let annotations: BookAnnotations
+    /// Название главы по номеру в spine.
+    public let chapterTitles: [Int: String]
+
+    public init(record: BookRecord, annotations: BookAnnotations, chapterTitles: [Int: String]) {
+        self.record = record
+        self.annotations = annotations
+        self.chapterTitles = chapterTitles
+    }
+
+    public func chapterTitle(_ index: Int) -> String { chapterTitles[index] ?? "Глава \(index + 1)" }
+
+    public var isEmpty: Bool { annotations.highlights.isEmpty && annotations.bookmarks.isEmpty }
+
+    /// Цитаты по главам в порядке чтения.
+    var chapters: [(title: String, highlights: [Highlight])] {
+        var result: [(String, [Highlight])] = []
+        for highlight in annotations.sortedHighlights {
+            let title = chapterTitle(highlight.spineIndex)
+            if result.last?.0 == title { result[result.count - 1].1.append(highlight) } else { result.append((title, [highlight])) }
+        }
+        return result
+    }
+
+    /// Отпечаток содержимого: экспорт не повторяется, если ничего не менялось.
+    public var fingerprint: String {
+        let parts = annotations.sortedHighlights.map { "\($0.id)|\($0.color.rawValue)|\($0.note ?? "")" }
+            + annotations.sortedBookmarks.map { "\($0.id)|\($0.note ?? "")" }
+            + [record.title, record.authorLine, String(record.rating ?? 0), record.review ?? ""]
+        // FNV-1a: Hasher в Swift со случайным зерном, а отпечаток должен жить между запусками.
+        return String(parts.joined(separator: "\n").utf8.reduce(UInt64(1469598103934665603)) { ($0 ^ UInt64($1)) &* 1099511628211 }, radix: 16)
+    }
+}

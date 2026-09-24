@@ -2,10 +2,12 @@
 import MBookReader
 import MBookDomain
 import MBookLibrary
+import MBookSharedUI
 import SwiftUI
 
 /// Оглавление, закладки и цитаты в одном листе (ARCHITECTURE §8: три вкладки).
 struct NavigatorView: View {
+    @Environment(ExportController.self) private var export: ExportController?
     enum Tab: String, CaseIterable, Identifiable {
         case contents, bookmarks, quotes
         var id: String { rawValue }
@@ -62,6 +64,26 @@ struct NavigatorView: View {
                             Image(systemName: "square.and.arrow.up")
                         }
                         .accessibilityLabel("Экспорт в Markdown")
+                    }
+                    if let export, export.isObsidianReady || export.isNotionReady {
+                        ToolbarItem(placement: .primaryAction) {
+                            Menu {
+                                if export.isObsidianReady {
+                                    Button("В Obsidian", systemImage: "doc.text") {
+                                        Task { await export.export(await model.notesDocument(), to: .obsidian) }
+                                    }
+                                }
+                                if export.isNotionReady {
+                                    Button("В Notion", systemImage: "square.stack") {
+                                        Task { await export.export(await model.notesDocument(), to: .notion) }
+                                    }
+                                }
+                                if let message = export.lastMessage { Text(message) }
+                            } label: {
+                                Image(systemName: export.isExporting ? "hourglass" : "arrow.up.doc")
+                            }
+                            .accessibilityLabel("Экспорт заметок")
+                        }
                     }
                 }
             }
