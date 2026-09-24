@@ -7,7 +7,7 @@ let package = Package(
     products: [
         .library(name: "MBookKit", targets: [
             "MBookDomain", "MBookFormatEPUB", "MBookFormatFB2",
-            "MBookTypeset", "MBookLibrary", "MBookOPDS", "MBookSpeech", "MBookReader", "MBookUI", "MBookMacUI",
+            "MBookTypeset", "MBookLibrary", "MBookOPDS", "MBookSpeech", "MBookReader", "MBookSharedUI", "MBookUI", "MBookMacUI",
         ]),
     ],
     targets: [
@@ -26,12 +26,16 @@ let package = Package(
         .target(name: "MBookReader", dependencies: [
             "MBookDomain", "MBookTypeset", "MBookLibrary", "MBookSpeech", "MBookFormatEPUB",
         ]),
+        // SwiftUI-экраны, одинаковые на iPhone и Mac: каталоги OPDS, загрузки, статистика.
+        .target(name: "MBookSharedUI", dependencies: ["MBookDomain", "MBookLibrary", "MBookOPDS"]),
         .target(name: "MBookUI", dependencies: [
             "MBookDomain", "MBookTypeset", "MBookLibrary", "MBookOPDS", "MBookSpeech", "MBookFormatEPUB", "MBookReader",
+            "MBookSharedUI",
         ]),
         // Приложение для Mac: AppKit и SwiftUI поверх того же движка.
         .target(name: "MBookMacUI", dependencies: [
             "MBookDomain", "MBookTypeset", "MBookLibrary", "MBookSpeech", "MBookFormatEPUB", "MBookReader",
+            "MBookOPDS", "MBookSharedUI",
         ]),
         .executableTarget(name: "mbook-dump", dependencies: [
             "MBookDomain", "MBookXML", "MBookFormatEPUB", "MBookFormatFB2", "MBookTypeset", "MBookLibrary", "MBookOPDS",

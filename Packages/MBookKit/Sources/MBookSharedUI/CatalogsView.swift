@@ -1,4 +1,3 @@
-#if canImport(UIKit)
 import MBookLibrary
 import MBookOPDS
 import SwiftUI
@@ -20,13 +19,20 @@ struct FeedRoute: Hashable {
 }
 
 /// Список каталогов: добавить по адресу, изменить, удалить, открыть.
-struct CatalogsView: View {
+public struct CatalogsView: View {
     let catalogStore: CatalogStore
     let downloads: DownloadCenter
     /// Книги библиотеки — чтобы показывать «уже есть» у того, что скачано раньше.
     let libraryTitles: Set<String>
     /// Встроен в боковую панель iPad, а не открыт листом: закрывать нечего.
     var isEmbedded = false
+
+    public init(catalogStore: CatalogStore, downloads: DownloadCenter, libraryTitles: Set<String>, isEmbedded: Bool = false) {
+        self.catalogStore = catalogStore
+        self.downloads = downloads
+        self.libraryTitles = libraryTitles
+        self.isEmbedded = isEmbedded
+    }
 
     @State private var catalogs: [OPDSCatalog] = []
     @State private var path: [FeedRoute] = []
@@ -48,7 +54,7 @@ struct CatalogsView: View {
     /// с чего начать. Добавляется только по нажатию.
     static let gutenberg = URL(string: "https://www.gutenberg.org/ebooks.opds/")!
 
-    var body: some View {
+    public var body: some View {
         NavigationStack(path: $path) {
             List {
                 if catalogs.isEmpty {
@@ -81,7 +87,7 @@ struct CatalogsView: View {
                 }
             }
             .navigationTitle("Каталоги")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineNavigationTitle()
             .toolbar {
                 if !isEmbedded {
                     ToolbarItem(placement: .cancellationAction) {
@@ -203,8 +209,7 @@ struct CatalogEditor: View {
                     TextField(text: $address, prompt: Text(verbatim: "https://example.org/opds")) {
                         Text("Адрес")
                     }
-                        .keyboardType(.URL)
-                        .textInputAutocapitalization(.never)
+                        .urlKeyboard()
                         .autocorrectionDisabled()
                     TextField("Название (по умолчанию — из каталога)", text: $title)
                 } header: {
@@ -222,7 +227,7 @@ struct CatalogEditor: View {
                     Toggle("Нужен логин", isOn: $needsLogin.animation())
                     if needsLogin {
                         TextField("Логин", text: $username)
-                            .textInputAutocapitalization(.never)
+                            .urlKeyboard()
                             .autocorrectionDisabled()
                             .textContentType(.username)
                         SecureField(existing?.username != nil ? "Пароль (оставьте пустым, чтобы не менять)" : "Пароль",
@@ -237,7 +242,7 @@ struct CatalogEditor: View {
                 }
             }
             .navigationTitle(existing == nil ? "Новый каталог" : "Каталог")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -307,4 +312,3 @@ struct CatalogEditor: View {
         }
     }
 }
-#endif

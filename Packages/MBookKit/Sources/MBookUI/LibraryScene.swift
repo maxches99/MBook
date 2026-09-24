@@ -3,6 +3,7 @@ import MBookReader
 import MBookDomain
 import MBookLibrary
 import MBookOPDS
+import MBookSharedUI
 import SwiftUI
 import UniformTypeIdentifiers
 

@@ -1,16 +1,30 @@
 import MBookLibrary
 import MBookMacUI
+import MBookOPDS
 import MBookReader
+import MBookSharedUI
 import SwiftUI
 
 @main
 struct MBookMacApp: App {
     @State private var settingsStore = ReaderSettingsStore()
-    private let store = LibraryStore()
+    private let store: LibraryStore
+    /// Загрузки из каталогов — одна фоновая сессия на приложение.
+    private let downloads: DownloadCenter
+
+    init() {
+        let store = LibraryStore()
+        self.store = store
+        downloads = DownloadCenter(
+            store: store,
+            catalogStore: CatalogStore(root: LibraryStore.defaultRoot()),
+            identifier: "com.maxchesnikov.mbook.mac.downloads"
+        )
+    }
 
     var body: some Scene {
         Window("Библиотека", id: "library") {
-            MacLibraryView(store: store, sampleBookURL: Bundle.main.url(forResource: "sample", withExtension: "fb2"))
+            MacLibraryView(store: store, downloads: downloads, sampleBookURL: Bundle.main.url(forResource: "sample", withExtension: "fb2"))
                 .frame(minWidth: 640, minHeight: 440)
         }
         .defaultSize(width: 1000, height: 700)

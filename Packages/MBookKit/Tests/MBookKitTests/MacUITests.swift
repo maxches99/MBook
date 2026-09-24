@@ -85,6 +85,59 @@ struct MacPageTests {
         view.simulateClick(at: CGPoint(x: 5, y: 5))
         if case .turn(let forward)? = received { #expect(!forward) } else { Issue.record("левый край должен листать назад") }
     }
+
+    @Test("Выделение мышью: позиции из обеих колонок, край — видимая часть, прямоугольник под текстом")
+    func selection() throws {
+        let view = MacPageView(frame: CGRect(x: 0, y: 0, width: 800, height: 600))
+        let content = Self.content()
+        view.content = content
+        let visible = try #require(view.visibleRange)
+
+        // Точка в правой колонке даёт позицию дальше, чем в левой: разворот — один кусок главы.
+        let left = try #require(view.stringIndex(at: CGPoint(x: 100, y: 500)))
+        let right = try #require(view.stringIndex(at: CGPoint(x: 500, y: 500)))
+        #expect(right > left)
+        #expect(right >= content.pages[1].range.location)
+
+        view.setSelection(NSRange(location: left, length: right - left))
+        let selected = try #require(view.selection)
+        #expect(selected.length > 0)
+        #expect(NSMaxRange(selected) <= NSMaxRange(visible))
+        let rect = view.selectionRect(selected)
+        #expect(rect.minX < 400 && rect.maxX > 400, "выделение через разворот должно занимать обе колонки")
+
+        // Выделение за пределами видимого обрезается.
+        view.setSelection(NSRange(location: visible.location, length: visible.length + 500))
+        #expect(view.selection.map(NSMaxRange) == NSMaxRange(visible))
+
+        // Новая страница снимает выделение.
+        view.content = MacPageView.Content(
+            chapter: content.chapter, pages: [content.pages[1]], images: [:], theme: .light,
+            insets: content.insets, gutter: 0, columns: 1, highlights: []
+        )
+        #expect(view.selection == nil)
+    }
+
+    @Test("Клик по цитате открывает цитату, а не листает")
+    func quoteClick() throws {
+        let view = MacPageView(frame: CGRect(x: 0, y: 0, width: 800, height: 600))
+        let base = Self.content()
+        let quote = NSRange(location: base.pages[0].range.location + 20, length: 60)
+        view.content = MacPageView.Content(
+            chapter: base.chapter, pages: base.pages, images: [:], theme: .light,
+            insets: base.insets, gutter: base.gutter, columns: 2, highlights: [], quotes: [quote]
+        )
+        let layout = PageLayout(page: base.pages[0], chapter: base.chapter, columnSize: view.columnSize)
+        let line = try #require(layout.rects(for: quote).first)
+        var received: MacPageView.Click?
+        view.onClick = { received = $0 }
+        view.simulateClick(at: CGPoint(x: line.midX + base.insets.left, y: line.midY + base.insets.bottom))
+        guard case .quote(let range, _)? = received else {
+            Issue.record("ожидали цитату, получили \(String(describing: received))")
+            return
+        }
+        #expect(range == quote)
+    }
 }
 #endif
 

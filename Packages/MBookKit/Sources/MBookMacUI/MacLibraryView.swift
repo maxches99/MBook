@@ -3,7 +3,9 @@ import AppKit
 import MBookDomain
 import MBookFormatEPUB
 import MBookLibrary
+import MBookOPDS
 import MBookReader
+import MBookSharedUI
 import MBookTypeset
 import Observation
 import SwiftUI
@@ -80,15 +82,25 @@ public final class MacLibraryModel {
 }
 
 public struct MacLibraryView: View {
+    /// Что открыто справа: полка с отбором, каталоги или статистика.
+    enum Pane: Hashable {
+        case shelf(Shelf.Filter)
+        case catalogs
+        case stats
+    }
+
     @State private var model: MacLibraryModel
+    @State private var pane = Pane.shelf(.all)
     @State private var isImporterPresented = false
     @State private var selection: Set<UUID> = []
     @State private var newCollection: String?
     @Environment(\.openWindow) private var openWindow
     private let sampleBookURL: URL?
+    private let downloads: DownloadCenter?
 
-    public init(store: LibraryStore, sampleBookURL: URL? = nil) {
+    public init(store: LibraryStore, downloads: DownloadCenter? = nil, sampleBookURL: URL? = nil) {
         _model = State(wrappedValue: MacLibraryModel(store: store))
+        self.downloads = downloads
         self.sampleBookURL = sampleBookURL
     }
 
@@ -96,18 +108,18 @@ public struct MacLibraryView: View {
 
     public var body: some View {
         NavigationSplitView {
-            List(selection: Binding(get: { model.filter }, set: { model.filter = $0 ?? .all })) {
+            List(selection: Binding(get: { pane }, set: { pane = $0 ?? .shelf(.all) })) {
                 Section("Полка") {
-                    Label("Все книги", systemImage: "books.vertical").tag(Shelf.Filter.all)
-                    Label("Читаю", systemImage: "book").tag(Shelf.Filter.reading)
-                    Label("Не начатые", systemImage: "book.closed").tag(Shelf.Filter.unread)
-                    Label("Прочитанные", systemImage: "checkmark.circle").tag(Shelf.Filter.finished)
+                    Label("Все книги", systemImage: "books.vertical").tag(Pane.shelf(.all))
+                    Label("Читаю", systemImage: "book").tag(Pane.shelf(.reading))
+                    Label("Не начатые", systemImage: "book.closed").tag(Pane.shelf(.unread))
+                    Label("Прочитанные", systemImage: "checkmark.circle").tag(Pane.shelf(.finished))
                 }
                 Section("Коллекции") {
                     ForEach(model.collections) { collection in
                         Label(collection.name, systemImage: "rectangle.stack")
                             .badge(collection.bookIDs.count)
-                            .tag(Shelf.Filter.collection(collection.id))
+                            .tag(Pane.shelf(.collection(collection.id)))
                     }
                     Button { newCollection = "" } label: { Label("Новая коллекция", systemImage: "plus") }
                         .buttonStyle(.plain)
@@ -116,15 +128,38 @@ public struct MacLibraryView: View {
                 if !series.isEmpty {
                     Section("Серии") {
                         ForEach(series, id: \.self) { name in
-                            Label(name, systemImage: "square.stack").tag(Shelf.Filter.series(name))
+                            Label(name, systemImage: "square.stack").tag(Pane.shelf(.series(name)))
                         }
                     }
+                }
+                Section("Ещё") {
+                    if downloads != nil {
+                        Label("Каталоги", systemImage: "globe")
+                            .badge(downloads?.activeCount ?? 0)
+                            .tag(Pane.catalogs)
+                    }
+                    Label("Статистика", systemImage: "chart.bar").tag(Pane.stats)
                 }
             }
             .navigationSplitViewColumnWidth(min: 180, ideal: 210)
         } detail: {
-            shelf
+            switch pane {
+            case .shelf: shelf
+            case .catalogs:
+                if let downloads {
+                    CatalogsView(
+                        catalogStore: downloads.catalogStore, downloads: downloads,
+                        libraryTitles: Set(model.books.map { $0.title.lowercased() }), isEmbedded: true
+                    )
+                }
+            case .stats: StatsView(store: model.store, books: model.books, isEmbedded: true)
+            }
         }
+        .onChange(of: pane) { _, pane in
+            if case .shelf(let filter) = pane { model.filter = filter }
+        }
+        // Книга из каталога легла на полку — показать её.
+        .onChange(of: downloads?.importedCount) { _, _ in Task { await model.refresh() } }
         .searchable(text: $model.query, placement: .toolbar, prompt: "Название, автор, серия")
         .toolbar {
             ToolbarItem {

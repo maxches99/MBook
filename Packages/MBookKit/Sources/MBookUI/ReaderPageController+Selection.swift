@@ -103,39 +103,9 @@ extension ReaderPageController: UIGestureRecognizerDelegate, @preconcurrency UIE
         }
     }
 
-    /// Выделение живёт в пределах страницы: за край не тянем, пробелы по краям отрезаем,
-    /// края прилипают к границам слов — цитата не обрывается на «быт».
+    /// Нормализация — общая с Mac, в модели читалки.
     private func setSelection(_ range: NSRange) {
-        var range = range
-        if let text = model.chapter?.typeset.attributed.string as NSString?, range.length > 0 {
-            var start = range.location
-            var end = range.location + range.length
-            while start > 0, PageLayout.isWordCharacter(text.character(at: start - 1)),
-                  PageLayout.isWordCharacter(text.character(at: start)) {
-                start -= 1
-            }
-            while end < text.length, end > 0, PageLayout.isWordCharacter(text.character(at: end)),
-                  PageLayout.isWordCharacter(text.character(at: end - 1)) {
-                end += 1
-            }
-            range = NSRange(location: start, length: end - start)
-        }
-        if let visible = page.visibleRange {
-            range = NSIntersectionRange(range, visible)
-        }
-        if let text = model.chapter?.typeset.attributed.string as NSString? {
-            while range.length > 0, CharacterSet.whitespacesAndNewlines.contains(
-                Unicode.Scalar(text.character(at: range.location)) ?? " "
-            ) {
-                range = NSRange(location: range.location + 1, length: range.length - 1)
-            }
-            while range.length > 0, CharacterSet.whitespacesAndNewlines.contains(
-                Unicode.Scalar(text.character(at: range.location + range.length - 1)) ?? " "
-            ) {
-                range.length -= 1
-            }
-        }
-        guard range.length > 0 else { return }
+        guard let range = model.normalizedSelection(range, within: page.visibleRange) else { return }
         selection = range
         refresh()
     }
@@ -254,15 +224,7 @@ extension ReaderPageController: UIGestureRecognizerDelegate, @preconcurrency UIE
         return UIMenu(children: [quote, note, copy] + lookupActions(for: selectedText))
     }
 
-    /// Выделенный текст так, как его видит читатель: без мягких переносов,
-    /// с обычными переводами строк.
-    var selectedText: String? {
-        guard let selection, let chapter = model.chapter else { return nil }
-        let text = chapter.typeset.plainText(in: selection)
-            .replacingOccurrences(of: "\u{2028}", with: "\n")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        return text.isEmpty ? nil : text
-    }
+    var selectedText: String? { selection.flatMap(model.selectedText) }
 
     /// Словарь, перевод и поиск по книге — для выделения и для цитаты.
     /// Словарь — только для слова или короткого оборота: фразу он не найдёт.

@@ -15,6 +15,8 @@ public struct MacReaderView: View {
     @State private var sidebarTab = SidebarTab.contents
     @State private var query = ""
     @State private var viewSize = CGSize.zero
+    @State private var noteTarget: Highlight?
+    @State private var noteText = ""
     private let settingsStore: ReaderSettingsStore
 
     enum SidebarTab: Hashable { case contents, bookmarks, search }
@@ -38,6 +40,7 @@ public struct MacReaderView: View {
         .toolbar { toolbar }
         .onChange(of: settingsStore.settings) { _, new in model.settings = new }
         .onChange(of: model.position) { _, position in readAloud.positionChanged(to: position) }
+        .sheet(item: $noteTarget) { highlight in noteEditor(highlight) }
         .onDisappear {
             readAloud.stop()
             model.close()
@@ -50,7 +53,12 @@ public struct MacReaderView: View {
     private var page: some View {
         GeometryReader { proxy in
             VStack(spacing: 0) {
-                MacPageRepresentable(content: content(for: proxy.size), onClick: handle, onTurn: turn)
+                MacPageRepresentable(
+                    content: content(for: proxy.size), onClick: handle, onTurn: turn,
+                    onSelect: { range, rect, view in showSelectionBar(range: range, rect: rect, in: view) },
+                    onMenu: { range, point, view in contextMenu(selection: range, at: point, in: view) },
+                    normalizeSelection: { [model] range in model.normalizedSelection(range, within: nil) }
+                )
                 footer
             }
             .background(Color(cgColor: model.settings.theme.background))
@@ -130,9 +138,10 @@ public struct MacReaderView: View {
         if let search = model.highlight {
             highlights.append(PageHighlight(range: search, color: theme.searchHighlight))
         }
+        let quotes = model.chapterHighlights.map(\.range).filter { NSIntersectionRange($0, visible).length > 0 }
         return MacPageView.Content(
             chapter: chapter.typeset, pages: model.currentPages, images: chapter.images, theme: theme,
-            insets: layout.insets, gutter: layout.gutter, columns: model.columns, highlights: highlights
+            insets: layout.insets, gutter: layout.gutter, columns: model.columns, highlights: highlights, quotes: quotes
         )
     }
 
@@ -157,8 +166,174 @@ public struct MacReaderView: View {
                 let text = await model.footnote(mark.id).map { TextNormalizer.normalize($0.plainText).trimmingCharacters(in: .whitespacesAndNewlines) }
                 showFootnote(text ?? "Текст сноски в книге не найден.", label: mark.label, rect: rect, in: view)
             }
+        case .quote(let range, let rect):
+            guard let highlight = model.chapterHighlights.first(where: { $0.range == range })?.highlight else { return }
+            guard let page = view as? MacPageView else { return }
+            showQuoteBar(highlight, rect: rect, in: page)
         case .none: break
         }
+    }
+
+    // MARK: - Выделение и цитаты
+
+    /// Панель над выделением, как в Книгах: цвета, заметка, копирование, словарь.
+    private func showSelectionBar(range: NSRange, rect: CGRect, in view: MacPageView) {
+        guard let text = model.selectedText(range) else { return }
+        let popover = NSPopover()
+        popover.behavior = .transient
+        popover.contentViewController = NSHostingController(rootView: MacQuoteBar(
+            selectedColor: nil,
+            onColor: { color in
+                popover.close()
+                model.addHighlight(range: range, color: color)
+                view.clearSelection()
+            },
+            actions: selectionActions(range: range, text: text, rect: rect, in: view, close: { popover.close() })
+        ))
+        popover.show(relativeTo: rect.insetBy(dx: -2, dy: -2), of: view, preferredEdge: .maxY)
+    }
+
+    private func showQuoteBar(_ highlight: Highlight, rect: CGRect, in view: MacPageView) {
+        let popover = NSPopover()
+        popover.behavior = .transient
+        popover.contentViewController = NSHostingController(rootView: MacQuoteBar(
+            selectedColor: highlight.color,
+            onColor: { color in
+                popover.close()
+                model.setColor(color, for: highlight.id)
+            },
+            actions: quoteActions(highlight, rect: rect, in: view, close: { popover.close() })
+        ))
+        popover.show(relativeTo: rect.insetBy(dx: -2, dy: -2), of: view, preferredEdge: .maxY)
+    }
+
+    private func selectionActions(range: NSRange, text: String, rect: CGRect, in view: MacPageView, close: @escaping () -> Void) -> [MacQuoteBar.Action] {
+        [
+            .init(title: "Заметка", symbol: "square.and.pencil") {
+                close()
+                if let highlight = model.addHighlight(range: range, color: model.lastHighlightColor) { editNote(highlight) }
+                view.clearSelection()
+            },
+            .init(title: "Копировать", symbol: "doc.on.doc") {
+                close()
+                copy(text)
+            },
+        ] + lookupActions(text, rect: rect, in: view, close: close)
+    }
+
+    private func quoteActions(_ highlight: Highlight, rect: CGRect, in view: MacPageView, close: @escaping () -> Void) -> [MacQuoteBar.Action] {
+        [
+            .init(title: highlight.note == nil ? "Заметка" : "Изменить заметку", symbol: "square.and.pencil") {
+                close()
+                editNote(highlight)
+            },
+            .init(title: "Копировать", symbol: "doc.on.doc") {
+                close()
+                copy(highlight.text)
+            },
+        ] + lookupActions(highlight.text, rect: rect, in: view, close: close) + [
+            .init(title: "Удалить", symbol: "trash", destructive: true) {
+                close()
+                model.deleteHighlight(highlight.id)
+            },
+        ]
+    }
+
+    /// Словарь — для слова или короткого оборота, поиск — для фразы до шести слов.
+    private func lookupActions(_ text: String, rect: CGRect, in view: MacPageView, close: @escaping () -> Void) -> [MacQuoteBar.Action] {
+        let words = text.split(whereSeparator: \.isWhitespace).count
+        var actions: [MacQuoteBar.Action] = []
+        if words <= 4 {
+            actions.append(.init(title: "Словарь", symbol: "character.book.closed") {
+                close()
+                view.showDefinition(for: NSAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: 15)]),
+                                    at: CGPoint(x: rect.minX, y: rect.minY))
+            })
+        }
+        if words <= 6 {
+            actions.append(.init(title: "Найти в книге", symbol: "magnifyingglass") {
+                close()
+                view.clearSelection()
+                find(text)
+            })
+        }
+        return actions
+    }
+
+    /// Правый клик: то же, что в панели, но меню — привычнее мышью.
+    private func contextMenu(selection: NSRange?, at point: CGPoint, in view: MacPageView) -> NSMenu? {
+        let menu = NSMenu()
+        let actions: [MacQuoteBar.Action]
+        if let selection, let text = model.selectedText(selection) {
+            let rect = view.selectionRect(selection)
+            for color in HighlightColor.allCases {
+                menu.addItem(ClosureMenuItem(title: "Цитата: \(color.title.lowercased())", image: color.menuImage) {
+                    model.addHighlight(range: selection, color: color)
+                    view.clearSelection()
+                })
+            }
+            menu.addItem(.separator())
+            actions = selectionActions(range: selection, text: text, rect: rect, in: view, close: {})
+        } else if let index = view.stringIndex(at: point), let quote = model.highlight(atTypesetIndex: index) {
+            let rect = view.selectionRect(quote.range)
+            for color in HighlightColor.allCases {
+                let item = ClosureMenuItem(title: color.title, image: color.menuImage) { model.setColor(color, for: quote.highlight.id) }
+                item.state = color == quote.highlight.color ? .on : .off
+                menu.addItem(item)
+            }
+            menu.addItem(.separator())
+            actions = quoteActions(quote.highlight, rect: rect, in: view, close: {})
+        } else {
+            menu.addItem(ClosureMenuItem(title: model.isCurrentPageBookmarked ? "Убрать закладку" : "Закладка", image: nil) {
+                model.toggleBookmark()
+            })
+            return menu
+        }
+        for action in actions {
+            if action.destructive { menu.addItem(.separator()) }
+            menu.addItem(ClosureMenuItem(title: action.title, image: NSImage(systemSymbolName: action.symbol, accessibilityDescription: nil), action: action.run))
+        }
+        return menu
+    }
+
+    private func copy(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+
+    private func find(_ text: String) {
+        query = text
+        sidebar = .all
+        sidebarTab = .search
+        model.runSearch(text)
+    }
+
+    private func editNote(_ highlight: Highlight) {
+        noteText = model.annotations.highlights.first { $0.id == highlight.id }?.note ?? ""
+        noteTarget = highlight
+    }
+
+    private func noteEditor(_ highlight: Highlight) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Заметка к цитате").font(.headline)
+            Text(highlight.text).font(.callout).foregroundStyle(.secondary).lineLimit(4)
+            TextEditor(text: $noteText)
+                .font(.body)
+                .frame(minHeight: 120)
+                .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(.quaternary))
+            HStack {
+                Spacer()
+                Button("Отмена", role: .cancel) { noteTarget = nil }
+                    .keyboardShortcut(.cancelAction)
+                Button("Сохранить") {
+                    model.setNote(noteText, for: highlight.id)
+                    noteTarget = nil
+                }
+                .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(20)
+        .frame(width: 420)
     }
 
     /// Сноска — поповером у маркера, как на iPhone.
@@ -181,6 +356,13 @@ public struct MacReaderView: View {
 
     private var sidebarContent: some View {
         VStack(spacing: 0) {
+            if sidebarTab == .bookmarks, !model.annotations.highlights.isEmpty {
+                HStack {
+                    Spacer()
+                    Button("Экспорт в Markdown…") { exportMarkdown() }.buttonStyle(.link).font(.caption)
+                }
+                .padding(.horizontal, 10)
+            }
             Picker("", selection: $sidebarTab) {
                 Image(systemName: "list.bullet").tag(SidebarTab.contents).help("Оглавление")
                 Image(systemName: "bookmark").tag(SidebarTab.bookmarks).help("Закладки и цитаты")
@@ -215,7 +397,7 @@ public struct MacReaderView: View {
     private var bookmarks: some View {
         List {
             if model.annotations.bookmarks.isEmpty && model.annotations.highlights.isEmpty {
-                Text("Закладок и цитат пока нет. Закладка — ⌘D.").foregroundStyle(.secondary)
+                Text("Закладок и цитат пока нет. Закладка — ⌘D, цитата — выделите текст мышью.").foregroundStyle(.secondary)
             }
             if !model.annotations.bookmarks.isEmpty {
                 Section("Закладки") {
@@ -235,13 +417,35 @@ public struct MacReaderView: View {
                 Section("Цитаты") {
                     ForEach(model.annotations.highlights) { highlight in
                         Button { Task { await model.go(to: highlight) } } label: {
-                            Text(highlight.text).lineLimit(3)
+                            HStack(alignment: .top, spacing: 8) {
+                                RoundedRectangle(cornerRadius: 1.5).fill(highlight.color.swatchColor).frame(width: 3)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(highlight.text).lineLimit(3)
+                                    if let note = highlight.note {
+                                        Text(note).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                                    }
+                                }
+                            }
                         }
                         .buttonStyle(.plain)
+                        .contextMenu {
+                            Button(highlight.note == nil ? "Заметка" : "Изменить заметку") { editNote(highlight) }
+                            Button("Копировать") { copy(highlight.text) }
+                            Divider()
+                            Button("Удалить", role: .destructive) { model.deleteHighlight(highlight.id) }
+                        }
                     }
                 }
             }
         }
+    }
+
+    private func exportMarkdown() {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "\(model.title).md"
+        panel.allowedContentTypes = [.init(filenameExtension: "md") ?? .plainText]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        try? model.exportMarkdown().write(to: url, atomically: true, encoding: .utf8)
     }
 
     private var search: some View {
@@ -308,5 +512,82 @@ public struct MacReaderView: View {
                 .keyboardShortcut("f", modifiers: .command)
         }
     }
+}
+#endif
+
+#if os(macOS)
+extension HighlightColor {
+    var swatchColor: Color {
+        switch self {
+        case .yellow: Color(red: 1.0, green: 0.78, blue: 0.1)
+        case .green: Color(red: 0.3, green: 0.75, blue: 0.35)
+        case .blue: Color(red: 0.3, green: 0.55, blue: 1.0)
+        case .pink: Color(red: 1.0, green: 0.4, blue: 0.6)
+        }
+    }
+
+    var menuImage: NSImage {
+        let color = NSColor(swatchColor)
+        return NSImage(size: NSSize(width: 14, height: 14), flipped: false) { rect in
+            color.setFill()
+            NSBezierPath(ovalIn: rect.insetBy(dx: 1, dy: 1)).fill()
+            return true
+        }
+    }
+}
+
+/// Панель цитаты: кружки цветов и действия. Та же для выделения и готовой цитаты.
+struct MacQuoteBar: View {
+    struct Action {
+        let title: String
+        let symbol: String
+        var destructive = false
+        let run: () -> Void
+    }
+
+    let selectedColor: HighlightColor?
+    let onColor: (HighlightColor) -> Void
+    let actions: [Action]
+
+    var body: some View {
+        HStack(spacing: 10) {
+            ForEach(HighlightColor.allCases, id: \.self) { color in
+                Button { onColor(color) } label: {
+                    Circle().fill(color.swatchColor).frame(width: 18, height: 18)
+                        .overlay(Circle().strokeBorder(Color.primary.opacity(color == selectedColor ? 0.8 : 0), lineWidth: 2).padding(-3))
+                }
+                .buttonStyle(.plain)
+                .help(color.title)
+                .accessibilityLabel(color.title)
+            }
+            Divider().frame(height: 18)
+            ForEach(Array(actions.enumerated()), id: \.offset) { _, action in
+                Button(action: action.run) { Image(systemName: action.symbol) }
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(action.destructive ? Color.red : Color.primary)
+                    .help(action.title)
+                    .accessibilityLabel(action.title)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+    }
+}
+
+/// Пункт меню с замыканием вместо target/action.
+final class ClosureMenuItem: NSMenuItem {
+    private let handler: () -> Void
+
+    init(title: String, image: NSImage?, action handler: @escaping () -> Void) {
+        self.handler = handler
+        super.init(title: title, action: #selector(fire), keyEquivalent: "")
+        self.image = image
+        target = self
+    }
+
+    @available(*, unavailable)
+    required init(coder: NSCoder) { fatalError("init(coder:) не используется") }
+
+    @objc private func fire() { handler() }
 }
 #endif

@@ -1,14 +1,19 @@
-#if canImport(UIKit)
 import Charts
 import MBookLibrary
 import SwiftUI
 
 /// Статистика чтения: сегодня, неделя, серия, темп, минуты по дням и книги.
-struct StatsView: View {
+public struct StatsView: View {
     let store: LibraryStore
     let books: [BookRecord]
     /// Встроен в боковую панель iPad, а не открыт листом: закрывать нечего.
     var isEmbedded = false
+
+    public init(store: LibraryStore, books: [BookRecord], isEmbedded: Bool = false) {
+        self.store = store
+        self.books = books
+        self.isEmbedded = isEmbedded
+    }
 
     @State private var sessions: [ReadingSession] = []
     @State private var range: Range = .week
@@ -24,7 +29,7 @@ struct StatsView: View {
 
     private var now: Date { Date() }
 
-    var body: some View {
+    public var body: some View {
         NavigationStack {
             Group {
                 if sessions.isEmpty {
@@ -38,7 +43,7 @@ struct StatsView: View {
                 }
             }
             .navigationTitle("Статистика")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineNavigationTitle()
             .toolbar {
                 if !isEmbedded {
                     ToolbarItem(placement: .confirmationAction) {
@@ -134,7 +139,7 @@ struct StatsView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .padding(12)
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+        .background(Color.platformSecondaryBackground, in: RoundedRectangle(cornerRadius: 12))
         .accessibilityElement(children: .combine)
     }
 
@@ -171,7 +176,7 @@ struct StatsView: View {
                         }
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
-                        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 6))
+                        .background(Color.platformSecondaryBackground, in: RoundedRectangle(cornerRadius: 6))
                     }
             }
         }
@@ -205,7 +210,7 @@ struct StatsView: View {
                     if let minutes = value.as(Double.self) {
                         Text("\(Int(minutes))")
                             .font(.caption2.monospacedDigit())
-                            .foregroundStyle(Color(.secondaryLabel))
+                            .foregroundStyle(Color.secondary)
                     }
                 }
             }
@@ -220,7 +225,7 @@ struct StatsView: View {
                              ? date.formatted(.dateTime.weekday(.abbreviated))
                              : date.formatted(.dateTime.day().month(.abbreviated)))
                             .font(.caption2)
-                            .foregroundStyle(Color(.secondaryLabel))
+                            .foregroundStyle(Color.secondary)
                     }
                 }
             }
@@ -274,4 +279,3 @@ struct StatsView: View {
         .accessibilityElement(children: .combine)
     }
 }
-#endif

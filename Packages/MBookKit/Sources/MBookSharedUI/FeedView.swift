@@ -1,7 +1,6 @@
-#if canImport(UIKit)
 import MBookOPDS
 import SwiftUI
-import UIKit
+import ImageIO
 
 /// Страница каталога: разделы, книги, подгрузка следующих страниц, поиск.
 struct FeedView: View {
@@ -41,10 +40,10 @@ struct FeedView: View {
             }
         }
         .navigationTitle(feed?.title ?? route.title)
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineNavigationTitle()
         // Поле поиска всегда на месте: если его добавлять только когда фид
         // загрузился, SwiftUI пересоздаёт экран — пропадало поле и терялись тапы.
-        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
+        .searchable(text: $query, placement: .alwaysVisible,
                     prompt: feed == nil || feed?.search != nil ? "Поиск в каталоге" : "Поиска в этом каталоге нет")
         .onSubmit(of: .search, search)
         .alert("Поиск", isPresented: Binding(get: { searchError != nil }, set: { if !$0 { searchError = nil } })) {
@@ -288,7 +287,7 @@ struct EntryDetail: View {
                                 .font(.caption.weight(.semibold))
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2)
-                                .background(Color(.tertiarySystemFill), in: Capsule())
+                                .background(Color.secondary.opacity(0.15), in: Capsule())
                         }
                         Spacer(minLength: 8)
                         DownloadButton(entry: entry, catalog: session.catalog, downloads: downloads, isInLibrary: isInLibrary)
@@ -321,14 +320,14 @@ struct RemoteThumbnail: View {
     let client: OPDSClient
     let title: String
 
-    @State private var image: UIImage?
+    @State private var image: CGImage?
 
     var body: some View {
         ZStack {
             if let image {
-                Image(uiImage: image).resizable().aspectRatio(contentMode: .fill)
+                Image(decorative: image, scale: 1).resizable().aspectRatio(contentMode: .fill)
             } else {
-                LinearGradient(colors: [Color(.systemIndigo).opacity(0.7), Color(.systemTeal).opacity(0.6)],
+                LinearGradient(colors: [Color.indigo.opacity(0.7), Color.teal.opacity(0.6)],
                                startPoint: .topLeading, endPoint: .bottomTrailing)
                     .overlay(Text(title).font(.system(size: 8, weight: .semibold)).foregroundStyle(.white)
                         .multilineTextAlignment(.center).padding(4).lineLimit(4))
@@ -340,22 +339,36 @@ struct RemoteThumbnail: View {
         .task(id: url) {
             guard let url else { return }
             if let cached = ThumbnailCache.shared.object(forKey: url as NSURL) {
-                image = cached
+                image = cached.image
                 return
             }
-            guard let data = try? await client.data(at: url), let loaded = UIImage(data: data) else { return }
-            let thumbnail = await loaded.byPreparingThumbnail(ofSize: CGSize(width: 240, height: 360)) ?? loaded
-            ThumbnailCache.shared.setObject(thumbnail, forKey: url as NSURL)
+            guard let data = try? await client.data(at: url), let thumbnail = Self.thumbnail(data) else { return }
+            ThumbnailCache.shared.setObject(ThumbnailCache.Box(image: thumbnail), forKey: url as NSURL)
             image = thumbnail
         }
+    }
+
+    /// Уменьшенная обложка через ImageIO — одинаково на iPhone и Mac.
+    static func thumbnail(_ data: Data) -> CGImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: 360,
+        ]
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
     }
 }
 
 enum ThumbnailCache {
-    nonisolated(unsafe) static let shared: NSCache<NSURL, UIImage> = {
-        let cache = NSCache<NSURL, UIImage>()
+    final class Box: @unchecked Sendable {
+        let image: CGImage
+        init(image: CGImage) { self.image = image }
+    }
+
+    nonisolated(unsafe) static let shared: NSCache<NSURL, Box> = {
+        let cache = NSCache<NSURL, Box>()
         cache.countLimit = 300
         return cache
     }()
 }
-#endif

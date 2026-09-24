@@ -1,9 +1,10 @@
-#if canImport(UIKit)
 import Foundation
 import MBookLibrary
 import MBookOPDS
 import Observation
+#if os(iOS)
 import UIKit
+#endif
 
 /// Загрузки из каталогов. Качает фоновая сессия системы (ADR-022): закрыли
 /// каталог, свернули приложение, система его выгрузила — книга докачается и
@@ -29,7 +30,7 @@ public final class DownloadCenter {
 
     private(set) var states: [URL: State] = [:]
     /// Растёт после каждого импорта — полки всех окон обновляются по нему.
-    private(set) var importedCount = 0
+    public private(set) var importedCount = 0
     private var jobs: [URL: BackgroundDownloader.Job] = [:]
     /// С какого места докачивать после обрыва.
     private var resumeData: [URL: Data] = [:]
@@ -39,7 +40,7 @@ public final class DownloadCenter {
     private var importing: [URL: URL?] = [:]
 
     let store: LibraryStore
-    let catalogStore: CatalogStore
+    public let catalogStore: CatalogStore
     private let downloader: BackgroundDownloader
 
     public init(store: LibraryStore, catalogStore: CatalogStore, identifier: String) {
@@ -56,7 +57,7 @@ public final class DownloadCenter {
         Task { await restore() }
     }
 
-    var activeCount: Int { states.values.filter(\.isActive).count }
+    public var activeCount: Int { states.values.filter(\.isActive).count }
 
     func state(for url: URL) -> State? { states[url] }
 
@@ -117,8 +118,10 @@ public final class DownloadCenter {
             return
         }
         importing[folder] = url
+        #if os(iOS)
         let background = UIApplication.shared.beginBackgroundTask(withName: "Импорт книги")
         defer { UIApplication.shared.endBackgroundTask(background) }
+        #endif
         defer {
             try? FileManager.default.removeItem(at: folder)
             importing[folder] = nil
@@ -155,4 +158,3 @@ public final class DownloadCenter {
         }
     }
 }
-#endif

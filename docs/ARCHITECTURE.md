@@ -15,6 +15,7 @@ Packages/MBookKit/           локальный SPM-пакет
   ├── MBookTypeset           вёрстка: дерево → NSAttributedString → страницы
   ├── MBookLibrary           хранилище: SQLite (GRDB), файлы, импорт
   ├── MBookOPDS              клиент OPDS 1.2 / 2.0
+  ├── MBookSharedUI          SwiftUI-экраны iOS и macOS: каталоги, загрузки, статистика
   └── MBookUI                вьюхи читалки (UIKit) и общие SwiftUI-компоненты
 ```
 

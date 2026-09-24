@@ -725,6 +725,50 @@ public final class ReaderViewModel {
         await load(spineIndex: bookmark.spineIndex, restoring: bookmark.locator)
     }
 
+    // MARK: - Выделение
+
+    /// Выделение живёт в пределах видимого: за край не тянем, пробелы по краям
+    /// отрезаем, края прилипают к границам слов — цитата не обрывается на «быт».
+    /// Общее для пальца на iPhone и мыши на Mac.
+    public func normalizedSelection(_ range: NSRange, within visible: NSRange?) -> NSRange? {
+        guard let text = chapter?.typeset.attributed.string as NSString? else { return nil }
+        var range = NSIntersectionRange(range, NSRange(location: 0, length: text.length))
+        if range.length > 0 {
+            var start = range.location
+            var end = range.location + range.length
+            while start > 0, start < text.length, PageLayout.isWordCharacter(text.character(at: start - 1)),
+                  PageLayout.isWordCharacter(text.character(at: start)) {
+                start -= 1
+            }
+            while end < text.length, end > 0, PageLayout.isWordCharacter(text.character(at: end)),
+                  PageLayout.isWordCharacter(text.character(at: end - 1)) {
+                end += 1
+            }
+            range = NSRange(location: start, length: end - start)
+        }
+        if let visible { range = NSIntersectionRange(range, visible) }
+        func isSpace(_ index: Int) -> Bool {
+            CharacterSet.whitespacesAndNewlines.contains(Unicode.Scalar(text.character(at: index)) ?? " ")
+        }
+        while range.length > 0, isSpace(range.location) {
+            range = NSRange(location: range.location + 1, length: range.length - 1)
+        }
+        while range.length > 0, isSpace(range.location + range.length - 1) {
+            range.length -= 1
+        }
+        return range.length > 0 ? range : nil
+    }
+
+    /// Выделенный текст так, как его видит читатель: без мягких переносов,
+    /// с обычными переводами строк.
+    public func selectedText(_ range: NSRange) -> String? {
+        guard let chapter else { return nil }
+        let text = chapter.typeset.plainText(in: range)
+            .replacingOccurrences(of: "\u{2028}", with: "\n")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? nil : text
+    }
+
     // MARK: - Цитаты
 
     /// Новая цитата из выделения (диапазон в строке вёрстки). Пересекающиеся цитаты
