@@ -55,6 +55,31 @@ public enum BookSearch {
         return results
     }
 
+    /// Основа имени для поиска упоминаний: «Наташу» → «Наташ», «Болконский» →
+    /// «Болконск». Русские имена склоняются, а поиск — по подстроке: отрезаем
+    /// до двух гласных, «й» и «ь» с конца, если основа остаётся не короче четырёх
+    /// букв. Несколько слов («Андрей Болконский») ищем как есть.
+    public static func stem(_ name: String) -> String {
+        let trimmed = name.trimmed.trimmingCharacters(in: .punctuationCharacters)
+        guard !trimmed.contains(" ") else { return trimmed }
+        let endings: Set<Character> = ["а", "я", "о", "е", "ё", "и", "ы", "у", "ю", "й", "ь"]
+        var stem = trimmed
+        var cut = 0
+        while cut < 2, let last = stem.last, endings.contains(Character(last.lowercased())), stem.count > 4 {
+            stem.removeLast()
+            cut += 1
+        }
+        return stem
+    }
+
+    /// Совпадение с начала слова: «Анна» не должна находиться в «Жанна».
+    public static func startsWord(_ hit: SearchHit) -> Bool {
+        let snippet = hit.snippet as NSString
+        guard hit.highlight.location > 0, hit.highlight.location <= snippet.length else { return true }
+        let before = snippet.character(at: hit.highlight.location - 1)
+        return !(Character(UnicodeScalar(before) ?? " ").isLetter)
+    }
+
     /// Кусок текста вокруг совпадения, обрезанный по границам слов.
     static func snippet(for match: NSRange, in haystack: NSString) -> (text: String, highlight: NSRange) {
         let start = max(0, match.location - snippetRadius)

@@ -91,3 +91,26 @@ struct SearchTests {
         #expect(withSize.attributed.string == without.attributed.string)
     }
 }
+
+@Suite("Кто это: упоминания имени")
+struct MentionTests {
+    @Test("Основа имени: падежи находятся, короткие имена не режутся")
+    func stem() {
+        #expect(BookSearch.stem("Наташу") == "Наташ")
+        #expect(BookSearch.stem("Болконский") == "Болконск")
+        #expect(BookSearch.stem("Пьер") == "Пьер")
+        #expect(BookSearch.stem("Анна") == "Анна", "короче пяти букв — как есть")
+        #expect(BookSearch.stem("«Долохова»,") == "Долохов")
+        #expect(BookSearch.stem("Андрей Болконский") == "Андрей Болконский")
+    }
+
+    @Test("Упоминание — с начала слова: «Анна» не находится в «Жанна»")
+    func wordStart() {
+        let text = "Жанна пришла. Потом Анна, за ней снова Анна."
+        let hits = BookSearch.hits(in: text, query: "Анна", spineIndex: 0).filter(BookSearch.startsWord)
+        #expect(hits.count == 2)
+        #expect(hits.first?.characterOffset == (text as NSString).range(of: "Потом Анна").location + 6)
+        let forms = BookSearch.hits(in: "Наташа, Наташу, Наташей", query: BookSearch.stem("Наташей"), spineIndex: 0)
+        #expect(forms.count == 3)
+    }
+}

@@ -274,6 +274,12 @@ public struct MacReaderView: View {
                                     at: CGPoint(x: rect.minX, y: rect.minY))
             })
         }
+        if words <= 3 {
+            actions.append(.init(title: "Кто это?", symbol: "person.text.rectangle") {
+                close()
+                showMentions(of: text, rect: rect, in: view)
+            })
+        }
         if words <= 6 {
             actions.append(.init(title: "Найти в книге", symbol: "magnifyingglass") {
                 close()
@@ -282,6 +288,33 @@ public struct MacReaderView: View {
             })
         }
         return actions
+    }
+
+    /// «Кто это?»: первое упоминание имени — поповером у выделения.
+    private func showMentions(of name: String, rect: CGRect, in view: MacPageView) {
+        Task {
+            let mentions = await model.mentions(of: name)
+            let popover = NSPopover()
+            popover.behavior = .transient
+            popover.contentViewController = NSHostingController(rootView: MentionCard(
+                name: name, first: mentions.first, count: mentions.count, isTruncated: mentions.isTruncated,
+                chapterTitle: mentions.first.map { model.title(forSpineIndex: $0.spineIndex) },
+                onGo: {
+                    popover.close()
+                    view.clearSelection()
+                    if let hit = mentions.first { Task { await model.go(to: hit) } }
+                },
+                onAll: {
+                    popover.close()
+                    view.clearSelection()
+                    query = mentions.query
+                    sidebar = .all
+                    sidebarTab = .search
+                    model.showAllMentions(mentions)
+                }
+            ))
+            popover.show(relativeTo: rect.insetBy(dx: -2, dy: -2), of: view, preferredEdge: .maxY)
+        }
     }
 
     /// Правый клик: то же, что в панели, но меню — привычнее мышью.

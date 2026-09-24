@@ -824,6 +824,38 @@ public final class ReaderViewModel {
         await load(spineIndex: bookmark.spineIndex, restoring: bookmark.locator)
     }
 
+    // MARK: - Кто это?
+
+    /// Упоминания имени в книге: первое и сколько всего.
+    public struct Mentions: Sendable, Equatable {
+        public let name: String
+        /// По чему искали: основа имени.
+        public let query: String
+        public let first: SearchHit?
+        public let count: Int
+        public let isTruncated: Bool
+    }
+
+    /// Где имя встретилось впервые — «кто это?» посреди третьей части романа.
+    /// Ищем основу с начала слова по всей книге.
+    public func mentions(of name: String) async -> Mentions {
+        let query = BookSearch.stem(name)
+        var hits: [SearchHit] = []
+        var truncated = false
+        for await progress in await search.search(query, limit: 2000) {
+            hits = progress.hits
+            truncated = progress.isTruncated
+            if progress.isFinished { break }
+        }
+        let words = hits.filter(BookSearch.startsWord)
+        return Mentions(name: name, query: query, first: words.first, count: words.count, isTruncated: truncated)
+    }
+
+    /// Все упоминания — обычным поиском по основе.
+    public func showAllMentions(_ mentions: Mentions) {
+        runSearch(mentions.query)
+    }
+
     // MARK: - Выделение
 
     /// Выделение живёт в пределах видимого: за край не тянем, пробелы по краям

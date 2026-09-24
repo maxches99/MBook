@@ -1,6 +1,8 @@
 #if canImport(UIKit)
 import MBookLibrary
+import MBookSharedUI
 import MBookTypeset
+import SwiftUI
 import UIKit
 
 /// Ручка выделения: кружок на ножке, как у системного текста. Зона касания
@@ -247,6 +249,11 @@ extension ReaderPageController: UIGestureRecognizerDelegate, @preconcurrency UIE
                 self?.onTranslate?(text)
             })
         }
+        if words <= 3 {
+            actions.append(UIAction(title: "Кто это?", image: UIImage(systemName: "person.text.rectangle")) { [weak self] _ in
+                self?.showMentions(of: text)
+            })
+        }
         if words <= 6 {
             actions.append(UIAction(title: "Найти в книге", image: UIImage(systemName: "magnifyingglass")) { [weak self] _ in
                 guard let self else { return }
@@ -257,6 +264,47 @@ extension ReaderPageController: UIGestureRecognizerDelegate, @preconcurrency UIE
             })
         }
         return actions
+    }
+
+    /// «Кто это?»: первое упоминание имени — поповером у выделения.
+    private func showMentions(of name: String) {
+        let quote = menuHighlight.flatMap { highlight in model.chapterHighlights.first { $0.highlight.id == highlight.id }?.range }
+        let rect = (selection ?? quote).flatMap { page.rects(for: $0).first }
+            ?? CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
+        Task {
+            let mentions = await model.mentions(of: name)
+            guard presentedViewController == nil else { return }
+            let card = MentionCard(
+                name: name, first: mentions.first, count: mentions.count, isTruncated: mentions.isTruncated,
+                chapterTitle: mentions.first.map { model.title(forSpineIndex: $0.spineIndex) },
+                onGo: { [weak self] in
+                    guard let self, let hit = mentions.first else { return }
+                    self.dismiss(animated: true)
+                    self.clearSelection()
+                    Task {
+                        await self.model.go(to: hit)
+                        self.refresh()
+                    }
+                },
+                onAll: { [weak self] in
+                    guard let self else { return }
+                    self.dismiss(animated: true)
+                    self.clearSelection()
+                    self.model.showAllMentions(mentions)
+                    self.onFind?()
+                }
+            )
+            let host = UIHostingController(rootView: card)
+            host.modalPresentationStyle = .popover
+            host.preferredContentSize = host.sizeThatFits(in: CGSize(width: 380, height: 400))
+            if let popover = host.popoverPresentationController {
+                popover.sourceView = page
+                popover.sourceRect = rect
+                popover.permittedArrowDirections = [.up, .down]
+                popover.delegate = self
+            }
+            present(host, animated: true)
+        }
     }
 
     /// Системный словарь. Показывает и «Словарь не найден» с кнопкой загрузки —
