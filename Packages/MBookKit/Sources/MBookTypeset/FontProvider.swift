@@ -43,10 +43,23 @@ final class FontProvider {
         }
 
         let baseName = monospaced ? "Menlo" : family
-        let base = CTFontCreateWithName(baseName as CFString, size, nil)
         var traits: CTFontSymbolicTraits = []
         if key.bold { traits.insert(.traitBold) }
         if italic { traits.insert(.traitItalic) }
+        // Свой шрифт ищем по семейству: имя семейства — не PostScript-имя, и
+        // CTFontCreateWithName по нему подставил бы системный шрифт.
+        if !monospaced, FontLibrary.shared.contains(family: family) {
+            let attributes: [CFString: Any] = [
+                kCTFontFamilyNameAttribute: family,
+                kCTFontTraitsAttribute: [kCTFontSymbolicTrait: traits.rawValue],
+            ]
+            let descriptor = CTFontDescriptorCreateWithAttributes(attributes as CFDictionary)
+            let font = CTFontCreateWithFontDescriptor(descriptor, size, nil)
+            cache[key] = font
+            Self.shared.mutate { $0[key] = font }
+            return font
+        }
+        let base = CTFontCreateWithName(baseName as CFString, size, nil)
 
         let font: CTFont
         if traits.isEmpty {

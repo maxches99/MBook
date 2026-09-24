@@ -42,8 +42,8 @@ public struct PageHighlight: @unchecked Sendable, Equatable {
 public final class PageLayout: @unchecked Sendable {
     public let frame: CTFrame
     public let columnSize: CGSize
-    let lines: [CTLine]
-    let origins: [CGPoint]
+    private(set) var lines: [CTLine]
+    private(set) var origins: [CGPoint]
 
     public init(page: PageBox, chapter: TypesetChapter, columnSize: CGSize) {
         let framesetter = CTFramesetterCreateWithAttributedString(chapter.attributed)
@@ -59,6 +59,85 @@ public final class PageLayout: @unchecked Sendable {
         var origins = [CGPoint](repeating: .zero, count: lines.count)
         CTFrameGetLineOrigins(frame, CFRange(location: 0, length: 0), &origins)
         self.origins = origins
+        if chapter.hangingPunctuation { hangPunctuation(in: chapter) }
+    }
+
+    // MARK: - Висячая пунктуация
+
+    /// Открывающие кавычки и скобки в начале строки уходят влево за край колонки,
+    /// точки, запятые, закрывающие кавычки и дефисы в конце выключенной строки —
+    /// вправо. Строка при этом выключается заново на ширину с учётом выноса,
+    /// поэтому буквы стоят ровно по краю. Разбивка на строки не меняется — только
+    /// где они нарисованы; попадание пальцем считается по тем же строкам.
+    private func hangPunctuation(in chapter: TypesetChapter) {
+        let string = chapter.attributed.string as NSString
+        for index in lines.indices {
+            let line = lines[index]
+            let range = CTLineGetStringRange(line)
+            guard range.length > 1 else { continue }
+            let start = range.location
+            let end = range.location + range.length
+
+            var left: CGFloat = 0
+            if origins[index].x < 0.5, let factor = Self.leftHang(string.character(at: start)) {
+                left = advance(of: start, in: line) * factor
+            }
+
+            var right: CGFloat = 0
+            let endsParagraph = [0x0A, 0x2028, 0x2029].contains(string.character(at: end - 1))
+            if !endsParagraph, isJustified(chapter, at: start) {
+                var last = end - 1
+                while last > start, Self.isSpace(string.character(at: last)) { last -= 1 }
+                if let factor = Self.rightHang(string.character(at: last)) {
+                    right = advance(of: last, in: line) * factor
+                }
+            }
+            guard left > 0 || right > 0 else { continue }
+
+            if isJustified(chapter, at: start), !endsParagraph {
+                let width = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil)) - CGFloat(CTLineGetTrailingWhitespaceWidth(line))
+                if let justified = CTLineCreateJustifiedLine(line, 1.0, Double(width + left + right)) {
+                    lines[index] = justified
+                }
+            }
+            origins[index].x -= left
+        }
+    }
+
+    private func advance(of index: Int, in line: CTLine) -> CGFloat {
+        abs(CTLineGetOffsetForStringIndex(line, index + 1, nil) - CTLineGetOffsetForStringIndex(line, index, nil))
+    }
+
+    private func isJustified(_ chapter: TypesetChapter, at index: Int) -> Bool {
+        let key = NSAttributedString.Key(kCTParagraphStyleAttributeName as String)
+        guard let value = chapter.attributed.attribute(key, at: index, effectiveRange: nil),
+              CFGetTypeID(value as CFTypeRef) == CTParagraphStyleGetTypeID() else { return false }
+        var alignment = CTTextAlignment.natural
+        CTParagraphStyleGetValueForSpecifier(
+            value as! CTParagraphStyle, .alignment, MemoryLayout<CTTextAlignment>.size, &alignment
+        )
+        return alignment == .justified
+    }
+
+    /// Какую долю ширины знака выносить влево.
+    static func leftHang(_ unit: unichar) -> CGFloat? {
+        switch unit {
+        case 0x00AB, 0x201E, 0x201C, 0x0022, 0x2018, 0x0027, 0x0028, 0x005B: 1  // « „ “ " ‘ ' ( [
+        default: nil
+        }
+    }
+
+    /// Какую долю выносить вправо: мелкие знаки — целиком, крупные — наполовину.
+    static func rightHang(_ unit: unichar) -> CGFloat? {
+        switch unit {
+        case 0x002E, 0x002C, 0x00BB, 0x201D, 0x201C, 0x0022, 0x2019, 0x0027, 0x002D, 0x2010: 1  // . , » ” “ " ’ ' - ‐
+        case 0x003A, 0x003B, 0x0021, 0x003F, 0x2013, 0x2014, 0x0029, 0x2026: 0.5  // : ; ! ? – — ) …
+        default: nil
+        }
+    }
+
+    private static func isSpace(_ unit: unichar) -> Bool {
+        unit == 0x20 || unit == 0x00A0 || unit == 0x0A || unit == 0x2028
     }
 
     /// Прямоугольники, которые занимает диапазон строки главы, — по одному на строку.

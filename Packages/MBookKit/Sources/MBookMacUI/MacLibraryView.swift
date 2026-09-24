@@ -359,9 +359,7 @@ public struct MacSettingsView: View {
 
     public var body: some View {
         Form {
-            Picker("Гарнитура", selection: $store.settings.fontFamily) {
-                ForEach(["Georgia", "Charter", "Iowan Old Style", "Palatino", "New York", "Helvetica Neue"], id: \.self) { Text($0).tag($0) }
-            }
+            FontFamilyRows(settings: $store.settings)
             LabeledContent("Кегль") {
                 Stepper("\(Int(store.settings.fontSize))", value: $store.settings.fontSize, in: 12...40)
             }
@@ -375,6 +373,7 @@ public struct MacSettingsView: View {
             Toggle("Выключка по формату", isOn: $store.settings.justified)
             Toggle("Переносы", isOn: $store.settings.hyphenation)
             Toggle("Уважать оформление книги", isOn: $store.settings.respectBookStyles)
+            ParagraphSettingsSection(settings: $store.settings)
             Picker("Тема", selection: $store.settings.theme) {
                 ForEach(ReaderTheme.allCases, id: \.self) { Text($0.title).tag($0) }
             }

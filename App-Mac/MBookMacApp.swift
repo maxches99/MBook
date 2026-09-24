@@ -3,6 +3,7 @@ import MBookMacUI
 import MBookOPDS
 import MBookReader
 import MBookSharedUI
+import MBookTypeset
 import SwiftUI
 
 @main
@@ -15,6 +16,8 @@ struct MBookMacApp: App {
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
+        // Свои шрифты читателя — до первой вёрстки.
+        FontLibrary.shared.registerInstalled()
         let store = LibraryStore()
         self.store = store
         downloads = DownloadCenter(

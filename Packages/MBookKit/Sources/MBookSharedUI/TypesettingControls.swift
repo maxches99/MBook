@@ -1,0 +1,88 @@
+import MBookTypeset
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// Гарнитура: встроенные и свои шрифты, добавление TTF/OTF и удаление своего.
+/// Одна и та же на iPhone и Mac.
+public struct FontFamilyRows: View {
+    @Binding var settings: ReaderSettings
+    @State private var isImporting = false
+    @State private var error: String?
+    /// Перерисовать список после установки: библиотека шрифтов не наблюдаемая.
+    @State private var revision = 0
+
+    public init(settings: Binding<ReaderSettings>) {
+        _settings = settings
+    }
+
+    public var body: some View {
+        Picker("Гарнитура", selection: $settings.fontFamily) {
+            ForEach(ReaderSettings.builtInFonts, id: \.self) { Text($0).font(.custom($0, size: 15)).tag($0) }
+            let own = FontLibrary.shared.families
+            if !own.isEmpty {
+                Divider()
+                ForEach(own, id: \.self) { Text($0).font(.custom($0, size: 15)).tag($0) }
+            }
+        }
+        .id(revision)
+        Button("Добавить шрифт…", systemImage: "plus") { isImporting = true }
+            .fileImporter(isPresented: $isImporting, allowedContentTypes: Self.fontTypes, allowsMultipleSelection: true) { result in
+                guard case .success(let urls) = result else { return }
+                var added: [String] = []
+                for url in urls {
+                    do { added += try FontLibrary.shared.install(from: url) } catch { self.error = error.localizedDescription }
+                }
+                revision += 1
+                if let first = added.first { settings.fontFamily = first }
+            }
+            .alert("Шрифт не добавился", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+                Button("Понятно", role: .cancel) {}
+            } message: { Text(error ?? "") }
+        if FontLibrary.shared.contains(family: settings.fontFamily) {
+            Button("Удалить «\(settings.fontFamily)»", systemImage: "trash", role: .destructive) {
+                FontLibrary.shared.remove(family: settings.fontFamily)
+                settings.fontFamily = ReaderSettings().fontFamily
+                revision += 1
+            }
+        }
+    }
+
+    static var fontTypes: [UTType] {
+        [.font] + FontLibrary.fileExtensions.compactMap { UTType(filenameExtension: $0) }
+    }
+}
+
+/// Абзацы: красная строка, интервал, висячая пунктуация.
+public struct ParagraphSettingsSection: View {
+    @Binding var settings: ReaderSettings
+
+    public init(settings: Binding<ReaderSettings>) {
+        _settings = settings
+    }
+
+    /// Отступ «как в книге» — это nil; в Picker его несёт -1.
+    private var indent: Binding<Double> {
+        Binding(get: { settings.paragraphIndent ?? -1 }, set: { settings.paragraphIndent = $0 < 0 ? nil : $0 })
+    }
+
+    public var body: some View {
+        Section {
+            Picker("Красная строка", selection: indent) {
+                Text("Как в книге").tag(-1.0)
+                Text("Без отступа").tag(0.0)
+                Text("1 кегль").tag(1.0)
+                Text("1,5 кегля").tag(1.5)
+                Text("2 кегля").tag(2.0)
+            }
+            Stepper(value: $settings.paragraphSpacing, in: 0...1.5, step: 0.25) {
+                LabeledContent("Интервал между абзацами",
+                               value: settings.paragraphSpacing == 0 ? "как в книге" : settings.paragraphSpacing.formatted() + " кегля")
+            }
+            Toggle("Висячая пунктуация", isOn: $settings.hangingPunctuation)
+        } header: {
+            Text("Абзацы")
+        } footer: {
+            Text("Висячая пунктуация выносит кавычки, точки и запятые за край строки: край текста выглядит ровным, как в книжном наборе.")
+        }
+    }
+}

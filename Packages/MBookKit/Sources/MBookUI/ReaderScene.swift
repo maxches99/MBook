@@ -2,6 +2,7 @@
 import MBookDomain
 import MBookLibrary
 import MBookReader
+import MBookSharedUI
 import MBookTypeset
 import SwiftUI
 
@@ -496,9 +497,7 @@ struct TypographyView: View {
         NavigationStack {
             Form {
                 Section("Шрифт") {
-                    Picker("Гарнитура", selection: $settings.fontFamily) {
-                        ForEach(ReaderSettings.availableFonts, id: \.self) { Text($0).tag($0) }
-                    }
+                    FontFamilyRows(settings: $settings)
                     Stepper("Кегль: \(Int(settings.fontSize))", value: $settings.fontSize, in: 12...34, step: 1)
                     Stepper(
                         "Интерлиньяж: \(String(format: "%.1f", settings.lineHeightMultiple))",
@@ -512,6 +511,8 @@ struct TypographyView: View {
                     Toggle("Переносы", isOn: $settings.hyphenation)
                     Toggle("Уважать оформление книги", isOn: $settings.respectBookStyles)
                 }
+
+                ParagraphSettingsSection(settings: $settings)
 
                 Section {
                     Picker("Тема", selection: $settings.theme) {

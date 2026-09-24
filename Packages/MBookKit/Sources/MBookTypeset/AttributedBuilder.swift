@@ -33,6 +33,8 @@ public final class TypesetChapter: @unchecked Sendable {
     /// проходом по главе: эти переводы идут на главном потоке при каждом
     /// перелистывании и каждом пересчёте подвала.
     let softHyphenPositions: [Int]
+    /// Выносить пунктуацию за край колонки при отрисовке (ReaderSettings).
+    public internal(set) var hangingPunctuation = false
 
     init(
         spineIndex: Int,
@@ -196,13 +198,15 @@ public struct AttributedBuilder {
         context.lang = input.bookLanguage
         emitBlocks([input.node], context: context, state: &state)
         state.flushParagraph(context: Context(), builder: self)
-        return TypesetChapter(
+        let chapter = TypesetChapter(
             spineIndex: input.spineIndex,
             attributed: state.string,
             breaks: state.breaks,
             anchors: state.anchors,
             images: state.images
         )
+        chapter.hangingPunctuation = settings.hangingPunctuation && !input.textOnly
+        return chapter
     }
 
     // MARK: - Обход дерева
@@ -272,6 +276,14 @@ public struct AttributedBuilder {
             emitLeaf(children, attrs: attrs, context: inner, state: &state)
 
         case .paragraph, .codeBlock, .verse:
+            // Отступ и интервал читателя — только обычному абзацу текста: у стиха
+            // свой висячий отступ, у кода и центрованных строк отступа быть не должно.
+            if kind == .paragraph, !inner.inListItem {
+                if let indent = settings.paragraphIndent, inner.alignment != .center, inner.alignment != .trailing {
+                    inner.firstLineIndent = indent
+                }
+                if settings.paragraphSpacing > 0 { inner.spaceAfter = max(inner.spaceAfter, settings.paragraphSpacing) }
+            }
             // У стиха свой отступ из парсера (висячий), сбрасывать его нельзя.
             if kind == .verse { inner.atomic = true }
             // Код не выключаем по формату: растянутые пробелы ломают выравнивание.

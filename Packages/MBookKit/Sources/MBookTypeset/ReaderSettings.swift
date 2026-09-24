@@ -115,6 +115,13 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
     /// Приглушение страницы поверх системной яркости: ночью минимума экрана
     /// бывает мало. 0 — выключено, 0,7 — самое тёмное.
     public var dimming: Double
+    /// Отступ первой строки абзаца, в кеглях; nil — как задумано в книге.
+    public var paragraphIndent: Double?
+    /// Добавочный интервал после абзаца, в кеглях: 0 — как в книге.
+    public var paragraphSpacing: Double
+    /// Висячая пунктуация: кавычки в начале строки и точки, запятые, дефисы в конце
+    /// выносятся за край колонки — край текста выглядит ровным, как в хорошем наборе.
+    public var hangingPunctuation: Bool
 
     public init(
         fontFamily: String = "Georgia",
@@ -130,7 +137,10 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
         tapZones: TapZones = .leftBackRightForward,
         swipeToTurn: Bool = true,
         transitionDuration: Double = 0.25,
-        dimming: Double = 0
+        dimming: Double = 0,
+        paragraphIndent: Double? = nil,
+        paragraphSpacing: Double = 0,
+        hangingPunctuation: Bool = true
     ) {
         self.fontFamily = fontFamily
         self.fontSize = fontSize
@@ -146,6 +156,9 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
         self.swipeToTurn = swipeToTurn
         self.transitionDuration = transitionDuration
         self.dimming = dimming
+        self.paragraphIndent = paragraphIndent
+        self.paragraphSpacing = paragraphSpacing
+        self.hangingPunctuation = hangingPunctuation
     }
 
     /// Поля, которые решают, как текст ляжет на страницы. Тема, листание и зоны
@@ -159,13 +172,18 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
         let justified: Bool
         let hyphenation: Bool
         let respectBookStyles: Bool
+        let paragraphIndent: Double?
+        let paragraphSpacing: Double
+        let hangingPunctuation: Bool
     }
 
     public var layout: Layout {
         Layout(
             fontFamily: fontFamily, fontSize: fontSize, lineHeightMultiple: lineHeightMultiple,
             horizontalMargin: horizontalMargin, verticalMargin: verticalMargin,
-            justified: justified, hyphenation: hyphenation, respectBookStyles: respectBookStyles
+            justified: justified, hyphenation: hyphenation, respectBookStyles: respectBookStyles,
+            paragraphIndent: paragraphIndent, paragraphSpacing: paragraphSpacing,
+            hangingPunctuation: hangingPunctuation
         )
     }
 
@@ -175,6 +193,7 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
         case fontFamily, fontSize, lineHeightMultiple, horizontalMargin, verticalMargin
         case justified, hyphenation, respectBookStyles, theme, transition
         case tapZones, swipeToTurn, transitionDuration, dimming
+        case paragraphIndent, paragraphSpacing, hangingPunctuation
     }
 
     public init(from decoder: Decoder) throws {
@@ -194,13 +213,19 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
         swipeToTurn = try c.decodeIfPresent(Bool.self, forKey: .swipeToTurn) ?? defaults.swipeToTurn
         transitionDuration = try c.decodeIfPresent(Double.self, forKey: .transitionDuration) ?? defaults.transitionDuration
         dimming = min(max(try c.decodeIfPresent(Double.self, forKey: .dimming) ?? defaults.dimming, 0), 0.7)
+        paragraphIndent = try c.decodeIfPresent(Double.self, forKey: .paragraphIndent)
+        paragraphSpacing = try c.decodeIfPresent(Double.self, forKey: .paragraphSpacing) ?? defaults.paragraphSpacing
+        hangingPunctuation = try c.decodeIfPresent(Bool.self, forKey: .hangingPunctuation) ?? defaults.hangingPunctuation
     }
 
     /// Версия вёрстки: меняется вместе с парсерами и сборкой строки — всё, что
     /// сдвигает разбивку, должно делать старый кэш пагинации недействительным.
     public static let engineVersion = 7
 
-    public static let availableFonts = ["Georgia", "Palatino", "Charter", "Times New Roman", "Helvetica Neue", "Menlo"]
+    public static let builtInFonts = ["Georgia", "Palatino", "Charter", "Iowan Old Style", "Times New Roman", "Helvetica Neue", "Menlo"]
+
+    /// Встроенные гарнитуры и добавленные читателем (FontLibrary).
+    public static var availableFonts: [String] { builtInFonts + FontLibrary.shared.families }
 
     /// Ключ кэша пагинации: любое изменение здесь делает старые страницы невалидными.
     public func layoutSignature(columnSize: CGSize) -> String {
@@ -208,6 +233,7 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
             fontFamily, String(format: "%.1f", fontSize), String(format: "%.2f", lineHeightMultiple),
             String(format: "%.0f", columnSize.width), String(format: "%.0f", columnSize.height),
             justified ? "j" : "l", hyphenation ? "h" : "-", respectBookStyles ? "s" : "-",
+            paragraphIndent.map { String(format: "i%.1f", $0) } ?? "i-", String(format: "p%.2f", paragraphSpacing),
             "engine\(Self.engineVersion)",
         ]
         return parts.joined(separator: "|")
