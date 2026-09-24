@@ -50,6 +50,40 @@ public final class ReaderViewModel {
     private var annotationsLoaded = false
     private let backStackLimit = 20
 
+    /// Линейка: строка экрана, которую не приглушаем. Считается сквозь колонки
+    /// разворота; -1 — последняя строка (пришли на страницу листанием назад).
+    public private(set) var rulerLine = 0
+    private var rulerPosition: Position?
+
+    /// Строка линейки на текущем экране: на новом экране — первая.
+    public var currentRulerLine: Int { rulerPosition == position ? rulerLine : 0 }
+
+    /// Линейка на строку вперёд или назад в пределах экрана. false — линейка
+    /// у края: пора листать (перелистывание само поставит её на первую или
+    /// последнюю строку нового экрана).
+    public func stepRuler(forward: Bool, lineCount: Int) -> Bool {
+        guard lineCount > 0 else { return false }
+        var line = currentRulerLine
+        if line < 0 { line = lineCount - 1 }
+        let next = forward ? line + 1 : line - 1
+        guard next >= 0, next < lineCount else { return false }
+        rulerLine = next
+        rulerPosition = position
+        return true
+    }
+
+    /// То же, но у края сразу листает — без анимации (Mac).
+    public func moveRuler(forward: Bool, lineCount: Int) async {
+        guard !stepRuler(forward: forward, lineCount: lineCount) else { return }
+        _ = forward ? await goToNextPage() : await goToPreviousPage()
+    }
+
+    /// После перелистывания вперёд линейка — на первой строке, назад — на последней.
+    private func placeRuler(forward: Bool) {
+        rulerLine = forward ? 0 : -1
+        rulerPosition = position
+    }
+
     /// Место чтения с другого устройства, свежее здешнего, — для плашки
     /// «На Mac вы дальше · Перейти».
     public private(set) var remoteProgress: (locator: ReadingLocator, device: String)?
@@ -496,11 +530,13 @@ public final class ReaderViewModel {
             highlight = nil
             updateProgress()
             notePageTurn(forward: true, characters: finished)
+            placeRuler(forward: true)
             return true
         }
         guard position.spineIndex + 1 < document.spine.count else { return false }
         await load(spineIndex: position.spineIndex + 1, restoring: nil)
         notePageTurn(forward: true, characters: finished)
+            placeRuler(forward: true)
         return true
     }
 
@@ -511,11 +547,13 @@ public final class ReaderViewModel {
             highlight = nil
             updateProgress()
             notePageTurn(forward: false, characters: 0)
+            placeRuler(forward: false)
             return true
         }
         guard position.spineIndex > 0 else { return false }
         await load(spineIndex: position.spineIndex - 1, restoring: nil, pageFromEnd: true)
         notePageTurn(forward: false, characters: 0)
+            placeRuler(forward: false)
         return true
     }
 

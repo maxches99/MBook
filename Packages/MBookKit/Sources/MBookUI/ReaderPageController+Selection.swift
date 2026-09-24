@@ -148,6 +148,10 @@ extension ReaderPageController: UIGestureRecognizerDelegate, @preconcurrency UIE
     /// выделения: вертикальный жест и растягивание выделения — не перелистывание.
     public func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         if let curl = curlGestureShouldBegin(gestureRecognizer) { return curl }
+        if let ruler = gestureRecognizer as? UIPanGestureRecognizer, ruler === rulerPan {
+            let velocity = ruler.velocity(in: view)
+            return selection == nil && !isTurning && abs(velocity.y) > abs(velocity.x)
+        }
         guard let pan = gestureRecognizer as? UIPanGestureRecognizer, pan === pagePan else { return true }
         guard selection == nil, !isTurning, presentedViewController == nil else { return false }
         // В первый момент жеста скорость бывает ещё нулевой — тогда направление

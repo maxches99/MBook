@@ -79,7 +79,11 @@ public struct MacReaderView: View {
                     content: content(for: size), onClick: handle, onTurn: turn,
                     onSelect: { range, rect, view in showSelectionBar(range: range, rect: rect, in: view) },
                     onMenu: { range, point, view in contextMenu(selection: range, at: point, in: view) },
-                    normalizeSelection: { [model] range in model.normalizedSelection(range, within: nil) }
+                    normalizeSelection: { [model] range in model.normalizedSelection(range, within: nil) },
+                    onRuler: { forward, view in
+                        let count = view.lineCount
+                        Task { await model.moveRuler(forward: forward, lineCount: count) }
+                    }
                 )
     }
 
@@ -160,7 +164,8 @@ public struct MacReaderView: View {
         let quotes = model.chapterHighlights.map(\.range).filter { NSIntersectionRange($0, visible).length > 0 }
         return MacPageView.Content(
             chapter: chapter.typeset, pages: model.currentPages, images: chapter.images, theme: theme,
-            insets: layout.insets, gutter: layout.gutter, columns: model.columns, highlights: highlights, quotes: quotes
+            insets: layout.insets, gutter: layout.gutter, columns: model.columns, highlights: highlights, quotes: quotes,
+            focusLine: model.settings.readingRuler ? model.currentRulerLine : nil
         )
     }
 

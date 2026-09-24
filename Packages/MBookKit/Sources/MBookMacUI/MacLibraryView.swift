@@ -374,6 +374,7 @@ public struct MacSettingsView: View {
             Toggle("Переносы", isOn: $store.settings.hyphenation)
             Toggle("Уважать оформление книги", isOn: $store.settings.respectBookStyles)
             ParagraphSettingsSection(settings: $store.settings)
+            FocusSettingsSection(settings: $store.settings)
             Picker(store.settings.autoTheme == .off ? "Тема" : "Тема днём", selection: $store.settings.theme) {
                 ForEach(ReaderTheme.allCases, id: \.self) { Text($0.title).tag($0) }
             }

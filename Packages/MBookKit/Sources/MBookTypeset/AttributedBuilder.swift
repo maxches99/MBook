@@ -629,6 +629,42 @@ public struct AttributedBuilder {
         return CTParagraphStyleCreate(specs, specs.count)
     }
 
+    /// «Опорные буквы»: первые ~40 % букв каждого слова — полужирным. Буквы и
+    /// позиции не меняются, только начертание: поиск, цитаты и место чтения
+    /// работают как обычно. Уже жирное и слова из одной буквы не трогаем.
+    fileprivate func emboldenWordStarts(_ paragraph: NSMutableAttributedString) {
+        let text = paragraph.string as NSString
+        let fontKey = NSAttributedString.Key(kCTFontAttributeName as String)
+        var bold: [ObjectIdentifier: CTFont] = [:]
+        var index = 0
+        while index < text.length {
+            guard Self.isWordCharacter(text.character(at: index)) else {
+                index += 1
+                continue
+            }
+            var end = index
+            var letters: [Int] = []
+            while end < text.length, Self.isWordCharacter(text.character(at: end)) || text.character(at: end) == 0x00AD {
+                if text.character(at: end) != 0x00AD { letters.append(end) }
+                end += 1
+            }
+            if letters.count >= 2 {
+                let count = letters.count <= 3 ? 1 : Int((Double(letters.count) * 0.4).rounded(.up))
+                let range = NSRange(location: index, length: letters[count - 1] + 1 - index)
+                paragraph.enumerateAttribute(fontKey, in: range) { value, run, _ in
+                    guard let value, CFGetTypeID(value as CFTypeRef) == CTFontGetTypeID() else { return }
+                    let font = value as! CTFont
+                    guard !CTFontGetSymbolicTraits(font).contains(.traitBold) else { return }
+                    let key = ObjectIdentifier(font)
+                    let heavy = bold[key] ?? CTFontCreateCopyWithSymbolicTraits(font, 0, nil, .traitBold, .traitBold) ?? font
+                    bold[key] = heavy
+                    paragraph.addAttribute(fontKey, value: heavy, range: run)
+                }
+            }
+            index = end
+        }
+    }
+
     /// В центрированном и выключенном вправо тексте переносы не нужны: дыр там
     /// не бывает, а висящий дефис заметен.
     fileprivate func allowsHyphenation(_ context: Context) -> Bool {
@@ -781,6 +817,9 @@ public struct AttributedBuilder {
             if let placement = paragraphImage {
                 images[location] = placement
                 paragraphImage = nil
+            }
+            if settings.bionic, !input.textOnly, !context.monospaced {
+                builder.emboldenWordStarts(paragraph)
             }
             string.append(paragraph)
             string.append(NSAttributedString(

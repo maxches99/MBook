@@ -20,6 +20,8 @@ final class MacPageView: NSView {
         let highlights: [PageHighlight]
         /// Диапазоны цитат: клик по ним открывает меню цитаты, а не листает.
         var quotes: [NSRange] = []
+        /// Линейка: строка экрана сквозь колонки (-1 — последняя); nil — нет линейки.
+        var focusLine: Int?
     }
 
     enum Click {
@@ -41,6 +43,8 @@ final class MacPageView: NSView {
 
     var onClick: ((Click) -> Void)?
     var onTurn: ((Bool) -> Void)?
+    /// Стрелки вверх и вниз при линейке.
+    var onRuler: ((Bool) -> Void)?
     /// Выделение мышью закончено: диапазон и где он нарисован — для панели цитаты.
     var onSelect: ((NSRange, CGRect) -> Void)?
     /// Правый клик: меню для выделения или цитаты под курсором.
@@ -93,14 +97,22 @@ final class MacPageView: NSView {
         if let selection {
             highlights.append(PageHighlight(range: selection, color: NSColor.selectedTextBackgroundColor.withAlphaComponent(0.6).cgColor))
         }
+        let focus = PageFocus.local(content.focusLine, lineCounts: layouts.map(\.lineCount))
         for (index, layout) in layouts.enumerated() {
             context.saveGState()
             context.textMatrix = .identity
             context.translateBy(x: columnOriginX(index), y: content.insets.bottom)
             renderer.draw(layout: layout, chapter: content.chapter, in: context, theme: content.theme,
-                          images: content.images, highlights: highlights)
+                          images: content.images, highlights: highlights,
+                          focusLine: focus.map { $0.column == index ? $0.line : -2 })
             context.restoreGState()
         }
+    }
+
+    /// Строк на экране — сумма по колонкам.
+    var lineCount: Int {
+        ensureLayouts()
+        return layouts.reduce(0) { $0 + $1.lineCount }
     }
 
     override func setFrameSize(_ newSize: NSSize) {
@@ -258,6 +270,8 @@ final class MacPageView: NSView {
         switch event.specialKey {
         case _ where event.keyCode == 53 && selection != nil:  // Esc снимает выделение
             selection = nil
+        case .downArrow? where content?.focusLine != nil: onRuler?(true)
+        case .upArrow? where content?.focusLine != nil: onRuler?(false)
         case .rightArrow?, .downArrow?, .pageDown?: onTurn?(true)
         case .leftArrow?, .upArrow?, .pageUp?: onTurn?(false)
         default:
@@ -302,6 +316,7 @@ struct MacPageRepresentable: NSViewRepresentable {
     var onSelect: ((NSRange, CGRect, MacPageView) -> Void)?
     var onMenu: ((NSRange?, CGPoint, MacPageView) -> NSMenu?)?
     var normalizeSelection: ((NSRange) -> NSRange?)?
+    var onRuler: ((Bool, MacPageView) -> Void)?
 
     func makeNSView(context: Context) -> MacPageView {
         let view = MacPageView()
@@ -324,6 +339,10 @@ struct MacPageRepresentable: NSViewRepresentable {
             return onMenu?(range, point, view)
         }
         view.normalizeSelection = normalizeSelection
+        view.onRuler = { [weak view] forward in
+            guard let view else { return }
+            onRuler?(forward, view)
+        }
         if let content, !same(view.content, content) { view.content = content }
     }
 
@@ -331,7 +350,7 @@ struct MacPageRepresentable: NSViewRepresentable {
         guard let a else { return false }
         return a.chapter === b.chapter && a.pages == b.pages && a.theme == b.theme && a.columns == b.columns
             && a.insets.left == b.insets.left && a.insets.top == b.insets.top && a.highlights.map(\.range) == b.highlights.map(\.range)
-            && a.highlights.map(\.color) == b.highlights.map(\.color) && a.quotes == b.quotes
+            && a.highlights.map(\.color) == b.highlights.map(\.color) && a.quotes == b.quotes && a.focusLine == b.focusLine
             && a.images.count == b.images.count
     }
 }

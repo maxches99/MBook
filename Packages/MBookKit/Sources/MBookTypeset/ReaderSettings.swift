@@ -148,6 +148,11 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
     /// Тёплый оттенок страницы ночью (0 — нет, 1 — самый тёплый), как Night Shift,
     /// но только для книги. При выключенной автосмене — всегда.
     public var warmth: Double
+    /// «Опорные буквы»: начало каждого слова полужирным — глаз цепляется за него
+    /// и скользит по строке быстрее. Меняет ширину слов, поэтому — часть вёрстки.
+    public var bionic: Bool
+    /// Линейка: приглушить всё, кроме одной строки, и вести её по странице.
+    public var readingRuler: Bool
 
     public init(
         fontFamily: String = "Georgia",
@@ -171,7 +176,9 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
         nightTheme: ReaderTheme = .black,
         nightStart: Int = 22 * 60,
         nightEnd: Int = 7 * 60,
-        warmth: Double = 0
+        warmth: Double = 0,
+        bionic: Bool = false,
+        readingRuler: Bool = false
     ) {
         self.fontFamily = fontFamily
         self.fontSize = fontSize
@@ -195,6 +202,8 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
         self.nightStart = nightStart
         self.nightEnd = nightEnd
         self.warmth = warmth
+        self.bionic = bionic
+        self.readingRuler = readingRuler
     }
 
     /// Ночь ли сейчас — по выбранному способу автосмены.
@@ -237,6 +246,7 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
         let paragraphIndent: Double?
         let paragraphSpacing: Double
         let hangingPunctuation: Bool
+        let bionic: Bool
     }
 
     public var layout: Layout {
@@ -245,7 +255,7 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
             horizontalMargin: horizontalMargin, verticalMargin: verticalMargin,
             justified: justified, hyphenation: hyphenation, respectBookStyles: respectBookStyles,
             paragraphIndent: paragraphIndent, paragraphSpacing: paragraphSpacing,
-            hangingPunctuation: hangingPunctuation
+            hangingPunctuation: hangingPunctuation, bionic: bionic
         )
     }
 
@@ -257,6 +267,7 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
         case tapZones, swipeToTurn, transitionDuration, dimming
         case paragraphIndent, paragraphSpacing, hangingPunctuation
         case autoTheme, nightTheme, nightStart, nightEnd, warmth
+        case bionic, readingRuler
     }
 
     public init(from decoder: Decoder) throws {
@@ -284,6 +295,8 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
         nightStart = try c.decodeIfPresent(Int.self, forKey: .nightStart) ?? defaults.nightStart
         nightEnd = try c.decodeIfPresent(Int.self, forKey: .nightEnd) ?? defaults.nightEnd
         warmth = min(max(try c.decodeIfPresent(Double.self, forKey: .warmth) ?? defaults.warmth, 0), 1)
+        bionic = try c.decodeIfPresent(Bool.self, forKey: .bionic) ?? defaults.bionic
+        readingRuler = try c.decodeIfPresent(Bool.self, forKey: .readingRuler) ?? defaults.readingRuler
     }
 
     /// Версия вёрстки: меняется вместе с парсерами и сборкой строки — всё, что
@@ -302,6 +315,7 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
             String(format: "%.0f", columnSize.width), String(format: "%.0f", columnSize.height),
             justified ? "j" : "l", hyphenation ? "h" : "-", respectBookStyles ? "s" : "-",
             paragraphIndent.map { String(format: "i%.1f", $0) } ?? "i-", String(format: "p%.2f", paragraphSpacing),
+            bionic ? "b" : "-",
             "engine\(Self.engineVersion)",
         ]
         return parts.joined(separator: "|")

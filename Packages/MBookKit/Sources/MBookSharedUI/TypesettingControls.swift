@@ -86,3 +86,27 @@ public struct ParagraphSettingsSection: View {
         }
     }
 }
+
+/// Фокус: опорные буквы и линейка.
+public struct FocusSettingsSection: View {
+    @Binding var settings: ReaderSettings
+
+    public init(settings: Binding<ReaderSettings>) {
+        _settings = settings
+    }
+
+    public var body: some View {
+        Section {
+            Toggle("Опорные буквы", isOn: $settings.bionic)
+            Toggle("Линейка", isOn: $settings.readingRuler)
+        } header: {
+            Text("Фокус")
+        } footer: {
+            #if os(macOS)
+            Text("Опорные буквы — начало слова полужирным: глаз быстрее идёт по строке. Линейка приглушает всё, кроме одной строки; ведётся стрелками ↑ и ↓, с края листает страницу.")
+            #else
+            Text("Опорные буквы — начало слова полужирным: глаз быстрее идёт по строке. Линейка приглушает всё, кроме одной строки; ведётся свайпом вверх и вниз, с края листает страницу.")
+            #endif
+        }
+    }
+}

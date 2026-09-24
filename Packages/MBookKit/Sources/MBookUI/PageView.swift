@@ -22,6 +22,9 @@ final class PageView: UIView {
         /// Сколько колонок у экрана. В развороте последняя страница главы может
         /// остаться одна — правая колонка тогда пустая, а не растянутая.
         let columns: Int
+        /// Линейка: строка экрана, которую не приглушаем (сквозь колонки; -1 —
+        /// последняя). nil — линейки нет.
+        var focusLine: Int?
 
         var page: PageBox { pages[0] }
 
@@ -31,6 +34,7 @@ final class PageView: UIView {
             chapter === other.chapter && pages == other.pages && theme == other.theme
                 && insets == other.insets && gutter == other.gutter && columns == other.columns
                 && highlights == other.highlights && images.count == other.images.count
+                && focusLine == other.focusLine
         }
     }
 
@@ -93,6 +97,7 @@ final class PageView: UIView {
         let layouts = currentLayouts(for: content, column: column)
         if content.columns > 1 { drawSpine(in: context, content: content) }
 
+        let focus = PageFocus.local(content.focusLine, lineCounts: layouts.map(\.lineCount))
         for (index, layout) in layouts.enumerated() {
             context.saveGState()
             // CoreText рисует в системе координат с осью Y вверх.
@@ -106,11 +111,15 @@ final class PageView: UIView {
                 in: context,
                 theme: content.theme,
                 images: content.images,
-                highlights: content.highlights
+                highlights: content.highlights,
+                focusLine: focus.map { $0.column == index ? $0.line : -2 }
             )
             context.restoreGState()
         }
     }
+
+    /// Строк на экране — сумма по колонкам.
+    var lineCount: Int { layouts.reduce(0) { $0 + $1.lineCount } }
 
     /// Корешок разворота: едва заметная тень посередине промежутка, как сгиб
     /// раскрытой книги. Цвет — от цвета текста, чтобы работал в любой теме.

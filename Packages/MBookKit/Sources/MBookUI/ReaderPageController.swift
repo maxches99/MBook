@@ -30,6 +30,7 @@ public final class ReaderPageController: UIViewController {
     private var longPress: UILongPressGestureRecognizer?
     /// Жест листания «за пальцем».
     var pagePan: UIPanGestureRecognizer?
+    var rulerPan: UIPanGestureRecognizer?
     /// Загиб страницы, как в Apple Books: системный `UIPageViewController`.
     var curl: UIPageViewController?
     var curlCurrent: CurlPageController?
@@ -87,6 +88,13 @@ public final class ReaderPageController: UIViewController {
         pan.maximumNumberOfTouches = 1
         view.addGestureRecognizer(pan)
         pagePan = pan
+
+        // Линейка ведётся вертикальным свайпом: вверх — к следующей строке.
+        let ruler = UIPanGestureRecognizer(target: self, action: #selector(handleRulerPan))
+        ruler.maximumNumberOfTouches = 1
+        ruler.delegate = self
+        view.addGestureRecognizer(ruler)
+        rulerPan = ruler
 
         let press = UILongPressGestureRecognizer(target: self, action: #selector(handleLongPress))
         press.minimumPressDuration = 0.35
@@ -174,6 +182,7 @@ public final class ReaderPageController: UIViewController {
         if isViewLoaded, view.bounds.width > 1 { prepareIfNeeded() }
         updateCurlMode()
         pagePan?.isEnabled = model.settings.swipeToTurn && curl == nil
+        rulerPan?.isEnabled = model.settings.readingRuler
         // Пока страницу тянут, её не перерисовываем — иначе под пальцем мигнёт.
         guard interactive == nil, let content = content() else { return }
         let changed = !(page.content?.draws(like: content) ?? false)
@@ -247,7 +256,8 @@ public final class ReaderPageController: UIViewController {
             insets: insets,
             gutter: gutter,
             highlights: highlights,
-            columns: model.columns
+            columns: model.columns,
+            focusLine: model.settings.readingRuler ? (isCurrent ? model.currentRulerLine : 0) : nil
         )
     }
 
@@ -301,6 +311,28 @@ public final class ReaderPageController: UIViewController {
         case .off:
             onToggleChrome?()
         }
+    }
+
+    @objc private func handleRulerPan(_ gesture: UIPanGestureRecognizer) {
+        guard gesture.state == .ended else { return }
+        let dy = gesture.translation(in: view).y
+        guard abs(dy) > 16 else { return }
+        // Длинный свайп — несколько строк: примерно строка на 40 точек.
+        let steps = max(1, Int(abs(dy) / 40))
+        moveRuler(forward: dy < 0, steps: steps)
+    }
+
+    func moveRuler(forward: Bool, steps: Int = 1) {
+        guard model.settings.readingRuler, !isTurning else { return }
+        model.noteActivity()
+        for _ in 0..<steps {
+            if !model.stepRuler(forward: forward, lineCount: page.lineCount) {
+                refresh()
+                turn(forward: forward)
+                return
+            }
+        }
+        refresh()
     }
 
     public func turn(forward: Bool) {
@@ -527,10 +559,10 @@ public final class ReaderPageController: UIViewController {
     public override var keyCommands: [UIKeyCommand]? {
         [
             UIKeyCommand(input: UIKeyCommand.inputRightArrow, modifierFlags: [], action: #selector(keyForward)),
-            UIKeyCommand(input: UIKeyCommand.inputDownArrow, modifierFlags: [], action: #selector(keyForward)),
+            UIKeyCommand(input: UIKeyCommand.inputDownArrow, modifierFlags: [], action: #selector(keyDown)),
             UIKeyCommand(input: " ", modifierFlags: [], action: #selector(keyForward)),
             UIKeyCommand(input: UIKeyCommand.inputLeftArrow, modifierFlags: [], action: #selector(keyBack)),
-            UIKeyCommand(input: UIKeyCommand.inputUpArrow, modifierFlags: [], action: #selector(keyBack)),
+            UIKeyCommand(input: UIKeyCommand.inputUpArrow, modifierFlags: [], action: #selector(keyUp)),
             UIKeyCommand(input: "f", modifierFlags: .command, action: #selector(keyFind), discoverabilityTitle: "Поиск"),
             UIKeyCommand(input: "[", modifierFlags: .command, action: #selector(keyBackLink), discoverabilityTitle: "Назад"),
             UIKeyCommand(input: "d", modifierFlags: .command, action: #selector(keyBookmark), discoverabilityTitle: "Закладка"),
@@ -541,6 +573,9 @@ public final class ReaderPageController: UIViewController {
 
     @objc private func keyForward() { turn(forward: true) }
     @objc private func keyBack() { turn(forward: false) }
+    // С линейкой стрелки вверх и вниз ведут её, а не листают.
+    @objc private func keyDown() { model.settings.readingRuler ? moveRuler(forward: true) : turn(forward: true) }
+    @objc private func keyUp() { model.settings.readingRuler ? moveRuler(forward: false) : turn(forward: false) }
     @objc private func keyFind() { onFind?() }
     @objc private func keyContents() { onContents?() }
     @objc private func keyClose() {

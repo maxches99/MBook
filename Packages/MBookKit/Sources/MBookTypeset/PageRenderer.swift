@@ -165,6 +165,9 @@ public final class PageLayout: @unchecked Sendable {
         return result
     }
 
+    /// Строк на странице — для линейки.
+    public var lineCount: Int { lines.count }
+
     /// Видимый на странице диапазон строки главы.
     public var visibleRange: NSRange {
         let visible = CTFrameGetVisibleStringRange(frame)
@@ -302,7 +305,8 @@ public struct PageRenderer: Sendable {
         in context: CGContext,
         theme: ReaderTheme,
         images: [String: CGImage],
-        highlights: [PageHighlight] = []
+        highlights: [PageHighlight] = [],
+        focusLine: Int? = nil
     ) {
         // Подсветка — под текстом; свой контекст, чтобы цвет заливки не утёк в глифы.
         if !highlights.isEmpty {
@@ -323,6 +327,32 @@ public struct PageRenderer: Sendable {
         drawText(layout, context: context, theme: theme)
         drawHyphens(layout, chapter: chapter, context: context, theme: theme)
         drawImages(layout, context: context, images: images)
+        if let focusLine { dimLines(layout, except: focusLine, context: context, theme: theme) }
+    }
+
+    /// Линейка: все строки, кроме одной, — под полупрозрачной пеленой цвета фона.
+    /// Пелена — на всю ширину колонки и чуть шире, чтобы висячие знаки тоже ушли.
+    private func dimLines(_ layout: PageLayout, except focus: Int, context: CGContext, theme: ReaderTheme) {
+        context.saveGState()
+        context.setFillColor(theme.background.copy(alpha: 0.72) ?? theme.background)
+        // Границы между строками — посередине межстрочного промежутка: так пелена
+        // соседней строки не задевает хвосты букв строки линейки.
+        let metrics = layout.lines.map { line -> (ascent: CGFloat, descent: CGFloat) in
+            var ascent: CGFloat = 0
+            var descent: CGFloat = 0
+            CTLineGetTypographicBounds(line, &ascent, &descent, nil)
+            return (ascent, descent)
+        }
+        func boundary(below index: Int) -> CGFloat {
+            guard index + 1 < layout.lines.count else { return 0 }
+            return (layout.origins[index].y - metrics[index].descent + layout.origins[index + 1].y + metrics[index + 1].ascent) / 2
+        }
+        for index in layout.lines.indices where index != focus {
+            let top = index == 0 ? layout.columnSize.height : boundary(below: index - 1)
+            let bottom = boundary(below: index)
+            context.fill(CGRect(x: -24, y: bottom, width: layout.columnSize.width + 48, height: max(top - bottom, 0)))
+        }
+        context.restoreGState()
     }
 
     /// Текст рисуется по прогонам, а не одним `CTFrameDraw`: так цвет ссылок и сносок
@@ -389,5 +419,23 @@ public struct PageRenderer: Sendable {
                 ))
             }
         }
+    }
+}
+
+/// Линейка на развороте: строка экрана сквозь колонки → колонка и строка в ней.
+public enum PageFocus {
+    /// -1 — последняя строка экрана. В остальных колонках рисуем строку -2:
+    /// приглушить всё.
+    public static func local(_ line: Int?, lineCounts: [Int]) -> (column: Int, line: Int)? {
+        guard var line else { return nil }
+        let total = lineCounts.reduce(0, +)
+        guard total > 0 else { return nil }
+        if line < 0 { line = total - 1 }
+        line = min(line, total - 1)
+        for (column, count) in lineCounts.enumerated() {
+            if line < count { return (column, line) }
+            line -= count
+        }
+        return nil
     }
 }
