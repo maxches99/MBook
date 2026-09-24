@@ -2,6 +2,7 @@
 import Foundation
 import MBookDomain
 import MBookLibrary
+import MBookSharedUI
 import MBookTypeset
 import Observation
 import UIKit
@@ -112,6 +113,20 @@ public final class LibraryViewModel {
     public func update(_ record: BookRecord) async {
         do {
             try await store.update(record)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+        await refresh()
+    }
+
+    /// Правка из редактора: метаданные и, если трогали, обложка.
+    public func apply(_ edit: BookEdit) async {
+        do {
+            try await store.update(edit.record)
+            if let cover = edit.cover {
+                try await store.setCover(bookID: edit.record.id, data: cover)
+                covers[edit.record.id] = nil
+            }
         } catch {
             errorMessage = error.localizedDescription
         }

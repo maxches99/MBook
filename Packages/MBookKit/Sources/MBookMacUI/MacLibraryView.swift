@@ -73,6 +73,19 @@ public final class MacLibraryModel {
         await refresh()
     }
 
+    func apply(_ edit: BookEdit) async {
+        do {
+            try await store.update(edit.record)
+            if let cover = edit.cover {
+                try await store.setCover(bookID: edit.record.id, data: cover)
+                covers[edit.record.id] = nil
+            }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+        await refresh()
+    }
+
     func createCollection(_ name: String) async {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return }
@@ -95,6 +108,7 @@ public struct MacLibraryView: View {
     @State private var selection: Set<UUID> = []
     @State private var newCollection: String?
     @State private var showsLinkImport = false
+    @State private var editing: BookRecord?
     @Environment(\.openWindow) private var openWindow
     private let sampleBookURL: URL?
     private let downloads: DownloadCenter?
@@ -201,6 +215,11 @@ public struct MacLibraryView: View {
                 Task { await model.createCollection(name) }
             }
         }
+        .sheet(item: $editing) { record in
+            BookMetadataEditor(record: record, currentCover: model.covers[record.id]?.cgImage(forProposedRect: nil, context: nil, hints: nil)) { edit in
+                Task { await model.apply(edit) }
+            }
+        }
         .sheet(isPresented: $showsLinkImport) {
             LinkImportView(store: model.store) { Task { await model.refresh() } }
         }
@@ -250,6 +269,7 @@ public struct MacLibraryView: View {
     @ViewBuilder
     private func actions(_ record: BookRecord) -> some View {
         Button("Открыть") { openWindow(value: record.id) }
+        Button("Изменить…") { editing = record }
         Button("Показать в Finder") { Task { await model.reveal(record) } }
         Menu("Коллекции") {
             ForEach(model.collections) { collection in

@@ -295,6 +295,22 @@ public actor LibraryStore {
         records[index].authors = record.authors
         records[index].series = record.series
         records[index].seriesIndex = record.seriesIndex
+        records[index].annotation = record.annotation
+        records[index].language = record.language
+        try save()
+    }
+
+    /// Своя обложка вместо той, что в файле (или её отсутствия). nil — убрать.
+    public func setCover(bookID: UUID, data: Data?) async throws {
+        await load()
+        guard let index = records.firstIndex(where: { $0.id == bookID }) else { return }
+        let url = bookDirectory(bookID).appendingPathComponent("cover.dat")
+        if let data {
+            try data.write(to: url, options: .atomic)
+        } else {
+            try? FileManager.default.removeItem(at: url)
+        }
+        records[index].hasCover = data != nil
         try save()
     }
 

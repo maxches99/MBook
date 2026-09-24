@@ -41,7 +41,11 @@ struct BookDetailView: View {
                 }
             }
             .sheet(isPresented: $editing) {
-                if let record { BookEditView(record: record) { edited in Task { await model.update(edited) } } }
+                if let record {
+                    BookMetadataEditor(record: record, currentCover: model.covers[record.id]?.cgImage) { edit in
+                        Task { await model.apply(edit) }
+                    }
+                }
             }
             .alert("Новая коллекция", isPresented: Binding(get: { newCollection != nil }, set: { if !$0 { newCollection = nil } })) {
                 TextField("Название", text: Binding(get: { newCollection ?? "" }, set: { newCollection = $0 }))
@@ -260,62 +264,4 @@ struct BookDetailView: View {
     }
 }
 
-/// Правка метаданных: у самиздата и конвертеров они бывают какими угодно.
-struct BookEditView: View {
-    let record: BookRecord
-    let onSave: (BookRecord) -> Void
-
-    @State private var title = ""
-    @State private var authors = ""
-    @State private var series = ""
-    @State private var seriesIndex = ""
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section("Название") { TextField("Название", text: $title, axis: .vertical) }
-                Section {
-                    TextField("Авторы", text: $authors, axis: .vertical)
-                } header: {
-                    Text("Авторы")
-                } footer: {
-                    Text("Несколько авторов — через запятую.")
-                }
-                Section("Серия") {
-                    TextField("Название серии", text: $series)
-                    TextField("Номер в серии", text: $seriesIndex)
-                        .keyboardType(.decimalPad)
-                }
-            }
-            .navigationTitle("Изменить")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Сохранить") {
-                        var edited = record
-                        edited.title = title.trimmingCharacters(in: .whitespacesAndNewlines)
-                        edited.authors = authors.split(separator: ",")
-                            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-                            .filter { !$0.isEmpty }
-                        let seriesName = series.trimmingCharacters(in: .whitespacesAndNewlines)
-                        edited.series = seriesName.isEmpty ? nil : seriesName
-                        edited.seriesIndex = seriesName.isEmpty ? nil
-                            : Double(seriesIndex.replacingOccurrences(of: ",", with: "."))
-                        onSave(edited)
-                        dismiss()
-                    }
-                    .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-            }
-            .onAppear {
-                title = record.title
-                authors = record.authors.joined(separator: ", ")
-                series = record.series ?? ""
-                seriesIndex = record.seriesIndex.map { $0 == $0.rounded() ? String(Int($0)) : String($0) } ?? ""
-            }
-        }
-    }
-}
 #endif
