@@ -19,6 +19,7 @@ public struct MacReaderView: View {
     @State private var noteTarget: Highlight?
     @State private var noteText = ""
     @State private var nextInSeries: BookRecord?
+    @State private var cardText: String?
     @Environment(ExportController.self) private var export: ExportController?
     @Environment(\.openWindow) private var openWindow
     private let settingsStore: ReaderSettingsStore
@@ -46,6 +47,10 @@ public struct MacReaderView: View {
         .onAppear { settingsStore.startClock() }
         .onChange(of: model.position) { _, position in readAloud.positionChanged(to: position) }
         .sheet(item: $noteTarget) { highlight in noteEditor(highlight) }
+        .sheet(isPresented: Binding(get: { cardText != nil }, set: { if !$0 { cardText = nil } })) {
+            QuoteCardSheet(text: cardText ?? "", title: model.title, author: model.record.authors.joined(separator: ", "),
+                           fontFamily: model.settings.fontFamily)
+        }
         .sheet(isPresented: Binding(get: { model.reachedEnd }, set: { if !$0 { model.dismissEnd() } })) {
             BookEndView(
                 record: model.record, next: nextInSeries,
@@ -258,6 +263,11 @@ public struct MacReaderView: View {
                 close()
                 copy(text)
             },
+            .init(title: "Карточкой", symbol: "photo.on.rectangle") {
+                close()
+                view.clearSelection()
+                cardText = text
+            },
         ] + lookupActions(text, rect: rect, in: view, close: close)
     }
 
@@ -270,6 +280,10 @@ public struct MacReaderView: View {
             .init(title: "Копировать", symbol: "doc.on.doc") {
                 close()
                 copy(highlight.text)
+            },
+            .init(title: "Карточкой", symbol: "photo.on.rectangle") {
+                close()
+                cardText = highlight.text
             },
         ] + lookupActions(highlight.text, rect: rect, in: view, close: close) + [
             .init(title: "Удалить", symbol: "trash", destructive: true) {

@@ -227,7 +227,12 @@ extension ReaderPageController: UIGestureRecognizerDelegate, @preconcurrency UIE
             UIPasteboard.general.string = text
             self.clearSelection()
         }
-        return UIMenu(children: [quote, note, copy] + lookupActions(for: selectedText))
+        let card = UIAction(title: "Карточкой", image: UIImage(systemName: "photo.on.rectangle")) { [weak self] _ in
+            guard let self, let text = self.selectedText else { return }
+            self.clearSelection()
+            self.showQuoteCard(text)
+        }
+        return UIMenu(children: [quote, note, copy, card] + lookupActions(for: selectedText))
     }
 
     var selectedText: String? { selection.flatMap(model.selectedText) }
@@ -264,6 +269,17 @@ extension ReaderPageController: UIGestureRecognizerDelegate, @preconcurrency UIE
             })
         }
         return actions
+    }
+
+    /// Карточка цитаты — картинкой, чтобы поделиться.
+    func showQuoteCard(_ text: String) {
+        guard presentedViewController == nil else { return }
+        let sheet = UIHostingController(rootView: QuoteCardSheet(
+            text: text, title: model.record.title, author: model.record.authors.joined(separator: ", "),
+            fontFamily: model.settings.fontFamily
+        ))
+        if let presentation = sheet.sheetPresentationController { presentation.detents = [.large()] }
+        present(sheet, animated: true)
     }
 
     /// «Кто это?»: первое упоминание имени — поповером у выделения.
@@ -350,9 +366,13 @@ extension ReaderPageController: UIGestureRecognizerDelegate, @preconcurrency UIE
             self?.menuHighlight = nil
             self?.refresh()
         }
+        let card = UIAction(title: "Карточкой", image: UIImage(systemName: "photo.on.rectangle")) { [weak self] _ in
+            self?.menuHighlight = nil
+            self?.showQuoteCard(highlight.text)
+        }
         return UIMenu(children: [
             UIMenu(options: .displayInline, children: colors),
-            note, copy,
+            note, copy, card,
         ] + lookupActions(for: highlight.text) + [delete])
     }
 
