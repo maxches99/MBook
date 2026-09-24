@@ -45,6 +45,11 @@ public struct MacReaderView: View {
         .toolbar { toolbar }
         .onChange(of: settingsStore.effective) { _, new in model.settings = new }
         .onAppear { settingsStore.startClock() }
+        .onChange(of: model.chapter == nil) { _, missing in
+            guard !missing, let id = IntentRouter.shared.takeHighlight(),
+                  let highlight = model.annotations.highlights.first(where: { $0.id == id }) else { return }
+            Task { await model.go(to: highlight) }
+        }
         .onChange(of: model.position) { _, position in readAloud.positionChanged(to: position) }
         .sheet(item: $noteTarget) { highlight in noteEditor(highlight) }
         .sheet(isPresented: Binding(get: { cardText != nil }, set: { if !$0 { cardText = nil } })) {

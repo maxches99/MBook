@@ -14,12 +14,25 @@ public final class IntentRouter {
     /// Читать вслух, как только книга откроется; значение — таймер сна в
     /// минутах (0 — без таймера).
     public var readAloudMinutes: Int?
+    /// Цитата, к которой перейти, когда книга откроется (из Spotlight).
+    public var highlight: UUID?
 
     public init() {}
 
     public func takeOpenBook() -> UUID? {
         defer { openBook = nil }
         return openBook
+    }
+
+    public func takeHighlight() -> UUID? {
+        defer { highlight = nil }
+        return highlight
+    }
+
+    /// Найденное в Spotlight: открыть книгу, а цитату — когда та загрузится.
+    public func open(_ target: SpotlightIndexer.Target) {
+        highlight = target.highlightID
+        openBook = target.bookID
     }
 
     public func takeReadAloud() -> Int? {

@@ -142,6 +142,11 @@ public struct ReaderScene: View {
         .onAppear { settingsStore.startClock() }
         .onChange(of: model.chapter == nil) { _, missing in
             guard !missing else { return }
+            // Цитата из Spotlight — перейти к ней.
+            if let id = IntentRouter.shared.takeHighlight(),
+               let highlight = model.annotations.highlights.first(where: { $0.id == id }) {
+                Task { await model.go(to: highlight) }
+            }
             // «Читай вслух» из Команд — начать сразу, с таймером сна, если просили.
             if let minutes = IntentRouter.shared.takeReadAloud() {
                 readAloud.start()

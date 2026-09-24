@@ -1,5 +1,6 @@
 #if os(macOS)
 import AppKit
+import CoreSpotlight
 import MBookDomain
 import MBookFormatEPUB
 import MBookLibrary
@@ -223,7 +224,16 @@ public struct MacLibraryView: View {
         .sheet(isPresented: $showsLinkImport) {
             LinkImportView(store: model.store) { Task { await model.refresh() } }
         }
-        .task { await model.refresh() }
+        .task {
+            await model.refresh()
+            await SpotlightIndexer.reindex(model.store)
+        }
+        .onContinueUserActivity(CSSearchableItemActionType) { activity in
+            guard let id = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String,
+                  let target = SpotlightIndexer.target(from: id) else { return }
+            IntentRouter.shared.highlight = target.highlightID
+            openWindow(value: target.bookID)
+        }
         // Окно книги могло сдвинуть прогресс — полка обновляется, когда к ней вернулись.
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
             Task { await model.refresh() }

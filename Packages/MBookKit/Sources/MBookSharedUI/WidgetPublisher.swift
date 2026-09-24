@@ -38,7 +38,7 @@ public enum WidgetPublisher {
     }
 
     /// Виджету хватает обложки в 400 точек: больше — лишняя память у расширения.
-    static func thumbnail(_ data: Data) -> Data? {
+    nonisolated static func thumbnail(_ data: Data) -> Data? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,

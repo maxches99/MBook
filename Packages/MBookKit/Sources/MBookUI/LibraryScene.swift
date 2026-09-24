@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import CoreSpotlight
 import MBookReader
 import MBookDomain
 import MBookLibrary
@@ -135,7 +136,13 @@ public struct LibraryScene: View {
                 Task { await takeInbox() }
                 updates?.checkIfDue()
             }
-            if phase == .background { Task { await WidgetPublisher.publish(model.store) } }
+            if phase == .background {
+                let store = model.store
+                Task {
+                    await WidgetPublisher.publish(store)
+                    await SpotlightIndexer.reindex(store)
+                }
+            }
         }
         // Команда «Открыть книгу» или «Читать вслух» пришла, когда полка уже на экране.
         .onChange(of: IntentRouter.shared.openBook) { _, id in
@@ -205,6 +212,7 @@ public struct LibraryScene: View {
             await takeInbox()
             takeIntent()
             await WidgetPublisher.publish(model.store)
+            await SpotlightIndexer.reindex(model.store)
             if let query = Benchmark.bookQuery,
                let record = model.books.first(where: { $0.title.localizedCaseInsensitiveContains(query) }) {
                 open(record)
@@ -216,6 +224,13 @@ public struct LibraryScene: View {
         // Книга из каталога легла на полку — в любом окне, даже скачанная в фоне.
         .onChange(of: downloads.importedCount) { Task { await model.refresh() } }
         .onOpenURL(perform: handleURL)
+        // Найденное в Spotlight: книга или цитата.
+        .onContinueUserActivity(CSSearchableItemActionType) { activity in
+            guard let id = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String,
+                  let target = SpotlightIndexer.target(from: id) else { return }
+            IntentRouter.shared.open(target)
+            takeIntent()
+        }
         .onChange(of: opening == nil) { _, closed in
             if closed {
                 openBookID = ""
