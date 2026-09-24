@@ -18,6 +18,8 @@ public struct MacReaderView: View {
     @State private var viewSize = CGSize.zero
     @State private var noteTarget: Highlight?
     @State private var noteText = ""
+    @State private var nextInSeries: BookRecord?
+    @Environment(\.openWindow) private var openWindow
     private let settingsStore: ReaderSettingsStore
 
     enum SidebarTab: Hashable { case contents, bookmarks, search }
@@ -43,6 +45,18 @@ public struct MacReaderView: View {
         .onAppear { settingsStore.startClock() }
         .onChange(of: model.position) { _, position in readAloud.positionChanged(to: position) }
         .sheet(item: $noteTarget) { highlight in noteEditor(highlight) }
+        .sheet(isPresented: Binding(get: { model.reachedEnd }, set: { if !$0 { model.dismissEnd() } })) {
+            BookEndView(
+                record: model.record, next: nextInSeries,
+                onFinish: { rating, review in Task { await model.finish(rating: rating, review: review) } },
+                onOpenNext: { next in
+                    model.dismissEnd()
+                    openWindow(value: next.id)
+                },
+                onClose: { model.dismissEnd() }
+            )
+            .task { nextInSeries = await model.nextInSeries() }
+        }
         .onDisappear {
             readAloud.stop()
             model.close()

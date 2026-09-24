@@ -50,6 +50,25 @@ public final class ReaderViewModel {
     private var annotationsLoaded = false
     private let backStackLimit = 20
 
+    /// Дочитали: листнули дальше последней страницы — пора показать «Конец книги».
+    public private(set) var reachedEnd = false
+
+    public func dismissEnd() {
+        reachedEnd = false
+    }
+
+    /// Отметить прочитанной с оценкой и отзывом.
+    public func finish(rating: Int?, review: String?) async {
+        await store.setFinished(bookID: record.id, rating: rating, review: review)
+    }
+
+    /// Следующая книга серии на полке, если есть.
+    public func nextInSeries() async -> BookRecord? {
+        let books = await store.books()
+        let current = books.first { $0.id == record.id } ?? record
+        return Shelf.nextInSeries(after: current, in: books)
+    }
+
     /// Линейка: строка экрана, которую не приглушаем. Считается сквозь колонки
     /// разворота; -1 — последняя строка (пришли на страницу листанием назад).
     public private(set) var rulerLine = 0
@@ -533,7 +552,10 @@ public final class ReaderViewModel {
             placeRuler(forward: true)
             return true
         }
-        guard position.spineIndex + 1 < document.spine.count else { return false }
+        guard position.spineIndex + 1 < document.spine.count else {
+            reachedEnd = true
+            return false
+        }
         await load(spineIndex: position.spineIndex + 1, restoring: nil)
         notePageTurn(forward: true, characters: finished)
             placeRuler(forward: true)

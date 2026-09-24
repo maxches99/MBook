@@ -25,16 +25,20 @@ public struct ReaderScene: View {
     /// Как закрыть читалку. Книга в отдельном окне iPad закрывает окно,
     /// а не возвращается на полку.
     private let onClose: (() -> Void)?
+    private let onOpenBook: ((BookRecord) -> Void)?
+    @State private var nextInSeries: BookRecord?
 
     public init(
         record: BookRecord,
         document: any BookDocument,
         store: LibraryStore,
         settingsStore: ReaderSettingsStore,
-        onClose: (() -> Void)? = nil
+        onClose: (() -> Void)? = nil,
+        onOpenBook: ((BookRecord) -> Void)? = nil
     ) {
         self.settingsStore = settingsStore
         self.onClose = onClose
+        self.onOpenBook = onOpenBook
         let model = ReaderViewModel(record: record, document: document, store: store, settings: settingsStore.effective)
         _model = State(wrappedValue: model)
         _readAloud = State(wrappedValue: ReadAloudController(model: model))
@@ -115,6 +119,23 @@ public struct ReaderScene: View {
             .preferredColorScheme(model.settings.theme.isDarkContent ? .dark : .light)
         }
         .modifier(TranslationSheet(text: $translation))
+        .sheet(isPresented: Binding(get: { model.reachedEnd }, set: { if !$0 { model.dismissEnd() } })) {
+            BookEndView(
+                record: model.record, next: nextInSeries,
+                onFinish: { rating, review in Task { await model.finish(rating: rating, review: review) } },
+                onOpenNext: onOpenBook.map { open in { next in
+                    model.dismissEnd()
+                    Task {
+                        await model.saveNow()
+                        open(next)
+                    }
+                } },
+                onClose: { model.dismissEnd() }
+            )
+            .presentationDetents([.medium, .large])
+            .preferredColorScheme(model.settings.theme.isDarkContent ? .dark : .light)
+            .task { nextInSeries = await model.nextInSeries() }
+        }
         .onChange(of: settingsStore.effective) { _, new in model.settings = new }
         .onAppear { settingsStore.startClock() }
         .onDisappear { settingsStore.stopClock() }

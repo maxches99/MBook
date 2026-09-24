@@ -417,12 +417,15 @@ struct BookReader: View {
     let store: LibraryStore
     let settingsStore: ReaderSettingsStore
     var onClose: (() -> Void)?
+    /// Открыть другую книгу вместо этой — следующую в серии с экрана «Конец книги».
+    var onOpenBook: ((BookRecord) -> Void)?
 
     var body: some View {
         if document.layout.isFixed, let epub = document as? EPUBDocument {
             FixedLayoutReaderScene(record: record, document: epub, store: store, onClose: onClose)
         } else {
-            ReaderScene(record: record, document: document, store: store, settingsStore: settingsStore, onClose: onClose)
+            ReaderScene(record: record, document: document, store: store, settingsStore: settingsStore,
+                        onClose: onClose, onOpenBook: onOpenBook)
         }
     }
 }

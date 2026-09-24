@@ -25,6 +25,10 @@ public struct BookRecord: Sendable, Codable, Identifiable, Hashable {
     public var progressUpdatedAt: Date?
     /// Место чтения пришло с другого устройства — его имя, пока здесь не почитали.
     public var syncedFrom: String?
+    /// Отмечена прочитанной на экране «Конец книги»: когда, оценка 1–5, пара слов.
+    public var finishedAt: Date?
+    public var rating: Int?
+    public var review: String?
 
     public init(
         id: UUID = UUID(),
@@ -61,6 +65,10 @@ public struct BookRecord: Sendable, Codable, Identifiable, Hashable {
         self.locator = locator
         self.progression = progression
     }
+
+    /// Дочитана: отмечена вручную или прочитана почти до конца (там обычно
+    /// благодарности и реклама).
+    public var isFinished: Bool { finishedAt != nil || progression >= Shelf.finishedThreshold }
 
     public var authorLine: String {
         authors.isEmpty ? "Автор неизвестен" : authors.joined(separator: ", ")

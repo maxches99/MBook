@@ -85,6 +85,53 @@ struct BookDetailView: View {
                 }
             }
 
+            if record.rating != nil || record.review != nil {
+                Section("Мой отзыв") {
+                    if let rating = record.rating {
+                        HStack(spacing: 2) {
+                            ForEach(1...5, id: \.self) { star in
+                                Image(systemName: star <= rating ? "star.fill" : "star").foregroundStyle(.orange)
+                            }
+                        }
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("Оценка \(rating) из 5")
+                    }
+                    if let review = record.review { Text(review).font(.callout) }
+                }
+            }
+
+            let series = Shelf.seriesBooks(of: record, in: model.books)
+            if series.count > 1 {
+                Section("Серия «\(record.series ?? "")»") {
+                    let next = Shelf.nextInSeries(after: record, in: model.books)
+                    ForEach(series) { book in
+                        Button {
+                            guard book.id != record.id else { return }
+                            dismiss()
+                            onRead(book)
+                        } label: {
+                            HStack {
+                                Text(book.seriesIndex.map { $0 == $0.rounded() ? "\(Int($0))." : "\($0)." } ?? "•")
+                                    .monospacedDigit()
+                                    .foregroundStyle(.secondary)
+                                    .frame(minWidth: 24, alignment: .trailing)
+                                Text(book.title)
+                                    .fontWeight(book.id == record.id ? .semibold : .regular)
+                                    .foregroundStyle(.primary)
+                                Spacer()
+                                if book.id == next?.id {
+                                    Text("Дальше").font(.caption.weight(.semibold)).foregroundStyle(.tint)
+                                } else if book.isFinished {
+                                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                                } else if book.progression > 0.001 {
+                                    Text("\(Int(book.progression * 100))%").font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             Section("Коллекции") {
                 let member = model.collections(containing: record)
                 ForEach(model.collections) { collection in
@@ -137,7 +184,7 @@ struct BookDetailView: View {
 
     @ViewBuilder
     private func progress(_ record: BookRecord) -> some View {
-        if record.progression >= Shelf.finishedThreshold {
+        if record.isFinished {
             Label("Прочитана", systemImage: "checkmark.circle.fill")
                 .font(.footnote.weight(.medium))
                 .foregroundStyle(.green)
@@ -159,7 +206,7 @@ struct BookDetailView: View {
                 dismiss()
                 onRead(record)
             } label: {
-                Text(record.progression > 0.001 && record.progression < Shelf.finishedThreshold ? "Продолжить" : "Читать")
+                Text(record.progression > 0.001 && !record.isFinished ? "Продолжить" : "Читать")
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)

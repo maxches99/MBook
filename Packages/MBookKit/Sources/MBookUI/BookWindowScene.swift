@@ -29,7 +29,12 @@ public struct BookWindowScene: View {
                     document: opened.document,
                     store: store,
                     settingsStore: settingsStore,
-                    onClose: { dismissWindow() }
+                    onClose: { dismissWindow() },
+                    onOpenBook: { next in
+                        // В отдельном окне следующая книга открывается в нём же.
+                        self.opened = nil
+                        Task { await load(next.id) }
+                    }
                 )
             } else if let failure {
                 ContentUnavailableView {
@@ -43,10 +48,10 @@ public struct BookWindowScene: View {
                 ProgressView().controlSize(.large)
             }
         }
-        .task(id: bookID) { await load() }
+        .task(id: bookID) { await load(bookID) }
     }
 
-    private func load() async {
+    private func load(_ bookID: UUID?) async {
         guard let bookID, let record = await store.book(id: bookID) else {
             failure = "Книги больше нет в библиотеке."
             return

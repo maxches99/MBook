@@ -123,7 +123,15 @@ public struct LibraryScene: View {
             BookDetailView(bookID: ref.id, model: model) { record in open(record) }
         }
         .fullScreenCover(item: $opening) { opened in
-            BookReader(record: opened.record, document: opened.document, store: model.store, settingsStore: settingsStore)
+            BookReader(record: opened.record, document: opened.document, store: model.store, settingsStore: settingsStore,
+                       onOpenBook: { next in
+                           // Следующая книга серии: закрыть эту и открыть ту, когда лист уехал.
+                           opening = nil
+                           Task {
+                               try? await Task.sleep(for: .milliseconds(450))
+                               open(next)
+                           }
+                       })
         }
         .alert(
             "Не получилось",
@@ -536,7 +544,7 @@ struct BookCoverView: View {
         }
     }
 
-    private var isFinished: Bool { record.progression >= Shelf.finishedThreshold }
+    private var isFinished: Bool { record.isFinished }
 
     private var accessibilityProgress: String {
         if isFinished { return "Прочитана" }

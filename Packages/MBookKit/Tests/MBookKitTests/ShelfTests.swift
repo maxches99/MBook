@@ -1,4 +1,5 @@
 import Foundation
+import MBookDomain
 @testable import MBookLibrary
 import Testing
 
@@ -71,5 +72,56 @@ struct ShelfTests {
 
         await store.delete(record)
         #expect(await LibraryStore(root: root).collections().first?.bookIDs.isEmpty == true)
+    }
+}
+
+@Suite("Серии и конец книги")
+struct SeriesTests {
+    static let series = [
+        ShelfTests.book("Дети Дюны", "Фрэнк Герберт", added: 1, series: "Дюна", index: 3),
+        ShelfTests.book("Дюна", "Фрэнк Герберт", progress: 1.0, added: 2, series: "Дюна", index: 1),
+        ShelfTests.book("Мессия Дюны", "Фрэнк Герберт", progress: 0.2, added: 3, series: " Дюна ", index: 2),
+        ShelfTests.book("Бог-император Дюны", "Фрэнк Герберт", added: 4, series: "дюна", index: nil),
+        ShelfTests.book("Солярис", "Станислав Лем", added: 5),
+    ]
+
+    @Test("Серия по порядку: по номеру, без номера — в конце; пробелы и регистр не мешают")
+    func order() {
+        let dune = Self.series[1]
+        #expect(Shelf.seriesBooks(of: dune, in: Self.series).map(\.title)
+            == ["Дюна", "Мессия Дюны", "Дети Дюны", "Бог-император Дюны"])
+        #expect(Shelf.seriesBooks(of: Self.series[4], in: Self.series).isEmpty)
+    }
+
+    @Test("Дальше — следующая недочитанная книга серии")
+    func next() {
+        #expect(Shelf.nextInSeries(after: Self.series[1], in: Self.series)?.title == "Мессия Дюны")
+        var books = Self.series
+        books[2].finishedAt = Date()
+        #expect(Shelf.nextInSeries(after: books[1], in: books)?.title == "Дети Дюны", "дочитанную пропускаем")
+        #expect(Shelf.nextInSeries(after: books[3], in: books) == nil, "после последней — ничего")
+    }
+
+    @Test("Отмеченная прочитанной — в «Прочитанных», не в «Читаю»; оценка и отзыв сохраняются")
+    func finish() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("finish-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = LibraryStore(root: root)
+        guard case .imported(let record) = try await store.importBook(from: CorpusTests.directory.appendingPathComponent("fb2-utf8.fb2")) else {
+            Issue.record("не импортировалась")
+            return
+        }
+        await store.updateProgress(bookID: record.id, locator: ReadingLocator(spineIndex: 0, characterOffset: 10, progression: 0.6))
+        await store.setFinished(bookID: record.id, rating: 7, review: "  Сильно.  ")
+        let finished = try #require(await store.book(id: record.id))
+        #expect(finished.isFinished)
+        #expect(finished.rating == 5, "оценка — от 1 до 5")
+        #expect(finished.review == "Сильно.")
+        #expect(Shelf.arrange([finished], sort: .recent, filter: .finished).count == 1)
+        #expect(Shelf.arrange([finished], sort: .recent, filter: .reading).isEmpty)
+
+        // Перечитать: отметка снимается.
+        await store.clearFinished(bookID: record.id)
+        #expect(await store.book(id: record.id)?.finishedAt == nil)
     }
 }

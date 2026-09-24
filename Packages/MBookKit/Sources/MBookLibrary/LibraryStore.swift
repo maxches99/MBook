@@ -122,6 +122,26 @@ public actor LibraryStore {
         notifyChanged(bookID)
     }
 
+    /// Экран «Конец книги»: отметить прочитанной, оценить, записать пару слов.
+    public func setFinished(bookID: UUID, rating: Int?, review: String?) async {
+        await load()
+        guard let index = records.firstIndex(where: { $0.id == bookID }) else { return }
+        records[index].finishedAt = records[index].finishedAt ?? Date()
+        records[index].rating = rating.map { min(max($0, 1), 5) }
+        let text = review?.trimmingCharacters(in: .whitespacesAndNewlines)
+        records[index].review = (text?.isEmpty ?? true) ? nil : text
+        records[index].progression = max(records[index].progression, 1)
+        try? save()
+    }
+
+    /// Снять отметку «прочитано» — например, чтобы перечитать.
+    public func clearFinished(bookID: UUID) async {
+        await load()
+        guard let index = records.firstIndex(where: { $0.id == bookID }) else { return }
+        records[index].finishedAt = nil
+        try? save()
+    }
+
     /// Книгу открыли — для порядка «Недавние». Место чтения не трогаем.
     public func markOpened(bookID: UUID) async {
         await load()

@@ -71,11 +71,34 @@ public enum Shelf {
             .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
     }
 
+    /// Книги той же серии по порядку: по номеру, без номера — по названию.
+    public static func seriesBooks(of book: BookRecord, in books: [BookRecord]) -> [BookRecord] {
+        guard let name = book.series?.trimmingCharacters(in: .whitespaces), !name.isEmpty else { return [] }
+        return books
+            .filter { $0.series?.trimmingCharacters(in: .whitespaces).localizedCaseInsensitiveCompare(name) == .orderedSame }
+            .sorted { a, b in
+                switch (a.seriesIndex, b.seriesIndex) {
+                case let (x?, y?) where x != y: return x < y
+                case (_?, nil): return true
+                case (nil, _?): return false
+                default: return a.sortTitle.localizedStandardCompare(b.sortTitle) == .orderedAscending
+                }
+            }
+    }
+
+    /// Что читать дальше: следующая по порядку книга серии, которую ещё не
+    /// дочитали. Если номера неизвестны — следующая по названию.
+    public static func nextInSeries(after book: BookRecord, in books: [BookRecord]) -> BookRecord? {
+        let series = seriesBooks(of: book, in: books)
+        guard let position = series.firstIndex(where: { $0.id == book.id }) else { return nil }
+        return series[(position + 1)...].first { !$0.isFinished }
+    }
+
     private static func matches(_ book: BookRecord, filter: Filter, collections: [BookCollection]) -> Bool {
         switch filter {
         case .all: true
-        case .reading: book.progression > 0.001 && book.progression < finishedThreshold
-        case .finished: book.progression >= finishedThreshold
+        case .reading: book.progression > 0.001 && !book.isFinished
+        case .finished: book.isFinished
         case .unread: book.progression <= 0.001
         case .collection(let id): collections.first { $0.id == id }?.bookIDs.contains(book.id) ?? false
         case .series(let name): book.series?.trimmingCharacters(in: .whitespaces) == name

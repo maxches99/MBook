@@ -289,7 +289,7 @@ struct MacCoverView: View {
             .clipShape(RoundedRectangle(cornerRadius: 6))
             .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(selected ? Color.accentColor : Color.secondary.opacity(0.25), lineWidth: selected ? 3 : 1))
             .overlay(alignment: .bottom) {
-                if record.progression > 0.001, record.progression < Shelf.finishedThreshold {
+                if record.progression > 0.001, !record.isFinished {
                     GeometryReader { proxy in
                         Rectangle().fill(Color.accentColor).frame(width: proxy.size.width * record.progression)
                     }
@@ -297,7 +297,7 @@ struct MacCoverView: View {
                 }
             }
             .overlay(alignment: .topTrailing) {
-                if record.progression >= Shelf.finishedThreshold {
+                if record.isFinished {
                     Image(systemName: "checkmark.circle.fill").symbolRenderingMode(.palette)
                         .foregroundStyle(.white, .green).font(.title3).padding(6)
                 }
