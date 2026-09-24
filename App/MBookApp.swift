@@ -3,6 +3,7 @@ import MBookOPDS
 import MBookSharedUI
 import MBookTypeset
 import MBookUI
+import BackgroundTasks
 import SwiftUI
 import UIKit
 
@@ -15,6 +16,7 @@ struct MBookApp: App {
     /// нужна, даже когда система будит приложение без окон — ради готовой книги.
     private let downloads: DownloadCenter
     private let sync: SyncController
+    private let updates: UpdateCenter
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
@@ -28,6 +30,8 @@ struct MBookApp: App {
             identifier: AppDelegate.downloadSession
         )
         sync = SyncController(store: store)
+        updates = UpdateCenter(store: store, catalogStore: downloads.catalogStore)
+        AppDelegate.updates = updates
     }
 
     var body: some Scene {
@@ -39,21 +43,46 @@ struct MBookApp: App {
                 sync: sync,
                 sampleBookURL: Bundle.main.url(forResource: "sample", withExtension: "fb2")
             )
+            .environment(updates)
         }
         // Пока приложение на экране — синхронизация раз в минуту; свернули — хватит.
         .onChange(of: scenePhase, initial: true) { _, phase in
             if phase == .active { sync.startPeriodic() } else { sync.stopPeriodic() }
+            if phase == .background { AppDelegate.scheduleUpdateCheck() }
         }
 
         // Книга в отдельном окне (iPad): рядом с полкой или с другой книгой.
         WindowGroup(for: UUID.self) { $bookID in
             BookWindowScene(bookID: bookID, store: store, settingsStore: settingsStore)
+                .environment(updates)
         }
     }
 }
 
 final class AppDelegate: NSObject, UIApplicationDelegate {
     static let downloadSession = "com.maxchesnikov.mbook.downloads"
+    static let updateTask = "com.maxchesnikov.mbook.updates"
+    @MainActor static var updates: UpdateCenter?
+
+    /// Фоновая проверка обновлений: система будит приложение, когда сочтёт
+    /// нужным (обычно раз в несколько часов), — нашлось новое, будет уведомление.
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        BGTaskScheduler.shared.register(forTaskWithIdentifier: Self.updateTask, using: nil) { task in
+            Self.scheduleUpdateCheck()
+            let work = Task { @MainActor in
+                let found = await Self.updates?.check(force: false, notify: true) ?? 0
+                task.setTaskCompleted(success: found >= 0)
+            }
+            task.expirationHandler = { work.cancel() }
+        }
+        return true
+    }
+
+    static func scheduleUpdateCheck() {
+        let request = BGAppRefreshTaskRequest(identifier: updateTask)
+        request.earliestBeginDate = Date(timeIntervalSinceNow: 6 * 3600)
+        try? BGTaskScheduler.shared.submit(request)
+    }
 
     /// Система разбудила приложение: фоновые загрузки закончились. Колбэк отдаём
     /// загрузчику — он вызовет его, когда разберёт все события сессии.

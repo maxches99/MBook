@@ -7,7 +7,7 @@ let package = Package(
     products: [
         .library(name: "MBookKit", targets: [
             "MBookDomain", "MBookFormatEPUB", "MBookFormatFB2",
-            "MBookTypeset", "MBookLibrary", "MBookOPDS", "MBookSpeech", "MBookReader", "MBookSync", "MBookSharedUI", "MBookUI", "MBookMacUI",
+            "MBookTypeset", "MBookLibrary", "MBookOPDS", "MBookSpeech", "MBookReader", "MBookSync", "MBookUpdates", "MBookSharedUI", "MBookUI", "MBookMacUI",
         ]),
     ],
     targets: [
@@ -29,7 +29,11 @@ let package = Package(
         // SwiftUI-экраны, одинаковые на iPhone и Mac: каталоги OPDS, загрузки, статистика.
         // Синхронизация места чтения и цитат между устройствами.
         .target(name: "MBookSync", dependencies: ["MBookDomain", "MBookLibrary"]),
-        .target(name: "MBookSharedUI", dependencies: ["MBookDomain", "MBookLibrary", "MBookOPDS", "MBookSync", "MBookTypeset"]),
+        // Обновления: книги по их источнику, подписки на разделы каталогов.
+        .target(name: "MBookUpdates", dependencies: ["MBookDomain", "MBookLibrary", "MBookOPDS"]),
+        .target(name: "MBookSharedUI", dependencies: [
+            "MBookDomain", "MBookLibrary", "MBookOPDS", "MBookSync", "MBookTypeset", "MBookUpdates",
+        ]),
         .target(name: "MBookUI", dependencies: [
             "MBookDomain", "MBookTypeset", "MBookLibrary", "MBookOPDS", "MBookSpeech", "MBookFormatEPUB", "MBookReader",
             "MBookSharedUI",
@@ -45,7 +49,7 @@ let package = Package(
         ]),
         .testTarget(name: "MBookKitTests", dependencies: [
             "MBookDomain", "MBookXML", "MBookFormatEPUB", "MBookFormatFB2", "MBookTypeset", "MBookLibrary",
-            "MBookOPDS", "MBookCheck", "MBookSpeech", "MBookMacUI", "MBookSync", "MBookReader",
+            "MBookOPDS", "MBookCheck", "MBookSpeech", "MBookMacUI", "MBookSync", "MBookReader", "MBookUpdates",
         ], resources: [.copy("Fixtures")]),
     ],
     swiftLanguageModes: [.v6]

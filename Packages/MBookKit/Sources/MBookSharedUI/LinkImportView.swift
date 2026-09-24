@@ -44,11 +44,15 @@ public final class LinkImportModel {
         Task {
             do {
                 switch try await importer.resolve(url) {
-                case .file(let file):
+                case .file(let file, let source):
                     defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
                     switch try await store.importBook(from: file) {
-                    case .imported(let record): state = .done("«\(record.title)» — на полке.")
-                    case .duplicate(let record): state = .done("«\(record.title)» уже была на полке.")
+                    case .imported(let record):
+                        await store.setSource(bookID: record.id, url: source)
+                        state = .done("«\(record.title)» — на полке. Если книгу допишут, MBook заметит.")
+                    case .duplicate(let record):
+                        if record.sourceURL == nil { await store.setSource(bookID: record.id, url: source) }
+                        state = .done("«\(record.title)» уже была на полке.")
                     }
                 case .choices(let candidates):
                     state = .choices(candidates)

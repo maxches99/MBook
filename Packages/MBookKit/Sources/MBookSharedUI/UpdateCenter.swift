@@ -1,0 +1,141 @@
+import Foundation
+import MBookLibrary
+import MBookOPDS
+import MBookUpdates
+import Observation
+import UserNotifications
+
+/// Обновления: книги по их источнику и подписки на разделы каталогов.
+/// Проверка — при открытии приложения, если с прошлой прошло 6 часов, по кнопке
+/// и в фоне (iOS). Нашлось новое в фоне — уведомление.
+@MainActor
+@Observable
+public final class UpdateCenter {
+    /// Найденные новые версии книг: ждут «Обновить».
+    public private(set) var bookUpdates: [UUID: BookUpdate] = [:]
+    public private(set) var subscriptions: [FeedSubscription] = []
+    public private(set) var isChecking = false
+    public private(set) var lastCheck: Date? {
+        didSet { UserDefaults.standard.set(lastCheck, forKey: "updates.lastCheck") }
+    }
+
+    public var isEnabled: Bool {
+        get { !UserDefaults.standard.bool(forKey: "updates.disabled") }
+        set { UserDefaults.standard.set(!newValue, forKey: "updates.disabled") }
+    }
+
+    public let store: LibraryStore
+    public let catalogStore: CatalogStore
+    private let feeds: FeedSubscriptionStore
+    private let interval: TimeInterval = 6 * 3600
+
+    public init(store: LibraryStore, catalogStore: CatalogStore, root: URL = LibraryStore.defaultRoot()) {
+        self.store = store
+        self.catalogStore = catalogStore
+        feeds = FeedSubscriptionStore(root: root)
+        lastCheck = UserDefaults.standard.object(forKey: "updates.lastCheck") as? Date
+        Task { subscriptions = await feeds.all() }
+    }
+
+    public var newInFeeds: Int { subscriptions.reduce(0) { $0 + $1.newEntries.count } }
+
+    public func checkIfDue() {
+        guard isEnabled, !isChecking else { return }
+        if let lastCheck, Date().timeIntervalSince(lastCheck) < interval { return }
+        Task { await check(force: false) }
+    }
+
+    /// Проверить всё. Возвращает, сколько нового нашлось, — для фоновой задачи.
+    @discardableResult
+    public func check(force: Bool, notify: Bool = false) async -> Int {
+        guard !isChecking else { return 0 }
+        isChecking = true
+        defer {
+            isChecking = false
+            lastCheck = Date()
+        }
+        var found: [String] = []
+
+        let books = await store.books()
+        let due = force ? books.filter { $0.sourceURL != nil } : BookUpdater.due(books, interval: interval)
+        let updater = BookUpdater(store: store)
+        for record in due where bookUpdates[record.id] == nil {
+            if let update = try? await updater.check(record) {
+                bookUpdates[record.id] = update
+                found.append("«\(update.title)»: \(update.summary)")
+            }
+        }
+
+        for var subscription in await feeds.all() {
+            let credentials = await catalogStore.credentials(forCatalogID: subscription.catalogID)
+            guard let feed = try? await OPDSClient(credentials: credentials).feed(at: subscription.url) else { continue }
+            let fresh = subscription.absorb(feed.entries)
+            try? await feeds.save(subscription)
+            if !fresh.isEmpty { found.append("«\(subscription.title)»: новых книг — \(fresh.count)") }
+        }
+        subscriptions = await feeds.all()
+
+        if notify, !found.isEmpty { await Self.notify(found) }
+        return found.count
+    }
+
+    /// Проверить одну книгу — из её карточки.
+    public func check(_ record: BookRecord) async -> BookUpdate? {
+        guard let update = try? await BookUpdater(store: store).check(record) else { return nil }
+        bookUpdates[record.id] = update
+        return update
+    }
+
+    /// Заменить книгу новой версией: место чтения и цитаты остаются.
+    public func apply(_ bookID: UUID) async throws {
+        guard let update = bookUpdates[bookID] else { return }
+        defer { try? FileManager.default.removeItem(at: update.file.deletingLastPathComponent()) }
+        try await store.replaceFile(bookID: bookID, with: update.file)
+        bookUpdates[bookID] = nil
+    }
+
+    public func dismiss(_ bookID: UUID) {
+        if let update = bookUpdates.removeValue(forKey: bookID) {
+            try? FileManager.default.removeItem(at: update.file.deletingLastPathComponent())
+        }
+    }
+
+    // MARK: - Подписки
+
+    public func subscription(for url: URL) -> FeedSubscription? {
+        subscriptions.first { $0.url == url }
+    }
+
+    public func subscribe(catalogID: UUID, url: URL, title: String, current: [OPDSEntry]) async {
+        let subscription = FeedSubscription(catalogID: catalogID, url: url, title: title, knownIDs: current.map(\.id))
+        try? await feeds.save(subscription)
+        subscriptions = await feeds.all()
+        await Self.requestPermission()
+    }
+
+    public func unsubscribe(_ id: UUID) async {
+        try? await feeds.remove(id)
+        subscriptions = await feeds.all()
+    }
+
+    public func markSeen(_ url: URL) async {
+        guard var subscription = subscription(for: url), !subscription.newEntries.isEmpty else { return }
+        subscription.markSeen()
+        try? await feeds.save(subscription)
+        subscriptions = await feeds.all()
+    }
+
+    // MARK: - Уведомления
+
+    public static func requestPermission() async {
+        _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .badge])
+    }
+
+    static func notify(_ lines: [String]) async {
+        let content = UNMutableNotificationContent()
+        content.title = lines.count == 1 ? "Вышло обновление" : "Вышли обновления"
+        content.body = lines.prefix(4).joined(separator: "\n")
+        let request = UNNotificationRequest(identifier: "updates-\(UUID().uuidString)", content: content, trigger: nil)
+        try? await UNUserNotificationCenter.current().add(request)
+    }
+}

@@ -1,5 +1,6 @@
 #if canImport(UIKit)
 import MBookLibrary
+import MBookSharedUI
 import SwiftUI
 
 /// Карточка книги: что это за книга, где я в ней, в каких она коллекциях.
@@ -14,6 +15,9 @@ struct BookDetailView: View {
     @State private var editing = false
     @State private var confirmsDelete = false
     @State private var newCollection: String?
+    @State private var checkingSource = false
+    @State private var sourceStatus: String?
+    @Environment(UpdateCenter.self) private var updates: UpdateCenter?
     @Environment(\.dismiss) private var dismiss
 
     /// Запись берём из модели каждый раз: после правки карточка показывает новое.
@@ -152,6 +156,28 @@ struct BookDetailView: View {
                     LabeledContent("Язык", value: Locale.current.localizedString(forLanguageCode: language) ?? language)
                 }
                 LabeledContent("Добавлена", value: record.addedAt.formatted(date: .long, time: .omitted))
+                if let source = record.sourceURL {
+                    LabeledContent("Источник") {
+                        Link(source.host() ?? source.absoluteString, destination: source)
+                    }
+                    if let updates {
+                        Button {
+                            checkingSource = true
+                            Task {
+                                let update = await updates.check(record)
+                                sourceStatus = update.map { "Есть новая версия: \($0.summary). Обновить можно на полке." } ?? "Новой версии нет."
+                                checkingSource = false
+                            }
+                        } label: {
+                            HStack {
+                                Text("Проверить обновление")
+                                if checkingSource { Spacer(); ProgressView() }
+                            }
+                        }
+                        .disabled(checkingSource)
+                        if let sourceStatus { Text(sourceStatus).font(.footnote).foregroundStyle(.secondary) }
+                    }
+                }
                 if let opened = record.openedAt {
                     LabeledContent("Последнее чтение", value: opened.formatted(.relative(presentation: .named)))
                 }

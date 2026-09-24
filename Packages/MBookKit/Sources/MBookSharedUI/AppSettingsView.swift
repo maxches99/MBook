@@ -4,12 +4,14 @@ import SwiftUI
 /// общее. Вид страницы настраивается в самой читалке.
 public struct AppSettingsView: View {
     let sync: SyncController?
+    let updates: UpdateCenter?
     /// Встроен в боковую панель iPad, а не открыт листом: закрывать нечего.
     var isEmbedded = false
     @Environment(\.dismiss) private var dismiss
 
-    public init(sync: SyncController?, isEmbedded: Bool = false) {
+    public init(sync: SyncController?, updates: UpdateCenter? = nil, isEmbedded: Bool = false) {
         self.sync = sync
+        self.updates = updates
         self.isEmbedded = isEmbedded
     }
 
@@ -17,6 +19,7 @@ public struct AppSettingsView: View {
         NavigationStack {
             Form {
                 if let sync { SyncSettingsSection(sync: sync) }
+                if let updates { UpdatesSettingsSection(updates: updates) }
             }
             .formStyle(.grouped)
             .navigationTitle("Настройки")

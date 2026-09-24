@@ -142,6 +142,54 @@ public actor LibraryStore {
         try? save()
     }
 
+    /// Запомнить, откуда книга скачана.
+    public func setSource(bookID: UUID, url: URL?) async {
+        await load()
+        guard let index = records.firstIndex(where: { $0.id == bookID }) else { return }
+        records[index].sourceURL = url
+        try? save()
+    }
+
+    public func markSourceChecked(bookID: UUID, at date: Date = Date()) async {
+        await load()
+        guard let index = records.firstIndex(where: { $0.id == bookID }) else { return }
+        records[index].sourceCheckedAt = date
+        try? save()
+    }
+
+    /// Новая версия той же книги: файл, хеш и метаданные — новые, а id, место
+    /// чтения, цитаты, коллекции и отзыв — прежние. Смещения цитат и места
+    /// считаются по главам, поэтому глава, дописанная в конец, их не сдвигает.
+    @discardableResult
+    public func replaceFile(bookID: UUID, with url: URL) async throws -> BookRecord? {
+        await load()
+        guard let index = records.firstIndex(where: { $0.id == bookID }) else { return nil }
+        let data = try Data(contentsOf: url)
+        let hash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        let format = try BookFormatDetector.detect(url: url, data: data)
+        let (document, cover) = try await BookOpener.open(data: data, format: format)
+
+        let directory = bookDirectory(bookID)
+        let old = records[index]
+        let fileName = "original.\(format.rawValue)"
+        if old.fileName != fileName { try? FileManager.default.removeItem(at: directory.appendingPathComponent(old.fileName)) }
+        try data.write(to: directory.appendingPathComponent(fileName), options: .atomic)
+        if let cover { try? cover.write(to: directory.appendingPathComponent("cover.dat")) }
+
+        records[index].fileName = fileName
+        records[index].format = format
+        records[index].fileSize = data.count
+        records[index].contentHash = hash
+        records[index].hasCover = cover != nil || old.hasCover
+        records[index].annotation = document.metadata.annotation ?? old.annotation
+        records[index].sourceCheckedAt = Date()
+        // Дописали — значит, уже не «прочитана»: новые главы ждут.
+        records[index].finishedAt = nil
+        records[index].progression = min(records[index].progression, 0.96)
+        try save()
+        return records[index]
+    }
+
     /// Книгу открыли — для порядка «Недавние». Место чтения не трогаем.
     public func markOpened(bookID: UUID) async {
         await load()

@@ -29,6 +29,11 @@ public struct BookRecord: Sendable, Codable, Identifiable, Hashable {
     public var finishedAt: Date?
     public var rating: Int?
     public var review: String?
+    /// Откуда книгу скачали по ссылке — по нему проверяются обновления
+    /// (незаконченный фанфик, самиздат, который дописывают).
+    public var sourceURL: URL?
+    /// Когда источник проверяли в последний раз и что там нашлось.
+    public var sourceCheckedAt: Date?
 
     public init(
         id: UUID = UUID(),

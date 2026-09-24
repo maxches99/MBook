@@ -1,5 +1,6 @@
 import MBookLibrary
 import MBookOPDS
+import MBookUpdates
 import SwiftUI
 
 /// Открытый каталог: сам каталог и клиент с его паролем.
@@ -37,6 +38,7 @@ public struct CatalogsView: View {
     @State private var catalogs: [OPDSCatalog] = []
     @State private var path: [FeedRoute] = []
     @State private var editing: EditTarget?
+    @Environment(UpdateCenter.self) private var updates: UpdateCenter?
     @Environment(\.dismiss) private var dismiss
 
     enum EditTarget: Identifiable {
@@ -82,6 +84,26 @@ public struct CatalogsView: View {
                     Section {
                         ForEach(catalogs) { catalog in
                             catalogRow(catalog)
+                        }
+                    }
+                    if let updates, !updates.subscriptions.isEmpty {
+                        Section("Подписки") {
+                            ForEach(updates.subscriptions) { subscription in
+                                Button { Task { await open(subscription) } } label: {
+                                    HStack {
+                                        Label(subscription.title, systemImage: "bell")
+                                        Spacer()
+                                        if !subscription.newEntries.isEmpty {
+                                            Text("+\(subscription.newEntries.count)")
+                                                .font(.caption.weight(.semibold))
+                                                .padding(.horizontal, 7).padding(.vertical, 2)
+                                                .background(Color.accentColor.opacity(0.15), in: Capsule())
+                                        }
+                                    }
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                            }
                         }
                     }
                 }
@@ -170,6 +192,14 @@ public struct CatalogsView: View {
             ($0.lastUsedAt ?? $0.addedAt) > ($1.lastUsedAt ?? $1.addedAt)
         }
         if let saved { await open(saved) }
+    }
+
+    /// Подписка открывается прямо своим разделом.
+    private func open(_ subscription: FeedSubscription) async {
+        guard let catalog = catalogs.first(where: { $0.id == subscription.catalogID }) else { return }
+        let credentials = await catalogStore.credentials(for: catalog)
+        let session = CatalogSession(catalog: catalog, client: OPDSClient(credentials: credentials))
+        path = [FeedRoute(session: session, url: subscription.url, title: subscription.title)]
     }
 
     private func open(_ catalog: OPDSCatalog) async {

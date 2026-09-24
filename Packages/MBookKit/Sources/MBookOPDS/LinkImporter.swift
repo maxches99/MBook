@@ -32,8 +32,9 @@ public struct LinkImporter: Sendable {
     }
 
     public enum Resolution: Sendable {
-        /// Скачанный файл книги во временной папке — отдать библиотеке.
-        case file(URL)
+        /// Скачанный файл книги во временной папке — отдать библиотеке —
+        /// и прямой адрес файла: по нему потом проверяются обновления.
+        case file(URL, source: URL)
         /// Страница со ссылками на книги — выбрать.
         case choices([Candidate])
     }
@@ -83,7 +84,7 @@ public struct LinkImporter: Sendable {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             let file = folder.appendingPathComponent(name)
             try data.write(to: file)
-            return .file(file)
+            return .file(file, source: finalURL == url ? url : finalURL)
         }
         let text = String(decoding: data.prefix(4_000_000), as: UTF8.self)
         if Self.isOPDS(text) { throw LinkError.opdsFeed }

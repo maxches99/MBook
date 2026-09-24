@@ -19,6 +19,7 @@ public struct LibraryScene: View {
     /// Книга по ссылке: что вставить в поле и качать ли сразу.
     @State private var linkImport: LinkRequest?
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(UpdateCenter.self) private var updates: UpdateCenter?
     @State private var section: Section? = .shelf
     /// Карточка книги, подтверждение удаления, имя новой коллекции.
     @State private var details: BookRef?
@@ -123,14 +124,17 @@ public struct LibraryScene: View {
         .sheet(isPresented: $showsStats) {
             StatsView(store: model.store, books: model.books)
         }
-        .sheet(isPresented: $showsSettings) { AppSettingsView(sync: sync) }
+        .sheet(isPresented: $showsSettings) { AppSettingsView(sync: sync, updates: updates) }
         .sheet(item: $linkImport) { request in
             LinkImportView(store: model.store, text: request.text, autoStart: request.autoStart) {
                 Task { await model.refresh() }
             }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { Task { await takeInbox() } }
+            if phase == .active {
+                Task { await takeInbox() }
+                updates?.checkIfDue()
+            }
         }
         // Синхронизация сдвинула место или принесла цитаты — прогресс на обложках.
         .onReceive(NotificationCenter.default.publisher(for: .syncDidUpdateBook)) { _ in
@@ -292,7 +296,7 @@ public struct LibraryScene: View {
             case .stats:
                 StatsView(store: model.store, books: model.books, isEmbedded: true)
             case .settings:
-                AppSettingsView(sync: sync, isEmbedded: true)
+                AppSettingsView(sync: sync, updates: updates, isEmbedded: true)
             }
         }
     }
@@ -445,9 +449,12 @@ public struct LibraryScene: View {
             SharedInbox.remove(item)
             do {
                 switch try await LinkImporter().resolve(url) {
-                case .file(let file):
-                    await model.importBooks(at: [file])
+                case .file(let file, let source):
+                    if case .imported(let record)? = try? await model.store.importBook(from: file) {
+                        await model.store.setSource(bookID: record.id, url: source)
+                    }
                     try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
+                    await model.refresh()
                 case .choices:
                     linkImport = LinkRequest(text: url.absoluteString, autoStart: true)
                     return
@@ -480,6 +487,9 @@ public struct LibraryScene: View {
 
     private var grid: some View {
         ScrollView {
+            UpdatesBanner { Task { await model.refresh() } }
+                .padding(.horizontal, 18)
+                .padding(.top, 8)
             LazyVGrid(columns: Self.columns, spacing: 22) {
                 ForEach(model.visibleBooks) { record in
                     Button { open(record) } label: {

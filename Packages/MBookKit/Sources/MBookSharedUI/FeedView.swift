@@ -17,6 +17,7 @@ struct FeedView: View {
     @State private var searchRoute: FeedRoute?
     @State private var selected: OPDSEntry?
     @State private var searchError: String?
+    @Environment(UpdateCenter.self) private var updates: UpdateCenter?
 
     private var client: OPDSClient { route.session.client }
 
@@ -58,7 +59,29 @@ struct FeedView: View {
             EntryDetail(entry: entry, session: route.session, downloads: downloads, isInLibrary: isInLibrary(entry))
                 .presentationDetents([.medium, .large])
         }
+        .toolbar {
+            if let updates, feed != nil {
+                ToolbarItem(placement: .primaryAction) {
+                    let subscription = updates.subscription(for: route.url)
+                    Button {
+                        Task {
+                            if let subscription {
+                                await updates.unsubscribe(subscription.id)
+                            } else {
+                                await updates.subscribe(catalogID: route.session.catalog.id, url: route.url,
+                                                        title: feed?.title ?? route.title, current: entries)
+                            }
+                        }
+                    } label: {
+                        Image(systemName: subscription == nil ? "bell" : "bell.fill")
+                    }
+                    .accessibilityLabel(subscription == nil ? "Следить за новыми книгами" : "Не следить")
+                    .help(subscription == nil ? "Следить за новыми книгами в разделе" : "Не следить за разделом")
+                }
+            }
+        }
         .task { if feed == nil { await load() } }
+        .onAppear { if let updates { Task { await updates.markSeen(route.url) } } }
         .refreshable { await load(isRefresh: true) }
     }
 
