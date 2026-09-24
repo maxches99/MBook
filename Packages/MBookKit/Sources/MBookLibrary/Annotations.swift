@@ -27,6 +27,8 @@ public struct Bookmark: Codable, Hashable, Identifiable, Sendable {
     public let preview: String
     public var note: String?
     public let createdAt: Date
+    /// Когда правили заметку, — для синхронизации: побеждает свежая правка.
+    public var modifiedAt: Date?
 
     public init(
         id: UUID = UUID(),
@@ -49,6 +51,8 @@ public struct Bookmark: Codable, Hashable, Identifiable, Sendable {
     public var locator: ReadingLocator {
         ReadingLocator(spineIndex: spineIndex, characterOffset: characterOffset, elementID: elementID)
     }
+
+    public var updatedAt: Date { modifiedAt ?? createdAt }
 }
 
 /// Цитата — выделенный кусок текста. Текст хранится копией: цитата должна
@@ -63,6 +67,8 @@ public struct Highlight: Codable, Hashable, Identifiable, Sendable {
     public var color: HighlightColor
     public var note: String?
     public let createdAt: Date
+    /// Когда меняли цвет или заметку, — для синхронизации.
+    public var modifiedAt: Date?
 
     public init(
         id: UUID = UUID(),
@@ -88,6 +94,8 @@ public struct Highlight: Codable, Hashable, Identifiable, Sendable {
         ReadingLocator(spineIndex: spineIndex, characterOffset: startOffset)
     }
 
+    public var updatedAt: Date { modifiedAt ?? createdAt }
+
     public func overlaps(spineIndex: Int, start: Int, end: Int) -> Bool {
         self.spineIndex == spineIndex && startOffset < end && start < endOffset
     }
@@ -96,10 +104,63 @@ public struct Highlight: Codable, Hashable, Identifiable, Sendable {
 public struct BookAnnotations: Codable, Hashable, Sendable {
     public var bookmarks: [Bookmark] = []
     public var highlights: [Highlight] = []
+    /// Удалённые закладки и цитаты: id → когда удалили. Без этих меток удалённое
+    /// на iPhone вернулось бы с Mac при следующей синхронизации.
+    public var deleted: [UUID: Date] = [:]
 
-    public init(bookmarks: [Bookmark] = [], highlights: [Highlight] = []) {
+    public init(bookmarks: [Bookmark] = [], highlights: [Highlight] = [], deleted: [UUID: Date] = [:]) {
         self.bookmarks = bookmarks
         self.highlights = highlights
+        self.deleted = deleted
+    }
+
+    private enum CodingKeys: String, CodingKey { case bookmarks, highlights, deleted }
+
+    // Старые файлы без меток удаления читаются как есть.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        bookmarks = try c.decodeIfPresent([Bookmark].self, forKey: .bookmarks) ?? []
+        highlights = try c.decodeIfPresent([Highlight].self, forKey: .highlights) ?? []
+        deleted = try c.decodeIfPresent([UUID: Date].self, forKey: .deleted) ?? [:]
+    }
+
+    public var isEmpty: Bool { bookmarks.isEmpty && highlights.isEmpty && deleted.isEmpty }
+
+    public mutating func removeBookmarks(_ ids: Set<UUID>, at date: Date = Date()) {
+        bookmarks.removeAll { ids.contains($0.id) }
+        for id in ids { deleted[id] = date }
+    }
+
+    public mutating func removeHighlights(_ ids: Set<UUID>, at date: Date = Date()) {
+        highlights.removeAll { ids.contains($0.id) }
+        for id in ids { deleted[id] = date }
+    }
+
+    /// Слияние двух копий: объединение по id, при совпадении — свежая правка;
+    /// удалённое позже последней правки не воскресает. Коммутативно и
+    /// идемпотентно — порядок, в котором сходятся устройства, не важен.
+    public static func merged(_ a: BookAnnotations, _ b: BookAnnotations) -> BookAnnotations {
+        var deleted = a.deleted
+        for (id, date) in b.deleted { deleted[id] = max(date, deleted[id] ?? date) }
+        func pick<T: Identifiable>(_ left: [T], _ right: [T], updated: (T) -> Date, tie: (T, T) -> Bool) -> [T] where T.ID == UUID {
+            var byID: [UUID: T] = [:]
+            for item in left + right {
+                if let current = byID[item.id] {
+                    let (x, y) = (updated(current), updated(item))
+                    if y > x || (y == x && tie(item, current)) { byID[item.id] = item }
+                } else {
+                    byID[item.id] = item
+                }
+            }
+            return byID.values.filter { item in deleted[item.id].map { $0 < updated(item) } ?? true }
+        }
+        let bookmarks = pick(a.bookmarks, b.bookmarks, updated: \.updatedAt) { ($0.note ?? "") > ($1.note ?? "") }
+            .sorted { ($0.createdAt, $0.id.uuidString) < ($1.createdAt, $1.id.uuidString) }
+        let highlights = pick(a.highlights, b.highlights, updated: \.updatedAt) {
+            ($0.color.rawValue, $0.note ?? "") > ($1.color.rawValue, $1.note ?? "")
+        }
+        .sorted { ($0.createdAt, $0.id.uuidString) < ($1.createdAt, $1.id.uuidString) }
+        return BookAnnotations(bookmarks: bookmarks, highlights: highlights, deleted: deleted)
     }
 
     /// Порядок чтения: глава, затем место в ней.

@@ -11,6 +11,8 @@ struct MBookMacApp: App {
     private let store: LibraryStore
     /// Загрузки из каталогов — одна фоновая сессия на приложение.
     private let downloads: DownloadCenter
+    private let sync: SyncController
+    @Environment(\.scenePhase) private var scenePhase
 
     init() {
         let store = LibraryStore()
@@ -20,6 +22,7 @@ struct MBookMacApp: App {
             catalogStore: CatalogStore(root: LibraryStore.defaultRoot()),
             identifier: "com.maxchesnikov.mbook.mac.downloads"
         )
+        sync = SyncController(store: store)
     }
 
     var body: some Scene {
@@ -28,6 +31,9 @@ struct MBookMacApp: App {
                 .frame(minWidth: 640, minHeight: 440)
         }
         .defaultSize(width: 1000, height: 700)
+        .onChange(of: scenePhase, initial: true) { _, phase in
+            if phase == .active { sync.startPeriodic() } else { sync.stopPeriodic() }
+        }
 
         // Каждая книга — своё окно; система восстанавливает их после перезапуска.
         WindowGroup("Книга", for: UUID.self) { $bookID in
@@ -36,7 +42,15 @@ struct MBookMacApp: App {
         .defaultSize(width: 1100, height: 800)
 
         Settings {
-            MacSettingsView(store: settingsStore)
+            TabView {
+                MacSettingsView(store: settingsStore)
+                    .tabItem { Label("Чтение", systemImage: "textformat") }
+                Form { SyncSettingsSection(sync: sync) }
+                    .formStyle(.grouped)
+                    .frame(width: 460)
+                    .padding()
+                    .tabItem { Label("Синхронизация", systemImage: "arrow.triangle.2.circlepath") }
+            }
         }
     }
 }

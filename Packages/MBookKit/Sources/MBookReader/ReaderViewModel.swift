@@ -50,6 +50,14 @@ public final class ReaderViewModel {
     private var annotationsLoaded = false
     private let backStackLimit = 20
 
+    /// Место чтения с другого устройства, свежее здешнего, — для плашки
+    /// «На Mac вы дальше · Перейти».
+    public private(set) var remoteProgress: (locator: ReadingLocator, device: String)?
+    /// Что записано как место чтения: пишем только сдвиг, иначе открыть и
+    /// закрыть книгу значило бы перебить более свежее место с другого устройства.
+    private var savedPosition: (spineIndex: Int, offset: Int)?
+    private var syncObserver: (any NSObjectProtocol)?
+
     public var settings: ReaderSettings {
         didSet {
             guard settings != oldValue else { return }
@@ -112,6 +120,7 @@ public final class ReaderViewModel {
         )
         search = BookSearchService(document: document, settings: settings)
         toc = document.toc
+        savedPosition = record.locator.map { ($0.spineIndex, $0.characterOffset) }
 
         var running = 0
         characterTotals = document.spine.map { item in
@@ -242,6 +251,8 @@ public final class ReaderViewModel {
     /// Книгу закрыли: фоновая работа больше не нужна.
     public func close() {
         isClosed = true
+        if let syncObserver { NotificationCenter.default.removeObserver(syncObserver) }
+        syncObserver = nil
         indexTask?.cancel()
         indexTask = nil
         tracker?.pause(at: Date())
@@ -386,6 +397,8 @@ public final class ReaderViewModel {
         }
         if chapter == nil {
             let locator = record.locator ?? .start
+            await store.markOpened(bookID: record.id)
+            observeSync()
             await load(spineIndex: locator.spineIndex, restoring: locator)
             startIndexing()
             await startTracking()
@@ -649,19 +662,68 @@ public final class ReaderViewModel {
     /// Позицию пишем не на каждое листание: страницы мелькают быстрее, чем нужно диску.
     private func scheduleSave(_ locator: ReadingLocator) {
         saveTask?.cancel()
+        guard isMoved(locator) else { return }
         let store = store
         let id = record.id
         saveTask = Task {
             try? await Task.sleep(for: .seconds(1))
             guard !Task.isCancelled else { return }
+            self.savedPosition = (locator.spineIndex, locator.characterOffset)
             await store.updateProgress(bookID: id, locator: locator)
         }
     }
 
     public func saveNow() async {
         saveTask?.cancel()
-        guard let locator = currentLocator() else { return }
+        // Место чтения — якорь, как и у отложенной записи: иначе закрытие книги
+        // записывало бы начало страницы вместо цели перехода.
+        let anchored = readingAnchor.map { anchor -> ReadingLocator in
+            var locator = anchor
+            locator.progression = progression
+            return locator
+        }
+        guard let locator = anchored ?? currentLocator(), isMoved(locator) else { return }
+        savedPosition = (locator.spineIndex, locator.characterOffset)
         await store.updateProgress(bookID: record.id, locator: locator)
+    }
+
+    private func isMoved(_ locator: ReadingLocator) -> Bool {
+        guard let saved = savedPosition else { return true }
+        return saved.spineIndex != locator.spineIndex || saved.offset != locator.characterOffset
+    }
+
+    // MARK: - Синхронизация
+
+    private func observeSync() {
+        guard syncObserver == nil else { return }
+        let id = record.id
+        syncObserver = NotificationCenter.default.addObserver(forName: .syncDidUpdateBook, object: nil, queue: .main) { [weak self] note in
+            guard note.userInfo?["bookID"] as? UUID == id else { return }
+            Task { @MainActor in await self?.applySync() }
+        }
+    }
+
+    /// С другого устройства пришли цитаты или место: цитаты — сразу на страницу,
+    /// место — предложением перейти, а не прыжком из-под пальца.
+    func applySync() async {
+        annotations = BookAnnotations.merged(annotations, await store.annotations(for: record.id))
+        recomputeChapterHighlights()
+        guard let fresh = await store.book(id: record.id), let device = fresh.syncedFrom,
+              let locator = fresh.locator, isMoved(locator) else { return }
+        let here = readingAnchor ?? currentLocator()
+        if let here, here.spineIndex == locator.spineIndex, abs(here.characterOffset - locator.characterOffset) < 400 { return }
+        remoteProgress = (locator, device)
+    }
+
+    public func acceptRemoteProgress() async {
+        guard let remote = remoteProgress else { return }
+        remoteProgress = nil
+        rememberPosition()
+        await load(spineIndex: remote.locator.spineIndex, restoring: remote.locator)
+    }
+
+    public func dismissRemoteProgress() {
+        remoteProgress = nil
     }
 
     private func currentLocator() -> ReadingLocator? {
@@ -692,8 +754,7 @@ public final class ReaderViewModel {
     public func toggleBookmark() {
         let existing = bookmarksOnCurrentPage
         if !existing.isEmpty {
-            let ids = Set(existing.map(\.id))
-            annotations.bookmarks.removeAll { ids.contains($0.id) }
+            annotations.removeBookmarks(Set(existing.map(\.id)))
         } else {
             guard let chapter, let page = currentPage else { return }
             let preview = TextNormalizer.normalize(chapter.typeset.plainText(in: page.range)).trimmed
@@ -716,7 +777,7 @@ public final class ReaderViewModel {
     }
 
     public func deleteBookmark(_ id: UUID) {
-        annotations.bookmarks.removeAll { $0.id == id }
+        annotations.removeBookmarks([id])
         persistAnnotations()
     }
 
@@ -792,7 +853,7 @@ public final class ReaderViewModel {
         guard !text.isEmpty else { return nil }
 
         let ids = Set(overlapping.map(\.id))
-        annotations.highlights.removeAll { ids.contains($0.id) }
+        annotations.removeHighlights(ids)
         let highlight = Highlight(
             spineIndex: position.spineIndex,
             startOffset: start,
@@ -818,6 +879,7 @@ public final class ReaderViewModel {
     public func setColor(_ color: HighlightColor, for id: UUID) {
         guard let index = annotations.highlights.firstIndex(where: { $0.id == id }) else { return }
         annotations.highlights[index].color = color
+        annotations.highlights[index].modifiedAt = Date()
         lastHighlightColor = color
         recomputeChapterHighlights()
         persistAnnotations()
@@ -827,15 +889,17 @@ public final class ReaderViewModel {
         let cleaned = note?.trimmed
         if let index = annotations.highlights.firstIndex(where: { $0.id == id }) {
             annotations.highlights[index].note = (cleaned?.isEmpty ?? true) ? nil : cleaned
+            annotations.highlights[index].modifiedAt = Date()
             recomputeChapterHighlights()
         } else if let index = annotations.bookmarks.firstIndex(where: { $0.id == id }) {
             annotations.bookmarks[index].note = (cleaned?.isEmpty ?? true) ? nil : cleaned
+            annotations.bookmarks[index].modifiedAt = Date()
         }
         persistAnnotations()
     }
 
     public func deleteHighlight(_ id: UUID) {
-        annotations.highlights.removeAll { $0.id == id }
+        annotations.removeHighlights([id])
         recomputeChapterHighlights()
         persistAnnotations()
     }

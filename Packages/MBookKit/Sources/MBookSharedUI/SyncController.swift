@@ -1,0 +1,184 @@
+import Foundation
+import MBookLibrary
+import MBookSync
+import Observation
+#if os(iOS)
+import UIKit
+#else
+import AppKit
+#endif
+
+/// Синхронизация для интерфейса: папка, включено ли, когда был последний проход.
+/// Запускается при открытии приложения, раз в минуту, пока оно на экране, и
+/// через несколько секунд после того, как сдвинули место или добавили цитату.
+@MainActor
+@Observable
+public final class SyncController {
+    public enum Status: Equatable {
+        case off
+        case idle
+        case syncing
+        case failed(String)
+    }
+
+    public private(set) var status: Status = .off
+    public private(set) var lastSync: Date?
+    public private(set) var lastReport: SyncEngine.Report?
+    public private(set) var folderName: String?
+
+    public var isEnabled: Bool {
+        get { defaults.bool(forKey: Keys.enabled) && folderBookmark != nil }
+        set {
+            defaults.set(newValue, forKey: Keys.enabled)
+            status = isEnabled ? .idle : .off
+            if isEnabled { syncNow() }
+        }
+    }
+
+    private let store: LibraryStore
+    private let defaults: UserDefaults
+    private let device: SyncDevice
+    private var folderBookmark: Data? {
+        get { defaults.data(forKey: Keys.folder) }
+        set { defaults.set(newValue, forKey: Keys.folder) }
+    }
+
+    private var pending: Set<UUID> = []
+    private var debounce: Task<Void, Never>?
+    private var timer: Task<Void, Never>?
+    private var running: Task<Void, Never>?
+    private var observer: (any NSObjectProtocol)?
+
+    private enum Keys {
+        static let enabled = "sync.enabled"
+        static let folder = "sync.folderBookmark"
+    }
+
+    public init(store: LibraryStore, defaults: UserDefaults = .standard) {
+        self.store = store
+        self.defaults = defaults
+        device = SyncDevice.current(name: Self.deviceName, defaults: defaults)
+        folderName = resolveFolder()?.lastPathComponent
+        status = isEnabled ? .idle : .off
+        observer = NotificationCenter.default.addObserver(forName: .libraryBookStateChanged, object: nil, queue: .main) { [weak self] note in
+            guard let id = note.userInfo?["bookID"] as? UUID else { return }
+            Task { @MainActor in self?.scheduleBook(id) }
+        }
+    }
+
+    public var deviceName: String { device.name }
+
+    static var deviceName: String {
+        #if os(iOS)
+        UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
+        #else
+        Host.current().localizedName ?? "Mac"
+        #endif
+    }
+
+    // MARK: - Папка
+
+    /// Папка выбрана в «Файлах» или в Finder. Доступ к ней после перезапуска
+    /// держится закладкой с правом доступа.
+    public func chooseFolder(_ url: URL) {
+        let accessed = url.startAccessingSecurityScopedResource()
+        defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+        #if os(macOS)
+        let options: URL.BookmarkCreationOptions = []
+        #else
+        let options: URL.BookmarkCreationOptions = .minimalBookmark
+        #endif
+        folderBookmark = try? url.bookmarkData(options: options, includingResourceValuesForKeys: nil, relativeTo: nil)
+        folderName = url.lastPathComponent
+        isEnabled = folderBookmark != nil
+    }
+
+    /// Папка в iCloud Drive по умолчанию — на Mac её можно взять без диалога.
+    public static var suggestedFolder: URL? {
+        #if os(macOS)
+        let drive = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs", isDirectory: true)
+        guard FileManager.default.fileExists(atPath: drive.path) else { return nil }
+        return drive.appendingPathComponent("MBook Sync", isDirectory: true)
+        #else
+        return nil
+        #endif
+    }
+
+    private func resolveFolder() -> URL? {
+        guard let data = folderBookmark else { return nil }
+        var stale = false
+        guard let url = try? URL(resolvingBookmarkData: data, options: [], relativeTo: nil, bookmarkDataIsStale: &stale) else { return nil }
+        if stale { folderBookmark = try? url.bookmarkData() }
+        return url
+    }
+
+    // MARK: - Проходы
+
+    /// Полный проход: приложение открыли или вернулись к нему.
+    public func syncNow() {
+        guard isEnabled, running == nil else { return }
+        run { engine in await engine.syncAll() }
+    }
+
+    /// Пока приложение на экране — проход раз в минуту: так место с другого
+    /// устройства приезжает и в открытую книгу.
+    public func startPeriodic() {
+        syncNow()
+        timer?.cancel()
+        timer = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(60))
+                self?.syncNow()
+            }
+        }
+    }
+
+    public func stopPeriodic() {
+        timer?.cancel()
+        timer = nil
+    }
+
+    private func scheduleBook(_ id: UUID) {
+        guard isEnabled else { return }
+        pending.insert(id)
+        debounce?.cancel()
+        debounce = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(4))
+            guard !Task.isCancelled, let self else { return }
+            let ids = self.pending
+            self.pending = []
+            let store = self.store
+            self.run { engine in
+                var report = SyncEngine.Report()
+                for id in ids {
+                    guard let record = await store.book(id: id) else { continue }
+                    report.books += 1
+                    do { if try await engine.sync(record) { report.updated += 1 } } catch {
+                        report.failures.append(error.localizedDescription)
+                    }
+                }
+                return report
+            }
+        }
+    }
+
+    private func run(_ work: @escaping @Sendable (SyncEngine) async -> SyncEngine.Report) {
+        guard let folder = resolveFolder() else {
+            status = .failed(SyncError.folderUnavailable.localizedDescription)
+            return
+        }
+        status = .syncing
+        let engine = SyncEngine(store: store, transport: FolderSyncTransport(root: folder), device: device)
+        running = Task { [weak self] in
+            let accessed = folder.startAccessingSecurityScopedResource()
+            let report = await work(engine)
+            if accessed { folder.stopAccessingSecurityScopedResource() }
+            guard let self else { return }
+            self.running = nil
+            self.lastReport = report
+            self.lastSync = Date()
+            self.status = report.failures.isEmpty ? .idle : .failed(report.failures.first ?? "")
+        }
+    }
+}

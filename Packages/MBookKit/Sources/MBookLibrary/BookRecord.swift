@@ -20,6 +20,11 @@ public struct BookRecord: Sendable, Codable, Identifiable, Hashable {
     public var openedAt: Date?
     public var locator: ReadingLocator?
     public var progression: Double
+    /// Когда место чтения сдвинули. Не то же, что `openedAt`: открыть книгу и
+    /// закрыть, не листая, — не повод считать своё место свежее, чем на Mac.
+    public var progressUpdatedAt: Date?
+    /// Место чтения пришло с другого устройства — его имя, пока здесь не почитали.
+    public var syncedFrom: String?
 
     public init(
         id: UUID = UUID(),

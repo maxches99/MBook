@@ -287,7 +287,7 @@ public struct ReaderScene: View {
     // MARK: - Плашки
 
     private enum OverlayCapsule {
-        case speech, search, back(ReaderViewModel.BackEntry)
+        case speech, search, back(ReaderViewModel.BackEntry), remote(device: String, progression: Double)
     }
 
     /// Одновременно — одна плашка: поиск важнее возврата. После закрытия поиска
@@ -295,6 +295,9 @@ public struct ReaderScene: View {
     private var activeCapsule: OverlayCapsule? {
         if readAloud.isActive { return .speech }
         if model.currentHitIndex != nil, !model.searchHits.isEmpty { return .search }
+        if let remote = model.remoteProgress {
+            return .remote(device: remote.device, progression: remote.locator.progression)
+        }
         if let entry = model.backStack.last { return .back(entry) }
         return nil
     }
@@ -305,6 +308,7 @@ public struct ReaderScene: View {
         case .speech: speechCapsule
         case .search: searchCapsule
         case .back(let entry): backCapsule(entry)
+        case .remote(let device, let progression): remoteCapsule(device: device, progression: progression)
         }
     }
 
@@ -358,6 +362,32 @@ public struct ReaderScene: View {
 
             Button { model.dismissBack() } label: { Image(systemName: "xmark") }
                 .accessibilityLabel("Не возвращаться")
+        }
+        .font(.footnote.weight(.medium))
+        .padding(.horizontal, 14)
+        .padding(.vertical, 7)
+        .background(.regularMaterial, in: Capsule())
+        .transition(.opacity)
+    }
+
+    /// «На Mac — 54% · Перейти»: место с другого устройства свежее здешнего.
+    private func remoteCapsule(device: String, progression: Double) -> some View {
+        HStack(spacing: 12) {
+            Button {
+                Task { await model.acceptRemoteProgress() }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "arrow.triangle.2.circlepath")
+                    Text("\(device): \(progression.formatted(.percent.precision(.fractionLength(0)))) · Перейти")
+                        .lineLimit(1)
+                }
+            }
+            .accessibilityLabel("Перейти к месту чтения с устройства \(device)")
+
+            Divider().frame(height: 14)
+
+            Button { model.dismissRemoteProgress() } label: { Image(systemName: "xmark") }
+                .accessibilityLabel("Остаться здесь")
         }
         .font(.footnote.weight(.medium))
         .padding(.horizontal, 14)

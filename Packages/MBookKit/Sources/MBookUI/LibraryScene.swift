@@ -15,6 +15,7 @@ public struct LibraryScene: View {
     @State private var isOpening = false
     @State private var showsStats = false
     @State private var showsCatalogs = false
+    @State private var showsSettings = false
     @State private var section: Section? = .shelf
     /// Карточка книги, подтверждение удаления, имя новой коллекции.
     @State private var details: BookRef?
@@ -33,6 +34,7 @@ public struct LibraryScene: View {
 
     private let settingsStore: ReaderSettingsStore
     private let sampleBookURL: URL?
+    private let sync: SyncController?
 
     struct BookRef: Identifiable { let id: UUID }
 
@@ -49,10 +51,12 @@ public struct LibraryScene: View {
         store: LibraryStore,
         settingsStore: ReaderSettingsStore,
         downloads: DownloadCenter,
+        sync: SyncController? = nil,
         sampleBookURL: URL? = nil
     ) {
         _model = State(wrappedValue: LibraryViewModel(store: store))
         self.downloads = downloads
+        self.sync = sync
         self.settingsStore = settingsStore
         self.sampleBookURL = sampleBookURL
     }
@@ -62,16 +66,17 @@ public struct LibraryScene: View {
     /// Разделы боковой панели на iPad. На iPhone каталоги и статистика — листы,
     /// коллекции — в меню отбора.
     enum Section: Hashable {
-        case shelf, catalogs, stats
+        case shelf, catalogs, stats, settings
         case collection(UUID)
 
-        static let main: [Section] = [.shelf, .catalogs, .stats]
+        static let main: [Section] = [.shelf, .catalogs, .stats, .settings]
 
         var title: String {
             switch self {
             case .shelf: "Полка"
             case .catalogs: "Каталоги"
             case .stats: "Статистика"
+            case .settings: "Настройки"
             case .collection: ""
             }
         }
@@ -81,6 +86,7 @@ public struct LibraryScene: View {
             case .shelf: "books.vertical"
             case .catalogs: "globe"
             case .stats: "chart.bar"
+            case .settings: "gearshape"
             case .collection: "rectangle.stack"
             }
         }
@@ -107,6 +113,11 @@ public struct LibraryScene: View {
         .sheet(isPresented: $showsCatalogs) { catalogsView(embedded: false) }
         .sheet(isPresented: $showsStats) {
             StatsView(store: model.store, books: model.books)
+        }
+        .sheet(isPresented: $showsSettings) { AppSettingsView(sync: sync) }
+        // Синхронизация сдвинула место или принесла цитаты — прогресс на обложках.
+        .onReceive(NotificationCenter.default.publisher(for: .syncDidUpdateBook)) { _ in
+            Task { await model.refresh() }
         }
         .sheet(item: $details) { ref in
             BookDetailView(bookID: ref.id, model: model) { record in open(record) }
@@ -198,6 +209,10 @@ public struct LibraryScene: View {
                         Button { showsStats = true } label: { Image(systemName: "chart.bar") }
                             .accessibilityLabel("Статистика чтения")
                     }
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button { showsSettings = true } label: { Image(systemName: "gearshape") }
+                            .accessibilityLabel("Настройки")
+                    }
                     ToolbarItem(placement: .primaryAction) {
                         Button { showsCatalogs = true } label: { Image(systemName: "globe") }
                             .accessibilityLabel("Каталоги OPDS")
@@ -243,6 +258,8 @@ public struct LibraryScene: View {
                 catalogsView(embedded: true)
             case .stats:
                 StatsView(store: model.store, books: model.books, isEmbedded: true)
+            case .settings:
+                AppSettingsView(sync: sync, isEmbedded: true)
             }
         }
     }
@@ -251,7 +268,7 @@ public struct LibraryScene: View {
         switch section {
         case .shelf: model.books.count
         case .catalogs: downloads.activeCount
-        case .stats, .collection: 0
+        case .stats, .settings, .collection: 0
         }
     }
 

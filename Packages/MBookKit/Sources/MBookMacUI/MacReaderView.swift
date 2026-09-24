@@ -79,6 +79,18 @@ public struct MacReaderView: View {
     private var footer: some View {
         HStack {
             if readAloud.isActive { readAloudControls }
+            if let remote = model.remoteProgress {
+                HStack(spacing: 8) {
+                    Button("\(remote.device): \(remote.locator.progression.formatted(.percent.precision(.fractionLength(0)))) · Перейти",
+                           systemImage: "arrow.triangle.2.circlepath") {
+                        Task { await model.acceptRemoteProgress() }
+                    }
+                    Button { model.dismissRemoteProgress() } label: { Image(systemName: "xmark") }
+                        .help("Остаться здесь")
+                }
+                .buttonStyle(.borderless)
+                .font(.caption)
+            }
             Spacer()
             Button(model.footerText) { model.cycleFooterMode() }
                 .buttonStyle(.plain)

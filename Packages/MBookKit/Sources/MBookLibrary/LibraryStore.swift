@@ -4,6 +4,14 @@ import MBookDomain
 import MBookFormatEPUB
 import MBookFormatFB2
 
+extension Notification.Name {
+    /// Место чтения или цитаты книги изменились здесь: userInfo["bookID"] — UUID.
+    public static let libraryBookStateChanged = Notification.Name("MBookLibraryBookStateChanged")
+    /// Синхронизация принесла новое для книги: userInfo["bookID"] — UUID.
+    /// Открытая читалка перечитывает цитаты и предлагает перейти к месту.
+    public static let syncDidUpdateBook = Notification.Name("MBookSyncDidUpdateBook")
+}
+
 /// Хранилище библиотеки: файлы книг на диске, индекс — в JSON рядом с ними.
 public actor LibraryStore {
     public enum ImportResult: Sendable {
@@ -108,7 +116,38 @@ public actor LibraryStore {
         records[index].locator = locator
         records[index].progression = locator.progression
         records[index].openedAt = Date()
+        records[index].progressUpdatedAt = Date()
+        records[index].syncedFrom = nil
         try? save()
+        notifyChanged(bookID)
+    }
+
+    /// Книгу открыли — для порядка «Недавние». Место чтения не трогаем.
+    public func markOpened(bookID: UUID) async {
+        await load()
+        guard let index = records.firstIndex(where: { $0.id == bookID }) else { return }
+        records[index].openedAt = Date()
+        try? save()
+    }
+
+    /// Место чтения с другого устройства. Время — того чтения, а не сейчас:
+    /// иначе копия этого устройства обогнала бы оригинал.
+    public func applySyncedProgress(bookID: UUID, locator: ReadingLocator, at date: Date, from device: String) async {
+        await load()
+        guard let index = records.firstIndex(where: { $0.id == bookID }) else { return }
+        records[index].locator = locator
+        records[index].progression = locator.progression
+        records[index].openedAt = max(records[index].openedAt ?? date, date)
+        records[index].progressUpdatedAt = date
+        records[index].syncedFrom = device
+        try? save()
+    }
+
+    /// Состояние книги изменилось — синхронизации пора отправить его.
+    private nonisolated func notifyChanged(_ bookID: UUID) {
+        Task { @MainActor in
+            NotificationCenter.default.post(name: .libraryBookStateChanged, object: nil, userInfo: ["bookID": bookID])
+        }
     }
 
     // MARK: - Статистика
@@ -153,12 +192,13 @@ public actor LibraryStore {
         return (try? decoder.decode(BookAnnotations.self, from: data)) ?? BookAnnotations()
     }
 
-    public func save(_ annotations: BookAnnotations, for bookID: UUID) throws {
+    public func save(_ annotations: BookAnnotations, for bookID: UUID, notify: Bool = true) throws {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         try FileManager.default.createDirectory(at: bookDirectory(bookID), withIntermediateDirectories: true)
         try encoder.encode(annotations).write(to: annotationsURL(bookID), options: .atomic)
+        if notify { notifyChanged(bookID) }
     }
 
     private func annotationsURL(_ bookID: UUID) -> URL {
