@@ -21,6 +21,7 @@ public struct LibraryScene: View {
     @State private var linkImport: LinkRequest?
     @State private var showsDuplicates = false
     @State private var showsCalibre = false
+    @State private var showsFicbook = false
     /// Умная коллекция в редакторе: новая (nil внутри) или существующая.
     @State private var editingSmart: SmartEdit?
 
@@ -142,6 +143,9 @@ public struct LibraryScene: View {
                 onSave: { smart in Task { await model.save(smart) } },
                 onDelete: edit.collection.map { smart in { Task { await model.deleteSmart(smart.id) } } }
             )
+        }
+        .fullScreenCover(isPresented: $showsFicbook) {
+            FicbookBrowser(store: model.store) { Task { await model.refresh() } }
         }
         .sheet(isPresented: $showsCalibre) {
             CalibreImportView(store: model.store) { Task { await model.refresh() } }
@@ -493,6 +497,7 @@ public struct LibraryScene: View {
             Button("По ссылке…", systemImage: "link") { linkImport = LinkRequest() }
                 .keyboardShortcut("l", modifiers: .command)
             Button("Из Calibre…", systemImage: "books.vertical") { showsCalibre = true }
+            Button("С Книги фанфиков…", systemImage: "globe") { showsFicbook = true }
         } label: {
             Image(systemName: "plus")
         }

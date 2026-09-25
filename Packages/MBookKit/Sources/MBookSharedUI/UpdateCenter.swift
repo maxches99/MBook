@@ -55,6 +55,8 @@ public final class UpdateCenter {
             lastCheck = Date()
         }
         var found: [String] = []
+        // Фанфики проверяются от имени вошедшего в браузере фикбука.
+        await Ficbook.shareCookies()
 
         let books = await store.books()
         let due = force ? books.filter { $0.sourceURL != nil } : BookUpdater.due(books, interval: interval)

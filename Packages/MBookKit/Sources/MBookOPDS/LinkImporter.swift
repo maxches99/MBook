@@ -69,6 +69,15 @@ public struct LinkImporter: Sendable {
         return url
     }
 
+    /// То же, но если на странице несколько книг — сразу взять нужный формат,
+    /// не спрашивая: для проверки обновлений и пакетного скачивания.
+    public func resolve(_ url: URL, prefer format: Format) async throws -> Resolution {
+        let first = try await resolve(url)
+        guard case .choices(let candidates) = first,
+              let pick = candidates.first(where: { $0.format == format }) ?? candidates.first else { return first }
+        return try await resolve(pick.url)
+    }
+
     public func resolve(_ url: URL) async throws -> Resolution {
         var request = URLRequest(url: url, timeoutInterval: 60)
         // Некоторые библиотеки не отдают книгу «роботу» без браузерного заголовка.
@@ -142,18 +151,35 @@ public struct LinkImporter: Sendable {
         for match in regex.matches(in: html, range: NSRange(location: 0, length: source.length)) {
             let attributes = source.substring(with: match.range(at: 1)) + source.substring(with: match.range(at: 3))
             let href = source.substring(with: match.range(at: 2)).replacingOccurrences(of: "&amp;", with: "&")
-            guard let url = URL(string: href, relativeTo: base)?.absoluteURL,
-                  let format = format(of: url, attributes: attributes), seen.insert(url).inserted else { continue }
             let label = source.substring(with: match.range(at: 4))
                 .replacingOccurrences(of: #"<[^>]+>"#, with: " ", options: .regularExpression)
                 .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
                 .trimmingCharacters(in: .whitespacesAndNewlines)
-            let generic = label.count < 3 || ["epub", "fb2", "скачать", "download", "(epub)", "(fb2)"].contains(label.lowercased())
+            guard let url = URL(string: href, relativeTo: base)?.absoluteURL,
+                  let format = format(of: url, attributes: attributes) ?? format(ofLabel: label, url: url),
+                  seen.insert(url).inserted else { continue }
+            let generic = label.count < 3 || label.lowercased().hasPrefix("скачать") || ["epub", "fb2", "скачать", "download", "(epub)", "(fb2)"].contains(label.lowercased())
             let title = generic ? url.lastPathComponent.removingPercentEncoding ?? url.lastPathComponent : label
             result.append(Candidate(url: url, title: title, format: format))
         }
         // EPUB первым: вёрстка точнее, картинки надёжнее.
         return result.sorted { ($0.format == .epub ? 0 : 1) < ($1.format == .epub ? 0 : 1) }
+    }
+
+    /// Ссылка скачивания без расширения в адресе, но с форматом в подписи или
+    /// в адресе: «EPUB», «Скачать FB2», `/download/epub/123`, `?format=fb2`.
+    static func format(ofLabel label: String, url: URL) -> Format? {
+        let text = label.replacingOccurrences(of: #"<[^>]+>"#, with: " ", options: .regularExpression).lowercased()
+        let address = url.absoluteString.lowercased()
+        guard address.contains("download") || address.contains("export") || text.contains("скачать") || text.count <= 12 else { return nil }
+        let words = Set(text.components(separatedBy: CharacterSet.alphanumerics.inverted))
+        if words.contains("epub") { return .epub }
+        if words.contains("fb2") { return .fb2 }
+        guard address.contains("download") || address.contains("export") else { return nil }
+        let parts = Set(address.components(separatedBy: CharacterSet(charactersIn: "/?=&.")))
+        if parts.contains("epub") { return .epub }
+        if parts.contains("fb2") { return .fb2 }
+        return nil
     }
 
     static func format(of url: URL, attributes: String) -> Format? {

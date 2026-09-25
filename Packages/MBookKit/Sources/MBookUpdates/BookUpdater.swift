@@ -56,7 +56,7 @@ public struct BookUpdater: Sendable {
     public func check(_ record: BookRecord) async throws -> BookUpdate? {
         guard let source = record.sourceURL else { return nil }
         defer { Task { await store.markSourceChecked(bookID: record.id) } }
-        guard case .file(let file, _) = try await importer.resolve(source) else { return nil }
+        guard case .file(let file, _) = try await importer.resolve(source, prefer: .epub) else { return nil }
         let data = try Data(contentsOf: file)
         let hash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
         guard hash != record.contentHash else {

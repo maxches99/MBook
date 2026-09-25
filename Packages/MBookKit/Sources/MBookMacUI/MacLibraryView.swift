@@ -135,6 +135,7 @@ public struct MacLibraryView: View {
     @State private var editing: BookRecord?
     @State private var showsDuplicates = false
     @State private var showsCalibre = false
+    @State private var showsFicbook = false
     @State private var editingSmart: SmartEdit?
 
     struct SmartEdit: Identifiable {
@@ -228,6 +229,10 @@ public struct MacLibraryView: View {
                 .help("Порядок")
             }
             ToolbarItem {
+                Button { showsFicbook = true } label: { Label("Книга фанфиков", systemImage: "globe") }
+                    .help("Фанфики с ficbook.net")
+            }
+            ToolbarItem {
                 Button { showsCalibre = true } label: { Label("Из Calibre", systemImage: "books.vertical") }
                     .help("Добавить книги из библиотеки Calibre")
             }
@@ -283,6 +288,9 @@ public struct MacLibraryView: View {
                 onSave: { smart in Task { await model.save(smart) } },
                 onDelete: edit.collection.map { smart in { Task { await model.deleteSmart(smart.id) } } }
             )
+        }
+        .sheet(isPresented: $showsFicbook) {
+            FicbookBrowser(store: model.store) { Task { await model.refresh() } }
         }
         .sheet(isPresented: $showsCalibre) {
             CalibreImportView(store: model.store) { Task { await model.refresh() } }
