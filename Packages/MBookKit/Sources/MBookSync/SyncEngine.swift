@@ -18,15 +18,23 @@ public actor SyncEngine {
     private let store: LibraryStore
     private let transport: any SyncTransport
     private let device: SyncDevice
+    /// Класть файлы книг в общую папку и забирать чужие.
+    private let syncFiles: Bool
 
-    public init(store: LibraryStore, transport: any SyncTransport, device: SyncDevice) {
+    public init(store: LibraryStore, transport: any SyncTransport, device: SyncDevice, syncFiles: Bool = false) {
         self.store = store
         self.transport = transport
         self.device = device
+        self.syncFiles = syncFiles
     }
 
     public func syncAll() async -> Report {
         var report = Report()
+        if syncFiles {
+            do { report.updated += try await exchangeFiles() } catch {
+                report.failures.append("Файлы книг: \(error.localizedDescription)")
+            }
+        }
         for record in await store.books() {
             report.books += 1
             do {
@@ -35,7 +43,72 @@ public actor SyncEngine {
                 report.failures.append("\(record.title): \(error.localizedDescription)")
             }
         }
+        do {
+            if try await syncCollections() { report.updated += 1 }
+        } catch {
+            report.failures.append("Коллекции: \(error.localizedDescription)")
+        }
         return report
+    }
+
+    // MARK: - Файлы книг
+
+    /// Свои книги — в общую папку, чужие — на полку. Возвращает, сколько добавилось.
+    func exchangeFiles() async throws -> Int {
+        let books = await store.books()
+        for record in books {
+            try await transport.pushBookFile(await store.fileURL(for: record), hash: record.contentHash)
+        }
+        let local = Set(books.map(\.contentHash))
+        var added = 0
+        for hash in try await transport.bookHashes() where !local.contains(hash) {
+            guard let file = await transport.bookFile(for: hash) else { continue }
+            if case .imported = try await store.importBook(from: file) { added += 1 }
+        }
+        return added
+    }
+
+    // MARK: - Коллекции
+
+    /// Коллекции всей библиотеки. Возвращает, пришло ли новое.
+    @discardableResult
+    public func syncCollections() async throws -> Bool {
+        let books = await store.books()
+        let hashByID = Dictionary(uniqueKeysWithValues: books.map { ($0.id, $0.contentHash) })
+        let idByHash = Dictionary(books.map { ($0.contentHash, $0.id) }, uniquingKeysWith: { first, _ in first })
+        let local = await store.collections()
+        let localDeleted = await store.deletedCollections()
+        let own = LibrarySyncState(
+            deviceID: device.id, deviceName: device.name,
+            collections: local.map { collection in
+                SyncedCollection(
+                    id: collection.id, name: collection.name, createdAt: collection.createdAt,
+                    updatedAt: collection.updatedAt ?? collection.createdAt,
+                    bookHashes: collection.bookIDs.compactMap { hashByID[$0] } + (collection.pendingHashes ?? [])
+                )
+            },
+            deleted: localDeleted
+        )
+        let remote = try await transport.libraryStates().filter { $0.deviceID != device.id }
+        let merged = SyncMerge.collections([own] + remote)
+
+        let result = merged.collections.map { synced -> BookCollection in
+            var collection = BookCollection(
+                id: synced.id, name: synced.name,
+                bookIDs: synced.bookHashes.compactMap { idByHash[$0] }, createdAt: synced.createdAt
+            )
+            collection.updatedAt = synced.updatedAt
+            let pending = synced.bookHashes.filter { idByHash[$0] == nil }
+            collection.pendingHashes = pending.isEmpty ? nil : pending
+            return collection
+        }
+        let changed = result != local || merged.deleted != localDeleted
+        if changed { try await store.replaceCollections(result, deleted: merged.deleted) }
+        try await transport.push(LibrarySyncState(
+            deviceID: device.id, deviceName: device.name,
+            collections: merged.collections, deleted: merged.deleted
+        ))
+        return changed
     }
 
     /// Одна книга. Возвращает, пришло ли что-то новое.
@@ -62,11 +135,22 @@ public actor SyncEngine {
             changed = true
         }
 
+        // Оценка и «прочитано»: свежая правка побеждает.
+        var review = record.reviewUpdatedAt.map {
+            SyncedReview(finishedAt: record.finishedAt, rating: record.rating, review: record.review, updatedAt: $0)
+        }
+        if let newest = SyncMerge.newestReview(remote), newest.updatedAt > (review?.updatedAt ?? .distantPast) {
+            await store.applySyncedReview(bookID: record.id, finishedAt: newest.finishedAt, rating: newest.rating,
+                                          review: newest.review, at: newest.updatedAt)
+            review = newest
+            changed = true
+        }
+
         // Своя копия — со слитыми цитатами: устройство, которое давно не
         // включали, получит всё сразу, даже если другие уже убрали свои файлы.
         try await transport.push(BookSyncState(
             bookHash: record.contentHash, title: record.title, deviceID: device.id,
-            deviceName: device.name, progress: progress, annotations: merged
+            deviceName: device.name, progress: progress, annotations: merged, review: review
         ))
         if changed {
             let id = record.id

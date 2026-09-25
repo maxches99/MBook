@@ -7,6 +7,14 @@ public protocol SyncTransport: Sendable {
     func states(for bookHash: String) async throws -> [BookSyncState]
     /// Записать копию этого устройства.
     func push(_ state: BookSyncState) async throws
+    /// Копии библиотеки (коллекции) всех устройств и запись своей.
+    func libraryStates() async throws -> [LibrarySyncState]
+    func push(_ state: LibrarySyncState) async throws
+    /// Книги, о которых кто-то знает, — по хешу.
+    func bookHashes() async throws -> [String]
+    /// Файл книги в общей папке, если его туда положили.
+    func bookFile(for hash: String) async -> URL?
+    func pushBookFile(_ file: URL, hash: String) async throws
 }
 
 public enum SyncError: LocalizedError {
@@ -67,6 +75,61 @@ public struct FolderSyncTransport: SyncTransport {
         // Ничего не изменилось — не трогаем файл: iCloud не гоняет его по сети зря.
         if Self.coordinatedRead(url) == data { return }
         try Self.coordinatedWrite(data, to: url)
+    }
+
+    public func libraryStates() async throws -> [LibrarySyncState] {
+        let directory = root.appendingPathComponent("_library", isDirectory: true)
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return names.filter { $0.hasSuffix(".json") }.compactMap { name in
+            Self.coordinatedRead(directory.appendingPathComponent(name)).flatMap { try? decoder.decode(LibrarySyncState.self, from: $0) }
+        }
+    }
+
+    public func push(_ state: LibrarySyncState) async throws {
+        let directory = root.appendingPathComponent("_library", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.sortedKeys]
+        let data = try encoder.encode(state)
+        let url = directory.appendingPathComponent("\(state.deviceID).json")
+        if Self.coordinatedRead(url) == data { return }
+        try Self.coordinatedWrite(data, to: url)
+    }
+
+    public func bookHashes() async throws -> [String] {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []
+        return names.filter { $0.count == 64 && $0.allSatisfy(\.isHexDigit) }
+    }
+
+    /// Файл книги — `<хеш>/book.<расширение>`; заглушку iCloud заказываем.
+    public func bookFile(for hash: String) async -> URL? {
+        let directory = root.appendingPathComponent(hash, isDirectory: true)
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
+        if let name = names.first(where: { $0.hasPrefix("book.") }) { return directory.appendingPathComponent(name) }
+        if let stub = names.first(where: { $0.hasPrefix(".book.") && $0.hasSuffix(".icloud") }) {
+            let real = String(stub.dropFirst().dropLast(".icloud".count))
+            try? FileManager.default.startDownloadingUbiquitousItem(at: directory.appendingPathComponent(real))
+        }
+        return nil
+    }
+
+    public func pushBookFile(_ file: URL, hash: String) async throws {
+        let directory = root.appendingPathComponent(hash, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
+        guard !names.contains(where: { $0.hasPrefix("book.") || $0.hasPrefix(".book.") }) else { return }
+        let ext = file.lastPathComponent.lowercased().hasSuffix(".fb2.zip") ? "fb2.zip" : file.pathExtension
+        let target = directory.appendingPathComponent("book.\(ext)")
+        var error: NSError?
+        var copyError: Error?
+        NSFileCoordinator().coordinate(writingItemAt: target, options: .forReplacing, error: &error) { url in
+            do { try FileManager.default.copyItem(at: file, to: url) } catch { copyError = error }
+        }
+        if let error { throw error }
+        if let copyError { throw copyError }
     }
 
     /// Чтение и запись через координатор: iCloud Drive может как раз

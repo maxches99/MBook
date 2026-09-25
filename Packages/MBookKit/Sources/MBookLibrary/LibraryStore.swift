@@ -131,6 +131,20 @@ public actor LibraryStore {
         let text = review?.trimmingCharacters(in: .whitespacesAndNewlines)
         records[index].review = (text?.isEmpty ?? true) ? nil : text
         records[index].progression = max(records[index].progression, 1)
+        records[index].reviewUpdatedAt = Date()
+        try? save()
+        notifyChanged(bookID)
+    }
+
+    /// Оценка и отметка «прочитано» с другого устройства.
+    public func applySyncedReview(bookID: UUID, finishedAt: Date?, rating: Int?, review: String?, at date: Date) async {
+        await load()
+        guard let index = records.firstIndex(where: { $0.id == bookID }) else { return }
+        records[index].finishedAt = finishedAt
+        records[index].rating = rating
+        records[index].review = review
+        records[index].reviewUpdatedAt = date
+        if finishedAt != nil { records[index].progression = max(records[index].progression, 1) }
         try? save()
     }
 
@@ -139,7 +153,9 @@ public actor LibraryStore {
         await load()
         guard let index = records.firstIndex(where: { $0.id == bookID }) else { return }
         records[index].finishedAt = nil
+        records[index].reviewUpdatedAt = Date()
         try? save()
+        notifyChanged(bookID)
     }
 
     /// Запомнить, откуда книга скачана.
@@ -332,7 +348,8 @@ public actor LibraryStore {
 
     @discardableResult
     public func createCollection(named name: String, with bookIDs: [UUID] = []) throws -> BookCollection {
-        let collection = BookCollection(name: name, bookIDs: bookIDs)
+        var collection = BookCollection(name: name, bookIDs: bookIDs)
+        collection.updatedAt = Date()
         try saveCollections(collections() + [collection])
         return collection
     }
@@ -341,10 +358,14 @@ public actor LibraryStore {
         var list = collections()
         guard let index = list.firstIndex(where: { $0.id == id }) else { return }
         list[index].name = name
+        list[index].updatedAt = Date()
         try saveCollections(list)
     }
 
     public func deleteCollection(_ id: UUID) throws {
+        var deleted = deletedCollections()
+        deleted[id] = Date()
+        try saveDeletedCollections(deleted)
         try saveCollections(collections().filter { $0.id != id })
     }
 
@@ -353,6 +374,28 @@ public actor LibraryStore {
         guard let index = list.firstIndex(where: { $0.id == collectionID }) else { return }
         list[index].bookIDs.removeAll { $0 == bookID }
         if member { list[index].bookIDs.append(bookID) }
+        list[index].updatedAt = Date()
+        try saveCollections(list)
+    }
+
+    /// Удалённые коллекции: id → когда. Иначе коллекция вернулась бы с Mac.
+    public func deletedCollections() -> [UUID: Date] {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return (try? Data(contentsOf: root.appendingPathComponent("collections-deleted.json")))
+            .flatMap { try? decoder.decode([UUID: Date].self, from: $0) } ?? [:]
+    }
+
+    private func saveDeletedCollections(_ deleted: [UUID: Date]) throws {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try encoder.encode(deleted).write(to: root.appendingPathComponent("collections-deleted.json"), options: .atomic)
+    }
+
+    /// Коллекции после слияния с другими устройствами — целиком.
+    public func replaceCollections(_ list: [BookCollection], deleted: [UUID: Date]) throws {
+        try saveDeletedCollections(deleted)
         try saveCollections(list)
     }
 

@@ -32,6 +32,7 @@ public struct SyncSettingsSection: View {
             }
             #endif
             if sync.isEnabled {
+                Toggle("Переносить файлы книг", isOn: Binding(get: { sync.syncFiles }, set: { sync.syncFiles = $0 }))
                 HStack {
                     statusLabel
                     Spacer()
@@ -42,7 +43,7 @@ public struct SyncSettingsSection: View {
         } header: {
             Text("Синхронизация")
         } footer: {
-            Text("Место чтения, закладки и цитаты переносятся между устройствами через общую папку — например, «MBook Sync» в iCloud Drive. Выберите одну и ту же папку на iPhone, iPad и Mac. Сами книги не копируются: книга узнаётся по файлу, добавьте её на каждое устройство. Это устройство подписано как «\(sync.deviceName)».")
+            Text("Место чтения, закладки и цитаты переносятся между устройствами через общую папку — например, «MBook Sync» в iCloud Drive. Выберите одну и ту же папку на iPhone, iPad и Mac. Переносятся и оценки, отметка «прочитано» и коллекции. Файлы книг — если включить: тогда книга, добавленная на одном устройстве, появится на остальных (место в iCloud Drive они тоже займут). Это устройство подписано как «\(sync.deviceName)».")
         }
         .fileImporter(isPresented: $isPicking, allowedContentTypes: [.folder]) { result in
             if case .success(let url) = result { sync.chooseFolder(url) }

@@ -7,6 +7,11 @@ public struct BookCollection: Sendable, Codable, Identifiable, Hashable {
     public var name: String
     public var bookIDs: [UUID]
     public let createdAt: Date
+    /// Последняя правка (имя, состав) — для синхронизации между устройствами.
+    public var updatedAt: Date?
+    /// Книги коллекции, которых на этом устройстве нет, — хешами файлов:
+    /// синхронизация не должна их терять, а когда книга появится, она встанет на место.
+    public var pendingHashes: [String]?
 
     public init(id: UUID = UUID(), name: String, bookIDs: [UUID] = [], createdAt: Date = Date()) {
         self.id = id

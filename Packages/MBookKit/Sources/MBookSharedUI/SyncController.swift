@@ -52,6 +52,16 @@ public final class SyncController {
     private enum Keys {
         static let enabled = "sync.enabled"
         static let folder = "sync.folderBookmark"
+        static let files = "sync.files"
+    }
+
+    /// Переносить и сами файлы книг: книга, добавленная на iPhone, появится на Mac.
+    public var syncFiles: Bool {
+        get { defaults.bool(forKey: Keys.files) }
+        set {
+            defaults.set(newValue, forKey: Keys.files)
+            if newValue { syncNow() }
+        }
     }
 
     public init(store: LibraryStore, defaults: UserDefaults = .standard) {
@@ -169,7 +179,7 @@ public final class SyncController {
             return
         }
         status = .syncing
-        let engine = SyncEngine(store: store, transport: FolderSyncTransport(root: folder), device: device)
+        let engine = SyncEngine(store: store, transport: FolderSyncTransport(root: folder), device: device, syncFiles: syncFiles)
         running = Task { [weak self] in
             let accessed = folder.startAccessingSecurityScopedResource()
             let report = await work(engine)
@@ -179,6 +189,8 @@ public final class SyncController {
             self.lastReport = report
             self.lastSync = Date()
             self.status = report.failures.isEmpty ? .idle : .failed(report.failures.first ?? "")
+            // Новые книги или коллекции с других устройств — полке пора обновиться.
+            if report.updated > 0 { NotificationCenter.default.post(name: .syncDidUpdateBook, object: nil) }
         }
     }
 }

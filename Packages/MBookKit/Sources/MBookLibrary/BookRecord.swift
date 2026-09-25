@@ -29,6 +29,8 @@ public struct BookRecord: Sendable, Codable, Identifiable, Hashable {
     public var finishedAt: Date?
     public var rating: Int?
     public var review: String?
+    /// Когда меняли оценку, отзыв или отметку «прочитано» — для синхронизации.
+    public var reviewUpdatedAt: Date?
     /// Откуда книгу скачали по ссылке — по нему проверяются обновления
     /// (незаконченный фанфик, самиздат, который дописывают).
     public var sourceURL: URL?

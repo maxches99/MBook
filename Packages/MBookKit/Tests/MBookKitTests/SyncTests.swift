@@ -139,3 +139,75 @@ struct SyncTests {
         #expect(first == second)
     }
 }
+
+@Suite("Синхронизация: оценки, коллекции, файлы")
+struct LibrarySyncTests {
+    @Test("Оценка и «прочитано» переезжают, свежая правка побеждает")
+    func review() async throws {
+        let pair = try await SyncTests.Pair.make()
+        defer { try? FileManager.default.removeItem(at: pair.root) }
+        await pair.phone.setFinished(bookID: pair.phoneBook.id, rating: 4, review: "Хорошо")
+        _ = await pair.phoneEngine.syncAll()
+        _ = await pair.macEngine.syncAll()
+        let onMac = try #require(await pair.mac.book(id: pair.macBook.id))
+        #expect(onMac.rating == 4)
+        #expect(onMac.review == "Хорошо")
+        #expect(onMac.isFinished)
+
+        try await Task.sleep(for: .milliseconds(1100))
+        await pair.mac.setFinished(bookID: pair.macBook.id, rating: 5, review: "Отлично")
+        _ = await pair.macEngine.syncAll()
+        _ = await pair.phoneEngine.syncAll()
+        #expect(await pair.phone.book(id: pair.phoneBook.id)?.rating == 5)
+    }
+
+    @Test("Коллекция с iPhone появляется на Mac со своими книгами, удаление — тоже")
+    func collections() async throws {
+        let pair = try await SyncTests.Pair.make()
+        defer { try? FileManager.default.removeItem(at: pair.root) }
+        let vacation = try await pair.phone.createCollection(named: "Отпуск", with: [pair.phoneBook.id])
+        _ = await pair.phoneEngine.syncAll()
+        _ = await pair.macEngine.syncAll()
+        let onMac = await pair.mac.collections()
+        #expect(onMac.map(\.name) == ["Отпуск"])
+        #expect(onMac.first?.bookIDs == [pair.macBook.id], "состав — книгами этого устройства")
+        #expect(onMac.first?.id == vacation.id)
+
+        try await Task.sleep(for: .milliseconds(1100))
+        try await pair.mac.deleteCollection(vacation.id)
+        _ = await pair.macEngine.syncAll()
+        _ = await pair.phoneEngine.syncAll()
+        #expect(await pair.phone.collections().isEmpty)
+        _ = await pair.macEngine.syncAll()
+        #expect(await pair.mac.collections().isEmpty, "удалённая не возвращается")
+    }
+
+    @Test("Файлы книг: книга с iPhone появляется на Mac, коллекция её дожидается")
+    func files() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("files-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let phone = LibraryStore(root: root.appendingPathComponent("phone"))
+        let mac = LibraryStore(root: root.appendingPathComponent("mac"))
+        guard case .imported(let book) = try await phone.importBook(from: CorpusTests.directory.appendingPathComponent("fb2-poetry.fb2")) else {
+            Issue.record("не импортировалась")
+            return
+        }
+        _ = try await phone.createCollection(named: "Стихи", with: [book.id])
+        let folder = FolderSyncTransport(root: root.appendingPathComponent("drive"))
+        let phoneEngine = SyncEngine(store: phone, transport: folder, device: SyncDevice(id: "phone", name: "iPhone"), syncFiles: true)
+        let macPlain = SyncEngine(store: mac, transport: folder, device: SyncDevice(id: "mac", name: "Mac"))
+        let macFiles = SyncEngine(store: mac, transport: folder, device: SyncDevice(id: "mac", name: "Mac"), syncFiles: true)
+
+        _ = await phoneEngine.syncAll()
+        // Без файлов: книги нет, но коллекция помнит её хеш.
+        _ = await macPlain.syncAll()
+        #expect(await mac.books().isEmpty)
+        #expect(await mac.collections().first?.pendingHashes == [book.contentHash])
+
+        _ = await macFiles.syncAll()
+        let arrived = try #require(await mac.books().first)
+        #expect(arrived.contentHash == book.contentHash)
+        #expect(await mac.collections().first?.bookIDs == [arrived.id])
+        #expect(await mac.collections().first?.pendingHashes == nil)
+    }
+}

@@ -15,6 +15,38 @@ public struct SyncedProgress: Codable, Hashable, Sendable {
     }
 }
 
+/// Оценка, отзыв и отметка «прочитано» — побеждает последняя правка.
+public struct SyncedReview: Codable, Hashable, Sendable {
+    public var finishedAt: Date?
+    public var rating: Int?
+    public var review: String?
+    public var updatedAt: Date
+
+    public init(finishedAt: Date?, rating: Int?, review: String?, updatedAt: Date) {
+        self.finishedAt = finishedAt
+        self.rating = rating
+        self.review = review
+        self.updatedAt = updatedAt
+    }
+}
+
+/// Коллекция в синхронизации: состав — хешами книг, id в библиотеках разные.
+public struct SyncedCollection: Codable, Hashable, Sendable {
+    public var id: UUID
+    public var name: String
+    public var createdAt: Date
+    public var updatedAt: Date
+    public var bookHashes: [String]
+}
+
+/// Общее для всей библиотеки: коллекции и удалённые коллекции.
+public struct LibrarySyncState: Codable, Hashable, Sendable {
+    public var deviceID: String
+    public var deviceName: String
+    public var collections: [SyncedCollection]
+    public var deleted: [UUID: Date]
+}
+
 /// Всё, что одно устройство знает о книге. Каждое устройство пишет только свою
 /// копию и читает чужие — поэтому записи не конфликтуют даже в iCloud Drive,
 /// где два одновременных сохранения одного файла дают «файл (2)».
@@ -27,6 +59,8 @@ public struct BookSyncState: Codable, Hashable, Sendable {
     public var deviceName: String
     public var progress: SyncedProgress?
     public var annotations: BookAnnotations
+    /// Нет у копий старых версий — тогда поле пустое.
+    public var review: SyncedReview?
 
     public init(
         bookHash: String,
@@ -34,7 +68,8 @@ public struct BookSyncState: Codable, Hashable, Sendable {
         deviceID: String,
         deviceName: String,
         progress: SyncedProgress?,
-        annotations: BookAnnotations
+        annotations: BookAnnotations,
+        review: SyncedReview? = nil
     ) {
         self.bookHash = bookHash
         self.title = title
@@ -42,6 +77,7 @@ public struct BookSyncState: Codable, Hashable, Sendable {
         self.deviceName = deviceName
         self.progress = progress
         self.annotations = annotations
+        self.review = review
     }
 }
 
@@ -69,6 +105,27 @@ public enum SyncMerge {
     /// Самое свежее место чтения среди копий.
     public static func newestProgress(_ states: [BookSyncState]) -> SyncedProgress? {
         states.compactMap(\.progress).max { $0.updatedAt < $1.updatedAt }
+    }
+
+    public static func newestReview(_ states: [BookSyncState]) -> SyncedReview? {
+        states.compactMap(\.review).max { $0.updatedAt < $1.updatedAt }
+    }
+
+    /// Коллекции всех устройств: по id, свежая правка побеждает, удалённая
+    /// позже последней правки — не возвращается.
+    public static func collections(_ states: [LibrarySyncState]) -> (collections: [SyncedCollection], deleted: [UUID: Date]) {
+        var deleted: [UUID: Date] = [:]
+        for state in states { for (id, date) in state.deleted { deleted[id] = max(date, deleted[id] ?? date) } }
+        var byID: [UUID: SyncedCollection] = [:]
+        for state in states {
+            for collection in state.collections {
+                if let current = byID[collection.id], current.updatedAt >= collection.updatedAt { continue }
+                byID[collection.id] = collection
+            }
+        }
+        let alive = byID.values.filter { collection in deleted[collection.id].map { $0 < collection.updatedAt } ?? true }
+            .sorted { ($0.createdAt, $0.id.uuidString) < ($1.createdAt, $1.id.uuidString) }
+        return (alive, deleted)
     }
 
     public static func annotations(_ states: [BookSyncState], local: BookAnnotations) -> BookAnnotations {
