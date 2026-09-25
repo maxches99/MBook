@@ -24,7 +24,7 @@ public struct MacReaderView: View {
     @Environment(\.openWindow) private var openWindow
     private let settingsStore: ReaderSettingsStore
 
-    enum SidebarTab: Hashable { case contents, bookmarks, search }
+    enum SidebarTab: Hashable { case contents, bookmarks, search, names }
 
     public init(record: BookRecord, document: any BookDocument, store: LibraryStore, settingsStore: ReaderSettingsStore) {
         let model = ReaderViewModel(record: record, document: document, store: store, settings: settingsStore.effective)
@@ -468,6 +468,7 @@ public struct MacReaderView: View {
                 Image(systemName: "list.bullet").tag(SidebarTab.contents).help("Оглавление")
                 Image(systemName: "bookmark").tag(SidebarTab.bookmarks).help("Закладки и цитаты")
                 Image(systemName: "magnifyingglass").tag(SidebarTab.search).help("Поиск")
+                Image(systemName: "person.2").tag(SidebarTab.names).help("Имена")
             }
             .pickerStyle(.segmented)
             .labelsHidden()
@@ -476,6 +477,17 @@ public struct MacReaderView: View {
             case .contents: contents
             case .bookmarks: bookmarks
             case .search: search
+            case .names:
+                NamesList(
+                    load: { await model.names() },
+                    chapterTitle: { model.title(forSpineIndex: $0) },
+                    onGo: { entry in Task { await model.go(toFirstMentionOf: entry) } },
+                    onAll: { entry in
+                        query = entry.stem
+                        sidebarTab = .search
+                        model.runSearch(entry.stem)
+                    }
+                )
             }
         }
     }

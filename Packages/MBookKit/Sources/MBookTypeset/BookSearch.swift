@@ -11,6 +11,14 @@ public struct SearchHit: Sendable, Hashable, Identifiable {
     /// Диапазон совпадения внутри `snippet` — для подсветки в списке.
     public let highlight: NSRange
 
+    public init(spineIndex: Int, characterOffset: Int, length: Int, snippet: String, highlight: NSRange) {
+        self.spineIndex = spineIndex
+        self.characterOffset = characterOffset
+        self.length = length
+        self.snippet = snippet
+        self.highlight = highlight
+    }
+
     public var id: String { "\(spineIndex):\(characterOffset)" }
 
     public var locator: ReadingLocator {
@@ -55,22 +63,27 @@ public enum BookSearch {
         return results
     }
 
-    /// Основа имени для поиска упоминаний: «Наташу» → «Наташ», «Болконский» →
-    /// «Болконск». Русские имена склоняются, а поиск — по подстроке: отрезаем
-    /// до двух гласных, «й» и «ь» с конца, если основа остаётся не короче четырёх
-    /// букв. Несколько слов («Андрей Болконский») ищем как есть.
+    /// Основа имени для поиска упоминаний: «Наташу» → «Наташ», «Магнусом» →
+    /// «Магнус», «Болконский» → «Болконск». Русские имена склоняются, а поиск —
+    /// по подстроке: отрезаем одно падежное окончание (самое длинное из
+    /// подходящих), если основа остаётся не короче четырёх букв. Несколько слов
+    /// («Андрей Болконский») ищем как есть.
     public static func stem(_ name: String) -> String {
         let trimmed = name.trimmed.trimmingCharacters(in: .punctuationCharacters)
         guard !trimmed.contains(" ") else { return trimmed }
-        let endings: Set<Character> = ["а", "я", "о", "е", "ё", "и", "ы", "у", "ю", "й", "ь"]
-        var stem = trimmed
-        var cut = 0
-        while cut < 2, let last = stem.last, endings.contains(Character(last.lowercased())), stem.count > 4 {
-            stem.removeLast()
-            cut += 1
+        let lower = trimmed.lowercased()
+        for ending in caseEndings where lower.hasSuffix(ending) && trimmed.count - ending.count >= 4 {
+            return String(trimmed.dropLast(ending.count))
         }
-        return stem
+        return trimmed
     }
+
+    /// Падежные окончания имён и прилагательных, длинные — первыми.
+    static let caseEndings: [String] = [
+        "ому", "ему", "ого", "его", "ами", "ями", "ыми", "ими",
+        "ые", "ие", "ов", "ев", "ом", "ем", "ём", "ой", "ей", "ым", "им", "ых", "их", "ах", "ях", "ую", "юю", "ая", "яя", "ое", "ее", "ый", "ий",
+        "а", "я", "о", "е", "ё", "и", "ы", "у", "ю", "й", "ь",
+    ]
 
     /// Совпадение с начала слова: «Анна» не должна находиться в «Жанна».
     public static func startsWord(_ hit: SearchHit) -> Bool {

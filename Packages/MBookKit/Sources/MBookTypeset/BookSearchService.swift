@@ -68,6 +68,21 @@ public actor BookSearchService {
         }
     }
 
+    /// Имена по всей книге — для вкладки «Имена». Считается один раз.
+    public func names() async -> [NameIndex.Entry] {
+        if let cachedNames { return cachedNames }
+        var chapters: [(spine: Int, text: String)] = []
+        for item in document.spine {
+            if Task.isCancelled { return [] }
+            chapters.append((item.index, await plainText(at: item.index)))
+        }
+        let names = NameIndex.names(in: chapters)
+        cachedNames = names
+        return names
+    }
+
+    private var cachedNames: [NameIndex.Entry]?
+
     /// Текст главы в тех же единицах, что и строка вёрстки: искать надо по тому,
     /// что читатель увидит на странице, иначе переход промахнётся.
     func plainText(at index: Int) async -> String {

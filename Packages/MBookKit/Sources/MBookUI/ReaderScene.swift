@@ -100,7 +100,12 @@ public struct ReaderScene: View {
         .preferredColorScheme(model.settings.theme.isDarkContent ? .dark : .light)
         .persistentSystemOverlays(showsChrome ? .automatic : .hidden)
         .sheet(isPresented: $showsTOC) {
-            NavigatorView(model: model) { showsTOC = false }
+            NavigatorView(model: model, onClose: { showsTOC = false }, onFind: {
+                Task {
+                    try? await Task.sleep(for: .milliseconds(400))
+                    showsSearch = true
+                }
+            })
             .preferredColorScheme(model.settings.theme.isDarkContent ? .dark : .light)
         }
         .sheet(isPresented: $showsSearch) {

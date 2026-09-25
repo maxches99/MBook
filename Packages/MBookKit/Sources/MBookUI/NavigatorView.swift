@@ -9,19 +9,22 @@ import SwiftUI
 struct NavigatorView: View {
     @Environment(ExportController.self) private var export: ExportController?
     enum Tab: String, CaseIterable, Identifiable {
-        case contents, bookmarks, quotes
+        case contents, bookmarks, quotes, names
         var id: String { rawValue }
         var title: String {
             switch self {
             case .contents: "Оглавление"
             case .bookmarks: "Закладки"
             case .quotes: "Цитаты"
+            case .names: "Имена"
             }
         }
     }
 
     let model: ReaderViewModel
     let onClose: () -> Void
+    /// Открыть поиск — для «все упоминания имени».
+    var onFind: (() -> Void)?
 
     @State private var tab: Tab = .contents
     @State private var editingNote: EditingNote?
@@ -46,6 +49,20 @@ struct NavigatorView: View {
                 case .contents: contents
                 case .bookmarks: bookmarks
                 case .quotes: quotes
+                case .names:
+                    NamesList(
+                        load: { await model.names() },
+                        chapterTitle: { model.title(forSpineIndex: $0) },
+                        onGo: { entry in
+                            onClose()
+                            Task { await model.go(toFirstMentionOf: entry) }
+                        },
+                        onAll: { entry in
+                            onClose()
+                            model.runSearch(entry.stem)
+                            onFind?()
+                        }
+                    )
                 }
             }
             .navigationTitle(tab.title)
@@ -54,7 +71,7 @@ struct NavigatorView: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Закрыть", action: onClose)
                 }
-                if tab != .contents, !isEmptyAnnotations {
+                if tab == .bookmarks || tab == .quotes, !isEmptyAnnotations {
                     ToolbarItem(placement: .primaryAction) {
                         ShareLink(
                             item: model.exportMarkdown(),

@@ -874,6 +874,19 @@ public final class ReaderViewModel {
         return Mentions(name: name, query: query, first: words.first, count: words.count, isTruncated: truncated)
     }
 
+    /// Имена книги: персонажи и места, по частоте.
+    public func names() async -> [NameIndex.Entry] {
+        await search.names()
+    }
+
+    /// Первое упоминание имени из списка.
+    public func go(toFirstMentionOf entry: NameIndex.Entry) async {
+        let length = (entry.name as NSString).length
+        let hit = SearchHit(spineIndex: entry.firstSpine, characterOffset: entry.firstOffset, length: length,
+                            snippet: entry.name, highlight: NSRange(location: 0, length: length))
+        await go(to: hit)
+    }
+
     /// Все упоминания — обычным поиском по основе.
     public func showAllMentions(_ mentions: Mentions) {
         runSearch(mentions.query)
