@@ -87,3 +87,13 @@ struct FicbookTests {
         #expect(RoutingStub.requested.isEmpty)
     }
 }
+
+@Suite("Книга фанфиков: ограничение сайта")
+struct FicbookRestrictionTests {
+    @Test("Заглушка «скачивание недоступно на сайте» распознаётся")
+    @MainActor
+    func restricted() {
+        #expect(FicbookWebFetcher.isRestricted("скачивание работ недоступно на сайте перейдите в мобильное приложение или улучшите аккаунт"))
+        #expect(!FicbookWebFetcher.isRestricted("скачать fb2 скачать epub"))
+    }
+}

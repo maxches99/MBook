@@ -5626,6 +5626,26 @@
         }
       }
     },
+    "Фикбук не даёт скачивать работы на сайте с этим аккаунтом — только в своём приложении или с улучшенным аккаунтом. Скачайте работу в приложении «Книга фанфиков» и отправьте файл в MBook через «Поделиться».": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ficbook doesn't allow downloading works on the website with this account — only in its own app or with an upgraded account. Download the work in the Ficbook app and send the file to MBook via Share."
+          }
+        }
+      }
+    },
+    "Фикбук не даёт скачивать работы на сайте с этим аккаунтом — только в своём приложении или с улучшенным аккаунтом. Скачайте работу в приложении «Книга фанфиков» и отправьте файл в MBook через «Поделиться»: книга сразу ляжет на полку.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ficbook doesn't allow downloading works on the website with this account — only in its own app or with an upgraded account. Download the work in the Ficbook app and send the file to MBook via Share: the book lands on your shelf right away."
+          }
+        }
+      }
+    },
     "Фикбук не открылся": {
       "localizations": {
         "en": {

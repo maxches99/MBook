@@ -277,7 +277,11 @@ public struct FicbookBrowser: View {
             if browser.isDownloading {
                 HStack { ProgressView().controlSize(.small); Text("Скачиваю…").font(.caption) }
             }
-            if let work = importer.needsManualDownload {
+            if importer.restricted {
+                Label("Фикбук не даёт скачивать работы на сайте с этим аккаунтом — только в своём приложении или с улучшенным аккаунтом. Скачайте работу в приложении «Книга фанфиков» и отправьте файл в MBook через «Поделиться»: книга сразу ляжет на полку.",
+                      systemImage: "lock")
+                    .font(.caption).foregroundStyle(.orange)
+            } else if let work = importer.needsManualDownload {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Ссылку на файл не нашло. Откройте страницу скачивания и нажмите кнопку EPUB или FB2 на самом сайте — книга ляжет на полку.")
                         .font(.caption).foregroundStyle(.orange)

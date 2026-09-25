@@ -73,6 +73,8 @@ public final class FicbookImporter {
     private let fetch: @MainActor (String) async throws -> URL
     /// Работа, у которой не нашлось ссылки: её страницу скачивания можно открыть.
     public private(set) var needsManualDownload: String?
+    /// Сайт не даёт скачивать этому аккаунту.
+    public private(set) var restricted = false
 
     public init(store: LibraryStore, pause: Double = 4, fetch: (@MainActor (String) async throws -> URL)? = nil) {
         self.store = store
@@ -153,6 +155,11 @@ public final class FicbookImporter {
                 if record.sourceURL == nil { await store.setSource(bookID: record.id, url: page) }
                 skipped += 1
             }
+        } catch FicbookWebFetcher.FetchError.restricted {
+            // Ограничение сайта для этого аккаунта: остальные работы упрутся в то же.
+            restricted = true
+            failures.append(Failure(work: work, message: FicbookWebFetcher.FetchError.restricted.localizedDescription))
+            cancel()
         } catch FicbookWebFetcher.FetchError.noLink(let title) {
             // Ссылки не нашлось: либо вход не выполнен, либо сайт устроил
             // страницу скачивания иначе. Кнопка сайта сработает в любом случае.

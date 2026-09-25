@@ -10,6 +10,9 @@ public final class FicbookWebFetcher: NSObject, WKNavigationDelegate, WKDownload
     public enum FetchError: LocalizedError {
         case noLink(String)
         case notABook
+        /// Сайт не отдаёт файлы этому аккаунту: только в приложении фикбука
+        /// или с улучшенным аккаунтом. Это решение сайта — обходить его не будем.
+        case restricted
 
         public var errorDescription: String? {
             switch self {
@@ -17,6 +20,8 @@ public final class FicbookWebFetcher: NSObject, WKNavigationDelegate, WKDownload
                 String(localized: "На странице скачивания («\(title)») не нашлось ссылки на EPUB или FB2 — откройте её и нажмите кнопку скачивания сайта.")
             case .notABook:
                 String(localized: "Вместо книги пришла страница.")
+            case .restricted:
+                String(localized: "Фикбук не даёт скачивать работы на сайте с этим аккаунтом — только в своём приложении или с улучшенным аккаунтом. Скачайте работу в приложении «Книга фанфиков» и отправьте файл в MBook через «Поделиться».")
             }
         }
     }
@@ -41,6 +46,8 @@ public final class FicbookWebFetcher: NSObject, WKNavigationDelegate, WKDownload
         // Дать скриптам страницы дорисовать ссылки.
         try? await Task.sleep(for: .milliseconds(600))
         var html = (try? await webView.evaluateJavaScript("document.documentElement.outerHTML")) as? String ?? ""
+        let text = ((try? await webView.evaluateJavaScript("document.body.innerText")) as? String ?? "").lowercased()
+        if Self.isRestricted(text) { throw FetchError.restricted }
         var base = webView.url ?? page
         for _ in 0..<2 {
             let candidates = LinkImporter.candidates(inHTML: html, base: base)
@@ -55,6 +62,11 @@ public final class FicbookWebFetcher: NSObject, WKNavigationDelegate, WKDownload
             try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
         }
         throw FetchError.notABook
+    }
+
+    /// Заглушка сайта «Скачивание работ недоступно на сайте… улучшите аккаунт».
+    static func isRestricted(_ text: String) -> Bool {
+        text.contains("скачивание работ недоступно") || (text.contains("недоступно на сайте") && text.contains("улучшите аккаунт"))
     }
 
     static func isBook(_ file: URL) -> Bool {
