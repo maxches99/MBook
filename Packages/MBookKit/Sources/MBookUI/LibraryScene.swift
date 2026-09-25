@@ -19,6 +19,7 @@ public struct LibraryScene: View {
     @State private var showsSettings = false
     /// Книга по ссылке: что вставить в поле и качать ли сразу.
     @State private var linkImport: LinkRequest?
+    @State private var showsDuplicates = false
     @Environment(\.scenePhase) private var scenePhase
     @Environment(UpdateCenter.self) private var updates: UpdateCenter?
     @State private var section: Section? = .shelf
@@ -124,6 +125,9 @@ public struct LibraryScene: View {
         .sheet(isPresented: $showsCatalogs) { catalogsView(embedded: false) }
         .sheet(isPresented: $showsStats) {
             StatsView(store: model.store, books: model.books)
+        }
+        .sheet(isPresented: $showsDuplicates) {
+            DuplicatesView(store: model.store) { Task { await model.refresh() } }
         }
         .sheet(isPresented: $showsSettings) { AppSettingsView(sync: sync, updates: updates) }
         .sheet(item: $linkImport) { request in
@@ -420,6 +424,7 @@ public struct LibraryScene: View {
                 .pickerStyle(.menu)
             }
             Button("Новая коллекция…", systemImage: "plus") { newCollection = NewCollection() }
+            Button("Дубликаты…", systemImage: "square.on.square") { showsDuplicates = true }
             // Открытой коллекцией можно управлять прямо отсюда — на iPhone боковой панели нет.
             if case .collection(let id) = model.filter, let collection = model.collections.first(where: { $0.id == id }) {
                 SwiftUI.Section(collection.name) { collectionActions(collection) }

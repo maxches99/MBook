@@ -115,6 +115,7 @@ public struct MacLibraryView: View {
     @State private var newCollection: String?
     @State private var showsLinkImport = false
     @State private var editing: BookRecord?
+    @State private var showsDuplicates = false
     @Environment(\.openWindow) private var openWindow
     private let sampleBookURL: URL?
     private let downloads: DownloadCenter?
@@ -190,6 +191,10 @@ public struct MacLibraryView: View {
                 .help("Порядок")
             }
             ToolbarItem {
+                Button { showsDuplicates = true } label: { Label("Дубликаты", systemImage: "square.on.square") }
+                    .help("Найти дубликаты")
+            }
+            ToolbarItem {
                 Button { showsLinkImport = true } label: { Label("По ссылке", systemImage: "link") }
                     .keyboardShortcut("l", modifiers: .command)
                     .help("Книга по ссылке (⌘L)")
@@ -225,6 +230,9 @@ public struct MacLibraryView: View {
             BookMetadataEditor(record: record, currentCover: model.covers[record.id]?.cgImage(forProposedRect: nil, context: nil, hints: nil)) { edit in
                 Task { await model.apply(edit) }
             }
+        }
+        .sheet(isPresented: $showsDuplicates) {
+            DuplicatesView(store: model.store) { Task { await model.refresh() } }
         }
         .sheet(isPresented: $showsLinkImport) {
             LinkImportView(store: model.store) { Task { await model.refresh() } }
