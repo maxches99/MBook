@@ -3,6 +3,8 @@ import MBookReader
 import MBookDomain
 import MBookFormatEPUB
 import MBookLibrary
+import MBookFormats
+import MBookSharedUI
 import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
@@ -412,6 +414,7 @@ final class FixedPageView: UIView {
 /// Какая читалка нужна книге: обычная — для текста, просмотрщик — для
 /// фиксированной вёрстки.
 struct BookReader: View {
+    @Environment(\.dismiss) private var dismiss
     let record: BookRecord
     let document: any BookDocument
     let store: LibraryStore
@@ -421,7 +424,11 @@ struct BookReader: View {
     var onOpenBook: ((BookRecord) -> Void)?
 
     var body: some View {
-        if document.layout.isFixed, let epub = document as? EPUBDocument {
+        if let pdf = document as? PDFBookDocument {
+            NavigationStack {
+                PDFReaderView(record: record, data: pdf.data, store: store, onClose: onClose ?? { dismiss() })
+            }
+        } else if document.layout.isFixed, let epub = document as? EPUBDocument {
             FixedLayoutReaderScene(record: record, document: epub, store: store, onClose: onClose)
         } else {
             ReaderScene(record: record, document: document, store: store, settingsStore: settingsStore,

@@ -3,6 +3,7 @@ import AppKit
 import CoreSpotlight
 import MBookDomain
 import MBookFormatEPUB
+import MBookFormats
 import MBookLibrary
 import MBookOPDS
 import MBookReader
@@ -248,6 +249,11 @@ public struct MacLibraryView: View {
         .fileImporter(isPresented: $isImporterPresented, allowedContentTypes: Self.importTypes, allowsMultipleSelection: true) { result in
             if case .success(let urls) = result { Task { await model.importBooks(urls) } }
         }
+        // Файл из Finder: «Открыть с помощью → MBook».
+        .onOpenURL { url in
+            guard url.isFileURL else { return }
+            Task { await model.importBooks([url]) }
+        }
         .dropDestination(for: URL.self) { urls, _ in
             let books = urls.filter(Self.isBookFile)
             guard !books.isEmpty else { return false }
@@ -364,15 +370,9 @@ public struct MacLibraryView: View {
         Button("Удалить", role: .destructive) { Task { await model.delete(record) } }
     }
 
-    static var importTypes: [UTType] {
-        var types: [UTType] = [.epub, .zip, .xml]
-        if let fb2 = UTType(filenameExtension: "fb2") { types.insert(fb2, at: 0) }
-        return types
-    }
+    static var importTypes: [UTType] { BookFileTypes.importTypes }
 
-    static func isBookFile(_ url: URL) -> Bool {
-        ["epub", "fb2", "fbz"].contains(url.pathExtension.lowercased()) || url.lastPathComponent.lowercased().hasSuffix(".fb2.zip")
-    }
+    static func isBookFile(_ url: URL) -> Bool { BookFileTypes.isBookFile(url) }
 }
 
 struct MacCoverView: View {
@@ -440,7 +440,9 @@ public struct MacBookWindow: View {
     public var body: some View {
         Group {
             if let opened {
-                if opened.document.layout.isFixed, let epub = opened.document as? EPUBDocument {
+                if let pdf = opened.document as? PDFBookDocument {
+                    PDFReaderView(record: opened.record, data: pdf.data, store: store)
+                } else if opened.document.layout.isFixed, let epub = opened.document as? EPUBDocument {
                     MacFixedLayoutView(record: opened.record, document: epub, store: store)
                 } else {
                     MacReaderView(record: opened.record, document: opened.document, store: store, settingsStore: settingsStore)

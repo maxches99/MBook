@@ -576,16 +576,9 @@ public struct LibraryScene: View {
         )
     }
 
-    static var importTypes: [UTType] {
-        var types: [UTType] = [.epub, .zip, .xml, .data]
-        if let fb2 = UTType(filenameExtension: "fb2") { types.insert(fb2, at: 0) }
-        return types
-    }
+    static var importTypes: [UTType] { BookFileTypes.importTypes }
 
-    static func isBookFile(_ url: URL) -> Bool {
-        let name = url.lastPathComponent.lowercased()
-        return ["epub", "fb2", "fbz"].contains(url.pathExtension.lowercased()) || name.hasSuffix(".fb2.zip")
-    }
+    static func isBookFile(_ url: URL) -> Bool { BookFileTypes.isBookFile(url) }
 
     private var grid: some View {
         ScrollView {

@@ -3,6 +3,7 @@ import Foundation
 import MBookDomain
 import MBookFormatEPUB
 import MBookFormatFB2
+import MBookFormats
 
 extension Notification.Name {
     /// Место чтения или цитаты книги изменились здесь: userInfo["bookID"] — UUID.
@@ -62,7 +63,7 @@ public actor LibraryStore {
         }
 
         let format = try BookFormatDetector.detect(url: url, data: data)
-        let (document, cover) = try await BookOpener.open(data: data, format: format)
+        let (document, cover) = try await BookOpener.open(data: data, format: format, name: url.lastPathComponent)
 
         let id = UUID()
         let directory = bookDirectory(id)
@@ -463,29 +464,48 @@ public actor LibraryStore {
 }
 
 public enum BookFormatDetector {
+    /// Формат — сначала по содержимому (сигнатуры не врут), потом по расширению:
+    /// TXT и Markdown узнаются только по нему.
     public static func detect(url: URL?, data: Data) throws -> BookFormat {
+        let name = url?.lastPathComponent.lowercased() ?? ""
         let ext = url?.pathExtension.lowercased() ?? ""
-        if ext == "fb2" { return .fb2 }
+        if ext == "fb2" || name.hasSuffix(".fb2.zip") || ext == "fbz" { return .fb2 }
         if ext == "epub" { return .epub }
 
-        let head = data.prefix(4)
+        let head = [UInt8](data.prefix(68))
+        if head.starts(with: Array("%PDF".utf8)) { return .pdf }
+        if head.count >= 68, String(decoding: head[60..<68], as: UTF8.self) == "BOOKMOBI" { return .mobi }
         if head.starts(with: [0x50, 0x4B]) {
-            // ZIP: либо EPUB, либо запакованный FB2 — решает содержимое.
+            // ZIP: EPUB, запакованный FB2, Word, LibreOffice или комикс — решает содержимое.
             if let archive = try? ZIPArchive(data: data) {
                 if archive.contains("META-INF/container.xml") { return .epub }
+                if archive.contains("word/document.xml") { return .docx }
+                if archive.contains("content.xml"), archive.contains("mimetype") { return .odt }
                 if archive.entries.keys.contains(where: { $0.lowercased().hasSuffix(".fb2") }) { return .fb2 }
+                if CBZDocument.isComic(archive) { return .cbz }
             }
+            if ext == "cbz" { return .cbz }
             return .epub
         }
         let prefix = String(decoding: data.prefix(2048), as: UTF8.self).lowercased()
         if prefix.contains("fictionbook") { return .fb2 }
+        if prefix.hasPrefix("{\\rtf") { return .rtf }
+        switch ext {
+        case "md", "markdown": return .md
+        case "txt", "text": return .txt
+        case "html", "htm", "xhtml": return .html
+        case "rtf": return .rtf
+        default: break
+        }
+        if prefix.contains("<html") || prefix.contains("<!doctype html") { return .html }
         throw BookError.unsupportedFormat(ext.isEmpty ? "неизвестный" : ext)
     }
 }
 
 public enum BookOpener {
     /// Открывает книгу и заодно отдаёт обложку — она нужна библиотеке при импорте.
-    public static func open(data: Data, format: BookFormat) async throws -> (any BookDocument, Data?) {
+    /// `name` — имя файла: у TXT и Markdown название книги берётся из него.
+    public static func open(data: Data, format: BookFormat, name: String? = nil) async throws -> (any BookDocument, Data?) {
         switch format {
         case .epub:
             let document = try EPUBDocument(data: data)
@@ -493,6 +513,21 @@ public enum BookOpener {
         case .fb2:
             let payload = try unpackIfNeeded(data)
             let document = try FB2Document(data: payload)
+            return (document, document.coverData)
+        case .txt: return (try TextDocument.open(data: data, name: name), nil)
+        case .md: return (try MarkdownDocument.open(data: data, name: name), nil)
+        case .html: return (try HTMLDocument.open(data: data, name: name), nil)
+        case .rtf: return (try RTFDocument.open(data: data, name: name), nil)
+        case .docx: return (try DOCXDocument.open(data: data, name: name), nil)
+        case .odt: return (try ODTDocument.open(data: data, name: name), nil)
+        case .mobi:
+            let document = try MOBIDocument.open(data: data, name: name)
+            return (document, document.coverData)
+        case .cbz:
+            let document = try CBZDocument.open(data: data, name: name)
+            return (document, document.coverData)
+        case .pdf:
+            let document = try PDFBookDocument(data: data, name: name)
             return (document, document.coverData)
         }
     }
