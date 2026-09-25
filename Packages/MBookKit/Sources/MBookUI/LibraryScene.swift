@@ -20,6 +20,7 @@ public struct LibraryScene: View {
     /// Книга по ссылке: что вставить в поле и качать ли сразу.
     @State private var linkImport: LinkRequest?
     @State private var showsDuplicates = false
+    @State private var showsCalibre = false
     @Environment(\.scenePhase) private var scenePhase
     @Environment(UpdateCenter.self) private var updates: UpdateCenter?
     @State private var section: Section? = .shelf
@@ -125,6 +126,9 @@ public struct LibraryScene: View {
         .sheet(isPresented: $showsCatalogs) { catalogsView(embedded: false) }
         .sheet(isPresented: $showsStats) {
             StatsView(store: model.store, books: model.books)
+        }
+        .sheet(isPresented: $showsCalibre) {
+            CalibreImportView(store: model.store) { Task { await model.refresh() } }
         }
         .sheet(isPresented: $showsDuplicates) {
             DuplicatesView(store: model.store) { Task { await model.refresh() } }
@@ -443,6 +447,7 @@ public struct LibraryScene: View {
                 .keyboardShortcut("o", modifiers: .command)
             Button("По ссылке…", systemImage: "link") { linkImport = LinkRequest() }
                 .keyboardShortcut("l", modifiers: .command)
+            Button("Из Calibre…", systemImage: "books.vertical") { showsCalibre = true }
         } label: {
             Image(systemName: "plus")
         }
