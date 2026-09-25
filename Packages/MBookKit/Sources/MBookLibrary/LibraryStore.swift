@@ -394,6 +394,20 @@ public actor LibraryStore {
         try saveCollections(list)
     }
 
+    // MARK: - Умные коллекции
+
+    public func smartCollections() -> [SmartCollection] {
+        (try? Data(contentsOf: root.appendingPathComponent("smart-collections.json")))
+            .flatMap { try? JSONDecoder().decode([SmartCollection].self, from: $0) } ?? []
+    }
+
+    public func saveSmartCollections(_ list: [SmartCollection]) throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try encoder.encode(list).write(to: root.appendingPathComponent("smart-collections.json"), options: .atomic)
+    }
+
     /// Удалённые коллекции: id → когда. Иначе коллекция вернулась бы с Mac.
     public func deletedCollections() -> [UUID: Date] {
         let decoder = JSONDecoder()

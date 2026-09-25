@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
 
-public enum BookFormat: String, Sendable, Codable {
+public enum BookFormat: String, Sendable, Codable, CaseIterable {
     case epub, fb2
 }
 

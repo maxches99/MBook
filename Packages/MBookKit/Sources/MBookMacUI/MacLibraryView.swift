@@ -20,6 +20,7 @@ public final class MacLibraryModel {
     public private(set) var books: [BookRecord] = []
     public private(set) var covers: [UUID: NSImage] = [:]
     public private(set) var collections: [BookCollection] = []
+    public private(set) var smartCollections: [SmartCollection] = []
     public var sort: Shelf.Sort = Shelf.Sort(rawValue: UserDefaults.standard.string(forKey: "library.sort") ?? "") ?? .recent {
         didSet { UserDefaults.standard.set(sort.rawValue, forKey: "library.sort") }
     }
@@ -34,11 +35,27 @@ public final class MacLibraryModel {
         self.store = store
     }
 
-    var visibleBooks: [BookRecord] { Shelf.arrange(books, sort: sort, filter: filter, query: query, collections: collections) }
+    var visibleBooks: [BookRecord] {
+        Shelf.arrange(books, sort: sort, filter: filter, query: query, collections: collections, smart: smartCollections)
+    }
+
+    func save(_ smart: SmartCollection) async {
+        var list = smartCollections.filter { $0.id != smart.id }
+        let index = smartCollections.firstIndex { $0.id == smart.id } ?? list.count
+        list.insert(smart, at: min(index, list.count))
+        try? await store.saveSmartCollections(list)
+        await refresh()
+    }
+
+    func deleteSmart(_ id: UUID) async {
+        try? await store.saveSmartCollections(smartCollections.filter { $0.id != id })
+        await refresh()
+    }
 
     public func refresh() async {
         books = await store.books()
         collections = await store.collections()
+        smartCollections = await store.smartCollections()
         for record in books where covers[record.id] == nil && record.hasCover {
             if let data = await store.coverData(for: record), let image = NSImage(data: data) { covers[record.id] = image }
         }
@@ -117,6 +134,12 @@ public struct MacLibraryView: View {
     @State private var editing: BookRecord?
     @State private var showsDuplicates = false
     @State private var showsCalibre = false
+    @State private var editingSmart: SmartEdit?
+
+    struct SmartEdit: Identifiable {
+        let id = UUID()
+        var collection: SmartCollection?
+    }
     @Environment(\.openWindow) private var openWindow
     private let sampleBookURL: URL?
     private let downloads: DownloadCenter?
@@ -145,6 +168,18 @@ public struct MacLibraryView: View {
                             .tag(Pane.shelf(.collection(collection.id)))
                     }
                     Button { newCollection = "" } label: { Label("Новая коллекция", systemImage: "plus") }
+                        .buttonStyle(.plain)
+                }
+                Section("Умные") {
+                    ForEach(model.smartCollections) { smart in
+                        Label(smart.name, systemImage: "gearshape.2")
+                            .tag(Pane.shelf(.smart(smart.id)))
+                            .contextMenu {
+                                Button("Изменить…") { editingSmart = SmartEdit(collection: smart) }
+                                Button("Удалить", role: .destructive) { Task { await model.deleteSmart(smart.id) } }
+                            }
+                    }
+                    Button { editingSmart = SmartEdit() } label: { Label("Умная коллекция", systemImage: "plus") }
                         .buttonStyle(.plain)
                 }
                 let series = Shelf.series(in: model.books)
@@ -235,6 +270,13 @@ public struct MacLibraryView: View {
             BookMetadataEditor(record: record, currentCover: model.covers[record.id]?.cgImage(forProposedRect: nil, context: nil, hints: nil)) { edit in
                 Task { await model.apply(edit) }
             }
+        }
+        .sheet(item: $editingSmart) { edit in
+            SmartCollectionEditor(
+                collection: edit.collection,
+                onSave: { smart in Task { await model.save(smart) } },
+                onDelete: edit.collection.map { smart in { Task { await model.deleteSmart(smart.id) } } }
+            )
         }
         .sheet(isPresented: $showsCalibre) {
             CalibreImportView(store: model.store) { Task { await model.refresh() } }

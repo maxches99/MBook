@@ -21,6 +21,13 @@ public struct LibraryScene: View {
     @State private var linkImport: LinkRequest?
     @State private var showsDuplicates = false
     @State private var showsCalibre = false
+    /// Умная коллекция в редакторе: новая (nil внутри) или существующая.
+    @State private var editingSmart: SmartEdit?
+
+    struct SmartEdit: Identifiable {
+        let id = UUID()
+        var collection: SmartCollection?
+    }
     @Environment(\.scenePhase) private var scenePhase
     @Environment(UpdateCenter.self) private var updates: UpdateCenter?
     @State private var section: Section? = .shelf
@@ -81,6 +88,7 @@ public struct LibraryScene: View {
     enum Section: Hashable {
         case shelf, catalogs, stats, settings
         case collection(UUID)
+        case smart(UUID)
 
         static let main: [Section] = [.shelf, .catalogs, .stats, .settings]
 
@@ -90,7 +98,7 @@ public struct LibraryScene: View {
             case .catalogs: "Каталоги"
             case .stats: "Статистика"
             case .settings: "Настройки"
-            case .collection: ""
+            case .collection, .smart: ""
             }
         }
 
@@ -101,6 +109,7 @@ public struct LibraryScene: View {
             case .stats: "chart.bar"
             case .settings: "gearshape"
             case .collection: "rectangle.stack"
+            case .smart: "gearshape.2"
             }
         }
     }
@@ -126,6 +135,13 @@ public struct LibraryScene: View {
         .sheet(isPresented: $showsCatalogs) { catalogsView(embedded: false) }
         .sheet(isPresented: $showsStats) {
             StatsView(store: model.store, books: model.books)
+        }
+        .sheet(item: $editingSmart) { edit in
+            SmartCollectionEditor(
+                collection: edit.collection,
+                onSave: { smart in Task { await model.save(smart) } },
+                onDelete: edit.collection.map { smart in { Task { await model.deleteSmart(smart.id) } } }
+            )
         }
         .sheet(isPresented: $showsCalibre) {
             CalibreImportView(store: model.store) { Task { await model.refresh() } }
@@ -249,7 +265,12 @@ public struct LibraryScene: View {
         .onChange(of: section) { _, selected in
             switch selected {
             case .collection(let id): model.filter = .collection(id)
-            case .shelf: if case .collection = model.filter { model.filter = .all }
+            case .smart(let id): model.filter = .smart(id)
+            case .shelf:
+                switch model.filter {
+                case .collection, .smart: model.filter = .all
+                default: break
+                }
             default: break
             }
         }
@@ -300,11 +321,23 @@ public struct LibraryScene: View {
                         Label("Новая коллекция", systemImage: "plus")
                     }
                 }
+                SwiftUI.Section("Умные") {
+                    ForEach(model.smartCollections) { smart in
+                        Label(smart.name, systemImage: "gearshape.2")
+                            .tag(Section.smart(smart.id))
+                            .contextMenu {
+                                Button("Изменить…", systemImage: "slider.horizontal.3") { editingSmart = SmartEdit(collection: smart) }
+                            }
+                    }
+                    Button { editingSmart = SmartEdit() } label: {
+                        Label("Умная коллекция", systemImage: "plus")
+                    }
+                }
             }
             .navigationTitle("MBook")
         } detail: {
             switch section ?? .shelf {
-            case .shelf, .collection:
+            case .shelf, .collection, .smart:
                 NavigationStack {
                     shelf.toolbar {
                         ToolbarItem(placement: .primaryAction) { arrangeMenu }
@@ -325,7 +358,7 @@ public struct LibraryScene: View {
         switch section {
         case .shelf: model.books.count
         case .catalogs: downloads.activeCount
-        case .stats, .settings, .collection: 0
+        case .stats, .settings, .collection, .smart: 0
         }
     }
 
@@ -428,6 +461,18 @@ public struct LibraryScene: View {
                 .pickerStyle(.menu)
             }
             Button("Новая коллекция…", systemImage: "plus") { newCollection = NewCollection() }
+            if !model.smartCollections.isEmpty {
+                Picker("Умные коллекции", selection: $model.filter) {
+                    ForEach(model.smartCollections) { smart in
+                        Label(smart.name, systemImage: "gearshape.2").tag(Shelf.Filter.smart(smart.id))
+                    }
+                }
+                .pickerStyle(.menu)
+            }
+            Button("Умная коллекция…", systemImage: "gearshape.2") { editingSmart = SmartEdit() }
+            if case .smart(let id) = model.filter, let smart = model.smartCollections.first(where: { $0.id == id }) {
+                Button("Изменить «\(smart.name)»…", systemImage: "slider.horizontal.3") { editingSmart = SmartEdit(collection: smart) }
+            }
             Button("Дубликаты…", systemImage: "square.on.square") { showsDuplicates = true }
             // Открытой коллекцией можно управлять прямо отсюда — на iPhone боковой панели нет.
             if case .collection(let id) = model.filter, let collection = model.collections.first(where: { $0.id == id }) {

@@ -13,6 +13,7 @@ public final class LibraryViewModel {
     public private(set) var books: [BookRecord] = []
     public private(set) var covers: [UUID: UIImage] = [:]
     public private(set) var collections: [BookCollection] = []
+    public private(set) var smartCollections: [SmartCollection] = []
     public private(set) var isBusy = false
     public var errorMessage: String?
 
@@ -34,7 +35,7 @@ public final class LibraryViewModel {
 
     /// Полка в выбранном порядке, с отбором и поиском.
     public var visibleBooks: [BookRecord] {
-        Shelf.arrange(books, sort: sort, filter: filter, query: query, collections: collections)
+        Shelf.arrange(books, sort: sort, filter: filter, query: query, collections: collections, smart: smartCollections)
     }
 
     public var series: [String] { Shelf.series(in: books) }
@@ -48,16 +49,19 @@ public final class LibraryViewModel {
         case .unread: "Не начатые"
         case .collection(let id): collections.first { $0.id == id }?.name ?? "Коллекция"
         case .series(let name): name
+        case .smart(let id): smartCollections.first { $0.id == id }?.name ?? "Умная коллекция"
         }
     }
 
     public func refresh() async {
         books = await store.books()
         collections = await store.collections()
+        smartCollections = await store.smartCollections()
         // Отбор по удалённой коллекции или исчезнувшей серии — обратно ко всей полке.
         switch filter {
         case .collection(let id) where !collections.contains(where: { $0.id == id }): filter = .all
         case .series(let name) where !series.contains(name): filter = .all
+        case .smart(let id) where !smartCollections.contains(where: { $0.id == id }): filter = .all
         default: break
         }
         await loadCovers()
@@ -121,6 +125,21 @@ public final class LibraryViewModel {
 
     public func pair(_ record: BookRecord, with other: UUID?) async {
         await store.pair(bookID: record.id, with: other)
+        await refresh()
+    }
+
+    /// Сохранить умную коллекцию (новую или изменённую).
+    public func save(_ smart: SmartCollection) async {
+        var list = smartCollections.filter { $0.id != smart.id }
+        let index = smartCollections.firstIndex { $0.id == smart.id } ?? list.count
+        list.insert(smart, at: min(index, list.count))
+        try? await store.saveSmartCollections(list)
+        await refresh()
+    }
+
+    public func deleteSmart(_ id: UUID) async {
+        try? await store.saveSmartCollections(smartCollections.filter { $0.id != id })
+        if filter == .smart(id) { filter = .all }
         await refresh()
     }
 

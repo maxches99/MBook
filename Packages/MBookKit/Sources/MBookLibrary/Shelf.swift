@@ -47,6 +47,7 @@ public enum Shelf {
         case unread
         case collection(UUID)
         case series(String)
+        case smart(UUID)
     }
 
     /// Прочитанной считаем книгу, дочитанную почти до конца: последние страницы —
@@ -58,9 +59,17 @@ public enum Shelf {
         sort: Sort,
         filter: Filter = .all,
         query: String = "",
-        collections: [BookCollection] = []
+        collections: [BookCollection] = [],
+        smart: [SmartCollection] = [],
+        now: Date = Date()
     ) -> [BookRecord] {
-        var result = books.filter { matches($0, filter: filter, collections: collections) }
+        var result: [BookRecord]
+        if case .smart(let id) = filter {
+            let rule = smart.first { $0.id == id }
+            result = books.filter { rule?.matches($0, now: now) ?? false }
+        } else {
+            result = books.filter { matches($0, filter: filter, collections: collections) }
+        }
         let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
         if !query.isEmpty {
             result = result.filter { book in
@@ -107,6 +116,7 @@ public enum Shelf {
         case .unread: book.progression <= 0.001
         case .collection(let id): collections.first { $0.id == id }?.bookIDs.contains(book.id) ?? false
         case .series(let name): book.series?.trimmingCharacters(in: .whitespaces) == name
+        case .smart: false
         }
     }
 
