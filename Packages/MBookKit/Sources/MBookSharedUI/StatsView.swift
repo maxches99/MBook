@@ -62,6 +62,25 @@ public struct StatsView: View {
                     .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
             }
             Section {
+                NavigationLink {
+                    YearRecapView(store: store)
+                } label: {
+                    let year = Calendar.current.component(.year, from: now)
+                    let finished = books.filter { YearRecap.finishDate($0, sessions: sessions).map { Calendar.current.component(.year, from: $0) == year } ?? false }.count
+                    HStack {
+                        Gauge(value: min(Double(finished) / Double(max(YearGoal.books, 1)), 1)) { EmptyView() } currentValueLabel: {
+                            Text("\(finished)")
+                        }
+                        .gaugeStyle(.accessoryCircularCapacity)
+                        .tint(.orange)
+                        VStack(alignment: .leading) {
+                            Text("Итоги \(String(year))").font(.headline)
+                            Text("\(finished) из \(YearGoal.books) книг за год").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+            Section {
                 Picker("Период", selection: $range.animation()) {
                     ForEach(Range.allCases) { Text($0.title).tag($0) }
                 }

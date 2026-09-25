@@ -39,6 +39,7 @@ public struct AppSettingsView: View {
 /// Цель на день и Live Activity.
 struct ReadingGoalSection: View {
     @State private var goal = WidgetPublisher.goalMinutes
+    @State private var yearGoal = YearGoal.books
     #if os(iOS)
     @State private var liveActivity = ReadingActivityController.isEnabled
     #endif
@@ -49,6 +50,10 @@ struct ReadingGoalSection: View {
                 LabeledContent("Цель на день", value: "\(goal) мин")
             }
             .onChange(of: goal) { _, value in WidgetPublisher.goalMinutes = value }
+            Stepper(value: $yearGoal, in: 1...365) {
+                LabeledContent("Цель на год", value: "\(yearGoal) книг")
+            }
+            .onChange(of: yearGoal) { _, value in YearGoal.books = value }
             #if os(iOS)
             Toggle("Live Activity при чтении", isOn: $liveActivity)
                 .onChange(of: liveActivity) { _, value in ReadingActivityController.isEnabled = value }
