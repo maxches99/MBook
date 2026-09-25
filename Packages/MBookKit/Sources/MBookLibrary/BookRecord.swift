@@ -36,6 +36,8 @@ public struct BookRecord: Sendable, Codable, Identifiable, Hashable {
     public var sourceURL: URL?
     /// Когда источник проверяли в последний раз и что там нашлось.
     public var sourceCheckedAt: Date?
+    /// Та же книга на другом языке — для параллельного чтения.
+    public var pairedBookID: UUID?
 
     public init(
         id: UUID = UUID(),

@@ -29,6 +29,8 @@ public struct ReaderScene: View {
     @State private var nextInSeries: BookRecord?
     @Environment(ExportController.self) private var export: ExportController?
     @State private var activity = ReadingActivityController()
+    @State private var showsParallel = false
+    @State private var parallel: ParallelReader?
 
     public init(
         record: BookRecord,
@@ -126,6 +128,19 @@ public struct ReaderScene: View {
             .preferredColorScheme(model.settings.theme.isDarkContent ? .dark : .light)
         }
         .modifier(TranslationSheet(text: $translation))
+        .inspector(isPresented: $showsParallel) {
+            if let parallel {
+                ParallelPanel(parallel: parallel)
+                    .inspectorColumnWidth(min: 280, ideal: 360, max: 520)
+                    .presentationDetents([.medium, .large])
+                    .preferredColorScheme(model.settings.theme.isDarkContent ? .dark : .light)
+            }
+        }
+        .onChange(of: showsParallel) { _, shown in
+            guard shown, let paired = model.record.pairedBookID else { return }
+            if parallel == nil { parallel = ParallelReader(store: model.store, pairedID: paired) }
+            followParallel()
+        }
         .sheet(isPresented: Binding(get: { model.reachedEnd }, set: { if !$0 { model.dismissEnd() } })) {
             BookEndView(
                 record: model.record, next: nextInSeries,
@@ -159,7 +174,10 @@ public struct ReaderScene: View {
             }
             activity.start(bookID: model.record.id, title: model.title, author: model.record.authorLine, state: activityState)
         }
-        .onChange(of: model.position) { activity.update(activityState) }
+        .onChange(of: model.position) {
+            activity.update(activityState)
+            if showsParallel { followParallel() }
+        }
         .onChange(of: readAloud.isActive) { activity.update(activityState, force: true) }
         .onDisappear { settingsStore.stopClock() }
         // Время в фоне — не время чтения.
@@ -319,6 +337,14 @@ public struct ReaderScene: View {
                 Label("Читать вслух", systemImage: "headphones")
             }
             .disabled(readAloud.isActive)
+            if model.record.pairedBookID != nil {
+                Button {
+                    withAnimation(.easeOut(duration: 0.18)) { showsChrome = false }
+                    showsParallel.toggle()
+                } label: {
+                    Label(showsParallel ? "Скрыть перевод" : "Параллельно с переводом", systemImage: "rectangle.split.2x1")
+                }
+            }
         } label: {
             Image(systemName: "line.3.horizontal")
                 .font(.system(size: 15, weight: .semibold))
@@ -338,6 +364,11 @@ public struct ReaderScene: View {
                 .hoverEffect(.highlight)
         }
         .accessibilityLabel(label)
+    }
+
+    private func followParallel() {
+        guard let parallel, let anchor = model.parallelAnchor else { return }
+        Task { await parallel.follow(spine: anchor.spine, fraction: anchor.fraction, sourceSizes: anchor.sizes) }
     }
 
     private var activityState: ReadingActivityAttributes.ContentState {

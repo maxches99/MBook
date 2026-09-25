@@ -68,6 +68,11 @@ public actor BookSearchService {
         }
     }
 
+    /// Текст главы без переносов — для параллельного чтения.
+    public func chapterText(at index: Int) async -> String {
+        await plainText(at: index)
+    }
+
     /// Имена по всей книге — для вкладки «Имена». Считается один раз.
     public func names() async -> [NameIndex.Entry] {
         if let cachedNames { return cachedNames }

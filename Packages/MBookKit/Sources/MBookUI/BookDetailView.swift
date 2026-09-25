@@ -140,6 +140,22 @@ struct BookDetailView: View {
                 }
             }
 
+            Section {
+                Picker("Перевод или оригинал", selection: Binding(
+                    get: { record.pairedBookID },
+                    set: { other in Task { await model.pair(record, with: other) } }
+                )) {
+                    Text("Нет").tag(UUID?.none)
+                    ForEach(model.books.filter { $0.id != record.id }.sorted { $0.sortTitle < $1.sortTitle }) { book in
+                        Text(book.title).tag(UUID?.some(book.id))
+                    }
+                }
+            } header: {
+                Text("Параллельное чтение")
+            } footer: {
+                Text("Та же книга на другом языке: в читалке её можно открыть рядом — «Параллельно с переводом» в меню.")
+            }
+
             Section("Коллекции") {
                 let member = model.collections(containing: record)
                 ForEach(model.collections) { collection in

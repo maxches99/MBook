@@ -119,6 +119,11 @@ public final class LibraryViewModel {
         await refresh()
     }
 
+    public func pair(_ record: BookRecord, with other: UUID?) async {
+        await store.pair(bookID: record.id, with: other)
+        await refresh()
+    }
+
     /// Правка из редактора: метаданные и, если трогали, обложка.
     public func apply(_ edit: BookEdit) async {
         do {

@@ -20,6 +20,8 @@ public struct MacReaderView: View {
     @State private var noteText = ""
     @State private var nextInSeries: BookRecord?
     @State private var cardText: String?
+    @State private var showsParallel = false
+    @State private var parallel: ParallelReader?
     @Environment(ExportController.self) private var export: ExportController?
     @Environment(\.openWindow) private var openWindow
     private let settingsStore: ReaderSettingsStore
@@ -50,8 +52,19 @@ public struct MacReaderView: View {
                   let highlight = model.annotations.highlights.first(where: { $0.id == id }) else { return }
             Task { await model.go(to: highlight) }
         }
-        .onChange(of: model.position) { _, position in readAloud.positionChanged(to: position) }
+        .onChange(of: model.position) { _, position in
+            readAloud.positionChanged(to: position)
+            if showsParallel { followParallel() }
+        }
         .sheet(item: $noteTarget) { highlight in noteEditor(highlight) }
+        .inspector(isPresented: $showsParallel) {
+            if let parallel { ParallelPanel(parallel: parallel).inspectorColumnWidth(min: 280, ideal: 380, max: 600) }
+        }
+        .onChange(of: showsParallel) { _, shown in
+            guard shown, let paired = model.record.pairedBookID else { return }
+            if parallel == nil { parallel = ParallelReader(store: model.store, pairedID: paired) }
+            followParallel()
+        }
         .sheet(isPresented: Binding(get: { cardText != nil }, set: { if !$0 { cardText = nil } })) {
             QuoteCardSheet(text: cardText ?? "", title: model.title, author: model.record.authors.joined(separator: ", "),
                            fontFamily: model.settings.fontFamily)
@@ -74,6 +87,11 @@ public struct MacReaderView: View {
             if let export { Task { await export.autoExport(await model.notesDocument()) } }
             Task { await model.saveNow() }
         }
+    }
+
+    private func followParallel() {
+        guard let parallel, let anchor = model.parallelAnchor else { return }
+        Task { await parallel.follow(spine: anchor.spine, fraction: anchor.fraction, sourceSizes: anchor.sizes) }
     }
 
     // MARK: - Страница
@@ -617,6 +635,11 @@ public struct MacReaderView: View {
                 Image(systemName: readAloud.isActive ? "speaker.slash" : "speaker.wave.2")
             }
             .help(readAloud.isActive ? "Остановить чтение вслух" : "Читать вслух")
+            if model.record.pairedBookID != nil {
+                Button { showsParallel.toggle() } label: { Image(systemName: "rectangle.split.2x1") }
+                    .help("Параллельно с переводом")
+                    .keyboardShortcut("p", modifiers: [.command, .shift])
+            }
             Button {
                 sidebar = .all
                 sidebarTab = .search

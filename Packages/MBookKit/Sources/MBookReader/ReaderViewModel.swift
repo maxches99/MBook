@@ -186,6 +186,9 @@ public final class ReaderViewModel {
 
     public var title: String { record.title }
 
+    /// Знаков по главам — для сопоставления с переводом.
+    public var spineSizes: [Int] { document.spine.map(\.characterCount) }
+
     /// Страница нарисована. Первая отрисовка закрывает интервал открытия книги.
     public func pageDrawn() {
         guard let interval = openInterval else { return }

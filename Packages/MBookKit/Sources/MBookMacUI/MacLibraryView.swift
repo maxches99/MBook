@@ -74,6 +74,11 @@ public final class MacLibraryModel {
         await refresh()
     }
 
+    func pair(_ record: BookRecord, with other: UUID?) async {
+        await store.pair(bookID: record.id, with: other)
+        await refresh()
+    }
+
     func apply(_ edit: BookEdit) async {
         do {
             try await store.update(edit.record)
@@ -280,6 +285,14 @@ public struct MacLibraryView: View {
     private func actions(_ record: BookRecord) -> some View {
         Button("Открыть") { openWindow(value: record.id) }
         Button("Изменить…") { editing = record }
+        Menu("Перевод или оригинал") {
+            Button(record.pairedBookID == nil ? "✓ Нет" : "Нет") { Task { await model.pair(record, with: nil) } }
+            ForEach(model.books.filter { $0.id != record.id }.sorted { $0.sortTitle < $1.sortTitle }) { book in
+                Button(book.id == record.pairedBookID ? "✓ \(book.title)" : book.title) {
+                    Task { await model.pair(record, with: book.id) }
+                }
+            }
+        }
         Button("Показать в Finder") { Task { await model.reveal(record) } }
         Menu("Коллекции") {
             ForEach(model.collections) { collection in

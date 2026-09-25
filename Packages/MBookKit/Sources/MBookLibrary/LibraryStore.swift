@@ -206,6 +206,22 @@ public actor LibraryStore {
         return records[index]
     }
 
+    /// Связать книгу с переводом (или развязать, nil). Связь взаимная: прежние
+    /// пары обеих книг распадаются.
+    public func pair(bookID: UUID, with other: UUID?) async {
+        await load()
+        let previous = [bookID, other].compactMap { $0 }.compactMap { id in records.first { $0.id == id }?.pairedBookID }
+        for index in records.indices where [bookID, other].contains(records[index].id) || previous.contains(records[index].id) {
+            records[index].pairedBookID = nil
+        }
+        if let other, other != bookID,
+           let a = records.firstIndex(where: { $0.id == bookID }), let b = records.firstIndex(where: { $0.id == other }) {
+            records[a].pairedBookID = other
+            records[b].pairedBookID = bookID
+        }
+        try? save()
+    }
+
     /// Книгу открыли — для порядка «Недавние». Место чтения не трогаем.
     public func markOpened(bookID: UUID) async {
         await load()
