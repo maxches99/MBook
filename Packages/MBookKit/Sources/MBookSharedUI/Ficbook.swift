@@ -64,23 +64,51 @@ public final class FicbookImporter {
     public private(set) var skipped = 0
     public private(set) var failures: [Failure] = []
     public private(set) var isRunning = false
-    public private(set) var needsLogin = false
 
     private let store: LibraryStore
     private var task: Task<Void, Never>?
     /// Пауза между работами, секунды.
     let pause: Double
+    /// Как достать файл работы. По умолчанию — браузером с вашей сессией.
+    private let fetch: @MainActor (String) async throws -> URL
+    /// Работа, у которой не нашлось ссылки: её страницу скачивания можно открыть.
+    public private(set) var needsManualDownload: String?
 
-    public init(store: LibraryStore, pause: Double = 4) {
+    public init(store: LibraryStore, pause: Double = 4, fetch: (@MainActor (String) async throws -> URL)? = nil) {
         self.store = store
         self.pause = pause
+        if let fetch {
+            self.fetch = fetch
+        } else {
+            let fetcher = FicbookWebFetcher()
+            self.fetch = { work in try await fetcher.fetch(work: work) }
+        }
+    }
+
+    /// Книга, которую вы скачали кнопкой самого сайта, — тоже на полку.
+    public func importDownloaded(_ file: URL, work: String?) async {
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        do {
+            let page = work.map(Ficbook.downloadPage)
+            switch try await store.importBook(from: file) {
+            case .imported(let record):
+                if let page { await store.setSource(bookID: record.id, url: page) }
+                added.append(record.title)
+            case .duplicate(let record):
+                if record.sourceURL == nil, let page { await store.setSource(bookID: record.id, url: page) }
+                skipped += 1
+            }
+            if work == needsManualDownload { needsManualDownload = nil }
+        } catch {
+            failures.append(Failure(work: work ?? "", message: error.localizedDescription))
+        }
     }
 
     public func enqueue(_ works: [String]) {
         let fresh = works.filter { !queue.contains($0) }
         queue += fresh
         total += fresh.count
-        needsLogin = false
+        needsManualDownload = nil
         start()
     }
 
@@ -115,27 +143,24 @@ public final class FicbookImporter {
 
     private func download(_ work: String, page: URL) async {
         do {
-            switch try await LinkImporter().resolve(page, prefer: .epub) {
-            case .file(let file, _):
-                defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
-                switch try await store.importBook(from: file) {
-                case .imported(let record):
-                    await store.setSource(bookID: record.id, url: page)
-                    added.append(record.title)
-                case .duplicate(let record):
-                    if record.sourceURL == nil { await store.setSource(bookID: record.id, url: page) }
-                    skipped += 1
-                }
-            case .choices:
-                failures.append(Failure(work: work, message: String(localized: "не нашлось файла на странице скачивания")))
+            let file = try await fetch(work)
+            defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+            switch try await store.importBook(from: file) {
+            case .imported(let record):
+                await store.setSource(bookID: record.id, url: page)
+                added.append(record.title)
+            case .duplicate(let record):
+                if record.sourceURL == nil { await store.setSource(bookID: record.id, url: page) }
+                skipped += 1
             }
-        } catch LinkImporter.LinkError.notABook {
-            // Страница скачивания без ссылок на файлы — так она выглядит без входа.
-            needsLogin = true
-            failures.append(Failure(work: work, message: String(localized: "нужно войти в аккаунт фикбука")))
-            cancel()
+        } catch FicbookWebFetcher.FetchError.noLink(let title) {
+            // Ссылки не нашлось: либо вход не выполнен, либо сайт устроил
+            // страницу скачивания иначе. Кнопка сайта сработает в любом случае.
+            needsManualDownload = work
+            failures.append(Failure(work: work, message: FicbookWebFetcher.FetchError.noLink(title).localizedDescription))
         } catch {
             failures.append(Failure(work: work, message: error.localizedDescription))
         }
     }
+
 }

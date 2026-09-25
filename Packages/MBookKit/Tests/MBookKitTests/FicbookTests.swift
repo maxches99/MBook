@@ -48,7 +48,7 @@ struct FicbookTests {
         #expect(found.map(\.format) == [.epub, .fb2])
     }
 
-    @Test("Очередь: скачивает по странице скачивания, запоминает источник, без входа — просит войти")
+    @Test("Очередь: скачивает по странице скачивания, запоминает источник, без ссылки — предлагает кнопку сайта")
     @MainActor
     func importer() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("fic-\(UUID().uuidString)")
@@ -60,14 +60,21 @@ struct FicbookTests {
         RoutingStub.routes = [
             "/readfic/1/download": Data(#"<a href="/fanfic_download/epub/1">EPUB</a> <a href="/fanfic_download/fb2/1">FB2</a>"#.utf8),
             "/fanfic_download/epub/1": try Data(contentsOf: CorpusTests.directory.appendingPathComponent("epub-basic.epub")),
-            // Без входа страница скачивания — без ссылок.
+            // Страница скачивания без ссылок: вход не выполнен или сайт устроен иначе.
             "/readfic/2/download": Data("<p>Войдите, чтобы скачать</p>".utf8),
         ]
-        let importer = FicbookImporter(store: store, pause: 0)
+        // В тесте вместо браузера — те же правила поиска ссылки через подменённую сеть.
+        let importer = FicbookImporter(store: store, pause: 0) { work in
+            let page = Ficbook.downloadPage(work)
+            do {
+                if case .file(let file, _) = try await LinkImporter().resolve(page, prefer: .epub) { return file }
+            } catch LinkImporter.LinkError.notABook {}
+            throw FicbookWebFetcher.FetchError.noLink(page.absoluteString)
+        }
         importer.enqueue(["1", "2"])
         for _ in 0..<200 where importer.isRunning { try await Task.sleep(for: .milliseconds(20)) }
         #expect(importer.added.count == 1)
-        #expect(importer.needsLogin)
+        #expect(importer.needsManualDownload == "2")
         let book = try #require(await store.books().first)
         #expect(book.sourceURL == Ficbook.downloadPage("1"), "обновления будут проверяться по странице скачивания")
         #expect(!RoutingStub.requested.contains("/fanfic_download/fb2/1"), "EPUB предпочтительнее")

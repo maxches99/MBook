@@ -1080,6 +1080,16 @@
         }
       }
     },
+    "Вместо книги пришла страница.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A web page came instead of a book."
+          }
+        }
+      }
+    },
     "Впервые — %@": {
       "localizations": {
         "en": {
@@ -2812,6 +2822,16 @@
         }
       }
     },
+    "На странице скачивания («%@») не нашлось ссылки на EPUB или FB2 — откройте её и нажмите кнопку скачивания сайта.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No EPUB or FB2 link was found on the download page (“%@”) — open it and use the site's own download button."
+          }
+        }
+      }
+    },
     "Набор": {
       "localizations": {
         "en": {
@@ -3586,6 +3606,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Open the link in your browser?"
+          }
+        }
+      }
+    },
+    "Открыть страницу скачивания": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open the download page"
           }
         }
       }
@@ -4776,16 +4806,6 @@
         }
       }
     },
-    "Скачивание доступно только после входа — войдите в аккаунт здесь же, в браузере, и нажмите снова.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Downloading requires signing in — sign in to your account right here in the browser and tap again."
-          }
-        }
-      }
-    },
     "Скачиваю…": {
       "localizations": {
         "en": {
@@ -5042,6 +5062,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Link to the page to put books in"
+          }
+        }
+      }
+    },
+    "Ссылку на файл не нашло. Откройте страницу скачивания и нажмите кнопку EPUB или FB2 на самом сайте — книга ляжет на полку.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No file link was found. Open the download page and tap EPUB or FB2 on the site itself — the book will land on your shelf."
           }
         }
       }
@@ -6288,16 +6318,6 @@
         }
       }
     },
-    "не нашлось файла на странице скачивания": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "no file found on the download page"
-          }
-        }
-      }
-    },
     "не удалось распаковать %@": {
       "localizations": {
         "en": {
@@ -6364,16 +6384,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "needs more reading"
-          }
-        }
-      }
-    },
-    "нужно войти в аккаунт фикбука": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "sign in to Ficbook first"
           }
         }
       }

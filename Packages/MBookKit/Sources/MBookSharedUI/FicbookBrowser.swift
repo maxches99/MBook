@@ -1,11 +1,12 @@
 import MBookLibrary
+import MBookOPDS
 import SwiftUI
 import WebKit
 
 /// Модель браузера: где мы, можно ли назад, какие работы на странице.
 @MainActor
 @Observable
-final class FicbookBrowserModel: NSObject, WKNavigationDelegate {
+final class FicbookBrowserModel: NSObject, WKNavigationDelegate, WKDownloadDelegate {
     let webView: WKWebView
     var url: URL?
     var title = ""
@@ -16,6 +17,11 @@ final class FicbookBrowserModel: NSObject, WKNavigationDelegate {
     var worksOnPage: [String] = []
     /// Страница не загрузилась: нет сети, сайт недоступен из этой сети.
     var loadError: String?
+    /// Файл, скачанный кнопкой самого сайта, и работа, со страницы которой его скачали.
+    var onFile: ((URL, String?) -> Void)?
+    var isDownloading = false
+    private var downloadWork: String?
+    private var downloadDestination: URL?
 
     override init() {
         // Сессия — в хранилище по умолчанию: вход сохраняется между запусками.
@@ -49,6 +55,64 @@ final class FicbookBrowserModel: NSObject, WKNavigationDelegate {
         loadError = error.localizedDescription
     }
 
+    // MARK: - Скачивание кнопками сайта
+
+    /// Ссылка с атрибутом download или ответ, который браузер не показывает
+    /// (EPUB, FB2, ZIP, «вложение»), — это файл: скачиваем и кладём на полку.
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async -> WKNavigationActionPolicy {
+        navigationAction.shouldPerformDownload ? .download : .allow
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse) async -> WKNavigationResponsePolicy {
+        let http = navigationResponse.response as? HTTPURLResponse
+        let disposition = (http?.value(forHTTPHeaderField: "Content-Disposition") ?? "").lowercased()
+        let mime = navigationResponse.response.mimeType?.lowercased() ?? ""
+        let bookTypes = ["application/epub+zip", "application/x-fictionbook+xml", "application/zip", "application/octet-stream",
+                         "application/x-zip-compressed", "text/fb2+xml"]
+        if disposition.contains("attachment") || bookTypes.contains(mime) || !navigationResponse.canShowMIMEType {
+            return .download
+        }
+        return .allow
+    }
+
+    func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
+        begin(download)
+    }
+
+    func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
+        begin(download)
+    }
+
+    private func begin(_ download: WKDownload) {
+        download.delegate = self
+        downloadWork = currentWork
+        isDownloading = true
+    }
+
+    func download(_ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String) async -> URL? {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("ficbook-\(UUID().uuidString)", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appendingPathComponent(suggestedFilename.isEmpty ? "book" : suggestedFilename)
+        downloadDestination = url
+        return url
+    }
+
+    func downloadDidFinish(_ download: WKDownload) {
+        isDownloading = false
+        if let file = downloadDestination { onFile?(file, downloadWork) }
+        downloadDestination = nil
+    }
+
+    func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
+        isDownloading = false
+        loadError = error.localizedDescription
+    }
+
+    func open(_ url: URL) {
+        loadError = nil
+        webView.load(URLRequest(url: url))
+    }
+
     func retry() {
         loadError = nil
         if webView.url == nil { webView.load(URLRequest(url: Ficbook.home)) } else { webView.reload() }
@@ -63,6 +127,11 @@ final class FicbookBrowserModel: NSObject, WKNavigationDelegate {
     }
 
     func collectWorks() async {
+        // User-Agent браузера — для проверки обновлений обычными запросами:
+        // с «чужим» User-Agent сайт может принять запрос за робота.
+        if let agent = try? await webView.evaluateJavaScript("navigator.userAgent") as? String {
+            UserDefaults.standard.set(agent, forKey: LinkImporter.ficbookUserAgentKey)
+        }
         let script = "Array.from(document.querySelectorAll('a[href*=\"/readfic/\"]')).map(a => a.href)"
         let links = (try? await webView.evaluateJavaScript(script)) as? [String] ?? []
         var works = Ficbook.works(in: links)
@@ -149,6 +218,11 @@ public struct FicbookBrowser: View {
                     Text("Работы скачаются по одной, раз в несколько секунд. Уже добавленные пропускаются.")
                 }
                 .onChange(of: importer.added.count) { onChange() }
+                .onAppear {
+                    browser.onFile = { file, work in
+                        Task { await importer.importDownloaded(file, work: work) }
+                    }
+                }
         }
         #if os(macOS)
         .frame(minWidth: 900, minHeight: 700)
@@ -158,7 +232,7 @@ public struct FicbookBrowser: View {
     @ViewBuilder
     private var bottomBar: some View {
         VStack(spacing: 8) {
-            if importer.isRunning || importer.total > 0 {
+            if importer.isRunning || importer.total > 0 || !importer.added.isEmpty || browser.isDownloading {
                 progress
             }
             HStack(spacing: 10) {
@@ -200,12 +274,18 @@ public struct FicbookBrowser: View {
             if let last = importer.added.last {
                 Text("«\(last)» — на полке").font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
-            if importer.needsLogin {
-                Label("Скачивание доступно только после входа — войдите в аккаунт здесь же, в браузере, и нажмите снова.",
-                      systemImage: "person.crop.circle.badge.exclamationmark")
-                    .font(.caption).foregroundStyle(.orange)
+            if browser.isDownloading {
+                HStack { ProgressView().controlSize(.small); Text("Скачиваю…").font(.caption) }
+            }
+            if let work = importer.needsManualDownload {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Ссылку на файл не нашло. Откройте страницу скачивания и нажмите кнопку EPUB или FB2 на самом сайте — книга ляжет на полку.")
+                        .font(.caption).foregroundStyle(.orange)
+                    Button("Открыть страницу скачивания") { browser.open(Ficbook.downloadPage(work)) }
+                        .font(.caption.weight(.semibold))
+                }
             } else if let failure = importer.failures.last {
-                Text("Не вышло: \(failure.message)").font(.caption).foregroundStyle(.orange).lineLimit(2)
+                Text("Не вышло: \(failure.message)").font(.caption).foregroundStyle(.orange).lineLimit(3)
             }
         }
     }

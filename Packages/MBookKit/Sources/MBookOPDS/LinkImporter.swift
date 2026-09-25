@@ -54,6 +54,7 @@ public struct LinkImporter: Sendable {
     }
 
     private let session: URLSession
+    public static let ficbookUserAgentKey = "ficbook.userAgent"
 
     public init(session: URLSession = .shared) {
         self.session = session
@@ -80,8 +81,11 @@ public struct LinkImporter: Sendable {
 
     public func resolve(_ url: URL) async throws -> Resolution {
         var request = URLRequest(url: url, timeoutInterval: 60)
-        // Некоторые библиотеки не отдают книгу «роботу» без браузерного заголовка.
-        request.setValue("Mozilla/5.0 (MBook reader)", forHTTPHeaderField: "User-Agent")
+        // Некоторые библиотеки не отдают книгу «роботу» без браузерного заголовка;
+        // фикбуку — тот же User-Agent, что у встроенного браузера с вашим входом.
+        let agent = url.host()?.lowercased().hasSuffix("ficbook.net") == true
+            ? UserDefaults.standard.string(forKey: Self.ficbookUserAgentKey) : nil
+        request.setValue(agent ?? "Mozilla/5.0 (MBook reader)", forHTTPHeaderField: "User-Agent")
         let (data, response) = try await session.data(for: request)
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
             throw LinkError.http(http.statusCode)
@@ -142,7 +146,7 @@ public struct LinkImporter: Sendable {
     /// Ссылки на книги со страницы: `href` с .epub/.fb2/.fb2.zip, флибустовские
     /// `/b/123/epub` и `/b/123/fb2`, ссылки с `type="application/epub+zip"`.
     /// Подпись — текст ссылки, если он осмысленный, иначе имя файла.
-    static func candidates(inHTML html: String, base: URL) -> [Candidate] {
+    public static func candidates(inHTML html: String, base: URL) -> [Candidate] {
         let pattern = #"<a\b([^>]*?)href\s*=\s*["']([^"'#]+)["']([^>]*)>(.*?)</a>"#
         guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive, .dotMatchesLineSeparators]) else { return [] }
         let source = html as NSString
