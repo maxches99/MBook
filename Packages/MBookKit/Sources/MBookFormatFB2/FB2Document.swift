@@ -20,11 +20,11 @@ public final class FB2Document: BookDocument {
         let text = FB2Encoding.decode(data)
         let root = XMLReader.parse(text)
         guard let book = root.firstDescendant(named: "fictionbook") else {
-            throw BookError.corrupted("нет корневого элемента FictionBook")
+            throw BookError.corrupted(String(localized: "нет корневого элемента FictionBook"))
         }
 
         let bodies = book.children(named: "body")
-        guard !bodies.isEmpty else { throw BookError.corrupted("в книге нет <body>") }
+        guard !bodies.isEmpty else { throw BookError.corrupted(String(localized: "в книге нет <body>")) }
 
         let mainBodies = bodies.filter { ($0["name"] ?? "") != "notes" }
         let noteBodies = bodies.filter { ($0["name"] ?? "") == "notes" }
@@ -85,7 +85,7 @@ public final class FB2Document: BookDocument {
 
         toc = sections.enumerated().map { index, section in
             TOCEntry(
-                title: FB2NodeBuilder.sectionTitle(section) ?? "Глава \(index + 1)",
+                title: FB2NodeBuilder.sectionTitle(section) ?? String(localized: "Глава \(index + 1)"),
                 spineIndex: index,
                 anchor: section["id"]
             )
@@ -94,7 +94,7 @@ public final class FB2Document: BookDocument {
 
     public func content(of item: SpineItem) async throws -> DocumentNode {
         guard sections.indices.contains(item.index) else {
-            throw BookError.corrupted("глава \(item.index) отсутствует")
+            throw BookError.corrupted(String(localized: "глава \(item.index) отсутствует"))
         }
         return FB2NodeBuilder.build(sections[item.index], depth: 0)
     }
@@ -115,12 +115,12 @@ public final class FB2Document: BookDocument {
 
 enum FB2Metadata {
     static func parse(titleInfo: MarkupElement?) -> BookMetadata {
-        let title = titleInfo?.firstChild(named: "book-title")?.text.trimmed ?? "Без названия"
+        let title = titleInfo?.firstChild(named: "book-title")?.text.trimmed ?? String(localized: "Без названия")
         let authors = (titleInfo?.children(named: "author") ?? []).map(personName).filter { !$0.isEmpty }
         let sequence = titleInfo?.firstChild(named: "sequence")
         let annotation = titleInfo?.firstChild(named: "annotation")?.text.trimmed
         return BookMetadata(
-            title: title.isEmpty ? "Без названия" : title,
+            title: title.isEmpty ? String(localized: "Без названия") : title,
             authors: authors,
             series: sequence?["name"],
             seriesIndex: sequence?["number"].flatMap(Double.init),

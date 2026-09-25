@@ -50,9 +50,9 @@ struct SnapshotProvider: TimelineProvider {
 
 extension WidgetSnapshot {
     static let preview = WidgetSnapshot(
-        current: .init(id: UUID(), title: "Мастер и Маргарита", author: "Михаил Булгаков", progression: 0.42, coverFile: nil),
+        current: .init(id: UUID(), title: String(localized: "Мастер и Маргарита"), author: String(localized: "Михаил Булгаков"), progression: 0.42, coverFile: nil),
         todaySeconds: 14 * 60, goalMinutes: 20, streak: 5,
-        quotes: [.init(text: "Рукописи не горят.", note: nil, title: "Мастер и Маргарита", author: "Михаил Булгаков", bookID: UUID())],
+        quotes: [.init(text: String(localized: "Рукописи не горят."), note: nil, title: String(localized: "Мастер и Маргарита"), author: String(localized: "Михаил Булгаков"), bookID: UUID())],
         updatedAt: Date()
     )
 }
@@ -65,8 +65,8 @@ struct ContinueReadingWidget: Widget {
             ContinueReadingView(entry: entry)
                 .containerBackground(.fill.tertiary, for: .widget)
         }
-        .configurationDisplayName("Продолжить чтение")
-        .description("Книга, которую вы читаете, и минуты сегодня против цели.")
+        .configurationDisplayName(String(localized: "Продолжить чтение"))
+        .description(String(localized: "Книга, которую вы читаете, и минуты сегодня против цели."))
         .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular])
     }
 }
@@ -98,7 +98,7 @@ struct ContinueReadingView: View {
                 HStack(spacing: 14) {
                     cover.frame(width: 84, height: 126)
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(snapshot.current?.title ?? "Откройте книгу").font(.headline).lineLimit(2)
+                        Text(snapshot.current?.title ?? String(localized: "Откройте книгу")).font(.headline).lineLimit(2)
                         Text(snapshot.current?.author ?? "").font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         ProgressView(value: snapshot.current?.progression ?? 0) { Text(percent).font(.caption2) }
                         Spacer(minLength: 0)
@@ -160,8 +160,8 @@ struct QuoteOfTheDayWidget: Widget {
             QuoteView(entry: entry)
                 .containerBackground(Color(red: 0.97, green: 0.93, blue: 0.84), for: .widget)
         }
-        .configurationDisplayName("Цитата дня")
-        .description("Каждый день — одна из ваших цитат.")
+        .configurationDisplayName(String(localized: "Цитата дня"))
+        .description(String(localized: "Каждый день — одна из ваших цитат."))
         .supportedFamilies([.systemMedium, .systemLarge])
     }
 }
@@ -237,7 +237,7 @@ struct ReadingLiveActivity: Widget {
             } compactLeading: {
                 Image(systemName: context.state.isSpeaking ? "speaker.wave.2.fill" : "book.fill").foregroundStyle(.orange)
             } compactTrailing: {
-                Text(context.state.minutesLeftInChapter.map { "\($0) м" } ?? "\(Int(context.state.progression * 100))%")
+                Text(context.state.minutesLeftInChapter.map { String(localized: "\($0) м") } ?? "\(Int(context.state.progression * 100))%")
                     .monospacedDigit()
             } minimal: {
                 Image(systemName: "book.fill").foregroundStyle(.orange)

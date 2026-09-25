@@ -12,7 +12,7 @@ public final class FontLibrary: @unchecked Sendable {
 
         public var errorDescription: String? {
             switch self {
-            case .notAFont(let name): "«\(name)» — не шрифт или шрифт повреждён."
+            case .notAFont(let name): String(localized: "«\(name)» — не шрифт или шрифт повреждён.")
             }
         }
     }

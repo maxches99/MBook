@@ -85,7 +85,7 @@ struct BookDetailView: View {
                         .lineLimit(showsAnnotation ? nil : 6)
                         .font(.callout)
                     if annotation.count > 300 {
-                        Button(showsAnnotation ? "Свернуть" : "Читать дальше") {
+                        Button(showsAnnotation ? String(localized: "Свернуть") : String(localized: "Читать дальше")) {
                             withAnimation { showsAnnotation.toggle() }
                         }
                         .font(.callout)
@@ -185,7 +185,7 @@ struct BookDetailView: View {
                             checkingSource = true
                             Task {
                                 let update = await updates.check(record)
-                                sourceStatus = update.map { "Есть новая версия: \($0.summary). Обновить можно на полке." } ?? "Новой версии нет."
+                                sourceStatus = update.map { String(localized: "Есть новая версия: \($0.summary). Обновить можно на полке.") } ?? String(localized: "Новой версии нет.")
                                 checkingSource = false
                             }
                         } label: {
@@ -252,7 +252,7 @@ struct BookDetailView: View {
                 dismiss()
                 onRead(record)
             } label: {
-                Text(record.progression > 0.001 && !record.isFinished ? "Продолжить" : "Читать")
+                Text(record.progression > 0.001 && !record.isFinished ? String(localized: "Продолжить") : String(localized: "Читать"))
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
@@ -272,7 +272,7 @@ struct BookDetailView: View {
     private func seriesLine(_ record: BookRecord, series: String) -> String {
         guard let index = record.seriesIndex else { return series }
         let number = index == index.rounded() ? String(Int(index)) : String(index)
-        return "\(series) · книга \(number)"
+        return String(localized: "\(series) · книга \(number)")
     }
 
     private func size(_ bytes: Int) -> String {

@@ -18,6 +18,11 @@
 	</dict>
     <key>NSSupportsLiveActivities</key>
     <true/>
+    <key>CFBundleLocalizations</key>
+    <array>
+        <string>ru</string>
+        <string>en</string>
+    </array>
     <key>CFBundleDevelopmentRegion</key>
     <string>ru</string>
     <key>CFBundleDisplayName</key>

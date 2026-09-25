@@ -25,7 +25,7 @@ public final class SimpleDocument: BookDocument {
     private let resources: [String: Data]
 
     public init(metadata: BookMetadata, chapters: [Chapter], resources: [String: Data] = [:], coverData: Data? = nil) throws {
-        guard !chapters.isEmpty else { throw BookError.corrupted("в файле нет текста") }
+        guard !chapters.isEmpty else { throw BookError.corrupted(String(localized: "в файле нет текста")) }
         self.metadata = metadata
         self.chapters = chapters
         self.resources = resources
@@ -37,7 +37,7 @@ public final class SimpleDocument: BookDocument {
         // а глав несколько, — «Часть N».
         let titled = chapters.enumerated().filter { $0.element.title != nil }
         if titled.isEmpty, chapters.count > 1 {
-            toc = chapters.indices.map { TOCEntry(title: "Часть \($0 + 1)", spineIndex: $0) }
+            toc = chapters.indices.map { TOCEntry(title: String(localized: "Часть \($0 + 1)"), spineIndex: $0) }
         } else {
             toc = titled.map { TOCEntry(title: $0.element.title ?? "", spineIndex: $0.offset) }
         }

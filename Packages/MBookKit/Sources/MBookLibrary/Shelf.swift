@@ -31,11 +31,11 @@ public enum Shelf {
 
         public var title: String {
             switch self {
-            case .recent: "Недавние"
-            case .added: "Дата добавления"
-            case .title: "Название"
-            case .author: "Автор"
-            case .progress: "Прогресс"
+            case .recent: String(localized: "Недавние")
+            case .added: String(localized: "Дата добавления")
+            case .title: String(localized: "Название")
+            case .author: String(localized: "Автор")
+            case .progress: String(localized: "Прогресс")
             }
         }
     }

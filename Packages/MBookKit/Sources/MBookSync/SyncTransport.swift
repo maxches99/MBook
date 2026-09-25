@@ -22,7 +22,7 @@ public enum SyncError: LocalizedError {
 
     public var errorDescription: String? {
         switch self {
-        case .folderUnavailable: "Папка синхронизации недоступна — выберите её заново в настройках."
+        case .folderUnavailable: String(localized: "Папка синхронизации недоступна — выберите её заново в настройках.")
         }
     }
 }

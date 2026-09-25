@@ -29,7 +29,7 @@ public final class LinkImportModel {
 
     public func start() {
         guard let url = LinkImporter.normalize(text) else {
-            state = .failed("Это не похоже на адрес страницы.")
+            state = .failed(String(localized: "Это не похоже на адрес страницы."))
             return
         }
         fetch(url)
@@ -49,10 +49,10 @@ public final class LinkImportModel {
                     switch try await store.importBook(from: file) {
                     case .imported(let record):
                         await store.setSource(bookID: record.id, url: source)
-                        state = .done("«\(record.title)» — на полке. Если книгу допишут, MBook заметит.")
+                        state = .done(String(localized: "«\(record.title)» — на полке. Если книгу допишут, MBook заметит."))
                     case .duplicate(let record):
                         if record.sourceURL == nil { await store.setSource(bookID: record.id, url: source) }
-                        state = .done("«\(record.title)» уже была на полке.")
+                        state = .done(String(localized: "«\(record.title)» уже была на полке."))
                     }
                 case .choices(let candidates):
                     state = .choices(candidates)
@@ -120,7 +120,7 @@ public struct LinkImportView: View {
             .inlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(isDone ? "Готово" : "Отмена") { close() }
+                    Button(isDone ? String(localized: "Готово") : String(localized: "Отмена")) { close() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Скачать") { model.start() }.disabled(!model.canStart)

@@ -233,14 +233,14 @@ public struct ReaderScene: View {
                 HStack {
                     circleButton(
                         onClose == nil ? "chevron.left" : "xmark",
-                        label: onClose == nil ? "Библиотека" : "Закрыть окно",
+                        label: onClose == nil ? String(localized: "Библиотека") : String(localized: "Закрыть окно"),
                         action: close
                     )
                     .padding(.leading, model.windowControlsInset)
                     Spacer()
                     circleButton(
                         model.isCurrentPageBookmarked ? "bookmark.fill" : "bookmark",
-                        label: model.isCurrentPageBookmarked ? "Убрать закладку" : "Добавить закладку"
+                        label: model.isCurrentPageBookmarked ? String(localized: "Убрать закладку") : String(localized: "Добавить закладку")
                     ) {
                         model.toggleBookmark()
                     }
@@ -342,7 +342,7 @@ public struct ReaderScene: View {
                     withAnimation(.easeOut(duration: 0.18)) { showsChrome = false }
                     showsParallel.toggle()
                 } label: {
-                    Label(showsParallel ? "Скрыть перевод" : "Параллельно с переводом", systemImage: "rectangle.split.2x1")
+                    Label(showsParallel ? String(localized: "Скрыть перевод") : String(localized: "Параллельно с переводом"), systemImage: "rectangle.split.2x1")
                 }
             }
         } label: {
@@ -416,7 +416,7 @@ public struct ReaderScene: View {
                 Image(systemName: readAloud.state == .speaking ? "pause.fill" : "play.fill")
                     .frame(width: 18)
             }
-            .accessibilityLabel(readAloud.state == .speaking ? "Пауза" : "Продолжить")
+            .accessibilityLabel(readAloud.state == .speaking ? String(localized: "Пауза") : String(localized: "Продолжить"))
             Button { readAloud.skip(forward: true) } label: { Image(systemName: "forward.fill") }
                 .accessibilityLabel("Следующее предложение")
             Button { readAloud.cycleRate() } label: {
@@ -425,7 +425,7 @@ public struct ReaderScene: View {
                     .frame(minWidth: 38)
             }
             .accessibilityLabel("Скорость чтения")
-            .accessibilityValue(readAloud.rate.formatted() + " от обычной")
+            .accessibilityValue(readAloud.rate.formatted() + String(localized: " от обычной"))
 
             SleepTimerMenu(readAloud: readAloud)
 
@@ -572,19 +572,19 @@ struct TypographyView: View {
     private var pageTurnHint: String {
         var parts: [String] = []
         switch settings.tapZones {
-        case .leftBackRightForward: parts.append("Тап по левой трети страницы — назад, по правой — вперёд.")
-        case .bothForward: parts.append("Тап по любому краю листает вперёд — удобно держать телефон одной рукой.")
-        case .off: parts.append("Тапы не листают страницы.")
+        case .leftBackRightForward: parts.append(String(localized: "Тап по левой трети страницы — назад, по правой — вперёд."))
+        case .bothForward: parts.append(String(localized: "Тап по любому краю листает вперёд — удобно держать телефон одной рукой."))
+        case .off: parts.append(String(localized: "Тапы не листают страницы."))
         }
         if !settings.swipeToTurn, settings.tapZones == .off {
-            parts.append("Свайпы тоже выключены — листать можно только кнопками клавиатуры.")
+            parts.append(String(localized: "Свайпы тоже выключены — листать можно только кнопками клавиатуры."))
         }
-        parts.append("Тап по центру показывает и прячет панели.")
+        parts.append(String(localized: "Тап по центру показывает и прячет панели."))
         if settings.transition == .curl {
-            parts.append("Загиб тянется за пальцем с края страницы, как в Apple Books.")
+            parts.append(String(localized: "Загиб тянется за пальцем с края страницы, как в Apple Books."))
         }
         if UIAccessibility.isReduceMotionEnabled {
-            parts.append("Включено «Уменьшение движения»: вместо анимации — растворение.")
+            parts.append(String(localized: "Включено «Уменьшение движения»: вместо анимации — растворение."))
         }
         return parts.joined(separator: " ")
     }
@@ -596,7 +596,7 @@ struct TypographyView: View {
                     FontFamilyRows(settings: $settings)
                     Stepper("Кегль: \(Int(settings.fontSize))", value: $settings.fontSize, in: 12...34, step: 1)
                     Stepper(
-                        "Интерлиньяж: \(String(format: "%.1f", settings.lineHeightMultiple))",
+                        String(localized: "Интерлиньяж: \(settings.lineHeightMultiple.formatted(.number.precision(.fractionLength(1))))"),
                         value: $settings.lineHeightMultiple, in: 1.0...2.2, step: 0.1
                     )
                     Stepper("Поля: \(Int(settings.horizontalMargin))", value: $settings.horizontalMargin, in: 8...64, step: 2)
@@ -615,7 +615,7 @@ struct TypographyView: View {
                 ThemeScheduleSection(settings: $settings)
 
                 Section {
-                    Picker(settings.autoTheme == .off ? "Тема" : "Днём", selection: $settings.theme) {
+                    Picker(settings.autoTheme == .off ? String(localized: "Тема") : String(localized: "Днём"), selection: $settings.theme) {
                         ForEach(ReaderTheme.allCases, id: \.self) { Text($0.title).tag($0) }
                     }
                     .pickerStyle(.segmented)

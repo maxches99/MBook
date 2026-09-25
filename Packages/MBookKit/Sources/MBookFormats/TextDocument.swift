@@ -11,9 +11,9 @@ public enum TextDocument {
             .replacingOccurrences(of: "\r\n", with: "\n")
             .replacingOccurrences(of: "\r", with: "\n")
         let paragraphs = Self.paragraphs(text)
-        guard !paragraphs.isEmpty else { throw BookError.corrupted("файл пуст") }
+        guard !paragraphs.isEmpty else { throw BookError.corrupted(String(localized: "файл пуст")) }
         let chapters = Self.chapters(paragraphs)
-        let title = name.map { ($0 as NSString).deletingPathExtension }.flatMap { $0.isEmpty ? nil : $0 } ?? "Без названия"
+        let title = name.map { ($0 as NSString).deletingPathExtension }.flatMap { $0.isEmpty ? nil : $0 } ?? String(localized: "Без названия")
         return try SimpleDocument(metadata: BookMetadata(title: title, language: Self.language(of: text)), chapters: chapters)
     }
 
@@ -97,7 +97,7 @@ public enum MarkdownDocument {
         let html = html(source)
         let chapters = HTMLChapters.chapters(html)
         let firstHeading = source.split(separator: "\n").first { $0.hasPrefix("# ") }.map { String($0.dropFirst(2)).trimmingCharacters(in: .whitespaces) }
-        let title = firstHeading ?? name.map { ($0 as NSString).deletingPathExtension } ?? "Без названия"
+        let title = firstHeading ?? name.map { ($0 as NSString).deletingPathExtension } ?? String(localized: "Без названия")
         return try SimpleDocument(metadata: BookMetadata(title: title, language: TextDocument.language(of: source)), chapters: chapters)
     }
 

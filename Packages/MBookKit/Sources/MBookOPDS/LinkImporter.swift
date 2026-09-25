@@ -46,9 +46,9 @@ public struct LinkImporter: Sendable {
 
         public var errorDescription: String? {
             switch self {
-            case .notABook: "По этой ссылке нет книги EPUB или FB2 — и ссылок на них на странице тоже."
-            case .opdsFeed: "Это каталог OPDS — добавьте его в «Каталогах», там можно искать и скачивать."
-            case .http(let code): "Сервер ответил ошибкой \(code)."
+            case .notABook: String(localized: "По этой ссылке нет книги EPUB или FB2 — и ссылок на них на странице тоже.")
+            case .opdsFeed: String(localized: "Это каталог OPDS — добавьте его в «Каталогах», там можно искать и скачивать.")
+            case .http(let code): String(localized: "Сервер ответил ошибкой \(code).")
             }
         }
     }

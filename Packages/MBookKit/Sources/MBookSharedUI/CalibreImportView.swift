@@ -26,7 +26,7 @@ public struct CalibreImportView: View {
             Form {
                 Section {
                     LabeledContent("Библиотека") {
-                        Button(folder?.lastPathComponent ?? "Выбрать папку…") { isPicking = true }
+                        Button(folder?.lastPathComponent ?? String(localized: "Выбрать папку…")) { isPicking = true }
                             .disabled(done != nil)
                     }
                 } footer: {
@@ -64,7 +64,7 @@ public struct CalibreImportView: View {
             .inlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(report == nil ? "Отмена" : "Готово") { close() }.disabled(done != nil)
+                    Button(report == nil ? String(localized: "Отмена") : String(localized: "Готово")) { close() }.disabled(done != nil)
                 }
             }
             .fileImporter(isPresented: $isPicking, allowedContentTypes: [.folder]) { result in
@@ -85,7 +85,7 @@ public struct CalibreImportView: View {
         report = nil
         do {
             books = try CalibreLibrary(root: url).books()
-            if books.isEmpty { error = "В библиотеке нет книг в EPUB или FB2." }
+            if books.isEmpty { error = String(localized: "В библиотеке нет книг в EPUB или FB2.") }
         } catch {
             books = []
             self.error = error.localizedDescription

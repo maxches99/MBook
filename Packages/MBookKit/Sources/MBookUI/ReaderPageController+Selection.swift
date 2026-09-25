@@ -19,7 +19,7 @@ final class SelectionHandle: UIView {
         isOpaque = false
         isHidden = true
         isAccessibilityElement = true
-        accessibilityLabel = isStart ? "Начало выделения" : "Конец выделения"
+        accessibilityLabel = isStart ? String(localized: "Начало выделения") : String(localized: "Конец выделения")
     }
 
     @available(*, unavailable)
@@ -215,19 +215,19 @@ extension ReaderPageController: UIGestureRecognizerDelegate, @preconcurrency UIE
 
     private func selectionMenu() -> UIMenu {
         let color = model.lastHighlightColor
-        let quote = UIAction(title: "Цитата", image: color.swatchImage) { [weak self] _ in
+        let quote = UIAction(title: String(localized: "Цитата"), image: color.swatchImage) { [weak self] _ in
             self?.saveSelection(color: color)
         }
-        let note = UIAction(title: "Заметка", image: UIImage(systemName: "square.and.pencil")) { [weak self] _ in
+        let note = UIAction(title: String(localized: "Заметка"), image: UIImage(systemName: "square.and.pencil")) { [weak self] _ in
             guard let self, let highlight = self.saveSelection(color: color) else { return }
             self.askNote(for: highlight)
         }
-        let copy = UIAction(title: "Копировать", image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in
+        let copy = UIAction(title: String(localized: "Копировать"), image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in
             guard let self, let text = self.selectedText else { return }
             UIPasteboard.general.string = text
             self.clearSelection()
         }
-        let card = UIAction(title: "Карточкой", image: UIImage(systemName: "photo.on.rectangle")) { [weak self] _ in
+        let card = UIAction(title: String(localized: "Карточкой"), image: UIImage(systemName: "photo.on.rectangle")) { [weak self] _ in
             guard let self, let text = self.selectedText else { return }
             self.clearSelection()
             self.showQuoteCard(text)
@@ -244,23 +244,23 @@ extension ReaderPageController: UIGestureRecognizerDelegate, @preconcurrency UIE
         var actions: [UIMenuElement] = []
         let words = text.split(whereSeparator: { $0.isWhitespace }).count
         if words <= 4 {
-            actions.append(UIAction(title: "Словарь", image: UIImage(systemName: "character.book.closed")) { [weak self] _ in
+            actions.append(UIAction(title: String(localized: "Словарь"), image: UIImage(systemName: "character.book.closed")) { [weak self] _ in
                 self?.showDictionary(for: text)
             })
         }
         if onTranslate != nil {
-            actions.append(UIAction(title: "Перевести", image: UIImage(systemName: "translate")) { [weak self] _ in
+            actions.append(UIAction(title: String(localized: "Перевести"), image: UIImage(systemName: "translate")) { [weak self] _ in
                 self?.menuHighlight = nil
                 self?.onTranslate?(text)
             })
         }
         if words <= 3 {
-            actions.append(UIAction(title: "Кто это?", image: UIImage(systemName: "person.text.rectangle")) { [weak self] _ in
+            actions.append(UIAction(title: String(localized: "Кто это?"), image: UIImage(systemName: "person.text.rectangle")) { [weak self] _ in
                 self?.showMentions(of: text)
             })
         }
         if words <= 6 {
-            actions.append(UIAction(title: "Найти в книге", image: UIImage(systemName: "magnifyingglass")) { [weak self] _ in
+            actions.append(UIAction(title: String(localized: "Найти в книге"), image: UIImage(systemName: "magnifyingglass")) { [weak self] _ in
                 guard let self else { return }
                 self.clearSelection()
                 self.menuHighlight = nil
@@ -352,21 +352,21 @@ extension ReaderPageController: UIGestureRecognizerDelegate, @preconcurrency UIE
             }
         }
         let note = UIAction(
-            title: highlight.note == nil ? "Заметка" : "Изменить заметку",
+            title: highlight.note == nil ? String(localized: "Заметка") : String(localized: "Изменить заметку"),
             image: UIImage(systemName: "square.and.pencil")
         ) { [weak self] _ in
             self?.askNote(for: highlight)
         }
-        let copy = UIAction(title: "Копировать", image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in
+        let copy = UIAction(title: String(localized: "Копировать"), image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in
             UIPasteboard.general.string = highlight.text
             self?.menuHighlight = nil
         }
-        let delete = UIAction(title: "Удалить", image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in
+        let delete = UIAction(title: String(localized: "Удалить"), image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in
             self?.model.deleteHighlight(highlight.id)
             self?.menuHighlight = nil
             self?.refresh()
         }
-        let card = UIAction(title: "Карточкой", image: UIImage(systemName: "photo.on.rectangle")) { [weak self] _ in
+        let card = UIAction(title: String(localized: "Карточкой"), image: UIImage(systemName: "photo.on.rectangle")) { [weak self] _ in
             self?.menuHighlight = nil
             self?.showQuoteCard(highlight.text)
         }
@@ -387,14 +387,14 @@ extension ReaderPageController: UIGestureRecognizerDelegate, @preconcurrency UIE
 
     private func askNote(for highlight: Highlight) {
         let current = model.annotations.highlights.first { $0.id == highlight.id }?.note
-        let alert = UIAlertController(title: "Заметка к цитате", message: String(highlight.text.prefix(140)), preferredStyle: .alert)
+        let alert = UIAlertController(title: String(localized: "Заметка к цитате"), message: String(highlight.text.prefix(140)), preferredStyle: .alert)
         alert.addTextField { field in
             field.text = current
-            field.placeholder = "Что пришло в голову"
+            field.placeholder = String(localized: "Что пришло в голову")
             field.autocapitalizationType = .sentences
         }
-        alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
-        alert.addAction(UIAlertAction(title: "Сохранить", style: .default) { [weak self, weak alert] _ in
+        alert.addAction(UIAlertAction(title: String(localized: "Отмена"), style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Сохранить"), style: .default) { [weak self, weak alert] _ in
             self?.model.setNote(alert?.textFields?.first?.text, for: highlight.id)
             self?.menuHighlight = nil
             self?.refresh()

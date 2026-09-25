@@ -122,7 +122,7 @@ public struct FicbookBrowser: View {
                     }
                 }
                 .safeAreaInset(edge: .bottom) { bottomBar }
-                .navigationTitle(browser.title.isEmpty ? "Книга фанфиков" : browser.title)
+                .navigationTitle(browser.title.isEmpty ? String(localized: "Книга фанфиков") : browser.title)
                 .inlineNavigationTitle()
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
@@ -141,7 +141,7 @@ public struct FicbookBrowser: View {
                     }
                 }
                 .confirmationDialog(
-                    "Забрать \(browser.worksOnPage.count) работ в MBook?",
+                    String(localized: "Забрать \(browser.worksOnPage.count) работ в MBook?"),
                     isPresented: $confirmsAll, titleVisibility: .visible
                 ) {
                     Button("Забрать все") { importer.enqueue(browser.worksOnPage) }
@@ -193,7 +193,7 @@ public struct FicbookBrowser: View {
                     Text("\(importer.done) из \(importer.total)").font(.caption.monospacedDigit())
                     Button("Стоп") { importer.cancel() }.buttonStyle(.borderless).font(.caption)
                 } else {
-                    Text("Добавлено: \(importer.added.count)" + (importer.skipped > 0 ? ", уже были: \(importer.skipped)" : ""))
+                    Text("Добавлено: \(importer.added.count)" + (importer.skipped > 0 ? String(localized: ", уже были: \(importer.skipped)") : ""))
                         .font(.caption)
                 }
             }

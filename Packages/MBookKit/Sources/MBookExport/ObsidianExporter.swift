@@ -38,7 +38,7 @@ public enum ObsidianExporter {
                 }
                 if let note = highlight.note?.trimmingCharacters(in: .whitespacesAndNewlines), !note.isEmpty {
                     lines.append(">")
-                    lines.append("> **Заметка:** \(note)")
+                    lines.append(String(localized: "> **Заметка:** \(note)"))
                 }
                 lines.append("^mbook-\(highlight.id.uuidString.prefix(8).lowercased())")
             }
@@ -47,7 +47,7 @@ public enum ObsidianExporter {
         let bookmarks = document.annotations.sortedBookmarks
         if !bookmarks.isEmpty {
             lines.append("")
-            lines.append("## Закладки")
+            lines.append(String(localized: "## Закладки"))
             lines.append("")
             for bookmark in bookmarks {
                 var line = "- **\(document.chapterTitle(bookmark.spineIndex))** — \(bookmark.preview)"
@@ -65,7 +65,7 @@ public enum ObsidianExporter {
         let cleaned = record.title.components(separatedBy: forbidden).joined(separator: " ")
             .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        return String((cleaned.isEmpty ? "Книга" : cleaned).prefix(120)) + ".md"
+        return String((cleaned.isEmpty ? String(localized: "Книга") : cleaned).prefix(120)) + ".md"
     }
 
     /// Записать в папку хранилища. Файл перезаписывается целиком: правки внутри

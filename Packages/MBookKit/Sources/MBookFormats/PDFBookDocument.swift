@@ -18,14 +18,14 @@ public final class PDFBookDocument: BookDocument, @unchecked Sendable {
     public let data: Data
 
     public init(data: Data, name: String?) throws {
-        guard let document = PDFDocument(data: data) else { throw BookError.corrupted("PDF не открывается") }
+        guard let document = PDFDocument(data: data) else { throw BookError.corrupted(String(localized: "PDF не открывается")) }
         if document.isEncrypted, document.isLocked { throw BookError.drmProtected }
         self.data = data
         let attributes = document.documentAttributes ?? [:]
         let title = (attributes[PDFDocumentAttribute.titleAttribute] as? String)?.trimmingCharacters(in: .whitespaces)
         let author = (attributes[PDFDocumentAttribute.authorAttribute] as? String)?.trimmingCharacters(in: .whitespaces)
         metadata = BookMetadata(
-            title: title?.isEmpty == false ? title! : (name.map { ($0 as NSString).deletingPathExtension } ?? "Без названия"),
+            title: title?.isEmpty == false ? title! : (name.map { ($0 as NSString).deletingPathExtension } ?? String(localized: "Без названия")),
             authors: author?.isEmpty == false ? [author!] : []
         )
         let pages = max(document.pageCount, 1)
@@ -35,7 +35,7 @@ public final class PDFBookDocument: BookDocument, @unchecked Sendable {
             return (0..<node.numberOfChildren).compactMap { index in
                 guard let child = node.child(at: index) else { return nil }
                 let page = child.destination?.page.map { document.index(for: $0) } ?? 0
-                return TOCEntry(title: child.label ?? "Страница \(page + 1)", spineIndex: page, level: level,
+                return TOCEntry(title: child.label ?? String(localized: "Страница \(page + 1)"), spineIndex: page, level: level,
                                 children: outline(child, level: level + 1))
             }
         }

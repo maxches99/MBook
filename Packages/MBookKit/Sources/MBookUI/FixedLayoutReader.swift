@@ -75,7 +75,7 @@ public struct FixedLayoutReaderScene: View {
                     .frame(width: 34, height: 34)
                     .background(.thinMaterial, in: Circle())
             }
-            .accessibilityLabel(onClose == nil ? "Библиотека" : "Закрыть окно")
+            .accessibilityLabel(onClose == nil ? String(localized: "Библиотека") : String(localized: "Закрыть окно"))
             Spacer()
             // Шапка лежит поверх страницы-макета: подложка, чтобы название читалось
             // на любой странице — светлой или тёмной.

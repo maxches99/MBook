@@ -45,7 +45,7 @@ struct FeedView: View {
         // Поле поиска всегда на месте: если его добавлять только когда фид
         // загрузился, SwiftUI пересоздаёт экран — пропадало поле и терялись тапы.
         .searchable(text: $query, placement: .alwaysVisible,
-                    prompt: feed == nil || feed?.search != nil ? "Поиск в каталоге" : "Поиска в этом каталоге нет")
+                    prompt: feed == nil || feed?.search != nil ? String(localized: "Поиск в каталоге") : String(localized: "Поиска в этом каталоге нет"))
         .onSubmit(of: .search, search)
         .alert("Поиск", isPresented: Binding(get: { searchError != nil }, set: { if !$0 { searchError = nil } })) {
             Button("Понятно", role: .cancel) {}
@@ -75,8 +75,8 @@ struct FeedView: View {
                     } label: {
                         Image(systemName: subscription == nil ? "bell" : "bell.fill")
                     }
-                    .accessibilityLabel(subscription == nil ? "Следить за новыми книгами" : "Не следить")
-                    .help(subscription == nil ? "Следить за новыми книгами в разделе" : "Не следить за разделом")
+                    .accessibilityLabel(subscription == nil ? String(localized: "Следить за новыми книгами") : String(localized: "Не следить"))
+                    .help(subscription == nil ? String(localized: "Следить за новыми книгами в разделе") : String(localized: "Не следить за разделом"))
                 }
             }
         }
@@ -192,13 +192,13 @@ struct FeedView: View {
         let text = query.trimmingCharacters(in: .whitespaces)
         guard !text.isEmpty else { return }
         guard let search = feed?.search else {
-            searchError = "Этот каталог не поддерживает поиск."
+            searchError = String(localized: "Этот каталог не поддерживает поиск.")
             return
         }
         Task {
             do {
                 guard let url = try await client.searchURL(for: search, query: text, feedURL: route.url) else {
-                    searchError = "Каталог не сообщил, как у него искать."
+                    searchError = String(localized: "Каталог не сообщил, как у него искать.")
                     return
                 }
                 searchRoute = FeedRoute(session: route.session, url: url, title: "«\(text)»")

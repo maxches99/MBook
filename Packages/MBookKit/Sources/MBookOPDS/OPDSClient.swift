@@ -10,15 +10,15 @@ public enum OPDSError: Error, LocalizedError, Sendable, Equatable {
     public var errorDescription: String? {
         switch self {
         case .unauthorized:
-            "Каталог просит логин и пароль — или сохранённые не подходят. Укажите их в списке каталогов: свайп влево по каталогу → «Изменить»."
+            String(localized: "Каталог просит логин и пароль — или сохранённые не подходят. Укажите их в списке каталогов: свайп влево по каталогу → «Изменить».")
         case .http(let code):
-            "Сервер ответил ошибкой \(code)."
+            String(localized: "Сервер ответил ошибкой \(code).")
         case .insecureRedirect:
-            "Сервер перенаправил с защищённого адреса на незащищённый — запрос остановлен."
+            String(localized: "Сервер перенаправил с защищённого адреса на незащищённый — запрос остановлен.")
         case .notABook(let preview):
-            "Вместо книги пришла страница — возможно, нужен вход на сайте.\n\(preview)"
+            String(localized: "Вместо книги пришла страница — возможно, нужен вход на сайте.\n\(preview)")
         case .unsupportedFormat:
-            "Файл не похож ни на EPUB, ни на FB2."
+            String(localized: "Файл не похож ни на EPUB, ни на FB2.")
         }
     }
 }

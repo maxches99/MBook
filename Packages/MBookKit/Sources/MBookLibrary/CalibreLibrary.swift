@@ -24,8 +24,8 @@ public struct CalibreLibrary: Sendable {
 
         public var errorDescription: String? {
             switch self {
-            case .noDatabase: "В этой папке нет metadata.db — выберите корневую папку библиотеки Calibre."
-            case .sqlite(let message): "Не читается база Calibre: \(message)"
+            case .noDatabase: String(localized: "В этой папке нет metadata.db — выберите корневую папку библиотеки Calibre.")
+            case .sqlite(let message): String(localized: "Не читается база Calibre: \(message)")
             }
         }
     }

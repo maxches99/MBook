@@ -14,7 +14,7 @@ public struct NotesDocument: Sendable {
         self.chapterTitles = chapterTitles
     }
 
-    public func chapterTitle(_ index: Int) -> String { chapterTitles[index] ?? "Глава \(index + 1)" }
+    public func chapterTitle(_ index: Int) -> String { chapterTitles[index] ?? String(localized: "Глава \(index + 1)") }
 
     public var isEmpty: Bool { annotations.highlights.isEmpty && annotations.bookmarks.isEmpty }
 

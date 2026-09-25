@@ -46,7 +46,7 @@ public struct BookEndView: View {
                     onFinish(rating, review)
                     onClose()
                 } label: {
-                    Label(record.finishedAt == nil ? "Отметить прочитанной" : "Сохранить", systemImage: "checkmark.circle")
+                    Label(record.finishedAt == nil ? String(localized: "Отметить прочитанной") : String(localized: "Сохранить"), systemImage: "checkmark.circle")
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)

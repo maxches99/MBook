@@ -230,7 +230,7 @@ extension BackgroundDownloader: URLSessionDownloadDelegate {
         case .failure(let problem)?:
             emit(.failed(job, problem.localizedDescription, resumeData: nil))
         case nil:
-            emit(.failed(job, "Загрузка оборвалась.", resumeData: nil))
+            emit(.failed(job, String(localized: "Загрузка оборвалась."), resumeData: nil))
         }
     }
 

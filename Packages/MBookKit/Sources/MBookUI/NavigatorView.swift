@@ -13,10 +13,10 @@ struct NavigatorView: View {
         var id: String { rawValue }
         var title: String {
             switch self {
-            case .contents: "Оглавление"
-            case .bookmarks: "Закладки"
-            case .quotes: "Цитаты"
-            case .names: "Имена"
+            case .contents: String(localized: "Оглавление")
+            case .bookmarks: String(localized: "Закладки")
+            case .quotes: String(localized: "Цитаты")
+            case .names: String(localized: "Имена")
             }
         }
     }
@@ -76,7 +76,7 @@ struct NavigatorView: View {
                         ShareLink(
                             item: model.exportMarkdown(),
                             subject: Text(model.title),
-                            preview: SharePreview("Цитаты и закладки — \(model.title)")
+                            preview: SharePreview(String(localized: "Цитаты и закладки — \(model.title)"))
                         ) {
                             Image(systemName: "square.and.arrow.up")
                         }
@@ -136,7 +136,7 @@ struct NavigatorView: View {
                         Task { await model.go(to: entry) }
                     } label: {
                         HStack {
-                            Text(entry.title.isEmpty ? "Без названия" : entry.title)
+                            Text(entry.title.isEmpty ? String(localized: "Без названия") : entry.title)
                                 .padding(.leading, CGFloat(entry.level) * 14)
                                 .foregroundStyle(entry.spineIndex == model.position.spineIndex ? Color.accentColor : .primary)
                             Spacer()
@@ -167,7 +167,7 @@ struct NavigatorView: View {
         let items = model.annotations.sortedBookmarks
         if items.isEmpty {
             ContentUnavailableView(
-                "Закладок нет",
+                String(localized: "Закладок нет"),
                 systemImage: "bookmark",
                 description: Text("Кнопка с закладкой в верхней панели отмечает текущую страницу.")
             )
@@ -204,7 +204,7 @@ struct NavigatorView: View {
                             Label("Удалить", systemImage: "trash")
                         }
                         Button {
-                            editingNote = EditingNote(id: bookmark.id, title: "Заметка к закладке", text: bookmark.note ?? "")
+                            editingNote = EditingNote(id: bookmark.id, title: String(localized: "Заметка к закладке"), text: bookmark.note ?? "")
                         } label: {
                             Label("Заметка", systemImage: "square.and.pencil")
                         }
@@ -222,7 +222,7 @@ struct NavigatorView: View {
         let items = model.annotations.sortedHighlights
         if items.isEmpty {
             ContentUnavailableView(
-                "Цитат нет",
+                String(localized: "Цитат нет"),
                 systemImage: "highlighter",
                 description: Text("Нажмите на слово и подержите, растяните выделение и выберите «Цитата».")
             )
@@ -269,7 +269,7 @@ struct NavigatorView: View {
                 Label("Удалить", systemImage: "trash")
             }
             Button {
-                editingNote = EditingNote(id: highlight.id, title: "Заметка к цитате", text: highlight.note ?? "")
+                editingNote = EditingNote(id: highlight.id, title: String(localized: "Заметка к цитате"), text: highlight.note ?? "")
             } label: {
                 Label("Заметка", systemImage: "square.and.pencil")
             }

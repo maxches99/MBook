@@ -158,10 +158,10 @@ public enum BookError: Error, Sendable, LocalizedError {
 
     public var errorDescription: String? {
         switch self {
-        case .unsupportedFormat(let detail): "Формат не поддерживается: \(detail)"
-        case .corrupted(let detail): "Файл повреждён: \(detail)"
-        case .drmProtected: "Книга защищена DRM"
-        case .resourceMissing(let name): "Ресурс не найден: \(name)"
+        case .unsupportedFormat(let detail): String(localized: "Формат не поддерживается: \(detail)")
+        case .corrupted(let detail): String(localized: "Файл повреждён: \(detail)")
+        case .drmProtected: String(localized: "Книга защищена DRM")
+        case .resourceMissing(let name): String(localized: "Ресурс не найден: \(name)")
         }
     }
 }

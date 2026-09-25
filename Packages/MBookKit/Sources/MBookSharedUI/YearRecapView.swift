@@ -56,7 +56,7 @@ public struct YearRecapView: View {
     private func content(_ recap: YearRecap) -> some View {
         RecapSummaryCard(recap: recap)
 
-        tile("Время") {
+        tile(String(localized: "Время")) {
             Text(ReadingStats.duration(recap.totalSeconds)).font(.title2.weight(.semibold))
             if let month = recap.bestMonth {
                 Text("Больше всего — в \(Self.monthName(month, prepositional: true))").foregroundStyle(.secondary)
@@ -65,12 +65,12 @@ public struct YearRecapView: View {
                 BarMark(x: .value("Месяц", Self.monthName(month, prepositional: false)), y: .value("Минуты", seconds / 60))
                     .foregroundStyle(month == recap.bestMonth ? Color.orange : Color.accentColor.opacity(0.6))
             }
-            .chartYAxisLabel("мин")
+            .chartYAxisLabel(String(localized: "мин"))
             .frame(height: 150)
         }
 
         HStack(spacing: 12) {
-            tile("Самый длинный день") {
+            tile(String(localized: "Самый длинный день")) {
                 if let day = recap.longestDay {
                     Text(ReadingStats.duration(day.seconds)).font(.title3.weight(.semibold))
                     Text(day.date.formatted(.dateTime.day().month(.wide))).foregroundStyle(.secondary)
@@ -78,21 +78,21 @@ public struct YearRecapView: View {
                     Text("—")
                 }
             }
-            tile("Серия") {
+            tile(String(localized: "Серия")) {
                 Text("\(recap.longestStreak) дн.").font(.title3.weight(.semibold))
                 Text("подряд с книгой").foregroundStyle(.secondary)
             }
         }
 
         if let top = recap.topBook {
-            tile("Дольше всего читали") {
+            tile(String(localized: "Дольше всего читали")) {
                 Text(top.book.title).font(.headline)
                 Text("\(top.book.authorLine) · \(ReadingStats.duration(top.seconds))").foregroundStyle(.secondary)
             }
         }
 
         if !recap.finished.isEmpty {
-            tile("Дочитано: \(recap.finished.count)") {
+            tile(String(localized: "Дочитано: \(recap.finished.count)")) {
                 ForEach(recap.finished) { item in
                     HStack {
                         Text(item.book.title).lineLimit(1)
@@ -107,7 +107,7 @@ public struct YearRecapView: View {
         }
 
         if !recap.topAuthors.isEmpty {
-            tile("Авторы года") {
+            tile(String(localized: "Авторы года")) {
                 ForEach(recap.topAuthors, id: \.name) { author in
                     LabeledContent(author.name, value: "\(author.books)")
                 }
@@ -115,7 +115,7 @@ public struct YearRecapView: View {
         }
 
         if !recap.quotes.isEmpty {
-            tile("Цитаты года") {
+            tile(String(localized: "Цитаты года")) {
                 ForEach(Array(recap.quotes.enumerated()), id: \.offset) { _, quote in
                     VStack(alignment: .leading, spacing: 2) {
                         Text("«\(quote.text)»").font(.system(.callout, design: .serif))
@@ -138,6 +138,13 @@ public struct YearRecapView: View {
     }
 
     static func monthName(_ index: Int, prepositional: Bool) -> String {
+        // Предложный падеж («в марте») есть только в русском — для остальных
+        // языков хватает системных названий месяцев.
+        guard Locale.preferredLanguages.first?.hasPrefix("ru") ?? true else {
+            let formatter = DateFormatter()
+            formatter.locale = .current
+            return prepositional ? formatter.monthSymbols[index] : formatter.shortMonthSymbols[index]
+        }
         let nominative = ["янв", "фев", "мар", "апр", "май", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"]
         let inMonth = ["январе", "феврале", "марте", "апреле", "мае", "июне", "июле", "августе", "сентябре", "октябре", "ноябре", "декабре"]
         return prepositional ? inMonth[index] : nominative[index]
@@ -164,7 +171,7 @@ public struct YearRecapView: View {
         let renderer = ImageRenderer(content: RecapSummaryCard(recap: recap).frame(width: 360).padding(20).background(Color.white))
         renderer.scale = 3
         guard let image = renderer.cgImage else { return nil }
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Итоги \(recap.year).png")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(String(localized: "Итоги \(recap.year).png"))
         guard let destination = CGImageDestinationCreateWithURL(url as CFURL, "public.png" as CFString, 1, nil) else { return nil }
         CGImageDestinationAddImage(destination, image, nil)
         return CGImageDestinationFinalize(destination) ? url : nil

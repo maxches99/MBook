@@ -1,7 +1,7 @@
 SIMULATOR ?= iPhone 17
 SCHEME ?= MBook
 
-.PHONY: project build test run mac mac-run lint clean
+.PHONY: project build test run mac mac-run lint strings clean
 
 project:
 	xcodegen generate
@@ -25,6 +25,9 @@ mac: project
 
 mac-run: mac
 	open build/DerivedData/Build/Products/Debug/MBook.app
+
+strings: project
+	./scripts/strings.sh
 
 lint:
 	swift format lint --recursive --strict Packages/MBookKit/Sources App || true

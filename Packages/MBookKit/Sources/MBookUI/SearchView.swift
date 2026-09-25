@@ -74,7 +74,7 @@ struct SearchView: View {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.count < 2 {
             ContentUnavailableView(
-                "Поиск по тексту книги",
+                String(localized: "Поиск по тексту книги"),
                 systemImage: "text.magnifyingglass",
                 description: Text("Регистр и «ё» не важны. Нужно хотя бы две буквы.")
             )
@@ -109,9 +109,9 @@ struct SearchView: View {
 
     private var summary: String {
         let count = model.searchHits.count
-        if model.searchIsTruncated { return "Показаны первые \(count) — уточните запрос" }
-        let suffix = model.isSearching ? " — ищу дальше…" : ""
-        return "Найдено: \(count)\(suffix)"
+        if model.searchIsTruncated { return String(localized: "Показаны первые \(count) — уточните запрос") }
+        let suffix = model.isSearching ? String(localized: " — ищу дальше…") : ""
+        return String(localized: "Найдено: \(count)\(suffix)")
     }
 
     private var groups: [(spineIndex: Int, hits: [SearchHit])] {

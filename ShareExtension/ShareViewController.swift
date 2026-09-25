@@ -23,7 +23,7 @@ final class ShareViewController: UIViewController {
 
     private func collect() async {
         guard SharedInbox.directory != nil else {
-            status.state = .failed("Расширению недоступна общая папка с приложением (App Group). Нужна сборка с подписью.")
+            status.state = .failed(String(localized: "Расширению недоступна общая папка с приложением (App Group). Нужна сборка с подписью."))
             return
         }
         let providers = (extensionContext?.inputItems as? [NSExtensionItem] ?? []).flatMap { $0.attachments ?? [] }
@@ -40,7 +40,7 @@ final class ShareViewController: UIViewController {
                 return
             }
         }
-        status.state = added > 0 ? .added(added) : .failed("Здесь нет ни ссылки, ни файла книги.")
+        status.state = added > 0 ? .added(added) : .failed(String(localized: "Здесь нет ни ссылки, ни файла книги."))
         if added > 0 {
             try? await Task.sleep(for: .seconds(1.4))
             finish()
@@ -110,7 +110,7 @@ struct ShareCard: View {
                 Text("Добавляю в MBook…")
             case .added(let count):
                 Image(systemName: "checkmark.circle.fill").font(.system(size: 40)).foregroundStyle(.green)
-                Text(count == 1 ? "Добавлено в MBook" : "Добавлено в MBook: \(count)").font(.headline)
+                Text(count == 1 ? String(localized: "Добавлено в MBook") : String(localized: "Добавлено в MBook: \(count)")).font(.headline)
                 Text("Книга появится на полке, когда вы откроете приложение.")
                     .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
             case .failed(let message):

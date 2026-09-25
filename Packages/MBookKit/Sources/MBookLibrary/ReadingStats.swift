@@ -181,9 +181,9 @@ public enum ReadingStats {
     /// «12 мин», «1 ч 5 мин», «меньше минуты».
     public static func duration(_ seconds: Double) -> String {
         let minutes = Int((seconds / 60).rounded())
-        if minutes < 1 { return "меньше минуты" }
-        if minutes < 60 { return "\(minutes) мин" }
+        if minutes < 1 { return String(localized: "меньше минуты") }
+        if minutes < 60 { return String(localized: "\(minutes) мин") }
         let hours = minutes / 60, rest = minutes % 60
-        return rest == 0 ? "\(hours) ч" : "\(hours) ч \(rest) мин"
+        return rest == 0 ? String(localized: "\(hours) ч") : String(localized: "\(hours) ч \(rest) мин")
     }
 }

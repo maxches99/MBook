@@ -11,8 +11,8 @@ public struct NotionExporter: Sendable {
 
         public var errorDescription: String? {
             switch self {
-            case .badParent: "Не видно id страницы Notion — вставьте ссылку на страницу целиком."
-            case .api(let code, let message): "Notion ответил \(code): \(message)"
+            case .badParent: String(localized: "Не видно id страницы Notion — вставьте ссылку на страницу целиком.")
+            case .api(let code, let message): String(localized: "Notion ответил \(code): \(message)")
             }
         }
     }
@@ -54,7 +54,7 @@ public struct NotionExporter: Sendable {
         let blocks = Self.blocks(document)
         let first = Array(blocks.prefix(Self.batch))
         let page = try await request("pages", method: "POST", body: Self.pageBody(document, parentID: parentID, children: first))
-        guard let id = page["id"] as? String else { throw NotionError.api(0, "нет id страницы в ответе") }
+        guard let id = page["id"] as? String else { throw NotionError.api(0, String(localized: "нет id страницы в ответе")) }
         var rest = blocks.dropFirst(Self.batch)
         while !rest.isEmpty {
             let chunk = Array(rest.prefix(Self.batch))
@@ -88,13 +88,13 @@ public struct NotionExporter: Sendable {
                 blocks.append(block("quote", text(highlight.text.replacingOccurrences(of: "\u{2028}", with: "\n")),
                                     color: color(highlight.color)))
                 if let note = highlight.note?.trimmingCharacters(in: .whitespacesAndNewlines), !note.isEmpty {
-                    blocks.append(block("paragraph", text("Заметка: " + note, italic: true)))
+                    blocks.append(block("paragraph", text(String(localized: "Заметка: ") + note, italic: true)))
                 }
             }
         }
         let bookmarks = document.annotations.sortedBookmarks
         if !bookmarks.isEmpty {
-            blocks.append(block("heading_2", text("Закладки")))
+            blocks.append(block("heading_2", text(String(localized: "Закладки"))))
             for bookmark in bookmarks {
                 var line = "\(document.chapterTitle(bookmark.spineIndex)) — \(bookmark.preview)"
                 if let note = bookmark.note, !note.isEmpty { line += " (\(note))" }

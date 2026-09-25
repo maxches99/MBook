@@ -32,7 +32,7 @@ public actor SyncEngine {
         var report = Report()
         if syncFiles {
             do { report.updated += try await exchangeFiles() } catch {
-                report.failures.append("Файлы книг: \(error.localizedDescription)")
+                report.failures.append(String(localized: "Файлы книг: \(error.localizedDescription)"))
             }
         }
         for record in await store.books() {
@@ -46,7 +46,7 @@ public actor SyncEngine {
         do {
             if try await syncCollections() { report.updated += 1 }
         } catch {
-            report.failures.append("Коллекции: \(error.localizedDescription)")
+            report.failures.append(String(localized: "Коллекции: \(error.localizedDescription)"))
         }
         return report
     }

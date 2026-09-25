@@ -16,8 +16,8 @@ public struct ExportSettingsSection: View {
         Section {
             LabeledContent("Хранилище Obsidian") {
                 HStack {
-                    Text(export.obsidianFolderName ?? "Не выбрано").foregroundStyle(.secondary)
-                    Button(export.obsidianFolderName == nil ? "Выбрать…" : "Сменить…") { isPicking = true }
+                    Text(export.obsidianFolderName ?? String(localized: "Не выбрано")).foregroundStyle(.secondary)
+                    Button(export.obsidianFolderName == nil ? String(localized: "Выбрать…") : String(localized: "Сменить…")) { isPicking = true }
                 }
             }
             Toggle("Сохранять при закрытии книги", isOn: $export.obsidianAuto)
@@ -32,7 +32,7 @@ public struct ExportSettingsSection: View {
         }
 
         Section {
-            SecureField(export.hasNotionToken ? "Токен сохранён — вставьте новый, чтобы заменить" : "Токен интеграции (secret_…)", text: $token)
+            SecureField(export.hasNotionToken ? String(localized: "Токен сохранён — вставьте новый, чтобы заменить") : String(localized: "Токен интеграции (secret_…)"), text: $token)
                 .onSubmit { saveToken() }
             if !token.isEmpty { Button("Сохранить токен", action: saveToken) }
             if export.hasNotionToken, token.isEmpty {

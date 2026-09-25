@@ -127,12 +127,12 @@ public final class FicbookImporter {
                     skipped += 1
                 }
             case .choices:
-                failures.append(Failure(work: work, message: "не нашлось файла на странице скачивания"))
+                failures.append(Failure(work: work, message: String(localized: "не нашлось файла на странице скачивания")))
             }
         } catch LinkImporter.LinkError.notABook {
             // Страница скачивания без ссылок на файлы — так она выглядит без входа.
             needsLogin = true
-            failures.append(Failure(work: work, message: "нужно войти в аккаунт фикбука"))
+            failures.append(Failure(work: work, message: String(localized: "нужно войти в аккаунт фикбука")))
             cancel()
         } catch {
             failures.append(Failure(work: work, message: error.localizedDescription))

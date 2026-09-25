@@ -266,7 +266,7 @@ public final class ReaderPageController: UIViewController {
         let marked = model.isCurrentPageBookmarked
         page.accessibilityCustomActions = (page.accessibilityCustomActions ?? [])
             .filter { !$0.name.contains("закладк") }
-            + [UIAccessibilityCustomAction(name: marked ? "Убрать закладку" : "Добавить закладку") { [weak self] _ in
+            + [UIAccessibilityCustomAction(name: marked ? String(localized: "Убрать закладку") : String(localized: "Добавить закладку")) { [weak self] _ in
                 self?.model.toggleBookmark()
                 self?.refresh()
                 return true
@@ -494,7 +494,7 @@ public final class ReaderPageController: UIViewController {
     /// длинная упирается в 45% экрана и прокручивается.
     private func footnoteSize(for text: AttributedString?, settings: ReaderSettings) -> CGSize {
         let width = min(view.bounds.width - 32, 380)
-        let plain = text.map { String($0.characters) } ?? "Текст сноски в книге не найден."
+        let plain = text.map { String($0.characters) } ?? String(localized: "Текст сноски в книге не найден.")
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineSpacing = 3
         let bounds = (plain as NSString).boundingRect(
@@ -512,7 +512,7 @@ public final class ReaderPageController: UIViewController {
     /// через действия ротора: «Сноска 1», «Сноска 2».
     private func updateFootnoteActions() {
         page.accessibilityCustomActions = page.footnotes().map { hit in
-            UIAccessibilityCustomAction(name: hit.mark.label.isEmpty ? "Сноска" : "Сноска \(hit.mark.label)") { [weak self] _ in
+            UIAccessibilityCustomAction(name: hit.mark.label.isEmpty ? String(localized: "Сноска") : String(localized: "Сноска \(hit.mark.label)")) { [weak self] _ in
                 self?.showFootnote(hit)
                 return true
             }
@@ -541,12 +541,12 @@ public final class ReaderPageController: UIViewController {
     private func confirmExternal(_ url: URL) {
         guard presentedViewController == nil else { return }
         let alert = UIAlertController(
-            title: "Открыть ссылку в браузере?",
+            title: String(localized: "Открыть ссылку в браузере?"),
             message: url.absoluteString,
             preferredStyle: .alert
         )
-        alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
-        alert.addAction(UIAlertAction(title: "Открыть", style: .default) { _ in
+        alert.addAction(UIAlertAction(title: String(localized: "Отмена"), style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Открыть"), style: .default) { _ in
             UIApplication.shared.open(url)
         })
         present(alert, animated: true)
@@ -563,11 +563,11 @@ public final class ReaderPageController: UIViewController {
             UIKeyCommand(input: " ", modifierFlags: [], action: #selector(keyForward)),
             UIKeyCommand(input: UIKeyCommand.inputLeftArrow, modifierFlags: [], action: #selector(keyBack)),
             UIKeyCommand(input: UIKeyCommand.inputUpArrow, modifierFlags: [], action: #selector(keyUp)),
-            UIKeyCommand(input: "f", modifierFlags: .command, action: #selector(keyFind), discoverabilityTitle: "Поиск"),
-            UIKeyCommand(input: "[", modifierFlags: .command, action: #selector(keyBackLink), discoverabilityTitle: "Назад"),
-            UIKeyCommand(input: "d", modifierFlags: .command, action: #selector(keyBookmark), discoverabilityTitle: "Закладка"),
-            UIKeyCommand(input: "t", modifierFlags: .command, action: #selector(keyContents), discoverabilityTitle: "Оглавление"),
-            UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(keyClose), discoverabilityTitle: "Закрыть книгу"),
+            UIKeyCommand(input: "f", modifierFlags: .command, action: #selector(keyFind), discoverabilityTitle: String(localized: "Поиск")),
+            UIKeyCommand(input: "[", modifierFlags: .command, action: #selector(keyBackLink), discoverabilityTitle: String(localized: "Назад")),
+            UIKeyCommand(input: "d", modifierFlags: .command, action: #selector(keyBookmark), discoverabilityTitle: String(localized: "Закладка")),
+            UIKeyCommand(input: "t", modifierFlags: .command, action: #selector(keyContents), discoverabilityTitle: String(localized: "Оглавление")),
+            UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(keyClose), discoverabilityTitle: String(localized: "Закрыть книгу")),
         ]
     }
 

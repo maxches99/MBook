@@ -53,7 +53,7 @@ public struct BookWindowScene: View {
 
     private func load(_ bookID: UUID?) async {
         guard let bookID, let record = await store.book(id: bookID) else {
-            failure = "Книги больше нет в библиотеке."
+            failure = String(localized: "Книги больше нет в библиотеке.")
             return
         }
         do {

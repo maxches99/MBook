@@ -90,11 +90,11 @@ public final class ExportController {
         do {
             switch target {
             case .obsidian:
-                guard let folder = resolveFolder() else { throw ExportError.notConfigured("папка Obsidian") }
+                guard let folder = resolveFolder() else { throw ExportError.notConfigured(String(localized: "папка Obsidian")) }
                 let accessed = folder.startAccessingSecurityScopedResource()
                 defer { if accessed { folder.stopAccessingSecurityScopedResource() } }
                 let url = try ObsidianExporter.write(document, to: folder)
-                lastMessage = "Сохранено в Obsidian: \(url.lastPathComponent)"
+                lastMessage = String(localized: "Сохранено в Obsidian: \(url.lastPathComponent)")
             case .notion:
                 guard let token = keychain.get(account: "token"), let parent = NotionExporter.pageID(from: notionParent) else {
                     throw ExportError.notConfigured("Notion")
@@ -103,7 +103,7 @@ public final class ExportController {
                 let key = document.record.id.uuidString
                 pages[key] = try await NotionExporter(token: token).export(document, parentID: parent, replacing: pages[key])
                 defaults.set(pages, forKey: Keys.notionPages)
-                lastMessage = "Страница в Notion обновлена."
+                lastMessage = String(localized: "Страница в Notion обновлена.")
             }
             remember(document, target)
         } catch {
@@ -137,7 +137,7 @@ public final class ExportController {
         case notConfigured(String)
         var errorDescription: String? {
             switch self {
-            case .notConfigured(let what): "Не настроено: \(what). Откройте «Настройки → Экспорт заметок»."
+            case .notConfigured(let what): String(localized: "Не настроено: \(what). Откройте «Настройки → Экспорт заметок».")
             }
         }
     }

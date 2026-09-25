@@ -498,7 +498,7 @@ public enum BookFormatDetector {
         default: break
         }
         if prefix.contains("<html") || prefix.contains("<!doctype html") { return .html }
-        throw BookError.unsupportedFormat(ext.isEmpty ? "неизвестный" : ext)
+        throw BookError.unsupportedFormat(ext.isEmpty ? String(localized: "неизвестный") : ext)
     }
 }
 
@@ -538,7 +538,7 @@ public enum BookOpener {
             return data
         }
         let name = archive.entries.keys.first { $0.lowercased().hasSuffix(".fb2") } ?? archive.entries.keys.first
-        guard let name else { throw BookError.corrupted("пустой архив FB2") }
+        guard let name else { throw BookError.corrupted(String(localized: "пустой архив FB2")) }
         return try archive.data(for: name)
     }
 }

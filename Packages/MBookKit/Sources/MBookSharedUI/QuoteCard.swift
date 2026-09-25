@@ -10,9 +10,9 @@ public struct QuoteCard: View {
 
         public var title: String {
             switch self {
-            case .paper: "Бумага"
-            case .sepia: "Сепия"
-            case .night: "Ночь"
+            case .paper: String(localized: "Бумага")
+            case .sepia: String(localized: "Сепия")
+            case .night: String(localized: "Ночь")
             }
         }
 
@@ -45,7 +45,7 @@ public struct QuoteCard: View {
         case square, story
 
         public var id: String { rawValue }
-        public var title: String { self == .square ? "Квадрат" : "Сторис" }
+        public var title: String { self == .square ? String(localized: "Квадрат") : String(localized: "Сторис") }
         /// Размер в точках; картинка рендерится втрое крупнее.
         public var size: CGSize { self == .square ? CGSize(width: 360, height: 360) : CGSize(width: 360, height: 640) }
     }
@@ -178,7 +178,7 @@ public struct QuoteCardSheet: View {
     /// изображение», и мессенджеры, и Finder.
     private func render() {
         guard let data = card.png() else { return }
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Цитата — \(title.prefix(40)).png")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(String(localized: "Цитата — \(title.prefix(40)).png"))
         try? data.write(to: url, options: .atomic)
         file = url
     }

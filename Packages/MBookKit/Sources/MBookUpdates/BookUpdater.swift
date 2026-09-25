@@ -14,11 +14,23 @@ public struct BookUpdate: Sendable, Hashable, Identifiable {
     public let addedChapters: Int
     public var id: UUID { bookID }
 
-    public var summary: String {
+    public var summary: String { summary(russian: Locale.preferredLanguages.first?.hasPrefix("ru") ?? true) }
+
+    /// Склонение в каталоге строк пришлось бы тащить и в тесты — два языка
+    /// проще написать прямо здесь.
+    func summary(russian: Bool) -> String {
+        if !russian {
+            switch addedChapters {
+            case 1: return "+1 chapter"
+            case let n where n > 1: return "+\(n) chapters"
+            case let n where n < 0: return "\(-n) fewer chapters"
+            default: return "text changed"
+            }
+        }
         switch addedChapters {
-        case let n where n > 0: "+\(n) \(Self.chapters(n))"
-        case let n where n < 0: "глав стало меньше на \(-n)"
-        default: "текст изменился"
+        case let n where n > 0: return "+\(n) \(Self.chapters(n))"
+        case let n where n < 0: return "глав стало меньше на \(-n)"
+        default: return "текст изменился"
         }
     }
 

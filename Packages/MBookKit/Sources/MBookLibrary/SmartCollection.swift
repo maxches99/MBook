@@ -8,9 +8,9 @@ public struct SmartCollection: Codable, Hashable, Identifiable, Sendable {
 
         public var title: String {
             switch self {
-            case .unread: "не начата"
-            case .reading: "читаю"
-            case .finished: "прочитана"
+            case .unread: String(localized: "не начата")
+            case .reading: String(localized: "читаю")
+            case .finished: String(localized: "прочитана")
             }
         }
     }
@@ -30,15 +30,15 @@ public struct SmartCollection: Codable, Hashable, Identifiable, Sendable {
 
         public var title: String {
             switch self {
-            case .status(let status): "Статус: \(status.title)"
-            case .notOpenedFor(let days): "Не открывал \(days) дн."
-            case .addedWithin(let days): "Добавлена за \(days) дн."
-            case .ratingAtLeast(let rating): "Оценка не ниже \(rating)"
-            case .fromLink(let host): host.map { "По ссылке с \($0)" } ?? "Добавлена по ссылке"
-            case .author(let name): "Автор: \(name)"
-            case .series(let name): "Серия: \(name)"
-            case .language(let code): "Язык: \(code)"
-            case .format(let format): "Формат: \(format.rawValue.uppercased())"
+            case .status(let status): String(localized: "Статус: \(status.title)")
+            case .notOpenedFor(let days): String(localized: "Не открывал \(days) дн.")
+            case .addedWithin(let days): String(localized: "Добавлена за \(days) дн.")
+            case .ratingAtLeast(let rating): String(localized: "Оценка не ниже \(rating)")
+            case .fromLink(let host): host.map { String(localized: "По ссылке с \($0)") } ?? String(localized: "Добавлена по ссылке")
+            case .author(let name): String(localized: "Автор: \(name)")
+            case .series(let name): String(localized: "Серия: \(name)")
+            case .language(let code): String(localized: "Язык: \(code)")
+            case .format(let format): String(localized: "Формат: \(format.rawValue.uppercased())")
             }
         }
 
@@ -84,9 +84,9 @@ public struct SmartCollection: Codable, Hashable, Identifiable, Sendable {
 
     /// С чего начать: самые частые подборки.
     public static let presets: [SmartCollection] = [
-        SmartCollection(name: "Забытые", rules: [.status(.reading), .notOpenedFor(days: 180)]),
-        SmartCollection(name: "Любимые", rules: [.ratingAtLeast(5)]),
-        SmartCollection(name: "Фанфики", rules: [.fromLink(host: "ficbook")]),
-        SmartCollection(name: "Новые за месяц", rules: [.addedWithin(days: 30), .status(.unread)]),
+        SmartCollection(name: String(localized: "Забытые"), rules: [.status(.reading), .notOpenedFor(days: 180)]),
+        SmartCollection(name: String(localized: "Любимые"), rules: [.ratingAtLeast(5)]),
+        SmartCollection(name: String(localized: "Фанфики"), rules: [.fromLink(host: "ficbook")]),
+        SmartCollection(name: String(localized: "Новые за месяц"), rules: [.addedWithin(days: 30), .status(.unread)]),
     ]
 }

@@ -23,7 +23,7 @@ public struct ZIPArchive: Sendable {
     public init(data: Data) throws {
         bytes = [UInt8](data)
         guard let eocd = Self.findEndOfCentralDirectory(in: bytes) else {
-            throw BookError.corrupted("не найден конец центрального каталога ZIP")
+            throw BookError.corrupted(String(localized: "не найден конец центрального каталога ZIP"))
         }
         var offset = Int(Self.readUInt32(bytes, eocd + 16))
         let count = Int(Self.readUInt16(bytes, eocd + 10))
@@ -55,7 +55,7 @@ public struct ZIPArchive: Sendable {
             offset = nameStart + nameLength + extraLength + commentLength
         }
 
-        guard !entries.isEmpty else { throw BookError.corrupted("ZIP не содержит файлов") }
+        guard !entries.isEmpty else { throw BookError.corrupted(String(localized: "ZIP не содержит файлов")) }
     }
 
     public func contains(_ name: String) -> Bool { entry(named: name) != nil }
@@ -79,13 +79,13 @@ public struct ZIPArchive: Sendable {
         guard let entry = entry(named: name) else { throw BookError.resourceMissing(name) }
         let header = entry.localHeaderOffset
         guard header + 30 <= bytes.count, Self.readUInt32(bytes, header) == 0x0403_4b50 else {
-            throw BookError.corrupted("битый локальный заголовок для \(name)")
+            throw BookError.corrupted(String(localized: "битый локальный заголовок для \(name)"))
         }
         let nameLength = Int(Self.readUInt16(bytes, header + 26))
         let extraLength = Int(Self.readUInt16(bytes, header + 28))
         let start = header + 30 + nameLength + extraLength
         let end = start + entry.compressedSize
-        guard end <= bytes.count else { throw BookError.corrupted("обрезанные данные \(name)") }
+        guard end <= bytes.count else { throw BookError.corrupted(String(localized: "обрезанные данные \(name)")) }
         let payload = Array(bytes[start..<end])
 
         switch entry.method {
@@ -95,7 +95,7 @@ public struct ZIPArchive: Sendable {
             guard entry.uncompressedSize > 0 else { return Data() }
             return try Self.inflate(payload, expectedSize: entry.uncompressedSize, name: name)
         default:
-            throw BookError.corrupted("метод сжатия \(entry.method) не поддерживается (\(name))")
+            throw BookError.corrupted(String(localized: "метод сжатия \(entry.method) не поддерживается (\(name))"))
         }
     }
 
@@ -110,7 +110,7 @@ public struct ZIPArchive: Sendable {
                 )
             }
         }
-        guard written > 0 else { throw BookError.corrupted("не удалось распаковать \(name)") }
+        guard written > 0 else { throw BookError.corrupted(String(localized: "не удалось распаковать \(name)")) }
         return output.prefix(written)
     }
 

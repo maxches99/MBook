@@ -54,7 +54,7 @@ public struct ThemeScheduleSection: View {
                 DatePicker("С", selection: time(\.nightStart), displayedComponents: .hourAndMinute)
                 DatePicker("До", selection: time(\.nightEnd), displayedComponents: .hourAndMinute)
             }
-            LabeledContent(settings.autoTheme == .off ? "Тёплый оттенок" : "Тёплый оттенок ночью") {
+            LabeledContent(settings.autoTheme == .off ? String(localized: "Тёплый оттенок") : String(localized: "Тёплый оттенок ночью")) {
                 HStack {
                     Image(systemName: "sun.max").foregroundStyle(.secondary)
                     Slider(value: $settings.warmth, in: 0...1).accessibilityLabel("Тёплый оттенок")
@@ -70,9 +70,9 @@ public struct ThemeScheduleSection: View {
 
     private var footer: String {
         switch settings.autoTheme {
-        case .off: "Тема выбирается вручную. Тёплый оттенок убирает синий свет со страницы — вечером глазам спокойнее."
-        case .system: "Днём — выбранная тема, ночью — «\(settings.nightTheme.title)», вместе с тёмным оформлением системы. В настройках экрана его можно включать по закату."
-        case .schedule: "Днём — выбранная тема, ночью — «\(settings.nightTheme.title)». Тёплый оттенок — только ночью."
+        case .off: String(localized: "Тема выбирается вручную. Тёплый оттенок убирает синий свет со страницы — вечером глазам спокойнее.")
+        case .system: String(localized: "Днём — выбранная тема, ночью — «\(settings.nightTheme.title)», вместе с тёмным оформлением системы. В настройках экрана его можно включать по закату.")
+        case .schedule: String(localized: "Днём — выбранная тема, ночью — «\(settings.nightTheme.title)». Тёплый оттенок — только ночью.")
         }
     }
 }

@@ -24,12 +24,12 @@ public final class EPUBDocument: BookDocument {
         let container = XMLReader.parse(containerXML)
         guard let rootFile = container.firstDescendant(named: "rootfile"),
               let opfPath = rootFile["full-path"]
-        else { throw BookError.corrupted("container.xml без rootfile") }
+        else { throw BookError.corrupted(String(localized: "container.xml без rootfile")) }
 
         let opfXML = String(decoding: try archive.data(for: opfPath), as: UTF8.self)
         let package = XMLReader.parse(opfXML)
         guard let root = package.firstDescendant(named: "package") else {
-            throw BookError.corrupted("нет элемента <package>")
+            throw BookError.corrupted(String(localized: "нет элемента <package>"))
         }
         let baseDirectory = (opfPath as NSString).deletingLastPathComponent
 
@@ -60,7 +60,7 @@ public final class EPUBDocument: BookDocument {
         if hrefs.isEmpty {
             hrefs = manifest.values.filter { $0.type.contains("html") && archive.contains($0.href) }.map(\.href).sorted()
         }
-        guard !hrefs.isEmpty else { throw BookError.corrupted("пустой spine") }
+        guard !hrefs.isEmpty else { throw BookError.corrupted(String(localized: "пустой spine")) }
         hrefBySpineIndex = hrefs
 
         // Вес главы для прогресса берём из размера файла: разбирать всю книгу при
@@ -112,7 +112,7 @@ public final class EPUBDocument: BookDocument {
 
     public func content(of item: SpineItem) async throws -> DocumentNode {
         guard hrefBySpineIndex.indices.contains(item.index) else {
-            throw BookError.corrupted("глава \(item.index) отсутствует")
+            throw BookError.corrupted(String(localized: "глава \(item.index) отсутствует"))
         }
         let href = hrefBySpineIndex[item.index]
         let raw = try archive.data(for: href)

@@ -74,7 +74,7 @@ public struct SmartCollectionEditor: View {
                 }
             }
             .formStyle(.grouped)
-            .navigationTitle(isNew ? "Умная коллекция" : collection.name)
+            .navigationTitle(isNew ? String(localized: "Умная коллекция") : collection.name)
             .inlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }

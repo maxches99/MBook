@@ -43,13 +43,13 @@ public final class LibraryViewModel {
     /// Подпись отбора для заголовка полки.
     public var filterTitle: String {
         switch filter {
-        case .all: "Библиотека"
-        case .reading: "Читаю"
-        case .finished: "Прочитанные"
-        case .unread: "Не начатые"
-        case .collection(let id): collections.first { $0.id == id }?.name ?? "Коллекция"
+        case .all: String(localized: "Библиотека")
+        case .reading: String(localized: "Читаю")
+        case .finished: String(localized: "Прочитанные")
+        case .unread: String(localized: "Не начатые")
+        case .collection(let id): collections.first { $0.id == id }?.name ?? String(localized: "Коллекция")
         case .series(let name): name
-        case .smart(let id): smartCollections.first { $0.id == id }?.name ?? "Умная коллекция"
+        case .smart(let id): smartCollections.first { $0.id == id }?.name ?? String(localized: "Умная коллекция")
         }
     }
 

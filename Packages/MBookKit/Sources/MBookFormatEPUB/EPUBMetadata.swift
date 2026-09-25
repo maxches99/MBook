@@ -59,7 +59,7 @@ enum EPUBMetadata {
         }
 
         return BookMetadata(
-            title: title.isEmpty ? "Без названия" : title,
+            title: title.isEmpty ? String(localized: "Без названия") : title,
             authors: authors,
             series: series,
             seriesIndex: seriesIndex,
@@ -135,7 +135,7 @@ enum EPUBNavigation {
         // первый заголовок главы, иначе «Глава N»: имя файла (`ch1.html`) читателю
         // ничего не говорит.
         return hrefs.enumerated().map { index, href in
-            TOCEntry(title: fallbackTitle(of: href, in: archive) ?? "Глава \(index + 1)", spineIndex: index)
+            TOCEntry(title: fallbackTitle(of: href, in: archive) ?? String(localized: "Глава \(index + 1)"), spineIndex: index)
         }
     }
 

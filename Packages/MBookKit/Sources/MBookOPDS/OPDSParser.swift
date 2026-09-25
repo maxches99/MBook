@@ -12,7 +12,7 @@ public enum OPDSParser {
         public var errorDescription: String? {
             switch self {
             case .notAFeed(let preview):
-                "Это не OPDS-каталог. Сервер ответил:\n\(preview)"
+                String(localized: "Это не OPDS-каталог. Сервер ответил:\n\(preview)")
             }
         }
     }
@@ -72,7 +72,7 @@ public enum OPDSParser {
 enum AtomParser {
     static func parse(_ feed: MarkupElement, url: URL) -> OPDSFeed {
         var result = OPDSFeed(
-            title: feed.firstChild(named: "title")?.text.trimmed.nonEmpty ?? url.host() ?? "Каталог",
+            title: feed.firstChild(named: "title")?.text.trimmed.nonEmpty ?? url.host() ?? String(localized: "Каталог"),
             url: url,
             iconURL: OPDSParser.resolve(feed.firstChild(named: "icon")?.text, base: url)
         )
@@ -102,7 +102,7 @@ enum AtomParser {
         let title = entry.firstChild(named: "title")?.text.trimmed ?? ""
         var result = OPDSEntry(
             id: entry.firstChild(named: "id")?.text.trimmed.nonEmpty ?? fallbackID,
-            title: title.isEmpty ? "Без названия" : TextNormalizer.normalize(title),
+            title: title.isEmpty ? String(localized: "Без названия") : TextNormalizer.normalize(title),
             authors: entry.children(named: "author").compactMap { $0.firstChild(named: "name")?.text.trimmed.nonEmpty },
             summary: OPDSParser.plainText(entry.firstChild(named: "summary")?.text)
                 ?? OPDSParser.plainText(entry.firstChild(named: "content")?.text),
@@ -141,7 +141,7 @@ enum OPDS2Parser {
             throw OPDSParser.ParseError.notAFeed(preview: String(String(decoding: data.prefix(300), as: UTF8.self)))
         }
         let metadata = json["metadata"] as? [String: Any] ?? [:]
-        var feed = OPDSFeed(title: (metadata["title"] as? String)?.trimmed.nonEmpty ?? "Каталог", url: url)
+        var feed = OPDSFeed(title: (metadata["title"] as? String)?.trimmed.nonEmpty ?? String(localized: "Каталог"), url: url)
 
         for link in json["links"] as? [[String: Any]] ?? [] {
             let rels = relations(link)
@@ -164,7 +164,7 @@ enum OPDS2Parser {
                 guard let href = item["href"] as? String, let target = OPDSParser.resolve(href, base: url) else { continue }
                 entries.append(OPDSEntry(
                     id: target.absoluteString + "#\(index)",
-                    title: (item["title"] as? String)?.trimmed.nonEmpty ?? "Раздел",
+                    title: (item["title"] as? String)?.trimmed.nonEmpty ?? String(localized: "Раздел"),
                     navigationURL: target
                 ))
             }
@@ -183,7 +183,7 @@ enum OPDS2Parser {
         let title = (metadata["title"] as? String)?.trimmed ?? ""
         var entry = OPDSEntry(
             id: (metadata["identifier"] as? String) ?? UUID().uuidString,
-            title: title.isEmpty ? "Без названия" : title,
+            title: title.isEmpty ? String(localized: "Без названия") : title,
             authors: names(metadata["author"]),
             summary: OPDSParser.plainText(metadata["description"] as? String),
             language: (metadata["language"] as? String) ?? (metadata["language"] as? [String])?.first

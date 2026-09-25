@@ -76,7 +76,7 @@ public struct ParagraphSettingsSection: View {
             }
             Stepper(value: $settings.paragraphSpacing, in: 0...1.5, step: 0.25) {
                 LabeledContent("Интервал между абзацами",
-                               value: settings.paragraphSpacing == 0 ? "как в книге" : settings.paragraphSpacing.formatted() + " кегля")
+                               value: settings.paragraphSpacing == 0 ? String(localized: "как в книге") : settings.paragraphSpacing.formatted() + String(localized: " кегля"))
             }
             Toggle("Висячая пунктуация", isOn: $settings.hangingPunctuation)
         } header: {

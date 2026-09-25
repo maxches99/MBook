@@ -58,7 +58,7 @@ public final class ParallelReader {
         do {
             if document == nil {
                 guard let record = await store.book(id: pairedID) else {
-                    errorMessage = "Связанной книги больше нет на полке."
+                    errorMessage = String(localized: "Связанной книги больше нет на полке.")
                     return
                 }
                 let opened = try await store.open(record)
@@ -75,7 +75,7 @@ public final class ParallelReader {
                     .map { $0.trimmingCharacters(in: .whitespaces) }
                     .filter { !$0.isEmpty }
                 loadedSpine = target.spine
-                chapterTitle = Self.title(for: target.spine, in: document.toc) ?? "Глава \(target.spine + 1)"
+                chapterTitle = Self.title(for: target.spine, in: document.toc) ?? String(localized: "Глава \(target.spine + 1)")
                 nudge = 0
             }
             // Абзац по доле знаков главы, а не по номеру: абзацы разной длины.

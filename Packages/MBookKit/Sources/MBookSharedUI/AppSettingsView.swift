@@ -47,11 +47,11 @@ struct ReadingGoalSection: View {
     var body: some View {
         Section {
             Stepper(value: $goal, in: 5...180, step: 5) {
-                LabeledContent("Цель на день", value: "\(goal) мин")
+                LabeledContent("Цель на день", value: String(localized: "\(goal) мин"))
             }
             .onChange(of: goal) { _, value in WidgetPublisher.goalMinutes = value }
             Stepper(value: $yearGoal, in: 1...365) {
-                LabeledContent("Цель на год", value: "\(yearGoal) книг")
+                LabeledContent("Цель на год", value: String(localized: "\(yearGoal) книг"))
             }
             .onChange(of: yearGoal) { _, value in YearGoal.books = value }
             #if os(iOS)

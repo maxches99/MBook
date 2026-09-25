@@ -358,7 +358,7 @@ public struct MacLibraryView: View {
         Button("Открыть") { openWindow(value: record.id) }
         Button("Изменить…") { editing = record }
         Menu("Перевод или оригинал") {
-            Button(record.pairedBookID == nil ? "✓ Нет" : "Нет") { Task { await model.pair(record, with: nil) } }
+            Button(record.pairedBookID == nil ? String(localized: "✓ Нет") : String(localized: "Нет")) { Task { await model.pair(record, with: nil) } }
             ForEach(model.books.filter { $0.id != record.id }.sorted { $0.sortTitle < $1.sortTitle }) { book in
                 Button(book.id == record.pairedBookID ? "✓ \(book.title)" : book.title) {
                     Task { await model.pair(record, with: book.id) }
@@ -464,7 +464,7 @@ public struct MacBookWindow: View {
         .frame(minWidth: 520, minHeight: 480)
         .task(id: bookID) {
             guard let bookID, let record = await store.book(id: bookID) else {
-                failure = "Книги больше нет в библиотеке."
+                failure = String(localized: "Книги больше нет в библиотеке.")
                 return
             }
             do { opened = (record, try await store.open(record)) } catch { failure = error.localizedDescription }
@@ -498,7 +498,7 @@ public struct MacSettingsView: View {
             Toggle("Уважать оформление книги", isOn: $store.settings.respectBookStyles)
             ParagraphSettingsSection(settings: $store.settings)
             FocusSettingsSection(settings: $store.settings)
-            Picker(store.settings.autoTheme == .off ? "Тема" : "Тема днём", selection: $store.settings.theme) {
+            Picker(store.settings.autoTheme == .off ? String(localized: "Тема") : String(localized: "Тема днём"), selection: $store.settings.theme) {
                 ForEach(ReaderTheme.allCases, id: \.self) { Text($0.title).tag($0) }
             }
             ThemeScheduleSection(settings: $store.settings)

@@ -260,7 +260,7 @@ struct CatalogEditor: View {
                             .urlKeyboard()
                             .autocorrectionDisabled()
                             .textContentType(.username)
-                        SecureField(existing?.username != nil ? "Пароль (оставьте пустым, чтобы не менять)" : "Пароль",
+                        SecureField(existing?.username != nil ? String(localized: "Пароль (оставьте пустым, чтобы не менять)") : String(localized: "Пароль"),
                                     text: $password)
                             .textContentType(.password)
                     }
@@ -271,7 +271,7 @@ struct CatalogEditor: View {
                     Section { Text(error).foregroundStyle(.red).font(.footnote) }
                 }
             }
-            .navigationTitle(existing == nil ? "Новый каталог" : "Каталог")
+            .navigationTitle(existing == nil ? String(localized: "Новый каталог") : String(localized: "Каталог"))
             .inlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }

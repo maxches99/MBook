@@ -58,9 +58,10 @@ struct UpdateTests {
         stale.sourceCheckedAt = now.addingTimeInterval(-7 * 3600)
         let local = ShelfTests.book("Б", "б", added: 2)
         #expect(BookUpdater.due([fresh, stale, local], now: now).map(\.id) == [stale.id])
-        #expect(BookUpdate(bookID: UUID(), title: "", file: URL(fileURLWithPath: "/"), addedChapters: 2).summary == "+2 главы")
-        #expect(BookUpdate(bookID: UUID(), title: "", file: URL(fileURLWithPath: "/"), addedChapters: 5).summary == "+5 глав")
-        #expect(BookUpdate(bookID: UUID(), title: "", file: URL(fileURLWithPath: "/"), addedChapters: 21).summary == "+21 глава")
+        #expect(BookUpdate(bookID: UUID(), title: "", file: URL(fileURLWithPath: "/"), addedChapters: 2).summary(russian: true) == "+2 главы")
+        #expect(BookUpdate(bookID: UUID(), title: "", file: URL(fileURLWithPath: "/"), addedChapters: 5).summary(russian: true) == "+5 глав")
+        #expect(BookUpdate(bookID: UUID(), title: "", file: URL(fileURLWithPath: "/"), addedChapters: 21).summary(russian: true) == "+21 глава")
+        #expect(BookUpdate(bookID: UUID(), title: "", file: URL(fileURLWithPath: "/"), addedChapters: 2).summary(russian: false) == "+2 chapters")
     }
 
     @Test("Фанфик дописали: новая версия находится, замена сохраняет id, место и цитаты")

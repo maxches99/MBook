@@ -18,7 +18,7 @@ enum HTMLChapters {
 public enum HTMLDocument {
     public static func open(data: Data, name: String?) throws -> SimpleDocument {
         let html = decode(data)
-        let title = HTMLContent.title(ofHTML: html) ?? name.map { ($0 as NSString).deletingPathExtension } ?? "Без названия"
+        let title = HTMLContent.title(ofHTML: html) ?? name.map { ($0 as NSString).deletingPathExtension } ?? String(localized: "Без названия")
         return try SimpleDocument(
             metadata: BookMetadata(title: title, language: TextDocument.language(of: html)),
             chapters: HTMLChapters.chapters(html)
@@ -47,7 +47,7 @@ public enum RTFDocument {
             data: data, options: [.documentType: NSAttributedString.DocumentType.rtf], documentAttributes: nil
         )
         let string = attributed.string as NSString
-        guard string.length > 0 else { throw BookError.corrupted("файл пуст") }
+        guard string.length > 0 else { throw BookError.corrupted(String(localized: "файл пуст")) }
 
         // Обычный размер текста — самый частый по знакам.
         var sizes: [CGFloat: Int] = [:]
@@ -80,7 +80,7 @@ public enum RTFDocument {
             current.append(.block(.paragraph, attrs: NodeAttributes(style: SimpleDocument.firstLineStyle), children: runs))
         }
         if !current.isEmpty { chapters.append(.init(title: title, node: SimpleDocument.section(current))) }
-        let bookTitle = chapters.first?.title ?? name.map { ($0 as NSString).deletingPathExtension } ?? "Без названия"
+        let bookTitle = chapters.first?.title ?? name.map { ($0 as NSString).deletingPathExtension } ?? String(localized: "Без названия")
         return try SimpleDocument(metadata: BookMetadata(title: bookTitle, language: TextDocument.language(of: attributed.string)), chapters: chapters)
     }
 
@@ -100,7 +100,7 @@ public enum DOCXDocument {
         let archive = try ZIPArchive(data: data)
         guard archive.contains("word/document.xml") else { throw BookError.corrupted("нет word/document.xml") }
         let document = XMLReader.parse(TextDecoding.decode(try archive.data(for: "word/document.xml")))
-        guard let body = document.firstDescendant(named: "body") else { throw BookError.corrupted("пустой документ Word") }
+        guard let body = document.firstDescendant(named: "body") else { throw BookError.corrupted(String(localized: "пустой документ Word")) }
 
         var chapters: [SimpleDocument.Chapter] = []
         var current: [DocumentNode] = []
@@ -148,7 +148,7 @@ public enum DOCXDocument {
         let text = chapters.map(\.node.plainText).joined(separator: " ")
         return try SimpleDocument(
             metadata: BookMetadata(
-                title: metaTitle?.isEmpty == false ? metaTitle! : (name.map { ($0 as NSString).deletingPathExtension } ?? "Без названия"),
+                title: metaTitle?.isEmpty == false ? metaTitle! : (name.map { ($0 as NSString).deletingPathExtension } ?? String(localized: "Без названия")),
                 authors: creator?.isEmpty == false ? [creator!] : [],
                 language: TextDocument.language(of: text)
             ),
@@ -176,7 +176,7 @@ public enum ODTDocument {
     public static func open(data: Data, name: String?) throws -> SimpleDocument {
         let archive = try ZIPArchive(data: data)
         let content = XMLReader.parse(TextDecoding.decode(try archive.data(for: "content.xml")))
-        guard let body = content.firstDescendant(named: "body") else { throw BookError.corrupted("пустой документ ODT") }
+        guard let body = content.firstDescendant(named: "body") else { throw BookError.corrupted(String(localized: "пустой документ ODT")) }
         var chapters: [SimpleDocument.Chapter] = []
         var current: [DocumentNode] = []
         var title: String?
@@ -211,7 +211,7 @@ public enum ODTDocument {
         let creator = meta?.firstDescendant(named: "initial-creator")?.text.trimmed ?? meta?.firstDescendant(named: "creator")?.text.trimmed
         return try SimpleDocument(
             metadata: BookMetadata(
-                title: metaTitle?.isEmpty == false ? metaTitle! : (name.map { ($0 as NSString).deletingPathExtension } ?? "Без названия"),
+                title: metaTitle?.isEmpty == false ? metaTitle! : (name.map { ($0 as NSString).deletingPathExtension } ?? String(localized: "Без названия")),
                 authors: creator?.isEmpty == false ? [creator!] : [],
                 language: TextDocument.language(of: chapters.map(\.node.plainText).joined(separator: " "))
             ),

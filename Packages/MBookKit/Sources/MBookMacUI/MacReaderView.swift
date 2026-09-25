@@ -233,7 +233,7 @@ public struct MacReaderView: View {
         case .footnote(let mark, let rect):
             Task {
                 let text = await model.footnote(mark.id).map { TextNormalizer.normalize($0.plainText).trimmingCharacters(in: .whitespacesAndNewlines) }
-                showFootnote(text ?? "Текст сноски в книге не найден.", label: mark.label, rect: rect, in: view)
+                showFootnote(text ?? String(localized: "Текст сноски в книге не найден."), label: mark.label, rect: rect, in: view)
             }
         case .quote(let range, let rect):
             guard let highlight = model.chapterHighlights.first(where: { $0.range == range })?.highlight else { return }
@@ -278,16 +278,16 @@ public struct MacReaderView: View {
 
     private func selectionActions(range: NSRange, text: String, rect: CGRect, in view: MacPageView, close: @escaping () -> Void) -> [MacQuoteBar.Action] {
         [
-            .init(title: "Заметка", symbol: "square.and.pencil") {
+            .init(title: String(localized: "Заметка"), symbol: "square.and.pencil") {
                 close()
                 if let highlight = model.addHighlight(range: range, color: model.lastHighlightColor) { editNote(highlight) }
                 view.clearSelection()
             },
-            .init(title: "Копировать", symbol: "doc.on.doc") {
+            .init(title: String(localized: "Копировать"), symbol: "doc.on.doc") {
                 close()
                 copy(text)
             },
-            .init(title: "Карточкой", symbol: "photo.on.rectangle") {
+            .init(title: String(localized: "Карточкой"), symbol: "photo.on.rectangle") {
                 close()
                 view.clearSelection()
                 cardText = text
@@ -297,20 +297,20 @@ public struct MacReaderView: View {
 
     private func quoteActions(_ highlight: Highlight, rect: CGRect, in view: MacPageView, close: @escaping () -> Void) -> [MacQuoteBar.Action] {
         [
-            .init(title: highlight.note == nil ? "Заметка" : "Изменить заметку", symbol: "square.and.pencil") {
+            .init(title: highlight.note == nil ? String(localized: "Заметка") : String(localized: "Изменить заметку"), symbol: "square.and.pencil") {
                 close()
                 editNote(highlight)
             },
-            .init(title: "Копировать", symbol: "doc.on.doc") {
+            .init(title: String(localized: "Копировать"), symbol: "doc.on.doc") {
                 close()
                 copy(highlight.text)
             },
-            .init(title: "Карточкой", symbol: "photo.on.rectangle") {
+            .init(title: String(localized: "Карточкой"), symbol: "photo.on.rectangle") {
                 close()
                 cardText = highlight.text
             },
         ] + lookupActions(highlight.text, rect: rect, in: view, close: close) + [
-            .init(title: "Удалить", symbol: "trash", destructive: true) {
+            .init(title: String(localized: "Удалить"), symbol: "trash", destructive: true) {
                 close()
                 model.deleteHighlight(highlight.id)
             },
@@ -322,20 +322,20 @@ public struct MacReaderView: View {
         let words = text.split(whereSeparator: \.isWhitespace).count
         var actions: [MacQuoteBar.Action] = []
         if words <= 4 {
-            actions.append(.init(title: "Словарь", symbol: "character.book.closed") {
+            actions.append(.init(title: String(localized: "Словарь"), symbol: "character.book.closed") {
                 close()
                 view.showDefinition(for: NSAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: 15)]),
                                     at: CGPoint(x: rect.minX, y: rect.minY))
             })
         }
         if words <= 3 {
-            actions.append(.init(title: "Кто это?", symbol: "person.text.rectangle") {
+            actions.append(.init(title: String(localized: "Кто это?"), symbol: "person.text.rectangle") {
                 close()
                 showMentions(of: text, rect: rect, in: view)
             })
         }
         if words <= 6 {
-            actions.append(.init(title: "Найти в книге", symbol: "magnifyingglass") {
+            actions.append(.init(title: String(localized: "Найти в книге"), symbol: "magnifyingglass") {
                 close()
                 view.clearSelection()
                 find(text)
@@ -378,7 +378,7 @@ public struct MacReaderView: View {
         if let selection, let text = model.selectedText(selection) {
             let rect = view.selectionRect(selection)
             for color in HighlightColor.allCases {
-                menu.addItem(ClosureMenuItem(title: "Цитата: \(color.title.lowercased())", image: color.menuImage) {
+                menu.addItem(ClosureMenuItem(title: String(localized: "Цитата: \(color.title.lowercased())"), image: color.menuImage) {
                     model.addHighlight(range: selection, color: color)
                     view.clearSelection()
                 })
@@ -395,7 +395,7 @@ public struct MacReaderView: View {
             menu.addItem(.separator())
             actions = quoteActions(quote.highlight, rect: rect, in: view, close: {})
         } else {
-            menu.addItem(ClosureMenuItem(title: model.isCurrentPageBookmarked ? "Убрать закладку" : "Закладка", image: nil) {
+            menu.addItem(ClosureMenuItem(title: model.isCurrentPageBookmarked ? String(localized: "Убрать закладку") : String(localized: "Закладка"), image: nil) {
                 model.toggleBookmark()
             })
             return menu
@@ -560,7 +560,7 @@ public struct MacReaderView: View {
                         }
                         .buttonStyle(.plain)
                         .contextMenu {
-                            Button(highlight.note == nil ? "Заметка" : "Изменить заметку") { editNote(highlight) }
+                            Button(highlight.note == nil ? String(localized: "Заметка") : String(localized: "Изменить заметку")) { editNote(highlight) }
                             Button("Копировать") { copy(highlight.text) }
                             Divider()
                             Button("Удалить", role: .destructive) { model.deleteHighlight(highlight.id) }
@@ -634,7 +634,7 @@ public struct MacReaderView: View {
             Button { readAloud.isActive ? readAloud.stop() : readAloud.start() } label: {
                 Image(systemName: readAloud.isActive ? "speaker.slash" : "speaker.wave.2")
             }
-            .help(readAloud.isActive ? "Остановить чтение вслух" : "Читать вслух")
+            .help(readAloud.isActive ? String(localized: "Остановить чтение вслух") : String(localized: "Читать вслух"))
             if model.record.pairedBookID != nil {
                 Button { showsParallel.toggle() } label: { Image(systemName: "rectangle.split.2x1") }
                     .help("Параллельно с переводом")

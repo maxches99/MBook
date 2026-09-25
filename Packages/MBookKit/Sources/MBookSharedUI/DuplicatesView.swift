@@ -73,9 +73,9 @@ public struct DuplicatesView: View {
 
     private func details(_ book: BookRecord) -> String {
         var parts = [book.format.rawValue.uppercased(), ByteCountFormatter.string(fromByteCount: Int64(book.fileSize), countStyle: .file)]
-        if book.progression > 0.001 { parts.append("прочитано \(Int(book.progression * 100))%") }
-        if book.sourceURL != nil { parts.append("по ссылке") }
-        parts.append("добавлена \(book.addedAt.formatted(date: .abbreviated, time: .omitted))")
+        if book.progression > 0.001 { parts.append(String(localized: "прочитано \(Int(book.progression * 100))%")) }
+        if book.sourceURL != nil { parts.append(String(localized: "по ссылке")) }
+        parts.append(String(localized: "добавлена \(book.addedAt.formatted(date: .abbreviated, time: .omitted))"))
         return parts.joined(separator: " · ")
     }
 
@@ -93,7 +93,7 @@ public struct DuplicatesView: View {
                 message = "«\(other.title)»: \(error.localizedDescription)"
             }
         }
-        message = "Оставлена «\(book.title)». Цитат перенесено: \(moved)" + (lost > 0 ? ", не нашлось в тексте: \(lost)." : ".")
+        message = String(localized: "Оставлена «\(book.title)». Цитат перенесено: \(moved)") + (lost > 0 ? String(localized: ", не нашлось в тексте: \(lost).") : ".")
         onChange()
         await reload()
     }

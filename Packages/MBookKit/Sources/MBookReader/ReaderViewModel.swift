@@ -258,11 +258,11 @@ public final class ReaderViewModel {
     public var footerLabel: String {
         if let page = bookPage {
             let shown = currentPages.count
-            if shown > 1 { return "\(page.current)–\(min(page.current + shown - 1, page.total)) из \(page.total)" }
-            return "\(page.current) из \(page.total)"
+            if shown > 1 { return String(localized: "\(page.current)–\(min(page.current + shown - 1, page.total)) из \(page.total)") }
+            return String(localized: "\(page.current) из \(page.total)")
         }
         guard let left = pagesLeftInChapter else { return "" }
-        return left == 0 ? "Последняя страница главы" : "\(left) стр. до конца главы"
+        return left == 0 ? String(localized: "Последняя страница главы") : String(localized: "\(left) стр. до конца главы")
     }
 
     /// Короткая подпись рядом с ползунком: сквозной номер или страница главы.
@@ -419,15 +419,15 @@ public final class ReaderViewModel {
             return footerLabel
         case .chapterLeft:
             guard let seconds = chapterTimeLeft else {
-                return charactersPerSecond == nil ? "Узнаю ваш темп чтения…" : footerLabel
+                return charactersPerSecond == nil ? String(localized: "Узнаю ваш темп чтения…") : footerLabel
             }
-            return seconds < 60 ? "Меньше минуты до конца главы" : "\(ReadingStats.duration(seconds)) до конца главы"
+            return seconds < 60 ? String(localized: "Меньше минуты до конца главы") : String(localized: "\(ReadingStats.duration(seconds)) до конца главы")
         case .bookLeft:
             guard let seconds = bookTimeLeft else {
-                if charactersPerSecond == nil { return "Узнаю ваш темп чтения…" }
-                return bookPage == nil ? "Считаю страницы книги…" : footerLabel
+                if charactersPerSecond == nil { return String(localized: "Узнаю ваш темп чтения…") }
+                return bookPage == nil ? String(localized: "Считаю страницы книги…") : footerLabel
             }
-            return "\(ReadingStats.duration(seconds)) до конца книги"
+            return String(localized: "\(ReadingStats.duration(seconds)) до конца книги")
         }
     }
 
@@ -510,7 +510,7 @@ public final class ReaderViewModel {
             // угол): эту главу уже загружает следующий вызов, ошибки тут нет.
             return
         } catch BookError.drmProtected {
-            errorMessage = "Книга защищена DRM — открыть её нельзя"
+            errorMessage = String(localized: "Книга защищена DRM — открыть её нельзя")
         } catch {
             errorMessage = error.localizedDescription
         }

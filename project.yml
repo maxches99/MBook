@@ -1,6 +1,7 @@
 name: MBook
 options:
   bundleIdPrefix: com.maxchesnikov
+  developmentLanguage: ru
   deploymentTarget:
     iOS: "17.0"
     macOS: "14.0"
@@ -52,6 +53,9 @@ targets:
       - path: WidgetExtension
         excludes:
           - "*.entitlements"
+      # Каталог строк — общий с приложением: код MBookKit ищет переводы в своём бандле.
+      - path: App/Resources/Localizable.xcstrings
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.maxchesnikov.mbook.widgets
@@ -73,6 +77,9 @@ targets:
       - path: ShareExtension
         excludes:
           - "*.entitlements"
+      # Каталог строк — общий с приложением: код MBookKit ищет переводы в своём бандле.
+      - path: App/Resources/Localizable.xcstrings
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.maxchesnikov.mbook.share

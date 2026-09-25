@@ -95,10 +95,10 @@ public struct LibraryScene: View {
 
         var title: String {
             switch self {
-            case .shelf: "Полка"
-            case .catalogs: "Каталоги"
-            case .stats: "Статистика"
-            case .settings: "Настройки"
+            case .shelf: String(localized: "Полка")
+            case .catalogs: String(localized: "Каталоги")
+            case .stats: String(localized: "Статистика")
+            case .settings: String(localized: "Настройки")
             case .collection, .smart: ""
             }
         }
@@ -195,7 +195,7 @@ public struct LibraryScene: View {
                        })
         }
         .alert(
-            "Не получилось",
+            String(localized: "Не получилось"),
             isPresented: Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.errorMessage = nil } })
         ) {
             Button("Ладно", role: .cancel) { model.errorMessage = nil }
@@ -223,7 +223,7 @@ public struct LibraryScene: View {
             }
         }
         .confirmationDialog(
-            "Удалить «\(deleting?.title ?? "")»?",
+            String(localized: "Удалить «\(deleting?.title ?? "")»?"),
             isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
             titleVisibility: .visible
         ) {
@@ -386,7 +386,7 @@ public struct LibraryScene: View {
             } else if model.visibleBooks.isEmpty {
                 if model.query.isEmpty {
                     ContentUnavailableView(
-                        "Здесь пусто",
+                        String(localized: "Здесь пусто"),
                         systemImage: "books.vertical",
                         description: Text(emptyFilterHint)
                     )
@@ -412,10 +412,10 @@ public struct LibraryScene: View {
 
     private var emptyFilterHint: String {
         switch model.filter {
-        case .collection: "Добавьте книги в коллекцию из меню обложки или из карточки книги."
-        case .reading: "Начатые книги появятся здесь."
-        case .finished: "Дочитанные книги появятся здесь."
-        default: "Под отбор не попала ни одна книга."
+        case .collection: String(localized: "Добавьте книги в коллекцию из меню обложки или из карточки книги.")
+        case .reading: String(localized: "Начатые книги появятся здесь.")
+        case .finished: String(localized: "Дочитанные книги появятся здесь.")
+        default: String(localized: "Под отбор не попала ни одна книга.")
         }
     }
 
@@ -718,8 +718,8 @@ struct BookCoverView: View {
     private var isFinished: Bool { record.isFinished }
 
     private var accessibilityProgress: String {
-        if isFinished { return "Прочитана" }
-        if record.progression > 0.001 { return "Прочитано \(Int((record.progression * 100).rounded())) процентов" }
+        if isFinished { return String(localized: "Прочитана") }
+        if record.progression > 0.001 { return String(localized: "Прочитано \(Int((record.progression * 100).rounded())) процентов") }
         return ""
     }
 

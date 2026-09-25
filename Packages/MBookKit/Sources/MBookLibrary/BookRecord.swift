@@ -80,7 +80,7 @@ public struct BookRecord: Sendable, Codable, Identifiable, Hashable {
     public var isFinished: Bool { finishedAt != nil || progression >= Shelf.finishedThreshold }
 
     public var authorLine: String {
-        authors.isEmpty ? "Автор неизвестен" : authors.joined(separator: ", ")
+        authors.isEmpty ? String(localized: "Автор неизвестен") : authors.joined(separator: ", ")
     }
 
     /// Для сортировки: без кавычек и артиклей, в нижнем регистре.

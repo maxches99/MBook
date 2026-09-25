@@ -45,10 +45,10 @@ public enum ReaderTheme: String, Sendable, Codable, CaseIterable {
 
     public var title: String {
         switch self {
-        case .light: "Светлая"
-        case .sepia: "Сепия"
-        case .dark: "Тёмная"
-        case .black: "Чёрная"
+        case .light: String(localized: "Светлая")
+        case .sepia: String(localized: "Сепия")
+        case .dark: String(localized: "Тёмная")
+        case .black: String(localized: "Чёрная")
         }
     }
 }
@@ -58,11 +58,11 @@ public enum PageTransition: String, Sendable, Codable, CaseIterable {
 
     public var title: String {
         switch self {
-        case .slide: "Сдвиг"
-        case .cover: "Наложение"
-        case .curl: "Загиб"
-        case .fade: "Растворение"
-        case .none: "Без анимации"
+        case .slide: String(localized: "Сдвиг")
+        case .cover: String(localized: "Наложение")
+        case .curl: String(localized: "Загиб")
+        case .fade: String(localized: "Растворение")
+        case .none: String(localized: "Без анимации")
         }
     }
 
@@ -87,9 +87,9 @@ public enum AutoTheme: String, Sendable, Codable, CaseIterable {
 
     public var title: String {
         switch self {
-        case .off: "Выключена"
-        case .system: "Как в системе"
-        case .schedule: "По расписанию"
+        case .off: String(localized: "Выключена")
+        case .system: String(localized: "Как в системе")
+        case .schedule: String(localized: "По расписанию")
         }
     }
 }
@@ -105,9 +105,9 @@ public enum TapZones: String, Sendable, Codable, CaseIterable {
 
     public var title: String {
         switch self {
-        case .leftBackRightForward: "Слева назад, справа вперёд"
-        case .bothForward: "Оба края — вперёд"
-        case .off: "Только свайпы"
+        case .leftBackRightForward: String(localized: "Слева назад, справа вперёд")
+        case .bothForward: String(localized: "Оба края — вперёд")
+        case .off: String(localized: "Только свайпы")
         }
     }
 }

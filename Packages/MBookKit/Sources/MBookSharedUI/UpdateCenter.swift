@@ -73,7 +73,7 @@ public final class UpdateCenter {
             guard let feed = try? await OPDSClient(credentials: credentials).feed(at: subscription.url) else { continue }
             let fresh = subscription.absorb(feed.entries)
             try? await feeds.save(subscription)
-            if !fresh.isEmpty { found.append("«\(subscription.title)»: новых книг — \(fresh.count)") }
+            if !fresh.isEmpty { found.append(String(localized: "«\(subscription.title)»: новых книг — \(fresh.count)")) }
         }
         subscriptions = await feeds.all()
 
@@ -135,7 +135,7 @@ public final class UpdateCenter {
 
     static func notify(_ lines: [String]) async {
         let content = UNMutableNotificationContent()
-        content.title = lines.count == 1 ? "Вышло обновление" : "Вышли обновления"
+        content.title = lines.count == 1 ? String(localized: "Вышло обновление") : String(localized: "Вышли обновления")
         content.body = lines.prefix(4).joined(separator: "\n")
         let request = UNNotificationRequest(identifier: "updates-\(UUID().uuidString)", content: content, trigger: nil)
         try? await UNUserNotificationCenter.current().add(request)

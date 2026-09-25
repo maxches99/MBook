@@ -30,7 +30,7 @@ extension HighlightColor {
                 ring.stroke()
             }
         }.withRenderingMode(.alwaysOriginal)
-        image.accessibilityLabel = selected ? "\(title), выбран" : title
+        image.accessibilityLabel = selected ? String(localized: "\(title), выбран") : title
         return image
     }
 

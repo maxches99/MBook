@@ -19,8 +19,8 @@ public struct SyncSettingsSection: View {
             }))
             LabeledContent("Папка") {
                 HStack {
-                    Text(sync.folderName ?? "Не выбрана").foregroundStyle(.secondary)
-                    Button(sync.folderName == nil ? "Выбрать…" : "Сменить…") { isPicking = true }
+                    Text(sync.folderName ?? String(localized: "Не выбрана")).foregroundStyle(.secondary)
+                    Button(sync.folderName == nil ? String(localized: "Выбрать…") : String(localized: "Сменить…")) { isPicking = true }
                 }
             }
             #if os(macOS)

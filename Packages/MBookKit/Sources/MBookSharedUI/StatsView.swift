@@ -24,7 +24,7 @@ public struct StatsView: View {
     enum Range: Int, CaseIterable, Identifiable {
         case week = 7, month = 30
         var id: Int { rawValue }
-        var title: String { self == .week ? "7 дней" : "30 дней" }
+        var title: String { self == .week ? String(localized: "7 дней") : String(localized: "30 дней") }
     }
 
     private var now: Date { Date() }
@@ -34,7 +34,7 @@ public struct StatsView: View {
             Group {
                 if sessions.isEmpty {
                     ContentUnavailableView(
-                        "Статистики пока нет",
+                        String(localized: "Статистики пока нет"),
                         systemImage: "chart.bar",
                         description: Text("Откройте книгу и почитайте — время и страницы начнут считаться сами.")
                     )
@@ -120,12 +120,12 @@ public struct StatsView: View {
         let streak = ReadingStats.streak(sessions, now: now)
         return Grid(horizontalSpacing: 12, verticalSpacing: 12) {
             GridRow {
-                tile("Сегодня", value: today > 0 ? ReadingStats.duration(today) : "0 мин")
-                tile("За 7 дней", value: ReadingStats.duration(weekTotal))
+                tile(String(localized: "Сегодня"), value: today > 0 ? ReadingStats.duration(today) : String(localized: "0 мин"))
+                tile(String(localized: "За 7 дней"), value: ReadingStats.duration(weekTotal))
             }
             GridRow {
-                tile("Дней подряд", value: "\(streak)", caption: streak == 0 ? "начните сегодня" : nil)
-                tile("Темп", value: paceText.value, caption: paceText.caption)
+                tile(String(localized: "Дней подряд"), value: "\(streak)", caption: streak == 0 ? String(localized: "начните сегодня") : nil)
+                tile(String(localized: "Темп"), value: paceText.value, caption: paceText.caption)
             }
         }
     }
@@ -134,10 +134,10 @@ public struct StatsView: View {
     /// в секунду», — но страницы плавают с кеглем, поэтому считаем через знаки.
     private var paceText: (value: String, caption: String?) {
         guard let pace = ReadingStats.charactersPerSecond(sessions) else {
-            return ("—", "нужно больше чтения")
+            return ("—", String(localized: "нужно больше чтения"))
         }
         let perMinute = Int((pace * 60 / 50).rounded()) * 50
-        return ("\(perMinute.formatted())", "знаков в минуту")
+        return ("\(perMinute.formatted())", String(localized: "знаков в минуту"))
     }
 
     private func tile(_ label: String, value: String, caption: String? = nil) -> some View {
@@ -189,7 +189,7 @@ public struct StatsView: View {
                             Text(day.date.formatted(.dateTime.weekday(.abbreviated).day().month()))
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
-                            Text(day.seconds > 0 ? ReadingStats.duration(day.seconds) : "не читали")
+                            Text(day.seconds > 0 ? ReadingStats.duration(day.seconds) : String(localized: "не читали"))
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(.primary)
                         }
@@ -277,7 +277,7 @@ public struct StatsView: View {
     private func bookRow(_ summary: ReadingStats.BookSummary) -> some View {
         let record = books.first { $0.id == summary.bookID }
         return VStack(alignment: .leading, spacing: 4) {
-            Text(record?.title ?? "Книга удалена")
+            Text(record?.title ?? String(localized: "Книга удалена"))
                 .font(.subheadline.weight(.medium))
                 .lineLimit(2)
             HStack(spacing: 12) {

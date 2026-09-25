@@ -14,7 +14,7 @@ struct FootnoteView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
-                Text(label.isEmpty ? "Сноска" : "Сноска \(label)")
+                Text(label.isEmpty ? String(localized: "Сноска") : String(localized: "Сноска \(label)"))
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(Color(cgColor: settings.theme.foreground).opacity(0.6))
                     .textCase(.uppercase)

@@ -12,7 +12,7 @@ public enum MOBIDocument {
     public static func open(data: Data, name: String?) throws -> SimpleDocument {
         let bytes = [UInt8](data)
         guard bytes.count > 78, String(decoding: bytes[60..<68], as: UTF8.self) == "BOOKMOBI" else {
-            throw BookError.corrupted("это не MOBI")
+            throw BookError.corrupted(String(localized: "это не MOBI"))
         }
         let count = Int(u16(bytes, 76))
         let offsets = (0..<count).map { Int(u32(bytes, 78 + $0 * 8)) } + [bytes.count]
@@ -21,13 +21,13 @@ public enum MOBIDocument {
             return bytes[offsets[index]..<offsets[index + 1]]
         }
         let header = Array(record(0))
-        guard header.count >= 0xF4 else { throw BookError.corrupted("короткий заголовок MOBI") }
+        guard header.count >= 0xF4 else { throw BookError.corrupted(String(localized: "короткий заголовок MOBI")) }
         let compression = u16(header, 0)
         let textLength = Int(u32(header, 4))
         let textRecords = Int(u16(header, 8))
         if u16(header, 12) != 0 { throw BookError.drmProtected }
         if compression == 17480 {
-            throw BookError.unsupportedFormat("MOBI со сжатием HUFF/CDIC — сконвертируйте его в EPUB в Calibre")
+            throw BookError.unsupportedFormat(String(localized: "MOBI со сжатием HUFF/CDIC — сконвертируйте его в EPUB в Calibre"))
         }
         let headerLength = Int(u32(header, 20))
         let encoding = u32(header, 28)
@@ -69,7 +69,7 @@ public enum MOBIDocument {
             guard offset + length <= header.count, length > 0 else { return nil }
             return String(decoding: header[offset..<offset + length], as: UTF8.self)
         }()
-        let title = exth[503]?.first ?? fullName ?? name.map { ($0 as NSString).deletingPathExtension } ?? "Без названия"
+        let title = exth[503]?.first ?? fullName ?? name.map { ($0 as NSString).deletingPathExtension } ?? String(localized: "Без названия")
         let cover = exth[201]?.first.flatMap { Int($0) }.flatMap { offset -> Data? in
             let index = firstImage + offset
             return index < count ? Data(record(index)) : nil
@@ -198,7 +198,7 @@ public enum CBZDocument {
         let pages = Array(archive.entries.keys)
             .filter { !$0.hasPrefix("__MACOSX") && imageExtensions.contains(($0 as NSString).pathExtension.lowercased()) }
             .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
-        guard !pages.isEmpty else { throw BookError.corrupted("в архиве нет картинок") }
+        guard !pages.isEmpty else { throw BookError.corrupted(String(localized: "в архиве нет картинок")) }
         var resources: [String: Data] = [:]
         var chapters: [SimpleDocument.Chapter] = []
         for page in pages {
@@ -208,7 +208,7 @@ public enum CBZDocument {
                 .image(ResourceRef(page), alt: nil, intrinsicSize: Self.size(of: data)),
             ])))
         }
-        let title = name.map { ($0 as NSString).deletingPathExtension } ?? "Комикс"
+        let title = name.map { ($0 as NSString).deletingPathExtension } ?? String(localized: "Комикс")
         return try SimpleDocument(metadata: BookMetadata(title: title), chapters: chapters, resources: resources, coverData: resources[pages[0]])
     }
 

@@ -8,10 +8,10 @@ public enum HighlightColor: Int, Codable, CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .yellow: "Жёлтый"
-        case .green: "Зелёный"
-        case .blue: "Синий"
-        case .pink: "Розовый"
+        case .yellow: String(localized: "Жёлтый")
+        case .green: String(localized: "Зелёный")
+        case .blue: String(localized: "Синий")
+        case .pink: String(localized: "Розовый")
         }
     }
 }
@@ -187,7 +187,7 @@ public enum AnnotationExporter {
         let highlights = annotations.sortedHighlights
         if !highlights.isEmpty {
             lines.append("")
-            lines.append("## Цитаты")
+            lines.append(String(localized: "## Цитаты"))
             var currentChapter: Int?
             for highlight in highlights {
                 if highlight.spineIndex != currentChapter {
@@ -203,7 +203,7 @@ public enum AnnotationExporter {
                 lines.append(contentsOf: quoted)
                 if let note = highlight.note, !note.trimmed.isEmpty {
                     lines.append("")
-                    lines.append("Заметка: \(note.trimmed)")
+                    lines.append(String(localized: "Заметка: \(note.trimmed)"))
                 }
             }
         }
@@ -211,7 +211,7 @@ public enum AnnotationExporter {
         let bookmarks = annotations.sortedBookmarks
         if !bookmarks.isEmpty {
             lines.append("")
-            lines.append("## Закладки")
+            lines.append(String(localized: "## Закладки"))
             lines.append("")
             for bookmark in bookmarks {
                 var line = "- **\(chapterTitle(bookmark.spineIndex))** — \(bookmark.preview)"
