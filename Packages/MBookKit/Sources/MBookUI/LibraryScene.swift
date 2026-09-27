@@ -259,6 +259,11 @@ public struct LibraryScene: View {
             IntentRouter.shared.open(target)
             takeIntent()
         }
+        // Handoff: эту книгу читают на другом устройстве — продолжить здесь.
+        .onContinueUserActivity(ReadingHandoff.activityType) { activity in
+            guard let payload = ReadingHandoff.payload(from: activity.userInfo) else { return }
+            Task { await continueReading(payload) }
+        }
         .onChange(of: opening == nil) { _, closed in
             if closed {
                 openBookID = ""
@@ -521,6 +526,22 @@ public struct LibraryScene: View {
         }
         // «Открыть в…» из «Файлов» и других приложений.
         Task { await model.importBooks(at: [url]) }
+    }
+
+    /// Книга из Handoff: найти по хешу файла, записать место и открыть. Если
+    /// она уже открыта — читалка сама перейдёт к месту.
+    private func continueReading(_ payload: ReadingHandoff.Payload) async {
+        await model.refresh()
+        guard let record = ReadingHandoff.book(for: payload, in: model.books) else {
+            model.errorMessage = ReadingHandoff.missingMessage(payload)
+            return
+        }
+        IntentRouter.shared.handoff = HandoffJump(bookID: record.id, locator: payload.locator)
+        guard opening?.record.id != record.id else { return }
+        await model.store.updateProgress(bookID: record.id, locator: payload.locator)
+        await model.refresh()
+        IntentRouter.shared.openBook = record.id
+        takeIntent()
     }
 
     /// Книга из Команд: открыть (закрыв текущую, если это другая).

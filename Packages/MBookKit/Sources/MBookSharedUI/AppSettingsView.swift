@@ -6,6 +6,7 @@ public struct AppSettingsView: View {
     let sync: SyncController?
     let updates: UpdateCenter?
     @Environment(ExportController.self) private var export: ExportController?
+    @Environment(KOSyncController.self) private var kosync: KOSyncController?
     /// Встроен в боковую панель iPad, а не открыт листом: закрывать нечего.
     var isEmbedded = false
     @Environment(\.dismiss) private var dismiss
@@ -21,6 +22,7 @@ public struct AppSettingsView: View {
             Form {
                 ReadingGoalSection()
                 if let sync { SyncSettingsSection(sync: sync) }
+                if let kosync { KOSyncSettingsSection(kosync: kosync) }
                 if let updates { UpdatesSettingsSection(updates: updates) }
                 if let export { ExportSettingsSection(export: export) }
             }

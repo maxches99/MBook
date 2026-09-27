@@ -311,6 +311,22 @@ public struct MacLibraryView: View {
             IntentRouter.shared.highlight = target.highlightID
             openWindow(value: target.bookID)
         }
+        // Handoff: книгу читают на iPhone или iPad — продолжить здесь с того же места.
+        .onContinueUserActivity(ReadingHandoff.activityType) { activity in
+            guard let payload = ReadingHandoff.payload(from: activity.userInfo) else { return }
+            Task {
+                await model.refresh()
+                guard let record = ReadingHandoff.book(for: payload, in: model.books) else {
+                    model.errorMessage = ReadingHandoff.missingMessage(payload)
+                    return
+                }
+                // Место — в библиотеку (с него откроется новое окно) и читалке,
+                // если окно книги уже открыто.
+                await model.store.updateProgress(bookID: record.id, locator: payload.locator)
+                IntentRouter.shared.handoff = HandoffJump(bookID: record.id, locator: payload.locator)
+                openWindow(value: record.id)
+            }
+        }
         // Окно книги могло сдвинуть прогресс — полка обновляется, когда к ней вернулись.
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
             Task { await model.refresh() }

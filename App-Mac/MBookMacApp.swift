@@ -13,6 +13,8 @@ struct MBookMacApp: App {
     /// Загрузки из каталогов — одна фоновая сессия на приложение.
     private let downloads: DownloadCenter
     private let sync: SyncController
+    /// Место чтения с KOReader (Kindle, Kobo) через его сервер синхронизации.
+    private let kosync: KOSyncController
     private let updates: UpdateCenter
     private let export = ExportController()
     @Environment(\.scenePhase) private var scenePhase
@@ -28,6 +30,7 @@ struct MBookMacApp: App {
             identifier: "com.maxchesnikov.mbook.mac.downloads"
         )
         sync = SyncController(store: store)
+        kosync = KOSyncController(store: store)
         updates = UpdateCenter(store: store, catalogStore: downloads.catalogStore)
     }
 
@@ -37,6 +40,7 @@ struct MBookMacApp: App {
                 .frame(minWidth: 640, minHeight: 440)
                 .environment(updates)
                 .environment(export)
+                .environment(kosync)
         }
         .defaultSize(width: 1000, height: 700)
         .onChange(of: scenePhase, initial: true) { _, phase in
@@ -52,6 +56,7 @@ struct MBookMacApp: App {
         WindowGroup("Книга", for: UUID.self) { $bookID in
             MacBookWindow(bookID: bookID, store: store, settingsStore: settingsStore)
                 .environment(export)
+                .environment(kosync)
         }
         .defaultSize(width: 1100, height: 800)
 
@@ -59,7 +64,10 @@ struct MBookMacApp: App {
             TabView {
                 MacSettingsView(store: settingsStore)
                     .tabItem { Label("Чтение", systemImage: "textformat") }
-                Form { SyncSettingsSection(sync: sync) }
+                Form {
+                    SyncSettingsSection(sync: sync)
+                    KOSyncSettingsSection(kosync: kosync)
+                }
                     .formStyle(.grouped)
                     .frame(width: 460)
                     .padding()

@@ -776,18 +776,80 @@ public final class ReaderViewModel {
               let locator = fresh.locator, isMoved(locator) else { return }
         let here = readingAnchor ?? currentLocator()
         if let here, here.spineIndex == locator.spineIndex, abs(here.characterOffset - locator.characterOffset) < 400 { return }
+        remoteIsExternal = false
         remoteProgress = (locator, device)
     }
 
     public func acceptRemoteProgress() async {
         guard let remote = remoteProgress else { return }
         remoteProgress = nil
+        if remoteIsExternal {
+            remoteIsExternal = false
+            await go(toSpine: remote.locator.spineIndex, bookProgression: remote.locator.progression)
+            return
+        }
         rememberPosition()
         await load(spineIndex: remote.locator.spineIndex, restoring: remote.locator)
     }
 
     public func dismissRemoteProgress() {
         remoteProgress = nil
+        remoteIsExternal = false
+    }
+
+    /// Место из другой читалки (KOReader): там нет наших смещений в знаках,
+    /// есть доля книги и, у EPUB, глава. Предлагаем той же плашкой, что и место
+    /// с другого устройства MBook.
+    private var remoteIsExternal = false
+
+    public func offerExternalProgress(spineIndex: Int?, progression: Double, device: String) {
+        let spine = spineIndex.flatMap { $0 >= 0 && $0 < document.spine.count ? $0 : nil }
+        remoteIsExternal = true
+        let locator = ReadingLocator(spineIndex: spine ?? chapterIndex(atProgression: progression), characterOffset: 0, progression: progression)
+        remoteProgress = (locator, device)
+    }
+
+    /// Глава и доля книги → страница: главу берём как есть (если известна),
+    /// а долю внутри неё — из доли книги по нашим весам глав. Доля за пределами
+    /// главы (веса у читалок разные) прижимается к её началу или концу.
+    public func go(toSpine spine: Int?, bookProgression value: Double) async {
+        guard let spine, spine >= 0, spine < document.spine.count else {
+            await go(toProgression: value)
+            return
+        }
+        rememberPosition()
+        let target = Double(totalCharacters) * min(max(value, 0), 1)
+        let weight = Double(max(document.spine[spine].characterCount, 1))
+        let fraction = min(max((target - Double(characterTotals[spine])) / weight, 0), 1)
+        await load(spineIndex: spine, restoring: nil)
+        guard let chapter, !chapter.pages.isEmpty else { return }
+        let offset = Int(Double(chapter.typeset.length) * fraction)
+        position.pageIndex = max(0, Paginator.pageIndex(for: offset, in: chapter.pages))
+        updateProgress()
+    }
+
+    /// Глава, на которую приходится доля книги, — по накопленным весам.
+    private func chapterIndex(atProgression value: Double) -> Int {
+        let target = Double(totalCharacters) * min(max(value, 0), 1)
+        var spine = 0
+        for (index, start) in characterTotals.enumerated() where Double(start) <= target { spine = index }
+        return spine
+    }
+
+    /// Прямо к месту — из Handoff: книга уже открыта, а на другом устройстве
+    /// читают дальше (или раньше). Прежнее место — в «Назад».
+    public func go(to locator: ReadingLocator) async {
+        let here = readingAnchor ?? currentLocator()
+        if let here, here.spineIndex == locator.spineIndex, here.characterOffset == locator.characterOffset { return }
+        rememberPosition()
+        await load(spineIndex: locator.spineIndex, restoring: locator)
+    }
+
+    /// Текущее место чтения — для Handoff: якорь, а не начало страницы.
+    public var handoffLocator: ReadingLocator? {
+        guard var locator = readingAnchor ?? currentLocator() else { return nil }
+        locator.progression = progression
+        return locator
     }
 
     private func currentLocator() -> ReadingLocator? {
