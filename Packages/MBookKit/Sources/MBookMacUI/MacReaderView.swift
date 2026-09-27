@@ -23,6 +23,10 @@ public struct MacReaderView: View {
     @State private var showsParallel = false
     @State private var parallel: ParallelReader?
     @Environment(ExportController.self) private var export: ExportController?
+    @Environment(KOSyncController.self) private var kosync: KOSyncController?
+    /// Доля книги, которую KOReader уже знает: отправляем, только если сдвинулись.
+    @State private var kosyncSent: Double?
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openWindow) private var openWindow
     private let settingsStore: ReaderSettingsStore
 
@@ -48,9 +52,21 @@ public struct MacReaderView: View {
         .onChange(of: settingsStore.effective) { _, new in model.settings = new }
         .onAppear { settingsStore.startClock() }
         .onChange(of: model.chapter == nil) { _, missing in
-            guard !missing, let id = IntentRouter.shared.takeHighlight(),
-                  let highlight = model.annotations.highlights.first(where: { $0.id == id }) else { return }
-            Task { await model.go(to: highlight) }
+            guard !missing else { return }
+            if let id = IntentRouter.shared.takeHighlight(),
+               let highlight = model.annotations.highlights.first(where: { $0.id == id }) {
+                Task { await model.go(to: highlight) }
+            }
+            pullKOReader()
+        }
+        // Приложение свернули или ушли в другое — отправить место в KOReader;
+        // вернулись — забрать.
+        .onChange(of: scenePhase) { _, phase in
+            switch phase {
+            case .active: if model.chapter != nil { pullKOReader() }
+            case .background, .inactive: pushKOReader()
+            @unknown default: break
+            }
         }
         .onChange(of: model.position) { _, position in
             readAloud.positionChanged(to: position)
@@ -85,8 +101,34 @@ public struct MacReaderView: View {
             readAloud.stop()
             model.close()
             if let export { Task { await export.autoExport(await model.notesDocument()) } }
+            pushKOReader()
             Task { await model.saveNow() }
         }
+    }
+
+    // MARK: - KOReader
+
+    /// Место на сервере KOReader дальше здешнего — плашка в подвале.
+    private func pullKOReader() {
+        guard let kosync, kosync.isActive else { return }
+        if kosyncSent == nil { kosyncSent = model.progression }
+        let record = model.record
+        let here = model.progression
+        Task {
+            guard let remote = await kosync.pull(record, localProgression: here) else { return }
+            model.offerExternalProgress(spineIndex: remote.target.spineIndex, progression: remote.target.percentage, device: remote.device)
+        }
+    }
+
+    /// Окно закрыли или приложение свернули: отправить место, если оно сдвинулось.
+    private func pushKOReader() {
+        guard let kosync, kosync.isActive, model.chapter != nil else { return }
+        let progression = model.progression
+        guard abs(progression - (kosyncSent ?? -1)) > 0.0001 else { return }
+        kosyncSent = progression
+        let record = model.record
+        let spine = model.position.spineIndex
+        Task { await kosync.push(record, spineIndex: spine, progression: progression) }
     }
 
     private func followParallel() {

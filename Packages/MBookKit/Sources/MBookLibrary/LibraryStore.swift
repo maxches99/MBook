@@ -74,7 +74,7 @@ public actor LibraryStore {
             try? cover.write(to: directory.appendingPathComponent("cover.dat"))
         }
 
-        let record = BookRecord(
+        var record = BookRecord(
             id: id,
             title: document.metadata.title,
             authors: document.metadata.authors,
@@ -88,6 +88,7 @@ public actor LibraryStore {
             hasCover: cover != nil,
             annotation: document.metadata.annotation
         )
+        record.originalFileName = url.lastPathComponent
         records.append(record)
         try save()
         return .imported(record)

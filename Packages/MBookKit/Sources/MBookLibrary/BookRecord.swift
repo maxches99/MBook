@@ -38,6 +38,9 @@ public struct BookRecord: Sendable, Codable, Identifiable, Hashable {
     public var sourceCheckedAt: Date?
     /// Та же книга на другом языке — для параллельного чтения.
     public var pairedBookID: UUID?
+    /// Имя файла, с которым книгу добавили: KOReader может опознавать книги по
+    /// нему (kosync, способ «Filename»). У книг, добавленных раньше, его нет.
+    public var originalFileName: String?
 
     public init(
         id: UUID = UUID(),

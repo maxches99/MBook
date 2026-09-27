@@ -16,6 +16,8 @@ struct MBookApp: App {
     /// нужна, даже когда система будит приложение без окон — ради готовой книги.
     private let downloads: DownloadCenter
     private let sync: SyncController
+    /// Место чтения с KOReader (Kindle, Kobo) через его сервер синхронизации.
+    private let kosync: KOSyncController
     private let updates: UpdateCenter
     private let export = ExportController()
     @Environment(\.scenePhase) private var scenePhase
@@ -31,6 +33,7 @@ struct MBookApp: App {
             identifier: AppDelegate.downloadSession
         )
         sync = SyncController(store: store)
+        kosync = KOSyncController(store: store)
         updates = UpdateCenter(store: store, catalogStore: downloads.catalogStore)
         AppDelegate.updates = updates
     }
@@ -46,6 +49,7 @@ struct MBookApp: App {
             )
             .environment(updates)
             .environment(export)
+            .environment(kosync)
         }
         // Пока приложение на экране — синхронизация раз в минуту; свернули — хватит.
         .onChange(of: scenePhase, initial: true) { _, phase in
@@ -58,6 +62,7 @@ struct MBookApp: App {
             BookWindowScene(bookID: bookID, store: store, settingsStore: settingsStore)
                 .environment(updates)
                 .environment(export)
+                .environment(kosync)
         }
     }
 }

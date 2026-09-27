@@ -28,6 +28,9 @@ public struct ReaderScene: View {
     private let onOpenBook: ((BookRecord) -> Void)?
     @State private var nextInSeries: BookRecord?
     @Environment(ExportController.self) private var export: ExportController?
+    @Environment(KOSyncController.self) private var kosync: KOSyncController?
+    /// Доля книги, которую KOReader уже знает: отправляем, только если сдвинулись.
+    @State private var kosyncSent: Double?
     @State private var activity = ReadingActivityController()
     @State private var showsParallel = false
     @State private var parallel: ParallelReader?
@@ -173,6 +176,7 @@ public struct ReaderScene: View {
                 if minutes > 0 { readAloud.setSleepTimer(.minutes(minutes)) }
             }
             activity.start(bookID: model.record.id, title: model.title, author: model.record.authorLine, state: activityState)
+            pullKOReader()
         }
         .onChange(of: model.position) {
             activity.update(activityState)
@@ -186,6 +190,7 @@ public struct ReaderScene: View {
             case .active:
                 model.resumeTracking()
                 model.resumeIndexing()
+                if model.chapter != nil { pullKOReader() }
             case .inactive:
                 // Пункт управления, входящий звонок: чтение на паузе, а вёрстка
                 // идёт дальше — приложение видно.
@@ -193,6 +198,7 @@ public struct ReaderScene: View {
             case .background:
                 model.pauseTracking()
                 model.suspendIndexing()
+                pushKOReader()
             @unknown default: break
             }
         }
@@ -206,6 +212,7 @@ public struct ReaderScene: View {
             model.close()
             if let export { Task { await export.autoExport(await model.notesDocument()) } }
             activity.end()
+            pushKOReader()
             let store = model.store
             Task { await WidgetPublisher.publish(store) }
             Task { await model.saveNow() }
@@ -369,6 +376,31 @@ public struct ReaderScene: View {
     private func followParallel() {
         guard let parallel, let anchor = model.parallelAnchor else { return }
         Task { await parallel.follow(spine: anchor.spine, fraction: anchor.fraction, sourceSizes: anchor.sizes) }
+    }
+
+    // MARK: - KOReader
+
+    /// Место на сервере KOReader дальше здешнего — плашка «KOReader (Kindle): 63 % · Перейти».
+    private func pullKOReader() {
+        guard let kosync, kosync.isActive else { return }
+        if kosyncSent == nil { kosyncSent = model.progression }
+        let record = model.record
+        let here = model.progression
+        Task {
+            guard let remote = await kosync.pull(record, localProgression: here) else { return }
+            model.offerExternalProgress(spineIndex: remote.target.spineIndex, progression: remote.target.percentage, device: remote.device)
+        }
+    }
+
+    /// Книгу закрыли или свернули: отправить место, если оно сдвинулось.
+    private func pushKOReader() {
+        guard let kosync, kosync.isActive, model.chapter != nil else { return }
+        let progression = model.progression
+        guard abs(progression - (kosyncSent ?? -1)) > 0.0001 else { return }
+        kosyncSent = progression
+        let record = model.record
+        let spine = model.position.spineIndex
+        Task { await kosync.push(record, spineIndex: spine, progression: progression) }
     }
 
     private var activityState: ReadingActivityAttributes.ContentState {
