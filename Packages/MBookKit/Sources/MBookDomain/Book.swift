@@ -107,9 +107,16 @@ public enum BookLayout: Sendable, Equatable {
     public var isFixed: Bool { if case .fixed = self { true } else { false } }
 }
 
+/// В какую сторону листается книга: манга и японские/арабские книги-макеты —
+/// справа налево (ComicInfo `Manga=YesAndRightToLeft`, EPUB `page-progression-direction`).
+public enum PageProgression: String, Sendable, Codable {
+    case leftToRight, rightToLeft
+}
+
 public protocol BookDocument: Sendable {
     var metadata: BookMetadata { get }
     var layout: BookLayout { get }
+    var pageProgression: PageProgression { get }
     var spine: [SpineItem] { get }
     var toc: [TOCEntry] { get }
     var footnotes: [String: DocumentNode] { get }
@@ -124,6 +131,7 @@ public protocol BookDocument: Sendable {
 
 extension BookDocument {
     public var layout: BookLayout { .reflowable }
+    public var pageProgression: PageProgression { .leftToRight }
     public func footnote(_ id: String) async -> DocumentNode? { footnotes[id] }
     public func resolveLink(_ target: String) -> LinkLocation? { nil }
 }

@@ -38,6 +38,9 @@ public struct BookRecord: Sendable, Codable, Identifiable, Hashable {
     public var sourceCheckedAt: Date?
     /// Та же книга на другом языке — для параллельного чтения.
     public var pairedBookID: UUID?
+    /// Листать справа налево (манга). Проставляется при импорте из файла, меняется
+    /// вручную; nil — у записей старых версий: как скажет файл.
+    public var rightToLeft: Bool?
 
     public init(
         id: UUID = UUID(),
@@ -77,6 +80,8 @@ public struct BookRecord: Sendable, Codable, Identifiable, Hashable {
 
     /// Дочитана: отмечена вручную или прочитана почти до конца (там обычно
     /// благодарности и реклама).
+    public var isComic: Bool { [.cbz, .cbr, .cb7, .cbt].contains(format) }
+
     public var isFinished: Bool { finishedAt != nil || progression >= Shelf.finishedThreshold }
 
     public var authorLine: String {

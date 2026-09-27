@@ -90,7 +90,7 @@ public actor LibraryStore {
             try? cover.write(to: directory.appendingPathComponent("cover.dat"))
         }
 
-        let record = BookRecord(
+        var record = BookRecord(
             id: id,
             title: document.metadata.title,
             authors: document.metadata.authors,
@@ -104,6 +104,7 @@ public actor LibraryStore {
             hasCover: cover != nil,
             annotation: document.metadata.annotation
         )
+        if document.pageProgression == .rightToLeft { record.rightToLeft = true }
         records.append(record)
         try save()
         return .imported(record)
@@ -351,7 +352,16 @@ public actor LibraryStore {
         records[index].seriesIndex = record.seriesIndex
         records[index].annotation = record.annotation
         records[index].language = record.language
+        records[index].rightToLeft = record.rightToLeft
         try save()
+    }
+
+    /// Направление листания книги-макета, выбранное вручную (nil — как в файле).
+    public func setRightToLeft(bookID: UUID, _ value: Bool?) async {
+        await load()
+        guard let index = records.firstIndex(where: { $0.id == bookID }) else { return }
+        records[index].rightToLeft = value
+        try? save()
     }
 
     /// Своя обложка вместо той, что в файле (или её отсутствия). nil — убрать.

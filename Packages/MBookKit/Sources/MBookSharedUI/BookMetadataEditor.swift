@@ -24,6 +24,7 @@ public struct BookMetadataEditor: View {
     @State private var seriesIndex = ""
     @State private var annotation = ""
     @State private var language = ""
+    @State private var rightToLeft = false
     @State private var cover: Data??
     @State private var photo: PhotosPickerItem?
     @State private var isPickingFile = false
@@ -74,6 +75,15 @@ public struct BookMetadataEditor: View {
                 } footer: {
                     Text("По языку выбираются переносы и голос для чтения вслух.")
                 }
+                if record.isComic {
+                    Section {
+                        Toggle("Справа налево", isOn: $rightToLeft)
+                    } header: {
+                        Text("Комикс")
+                    } footer: {
+                        Text("Для манги: листать справа налево, в развороте первая страница — правая.")
+                    }
+                }
             }
             .formStyle(.grouped)
             .navigationTitle("Изменить")
@@ -117,6 +127,8 @@ public struct BookMetadataEditor: View {
         edited.annotation = text.isEmpty ? nil : text
         let lang = language.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         edited.language = lang.isEmpty ? nil : lang
+        // Направление — только если его трогали: иначе «как в файле» осталось бы как есть.
+        if record.isComic, rightToLeft != (record.rightToLeft ?? false) { edited.rightToLeft = rightToLeft }
         return edited
     }
 
@@ -146,6 +158,7 @@ public struct BookMetadataEditor: View {
         seriesIndex = record.seriesIndex.map { $0 == $0.rounded() ? String(Int($0)) : String($0) } ?? ""
         annotation = record.annotation ?? ""
         language = record.language ?? ""
+        rightToLeft = record.rightToLeft ?? false
     }
 
     static func image(_ data: Data) -> CGImage? {
