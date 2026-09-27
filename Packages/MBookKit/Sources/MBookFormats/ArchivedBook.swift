@@ -29,9 +29,11 @@ public enum ArchivedBook {
     )
 
     /// Расширение книги у имени внутри архива: `.fb2.zip` — это «fb2.zip», а не «zip».
+    /// Звуковые файлы — не книга в упаковке: архив MP3 — это аудиокнига целиком.
     static func bookExtension(_ name: String) -> String? {
         let file = (name as NSString).lastPathComponent.lowercased()
         let ext = (file as NSString).pathExtension
+        if BookFormat.audioExtensions.contains(ext) { return nil }
         if BookFormat.fileExtensions.contains(ext) { return ext }
         let inner = ((file as NSString).deletingPathExtension as NSString).pathExtension
         if ["zip", "rar", "7z"].contains(ext), BookFormat.fileExtensions.contains(inner) { return "\(inner).\(ext)" }

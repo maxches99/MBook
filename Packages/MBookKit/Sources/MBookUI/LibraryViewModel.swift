@@ -128,6 +128,12 @@ public final class LibraryViewModel {
         await refresh()
     }
 
+    /// Аудиоверсия текстовой книги (nil — снять связь).
+    public func linkAudiobook(text: UUID, audio: UUID?) async {
+        await store.linkAudiobook(bookID: text, audiobookID: audio)
+        await refresh()
+    }
+
     /// Сохранить умную коллекцию (новую или изменённую).
     public func save(_ smart: SmartCollection) async {
         var list = smartCollections.filter { $0.id != smart.id }

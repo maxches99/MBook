@@ -1,0 +1,440 @@
+@preconcurrency import AVFoundation
+import Foundation
+import MBookAudio
+import MBookDomain
+import MBookLibrary
+import MediaPlayer
+import Observation
+#if canImport(UIKit)
+import UIKit
+#else
+import AppKit
+#endif
+
+/// Проигрыватель аудиокниги: AVQueuePlayer по файлам книги, одна шкала времени
+/// на всю книгу, главы, скорость, таймер сна, экран блокировки и наушники.
+/// Место сохраняется как у текста — `ReadingLocator` (секунды в миллисекундах),
+/// время прослушивания идёт в статистику чтения.
+@MainActor
+@Observable
+public final class AudiobookPlayer: SleepTimerHost {
+    public let record: BookRecord
+    public let manifest: AudiobookManifest
+
+    /// Секунды от начала книги.
+    public private(set) var currentTime: Double = 0
+    public private(set) var isPlaying = false
+    public private(set) var rate: Double = UserDefaults.standard.object(forKey: "audiobook.rate") as? Double ?? 1
+    public static let rates: [Double] = [0.75, 1, 1.25, 1.5, 1.75, 2]
+
+    public static let skipBack: Double = 15
+    public static let skipForward: Double = 30
+
+    public private(set) var sleepTimer: ReadAloudController.SleepTimer?
+    public private(set) var sleepDeadline: Date?
+    /// Обложка для экрана блокировки; ставит экран, у которого она уже есть.
+    @ObservationIgnored public var artwork: Data? {
+        didSet { updateNowPlaying() }
+    }
+
+    @ObservationIgnored private let store: LibraryStore
+    @ObservationIgnored private let files: [URL]
+    @ObservationIgnored private let player = AVQueuePlayer()
+    @ObservationIgnored private var items: [ObjectIdentifier: Int] = [:]
+    @ObservationIgnored private var track = 0
+    @ObservationIgnored private var timeObserver: Any?
+    @ObservationIgnored private var observers: [NSObjectProtocol] = []
+    @ObservationIgnored private var remoteTargets: [(MPRemoteCommand, Any)] = []
+    @ObservationIgnored private var sleepTask: Task<Void, Never>?
+    @ObservationIgnored private var sleepChapter: Int?
+    @ObservationIgnored private var lastChapter = -1
+    @ObservationIgnored private var lastSaved: Double = -1
+    /// Сессия прослушивания для статистики и когда звук пошёл в последний раз.
+    @ObservationIgnored private var session: ReadingSession?
+    @ObservationIgnored private var listeningSince: Date?
+    @ObservationIgnored private var lastFlush = Date()
+    @ObservationIgnored private var isSeeking = false
+    /// Место сдвигали — слушали или перематывали — с открытия книги.
+    @ObservationIgnored private var moved = false
+
+    public init(record: BookRecord, document: AudiobookDocument, store: LibraryStore) {
+        self.record = record
+        manifest = document.manifest
+        files = document.files
+        self.store = store
+        var start = record.locator.map(\.audioSeconds) ?? 0
+        // Дослушанную до конца книгу открываем с начала.
+        if start >= manifest.duration - 1 { start = 0 }
+        currentTime = min(max(start, 0), manifest.duration)
+        lastSaved = currentTime
+        player.actionAtItemEnd = .advance
+        player.defaultRate = Float(rate)
+        loadQueue(at: currentTime)
+        observe()
+    }
+
+    public var duration: Double { manifest.duration }
+    public var chapters: [AudioChapter] { manifest.chapters }
+    public var chapterIndex: Int { manifest.chapterIndex(at: currentTime) }
+    public var chapter: AudioChapter? { chapters.indices.contains(chapterIndex) ? chapters[chapterIndex] : nil }
+    public var progression: Double { duration > 0 ? min(currentTime / duration, 1) : 0 }
+
+    // MARK: - Управление
+
+    public func play() {
+        activateAudio()
+        registerRemoteCommands()
+        if currentTime >= duration - 0.5 { seek(to: 0) }
+        player.play()
+        player.rate = Float(rate)
+        isPlaying = true
+        listeningSince = Date()
+        if session == nil {
+            session = ReadingSession(bookID: record.id, startedAt: Date(), startProgression: progression, endProgression: progression)
+        }
+        updateNowPlaying()
+        Task { await store.markOpened(bookID: record.id) }
+    }
+
+    public func pause() {
+        player.pause()
+        guard isPlaying else { return }
+        isPlaying = false
+        updateNowPlaying()
+        Task { await saveNow() }
+    }
+
+    public func togglePlay() { isPlaying ? pause() : play() }
+
+    /// Перемотка на `delta` секунд вперёд или назад.
+    public func skip(by delta: Double) { seek(to: currentTime + delta) }
+
+    public func seek(to seconds: Double) {
+        let time = min(max(seconds, 0), duration)
+        let (index, offset) = manifest.trackPosition(at: time)
+        currentTime = time
+        moved = true
+        if index != track || player.items().isEmpty {
+            loadQueue(at: time)
+        } else {
+            isSeeking = true
+            player.seek(to: CMTime(seconds: offset, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { @Sendable [weak self] _ in
+                Task { @MainActor in self?.isSeeking = false }
+            }
+        }
+        if isPlaying { player.play(); player.rate = Float(rate) }
+        // Сам перешёл в другую главу — «до конца главы» теперь про неё.
+        if sleepTimer == .endOfChapter { sleepChapter = chapterIndex }
+        chapterMaybeChanged()
+        updateNowPlaying()
+        scheduleSave(force: true)
+    }
+
+    public func go(toChapter index: Int) {
+        guard chapters.indices.contains(index) else { return }
+        seek(to: chapters[index].start)
+    }
+
+    /// Назад: в начало главы, а если только что началась — в предыдущую.
+    public func previousChapter() {
+        guard let chapter else { return }
+        if currentTime - chapter.start > 3 || chapterIndex == 0 { seek(to: chapter.start) } else { go(toChapter: chapterIndex - 1) }
+    }
+
+    public func nextChapter() {
+        if chapterIndex + 1 < chapters.count { go(toChapter: chapterIndex + 1) } else { seek(to: duration) }
+    }
+
+    public func setRate(_ value: Double) {
+        rate = min(max(value, 0.5), 3)
+        UserDefaults.standard.set(rate, forKey: "audiobook.rate")
+        player.defaultRate = Float(rate)
+        if isPlaying { player.rate = Float(rate) }
+        updateNowPlaying()
+    }
+
+    public func setSleepTimer(_ timer: ReadAloudController.SleepTimer?) {
+        sleepTask?.cancel()
+        sleepTask = nil
+        sleepTimer = timer
+        sleepDeadline = nil
+        sleepChapter = nil
+        switch timer {
+        case .minutes(let minutes):
+            sleepDeadline = Date().addingTimeInterval(TimeInterval(minutes * 60))
+            sleepTask = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(Double(minutes * 60)))
+                guard !Task.isCancelled else { return }
+                self?.fallAsleep()
+            }
+        case .endOfChapter:
+            sleepChapter = chapterIndex
+        case nil:
+            break
+        }
+    }
+
+    private func fallAsleep() {
+        setSleepTimer(nil)
+        pause()
+    }
+
+    /// Экран закрыли: сохранить место и отпустить звук и экран блокировки.
+    public func close() {
+        player.pause()
+        isPlaying = false
+        Task { await saveNow() }
+        sleepTask?.cancel()
+        if let timeObserver { player.removeTimeObserver(timeObserver) }
+        timeObserver = nil
+        observers.forEach(NotificationCenter.default.removeObserver)
+        observers.removeAll()
+        for (command, target) in remoteTargets { command.removeTarget(target) }
+        remoteTargets.removeAll()
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+        player.removeAllItems()
+        #if os(iOS)
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        #endif
+    }
+
+    // MARK: - Место и статистика
+
+    public var locator: ReadingLocator {
+        .audio(seconds: currentTime, duration: duration, chapter: chapterIndex)
+    }
+
+    public func saveNow() async {
+        flushListening()
+        if let session { await store.record(session) }
+        // Открыть и закрыть, не слушая, — не повод перебить место с другого устройства.
+        guard moved else { return }
+        lastSaved = currentTime
+        await store.updateProgress(bookID: record.id, locator: locator)
+    }
+
+    /// Место пишем раз в несколько секунд прослушивания, а после перемотки — сразу.
+    private func scheduleSave(force: Bool = false) {
+        guard force || abs(currentTime - lastSaved) >= 5 else { return }
+        lastSaved = currentTime
+        let locator = locator
+        let id = record.id
+        let store = store
+        Task { await store.updateProgress(bookID: id, locator: locator) }
+        if Date().timeIntervalSince(lastFlush) >= 30 {
+            flushListening()
+            if let session { Task { await store.record(session) } }
+        }
+    }
+
+    /// Прослушанное время — в сессию чтения: слушать книгу — тоже читать.
+    private func flushListening() {
+        let now = Date()
+        lastFlush = now
+        guard var current = session else { return }
+        if let since = listeningSince {
+            current.activeSeconds += max(now.timeIntervalSince(since), 0)
+            current.endedAt = now
+            listeningSince = isPlaying ? now : nil
+        }
+        current.endProgression = progression
+        session = current
+    }
+
+    // MARK: - Очередь файлов
+
+    /// Очередь с файла, где звучит `time`, и перемотка внутри него. Прошлые файлы
+    /// в очереди не нужны: назад — это пересборка очереди.
+    private func loadQueue(at time: Double) {
+        let (index, offset) = manifest.trackPosition(at: time)
+        player.removeAllItems()
+        items.removeAll()
+        track = index
+        for number in index..<files.count {
+            let item = AVPlayerItem(url: files[number])
+            item.audioTimePitchAlgorithm = .timeDomain
+            items[ObjectIdentifier(item)] = number
+            player.insert(item, after: nil)
+        }
+        if offset > 0 {
+            isSeeking = true
+            player.seek(to: CMTime(seconds: offset, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { @Sendable [weak self] _ in
+                Task { @MainActor in self?.isSeeking = false }
+            }
+        }
+    }
+
+    private func observe() {
+        timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.5, preferredTimescale: 600), queue: .main) { [weak self] time in
+            MainActor.assumeIsolated { self?.tick(time.seconds) }
+        }
+        // Файл доиграл: очередь сама перешла к следующему; последний — книга кончилась.
+        observers.append(NotificationCenter.default.addObserver(
+            forName: AVPlayerItem.didPlayToEndTimeNotification, object: nil, queue: .main
+        ) { [weak self] note in
+            let id = (note.object as AnyObject?).map { ObjectIdentifier($0) }
+            MainActor.assumeIsolated {
+                guard let self, let id, let number = self.items[id] else { return }
+                if number + 1 >= self.files.count { self.finished() } else { self.track = number + 1 }
+            }
+        })
+        // Новое место пришло с другого устройства или из текста («Слушать с этого
+        // места» в уже открытое окно) — если здесь не слушают, переходим.
+        let bookID = record.id
+        for name in [Notification.Name.syncDidUpdateBook, .libraryBookStateChanged] {
+            observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
+                guard note.userInfo?["bookID"] as? UUID == bookID else { return }
+                MainActor.assumeIsolated {
+                    guard let self, !self.isPlaying else { return }
+                    Task {
+                        guard let fresh = await self.store.book(id: bookID)?.locator, !self.isPlaying,
+                              abs(fresh.audioSeconds - self.currentTime) > 1 else { return }
+                        self.seek(to: fresh.audioSeconds)
+                    }
+                }
+            })
+        }
+    }
+
+    private func tick(_ seconds: Double) {
+        guard !isSeeking, seconds.isFinite else { return }
+        if let item = player.currentItem, let number = items[ObjectIdentifier(item)] { track = number }
+        let starts = manifest.trackStarts
+        guard starts.indices.contains(track) else { return }
+        currentTime = min(starts[track] + seconds, duration)
+        chapterMaybeChanged()
+        if isPlaying {
+            moved = true
+            scheduleSave()
+        }
+    }
+
+    private func chapterMaybeChanged() {
+        let index = chapterIndex
+        guard index != lastChapter else { return }
+        let previous = lastChapter
+        lastChapter = index
+        // «До конца главы»: глава сменилась сама, пока играло, — спать.
+        if isPlaying, previous >= 0, let sleepChapter, index != sleepChapter {
+            fallAsleep()
+            return
+        }
+        updateNowPlaying()
+    }
+
+    private func finished() {
+        currentTime = duration
+        isPlaying = false
+        player.pause()
+        updateNowPlaying()
+        Task { await saveNow() }
+    }
+
+    // MARK: - Звук, экран блокировки, наушники
+
+    private func activateAudio() {
+        #if os(iOS)
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playback, mode: .spokenAudio)
+        try? session.setActive(true)
+        guard !sessionObserved else { return }
+        sessionObserved = true
+        // Звонок или будильник — пауза; если система разрешит — продолжаем.
+        let interruption = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.interruptionNotification, object: session, queue: .main
+        ) { [weak self] note in
+            let type = (note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt).flatMap(AVAudioSession.InterruptionType.init)
+            let options = (note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt).map(AVAudioSession.InterruptionOptions.init)
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                if type == .began, self.isPlaying { self.pause(); self.resumeAfterInterruption = true }
+                if type == .ended, options?.contains(.shouldResume) == true, self.resumeAfterInterruption {
+                    self.resumeAfterInterruption = false
+                    self.play()
+                }
+            }
+        }
+        // Выдернули наушники — пауза, а не книга на всю комнату.
+        let route = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.routeChangeNotification, object: session, queue: .main
+        ) { [weak self] note in
+            let reason = (note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt).flatMap(AVAudioSession.RouteChangeReason.init)
+            MainActor.assumeIsolated {
+                if reason == .oldDeviceUnavailable, self?.isPlaying == true { self?.pause() }
+            }
+        }
+        observers.append(contentsOf: [interruption, route])
+        #endif
+    }
+
+    @ObservationIgnored private var resumeAfterInterruption = false
+    @ObservationIgnored private var sessionObserved = false
+
+    private func registerRemoteCommands() {
+        guard remoteTargets.isEmpty else { return }
+        let center = MPRemoteCommandCenter.shared()
+        func add(_ command: MPRemoteCommand, _ action: @escaping @MainActor (AudiobookPlayer, MPRemoteCommandEvent) -> Void) {
+            command.isEnabled = true
+            let target = command.addTarget { [weak self] event in
+                nonisolated(unsafe) let event = event
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    action(self, event)
+                }
+                return .success
+            }
+            remoteTargets.append((command, target))
+        }
+        center.skipForwardCommand.preferredIntervals = [NSNumber(value: Self.skipForward)]
+        center.skipBackwardCommand.preferredIntervals = [NSNumber(value: Self.skipBack)]
+        center.changePlaybackRateCommand.supportedPlaybackRates = Self.rates.map { NSNumber(value: $0) }
+        add(center.playCommand) { player, _ in player.play() }
+        add(center.pauseCommand) { player, _ in player.pause() }
+        add(center.togglePlayPauseCommand) { player, _ in player.togglePlay() }
+        add(center.skipForwardCommand) { player, _ in player.skip(by: Self.skipForward) }
+        add(center.skipBackwardCommand) { player, _ in player.skip(by: -Self.skipBack) }
+        add(center.nextTrackCommand) { player, _ in player.nextChapter() }
+        add(center.previousTrackCommand) { player, _ in player.previousChapter() }
+        add(center.changePlaybackPositionCommand) { player, event in
+            if let event = event as? MPChangePlaybackPositionCommandEvent { player.seek(to: event.positionTime) }
+        }
+        add(center.changePlaybackRateCommand) { player, event in
+            if let event = event as? MPChangePlaybackRateCommandEvent { player.setRate(Double(event.playbackRate)) }
+        }
+    }
+
+    private func updateNowPlaying() {
+        guard !remoteTargets.isEmpty else { return }
+        var info: [String: Any] = [
+            MPMediaItemPropertyTitle: chapter?.title ?? manifest.title,
+            MPMediaItemPropertyAlbumTitle: manifest.title,
+            MPMediaItemPropertyArtist: record.authorLine,
+            MPMediaItemPropertyPlaybackDuration: duration,
+            MPNowPlayingInfoPropertyElapsedPlaybackTime: currentTime,
+            MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? rate : 0.0,
+            MPNowPlayingInfoPropertyDefaultPlaybackRate: rate,
+            MPNowPlayingInfoPropertyChapterNumber: chapterIndex,
+            MPNowPlayingInfoPropertyChapterCount: chapters.count,
+            MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
+        ]
+        if let artwork = Self.artwork(from: artwork) { info[MPMediaItemPropertyArtwork] = artwork }
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+        #if os(macOS)
+        MPNowPlayingInfoCenter.default().playbackState = isPlaying ? .playing : .paused
+        #endif
+    }
+
+    /// Картинку система просит не с главного потока — замыкание не должно
+    /// принадлежать главному актору.
+    nonisolated private static func artwork(from data: Data?) -> MPMediaItemArtwork? {
+        guard let data else { return nil }
+        #if canImport(UIKit)
+        guard let image = UIImage(data: data) else { return nil }
+        return MPMediaItemArtwork(boundsSize: image.size) { _ in image }
+        #else
+        guard let image = NSImage(data: data) else { return nil }
+        return MPMediaItemArtwork(boundsSize: image.size) { _ in image }
+        #endif
+    }
+}
+

@@ -787,6 +787,12 @@ public struct MacReaderView: View {
                 Button { question = MacQuestionSeed(text: "", send: false) } label: { Image(systemName: "questionmark.bubble") }
                     .help("Вопрос по книге")
             }
+            if model.record.audiobookID != nil {
+                Button {
+                    Task { if let audio = await AudiobookLink.listen(from: model) { openWindow(value: audio.id) } }
+                } label: { Image(systemName: "headphones.circle") }
+                    .help("Слушать с этого места")
+            }
             Button {
                 sidebar = .all
                 sidebarTab = .search

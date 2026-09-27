@@ -1,11 +1,21 @@
 import SwiftUI
 
+/// Кто умеет засыпать по таймеру: чтение вслух и проигрыватель аудиокниг.
+@MainActor
+public protocol SleepTimerHost: AnyObject {
+    var sleepTimer: ReadAloudController.SleepTimer? { get }
+    var sleepDeadline: Date? { get }
+    func setSleepTimer(_ timer: ReadAloudController.SleepTimer?)
+}
+
+extension ReadAloudController: SleepTimerHost {}
+
 /// Таймер сна в плашке чтения вслух: 15–60 минут или до конца главы.
 /// Пока таймер идёт — вместо луны обратный отсчёт.
 public struct SleepTimerMenu: View {
-    let readAloud: ReadAloudController
+    let readAloud: any SleepTimerHost
 
-    public init(readAloud: ReadAloudController) {
+    public init(readAloud: any SleepTimerHost) {
         self.readAloud = readAloud
     }
 

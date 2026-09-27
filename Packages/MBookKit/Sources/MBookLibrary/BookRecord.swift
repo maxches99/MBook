@@ -50,6 +50,12 @@ public struct BookRecord: Sendable, Codable, Identifiable, Hashable {
     /// Листать справа налево (манга). Проставляется при импорте из файла, меняется
     /// вручную; nil — у записей старых версий: как скажет файл.
     public var rightToLeft: Bool?
+    /// Аудиоверсия этой книги — для «Слушать с этого места» и обратно.
+    /// Ставится у текстовой книги; у аудиокниги текст ищется по обратной ссылке.
+    public var audiobookID: UUID?
+    /// Аудиокнига: чтец и длительность, секунды.
+    public var narrator: String?
+    public var audioDuration: Double?
 
     public init(
         id: UUID = UUID(),

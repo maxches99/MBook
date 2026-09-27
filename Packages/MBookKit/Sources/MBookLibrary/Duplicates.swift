@@ -21,6 +21,7 @@ public enum Duplicates {
         let letters = title.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) || $0 == " " }
         let normalized = String(String.UnicodeScalarView(letters))
             .split(separator: " ").joined(separator: " ")
-        return normalized + "|" + Shelf.surname(book).replacingOccurrences(of: "ё", with: "е")
+        // Аудиокнига — не дубль своего текста, а его аудиоверсия.
+        return normalized + "|" + Shelf.surname(book).replacingOccurrences(of: "ё", with: "е") + (book.format.isAudio ? "|audio" : "")
     }
 }

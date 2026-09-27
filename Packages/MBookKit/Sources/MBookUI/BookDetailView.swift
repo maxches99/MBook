@@ -140,13 +140,14 @@ struct BookDetailView: View {
                 }
             }
 
+            if !record.format.isAudio {
             Section {
                 Picker("Перевод или оригинал", selection: Binding(
                     get: { record.pairedBookID },
                     set: { other in Task { await model.pair(record, with: other) } }
                 )) {
                     Text("Нет").tag(UUID?.none)
-                    ForEach(model.books.filter { $0.id != record.id }.sorted { $0.sortTitle < $1.sortTitle }) { book in
+                    ForEach(model.books.filter { $0.id != record.id && !$0.format.isAudio }.sorted { $0.sortTitle < $1.sortTitle }) { book in
                         Text(book.title).tag(UUID?.some(book.id))
                     }
                 }
@@ -155,6 +156,9 @@ struct BookDetailView: View {
             } footer: {
                 Text("Та же книга на другом языке: в читалке её можно открыть рядом — «Параллельно с переводом» в меню.")
             }
+            }
+
+            audioLink(record)
 
             Section("Коллекции") {
                 let member = model.collections(containing: record)
@@ -171,7 +175,13 @@ struct BookDetailView: View {
                 if let series = record.series, !series.isEmpty {
                     LabeledContent("Серия", value: seriesLine(record, series: series))
                 }
-                LabeledContent("Формат", value: "\(record.format.rawValue.uppercased()) · \(size(record.fileSize))")
+                LabeledContent("Формат", value: "\(record.format.isAudio ? record.format.title : record.format.rawValue.uppercased()) · \(size(record.fileSize))")
+                if let duration = record.audioDuration {
+                    LabeledContent("Длительность", value: ReadingStats.duration(duration))
+                }
+                if let narrator = record.narrator {
+                    LabeledContent("Читает", value: narrator)
+                }
                 if let language = record.language, !language.isEmpty {
                     LabeledContent("Язык", value: Locale.current.localizedString(forLanguageCode: language) ?? language)
                 }
@@ -252,7 +262,9 @@ struct BookDetailView: View {
                 dismiss()
                 onRead(record)
             } label: {
-                Text(record.progression > 0.001 && !record.isFinished ? String(localized: "Продолжить") : String(localized: "Читать"))
+                Text(record.progression > 0.001 && !record.isFinished
+                     ? String(localized: "Продолжить")
+                     : (record.format.isAudio ? String(localized: "Слушать") : String(localized: "Читать")))
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
@@ -267,6 +279,45 @@ struct BookDetailView: View {
             }
         }
         .controlSize(.large)
+    }
+
+    /// Книга и аудиокнига: у текста выбирают аудиоверсию, у аудиокниги — её текст.
+    @ViewBuilder
+    private func audioLink(_ record: BookRecord) -> some View {
+        let candidates = model.books.filter { $0.id != record.id && $0.format.isAudio != record.format.isAudio }
+            .sorted { $0.sortTitle < $1.sortTitle }
+        if !candidates.isEmpty {
+            Section {
+                if record.format.isAudio {
+                    Picker("Текст книги", selection: Binding(
+                        get: { model.books.first { $0.audiobookID == record.id }?.id },
+                        set: { text in
+                            Task {
+                                if let current = model.books.first(where: { $0.audiobookID == record.id }) {
+                                    await model.linkAudiobook(text: current.id, audio: nil)
+                                }
+                                if let text { await model.linkAudiobook(text: text, audio: record.id) }
+                            }
+                        }
+                    )) {
+                        Text("Нет").tag(UUID?.none)
+                        ForEach(candidates) { book in Text(book.title).tag(UUID?.some(book.id)) }
+                    }
+                } else {
+                    Picker("Аудиоверсия", selection: Binding(
+                        get: { record.audiobookID },
+                        set: { audio in Task { await model.linkAudiobook(text: record.id, audio: audio) } }
+                    )) {
+                        Text("Нет").tag(UUID?.none)
+                        ForEach(candidates) { book in Text(book.title).tag(UUID?.some(book.id)) }
+                    }
+                }
+            } header: {
+                Text("Книга и аудиокнига")
+            } footer: {
+                Text("«Слушать с этого места» в меню читалки и «Читать с этого места» в проигрывателе — место подбирается примерно, по доле главы или книги.")
+            }
+        }
     }
 
     private func seriesLine(_ record: BookRecord, series: String) -> String {
