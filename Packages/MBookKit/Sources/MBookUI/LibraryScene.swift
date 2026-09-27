@@ -24,6 +24,7 @@ public struct LibraryScene: View {
     @State private var showsDuplicates = false
     @State private var showsCalibre = false
     @State private var showsFicbook = false
+    @State private var showsDigest = false
     /// Умная коллекция в редакторе: новая (nil внутри) или существующая.
     @State private var editingSmart: SmartEdit?
 
@@ -166,6 +167,9 @@ public struct LibraryScene: View {
         }
         .sheet(isPresented: $showsCalibre) {
             CalibreImportView(store: model.store) { Task { await model.refresh() } }
+        }
+        .sheet(isPresented: $showsDigest) {
+            ArticleDigestView(store: model.store) { Task { await model.refresh() } }
         }
         .sheet(isPresented: $showsDuplicates) {
             DuplicatesView(store: model.store) { Task { await model.refresh() } }
@@ -534,6 +538,7 @@ public struct LibraryScene: View {
                 .keyboardShortcut("l", modifiers: .command)
             Button("Из Calibre…", systemImage: "books.vertical") { showsCalibre = true }
             Button("С Книги фанфиков…", systemImage: "globe") { showsFicbook = true }
+            Button("Сборник статей…", systemImage: "newspaper") { showsDigest = true }
         } label: {
             Image(systemName: "plus")
         }
@@ -624,15 +629,24 @@ public struct LibraryScene: View {
         for item in items {
             guard case .link(let url) = item else { continue }
             SharedInbox.remove(item)
+            // AO3: серия качается долго, а закрытой работе нужен вход — это в окне ссылки.
+            if AO3.link(url) != nil {
+                linkImport = LinkRequest(text: url.absoluteString, autoStart: true)
+                return
+            }
             do {
-                switch try await LinkImporter().resolve(url) {
-                case .file(let file, let source):
+                switch try await LinkImporter().inspect(url) {
+                case .page(let data, let pageURL):
+                    // Обычная страница — статьёй «прочитать позже».
+                    _ = try await ArticleImporter().save(page: data, url: pageURL, to: model.store)
+                    await model.refresh()
+                case .book(.file(let file, let source)):
                     if case .imported(let record)? = try? await model.store.importBook(from: file) {
                         await model.store.setSource(bookID: record.id, url: source)
                     }
                     try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
                     await model.refresh()
-                case .choices:
+                case .book(.choices):
                     linkImport = LinkRequest(text: url.absoluteString, autoStart: true)
                     return
                 }

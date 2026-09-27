@@ -12,6 +12,8 @@ public struct BookUpdate: Sendable, Hashable, Identifiable {
     public let file: URL
     /// Сколько глав прибавилось (может быть 0 — поправили текст).
     public let addedChapters: Int
+    /// Счётчик глав на странице источника (AO3) — запомнить, когда обновят.
+    public var sourceChapters: Int? = nil
     public var id: UUID { bookID }
 
     public var summary: String { summary(russian: Locale.preferredLanguages.first?.hasPrefix("ru") ?? true) }
@@ -50,24 +52,27 @@ public struct BookUpdate: Sendable, Hashable, Identifiable {
 public struct BookUpdater: Sendable {
     private let store: LibraryStore
     private let importer: LinkImporter
+    private let ao3: AO3Client
 
-    public init(store: LibraryStore, importer: LinkImporter = LinkImporter()) {
+    public init(store: LibraryStore, importer: LinkImporter = LinkImporter(), ao3: AO3Client = AO3Client()) {
         self.store = store
         self.importer = importer
+        self.ao3 = ao3
     }
 
     /// Книги с источником, которые пора проверить: не чаще раза в `interval`.
     public static func due(_ books: [BookRecord], now: Date = Date(), interval: TimeInterval = 6 * 3600) -> [BookRecord] {
         books.filter { book in
-            guard book.sourceURL != nil else { return false }
+            guard book.checksSource else { return false }
             guard let checked = book.sourceCheckedAt else { return true }
             return now.timeIntervalSince(checked) >= interval
         }
     }
 
     public func check(_ record: BookRecord) async throws -> BookUpdate? {
-        guard let source = record.sourceURL else { return nil }
+        guard let source = record.sourceURL, record.checksSource else { return nil }
         defer { Task { await store.markSourceChecked(bookID: record.id) } }
+        if let work = AO3.workID(source) { return try await checkAO3(record, work: work) }
         guard case .file(let file, _) = try await importer.resolve(source, prefer: .epub) else { return nil }
         let data = try Data(contentsOf: file)
         let hash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
@@ -82,5 +87,22 @@ public struct BookUpdater: Sendable {
             bookID: record.id, title: record.title, file: file,
             addedChapters: fresh.spine.count - (old?.spine.count ?? fresh.spine.count)
         )
+    }
+
+    /// AO3: сначала только страница работы — счётчик глав `5/?`. Не изменился —
+    /// файл не качаем: сайт пересобирает EPUB, и по хешу новой была бы каждая
+    /// проверка. Прибавились главы — скачиваем официальной ссылкой.
+    func checkAO3(_ record: BookRecord, work id: String) async throws -> BookUpdate? {
+        let work = try await ao3.work(id)
+        guard let published = work.chapters?.published else { return nil }
+        guard let known = record.sourceChapters else {
+            // Книга скачана до того, как счётчик стали запоминать: запомнить сейчас.
+            await store.setSourceChapters(bookID: record.id, count: published)
+            return nil
+        }
+        guard published != known else { return nil }
+        let file = try await ao3.download(work)
+        return BookUpdate(bookID: record.id, title: record.title, file: file,
+                          addedChapters: published - known, sourceChapters: published)
     }
 }

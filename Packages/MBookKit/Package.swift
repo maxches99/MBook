@@ -37,7 +37,7 @@ let package = Package(
         .target(name: "MBookExport", dependencies: ["MBookDomain", "MBookLibrary"]),
         .target(name: "MBookSharedUI", dependencies: [
             "MBookDomain", "MBookLibrary", "MBookOPDS", "MBookSync", "MBookTypeset", "MBookUpdates", "MBookExport",
-            "MBookReader",
+            "MBookReader", "MBookFormats",
         ]),
         .target(name: "MBookUI", dependencies: [
             "MBookDomain", "MBookTypeset", "MBookLibrary", "MBookOPDS", "MBookSpeech", "MBookFormatEPUB", "MBookReader",

@@ -180,7 +180,7 @@ struct BookDetailView: View {
                     LabeledContent("Источник") {
                         Link(source.host() ?? source.absoluteString, destination: source)
                     }
-                    if let updates {
+                    if let updates, record.checksSource {
                         Button {
                             checkingSource = true
                             Task {

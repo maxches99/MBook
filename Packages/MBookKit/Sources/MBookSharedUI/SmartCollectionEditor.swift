@@ -56,6 +56,7 @@ public struct SmartCollectionEditor: View {
                         Button("Серия") { collection.rules.append(.series("")) }
                         Button("Язык") { collection.rules.append(.language("ru")) }
                         Button("Формат") { collection.rules.append(.format(.epub)) }
+                        Button("Статья с сайта") { collection.rules.append(.article) }
                     } label: {
                         Label("Добавить правило", systemImage: "plus")
                     }
@@ -117,6 +118,8 @@ struct RuleRow: View {
             TextField("Серия содержит", text: Binding(get: { name }, set: { rule = .series($0) }))
         case .language(let code):
             TextField("Язык (ru, en…)", text: Binding(get: { code }, set: { rule = .language($0) }))
+        case .article:
+            Text("Статья с сайта")
         case .format(let format):
             Picker("Формат", selection: Binding(get: { format }, set: { rule = .format($0) })) {
                 ForEach(BookFormat.allCases, id: \.self) { Text($0.rawValue.uppercased()).tag($0) }

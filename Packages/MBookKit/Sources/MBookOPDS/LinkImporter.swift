@@ -39,6 +39,13 @@ public struct LinkImporter: Sendable {
         case choices([Candidate])
     }
 
+    /// Что по ссылке: книга (или выбор книг) — или обычная веб-страница без
+    /// ссылок на книги: её можно сохранить статьёй.
+    public enum Inspection: Sendable {
+        case book(Resolution)
+        case page(Data, url: URL)
+    }
+
     public enum LinkError: LocalizedError {
         case notABook
         case opdsFeed
@@ -80,6 +87,25 @@ public struct LinkImporter: Sendable {
     }
 
     public func resolve(_ url: URL) async throws -> Resolution {
+        switch try await inspect(url) {
+        case .book(let resolution): return resolution
+        case .page: throw LinkError.notABook
+        }
+    }
+
+    public func inspect(_ url: URL) async throws -> Inspection {
+        // AO3: страница работы → официальная ссылка на EPUB; серия → её работы.
+        if let link = AO3.link(url) {
+            let client = AO3Client(session: session)
+            switch link {
+            case .work(let id):
+                return .book(.file(try await client.download(try await client.work(id)), source: AO3.workURL(id)))
+            case .series(let id):
+                let series = try await client.series(id)
+                guard !series.works.isEmpty else { throw LinkError.notABook }
+                return .book(.choices(series.works.map { Candidate(url: AO3.workURL($0.id), title: $0.title, format: .epub) }))
+            }
+        }
         var request = URLRequest(url: url, timeoutInterval: 60)
         // Некоторые библиотеки не отдают книгу «роботу» без браузерного заголовка;
         // фикбуку — тот же User-Agent, что у встроенного браузера с вашим входом.
@@ -97,17 +123,23 @@ public struct LinkImporter: Sendable {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             let file = folder.appendingPathComponent(name)
             try data.write(to: file)
-            return .file(file, source: finalURL == url ? url : finalURL)
+            return .book(.file(file, source: finalURL == url ? url : finalURL))
         }
         let text = String(decoding: data.prefix(4_000_000), as: UTF8.self)
         if Self.isOPDS(text) { throw LinkError.opdsFeed }
         let candidates = Self.candidates(inHTML: text, base: finalURL)
-        guard !candidates.isEmpty else { throw LinkError.notABook }
+        guard !candidates.isEmpty else {
+            // Страница без книг: если это HTML — пусть решает вызывающий (статья).
+            let isHTML = response.mimeType?.lowercased().contains("html") == true
+                || text.prefix(4000).lowercased().contains("<html") || text.prefix(4000).lowercased().contains("<body")
+            guard isHTML else { throw LinkError.notABook }
+            return .page(data, url: finalURL)
+        }
         // Одна ссылка — не спрашиваем, качаем сразу.
         if candidates.count == 1, let only = candidates.first, only.url != url {
-            return try await resolve(only.url)
+            return .book(try await resolve(only.url))
         }
-        return .choices(candidates)
+        return .book(.choices(candidates))
     }
 
     // MARK: - Разбор, чистые функции
