@@ -14,9 +14,11 @@ public enum BookFormat: String, Sendable, Codable, CaseIterable {
         "cbr", "cb7", "cbt",
     ]
 
-    /// Книга ли это по имени файла (включая «.fb2.zip»).
+    /// Книга ли это по имени файла — включая архив с книгой: «.fb2.zip», «.txt.zip», «.epub.rar».
     public static func isBookFile(_ url: URL) -> Bool {
-        fileExtensions.contains(url.pathExtension.lowercased()) || url.lastPathComponent.lowercased().hasSuffix(".fb2.zip")
+        let ext = url.pathExtension.lowercased()
+        if fileExtensions.contains(ext) { return true }
+        return ["zip", "rar", "7z"].contains(ext) && fileExtensions.contains(url.deletingPathExtension().pathExtension.lowercased())
     }
 
     public var title: String {
