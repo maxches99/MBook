@@ -126,6 +126,12 @@ public final class MacLibraryModel {
 
 public struct MacLibraryView: View {
     /// Что открыто справа: полка с отбором, каталоги или статистика.
+    /// Все отборы полки — один раздел (меняется только отбор), остальные — каждый свой.
+    private var paneIdentity: String {
+        if case .shelf = pane { return "shelf" }
+        return String(describing: pane)
+    }
+
     enum Pane: Hashable {
         case shelf(Shelf.Filter)
         case catalogs
@@ -213,6 +219,10 @@ public struct MacLibraryView: View {
             }
             .navigationSplitViewColumnWidth(min: 180, ideal: 210)
         } detail: {
+            // Своя идентичность у каждого раздела: стеки навигации разделов разные
+            // (у каталогов путь из FeedRoute), и SwiftUI, переиспользуя один стек
+            // колонки, падает на сравнении путей разных типов.
+            Group {
             switch pane {
             case .shelf: shelf
             case .catalogs:
@@ -234,6 +244,8 @@ public struct MacLibraryView: View {
                     openWindow(value: entry.book.id)
                 }
             }
+            }
+            .id(paneIdentity)
         }
         .onChange(of: pane) { _, pane in
             if case .shelf(let filter) = pane { model.filter = filter }

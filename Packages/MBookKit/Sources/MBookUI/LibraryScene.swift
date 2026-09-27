@@ -376,6 +376,9 @@ public struct LibraryScene: View {
             }
             .navigationTitle("MBook")
         } detail: {
+            // Своя идентичность у каждого раздела — см. MacLibraryView: иначе SwiftUI
+            // переиспользует стек колонки и падает на путях разных типов.
+            Group {
             switch section ?? .shelf {
             case .shelf, .collection, .smart:
                 NavigationStack {
@@ -395,6 +398,17 @@ public struct LibraryScene: View {
             case .settings:
                 AppSettingsView(sync: sync, updates: updates, isEmbedded: true)
             }
+            }
+            .id(detailIdentity)
+        }
+    }
+
+    /// Полка, коллекции и умные коллекции — один стек (меняется только отбор),
+    /// остальные разделы — каждый свой.
+    private var detailIdentity: String {
+        switch section ?? .shelf {
+        case .shelf, .collection, .smart: "shelf"
+        default: String(describing: section ?? .shelf)
         }
     }
 
