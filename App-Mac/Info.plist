@@ -138,5 +138,10 @@
 			</dict>
 		</dict>
 	</array>
+	<key>NSUserActivityTypes</key>
+	<array>
+		<!-- Handoff: открытая книга с того же места на другом устройстве. -->
+		<string>com.maxchesnikov.mbook.reading</string>
+	</array>
 </dict>
 </plist>

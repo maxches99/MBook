@@ -51,10 +51,43 @@ kosync (публичный sync.koreader.rocks или свой koreader-sync-ser
 опознаются по содержимому — исходного имени у них нет. Ошибки сети при открытии
 молчат: плашки просто не будет; ошибка отправки видна в настройках.
 
+---
+
+## ADR-XXX. Handoff: книга с того же места на другом устройстве
+
+**Дата:** 2026-09-27 · **Статус:** принято
+
+**Решение.** Открытая книга публикует `NSUserActivity` типа
+`com.maxchesnikov.mbook.reading` (объявлен в `NSUserActivityTypes` обоих Info.plist —
+они не генерируются, правятся руками). В userInfo — только типы списка свойств:
+id книги, SHA-256 файла, название и JSON того же `ReadingLocator`, что пишется в
+библиотеку; обязательные ключи — хеш и место. Активность обновляется при каждом
+сдвиге (`.userActivity(_:element:)` в `ReaderScene` и `MacReaderView`).
+
+id книги на устройствах **разный**: каждое заводит свой UUID при импорте (ADR-027),
+поэтому книга ищется по SHA-256 файла, а по id — только если хеш не нашёлся. Место
+переносится как есть: у одного файла главы и смещения одинаковы везде.
+
+Принимающая сторона (`.onContinueUserActivity` на полке iOS и Mac) записывает место в
+библиотеку и открывает книгу; если она уже открыта — читалка переходит к месту сама
+(`IntentRouter.handoff`), прежнее место уходит в «Назад». Книги нет — сообщение
+«Книги «…» нет на этом устройстве» с подсказкой добавить тот же файл или включить
+перенос файлов в синхронизации.
+
+**Ограничения.** Handoff работает только между приложениями, подписанными одной
+командой, под одним Apple ID с включённым Handoff. Mac-сборка для разработки
+подписывается «для запуска локально» (`CODE_SIGN_IDENTITY: "-"`) — с Mac Handoff
+заработает, когда его подпишут командой. Публикует место текстовая читалка; PDF и
+фиксированная вёрстка место принимают (оно записывается в библиотеку до открытия),
+но сами не публикуют. Проверено тестами кодирования и сопоставления; живого
+перехода между двумя устройствами в этой среде не было.
+
 ### ROADMAP
 
 - [x] KOReader Sync: место чтения с Kindle, Kobo и PocketBook через сервер kosync —
       partial MD5 как у KOReader, xpointer главы, плашка «KOReader (Kindle): 63 % · Перейти»
+- [x] Handoff: открытая книга продолжается на другом устройстве с того же места
+      (книга узнаётся по SHA-256 файла)
 
 ### Strings
 
@@ -78,3 +111,6 @@ kosync (публичный sync.koreader.rocks или свой koreader-sync-ser
 - "Зарегистрироваться" → "Register"
 - "Связываюсь с сервером…" → "Contacting the server…"
 - "Место чтения переносится между MBook и KOReader на Kindle, Kobo или PocketBook через сервер синхронизации KOReader — публичный или свой. В KOReader включите «Синхронизация прогресса» с тем же сервером и логином и тем же способом опознавания книг; файл книги должен быть тем же самым. Пароль не хранится — только его MD5 в Связке ключей, как у KOReader." → "Your reading position moves between MBook and KOReader on Kindle, Kobo or PocketBook through a KOReader sync server — the public one or your own. In KOReader, turn on “Progress sync” with the same server, username and book identification method; the book file must be the very same. The password isn't stored — only its MD5, in the Keychain, just like KOReader does."
+- "Этой книги нет на этом устройстве." → "This book isn't on this device."
+- "Книги «%@» нет на этом устройстве." → "“%@” isn't on this device."
+- "Добавьте тот же файл — или включите «Переносить файлы книг» в настройках синхронизации." → "Add the same file — or turn on “Sync book files” in sync settings."

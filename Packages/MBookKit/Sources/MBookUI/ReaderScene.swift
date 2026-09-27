@@ -176,7 +176,20 @@ public struct ReaderScene: View {
                 if minutes > 0 { readAloud.setSleepTimer(.minutes(minutes)) }
             }
             activity.start(bookID: model.record.id, title: model.title, author: model.record.authorLine, state: activityState)
+            // Handoff пришёл, пока книга открывалась.
+            if let jump = IntentRouter.shared.takeHandoff(for: model.record.id) {
+                Task { await model.go(to: jump.locator) }
+            }
             pullKOReader()
+        }
+        // Handoff в уже открытую книгу.
+        .onChange(of: IntentRouter.shared.handoff) { _, jump in
+            guard jump != nil, model.chapter != nil,
+                  let jump = IntentRouter.shared.takeHandoff(for: model.record.id) else { return }
+            Task { await model.go(to: jump.locator) }
+        }
+        .userActivity(ReadingHandoff.activityType, element: handoffPayload) { payload, activity in
+            ReadingHandoff.update(activity, with: payload)
         }
         .onChange(of: model.position) {
             activity.update(activityState)
@@ -378,7 +391,7 @@ public struct ReaderScene: View {
         Task { await parallel.follow(spine: anchor.spine, fraction: anchor.fraction, sourceSizes: anchor.sizes) }
     }
 
-    // MARK: - KOReader
+    // MARK: - KOReader и Handoff
 
     /// Место на сервере KOReader дальше здешнего — плашка «KOReader (Kindle): 63 % · Перейти».
     private func pullKOReader() {
@@ -401,6 +414,11 @@ public struct ReaderScene: View {
         let record = model.record
         let spine = model.position.spineIndex
         Task { await kosync.push(record, spineIndex: spine, progression: progression) }
+    }
+
+    private var handoffPayload: ReadingHandoff.Payload? {
+        guard model.chapter != nil, let locator = model.handoffLocator else { return nil }
+        return ReadingHandoff.Payload(bookID: model.record.id, bookHash: model.record.contentHash, title: model.title, locator: locator)
     }
 
     private var activityState: ReadingActivityAttributes.ContentState {

@@ -16,6 +16,9 @@ public final class IntentRouter {
     public var readAloudMinutes: Int?
     /// Цитата, к которой перейти, когда книга откроется (из Spotlight).
     public var highlight: UUID?
+    /// Место из Handoff: читалка этой книги переходит к нему, когда откроется
+    /// (или сразу, если уже открыта).
+    public var handoff: HandoffJump?
 
     public init() {}
 
@@ -33,6 +36,13 @@ public final class IntentRouter {
     public func open(_ target: SpotlightIndexer.Target) {
         highlight = target.highlightID
         openBook = target.bookID
+    }
+
+    /// Забрать место из Handoff, если оно для этой книги.
+    public func takeHandoff(for bookID: UUID) -> HandoffJump? {
+        guard let jump = handoff, jump.bookID == bookID else { return nil }
+        handoff = nil
+        return jump
     }
 
     public func takeReadAloud() -> Int? {

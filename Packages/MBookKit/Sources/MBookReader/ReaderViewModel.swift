@@ -836,6 +836,22 @@ public final class ReaderViewModel {
         return spine
     }
 
+    /// Прямо к месту — из Handoff: книга уже открыта, а на другом устройстве
+    /// читают дальше (или раньше). Прежнее место — в «Назад».
+    public func go(to locator: ReadingLocator) async {
+        let here = readingAnchor ?? currentLocator()
+        if let here, here.spineIndex == locator.spineIndex, here.characterOffset == locator.characterOffset { return }
+        rememberPosition()
+        await load(spineIndex: locator.spineIndex, restoring: locator)
+    }
+
+    /// Текущее место чтения — для Handoff: якорь, а не начало страницы.
+    public var handoffLocator: ReadingLocator? {
+        guard var locator = readingAnchor ?? currentLocator() else { return nil }
+        locator.progression = progression
+        return locator
+    }
+
     private func currentLocator() -> ReadingLocator? {
         guard let chapter, let page = currentPage else { return nil }
         return ReadingLocator(

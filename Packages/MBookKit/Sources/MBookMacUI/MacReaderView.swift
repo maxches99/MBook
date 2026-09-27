@@ -57,7 +57,20 @@ public struct MacReaderView: View {
                let highlight = model.annotations.highlights.first(where: { $0.id == id }) {
                 Task { await model.go(to: highlight) }
             }
+            // Handoff пришёл, пока окно открывалось.
+            if let jump = IntentRouter.shared.takeHandoff(for: model.record.id) {
+                Task { await model.go(to: jump.locator) }
+            }
             pullKOReader()
+        }
+        // Handoff в уже открытую книгу.
+        .onChange(of: IntentRouter.shared.handoff) { _, jump in
+            guard jump != nil, model.chapter != nil,
+                  let jump = IntentRouter.shared.takeHandoff(for: model.record.id) else { return }
+            Task { await model.go(to: jump.locator) }
+        }
+        .userActivity(ReadingHandoff.activityType, element: handoffPayload) { payload, activity in
+            ReadingHandoff.update(activity, with: payload)
         }
         // Приложение свернули или ушли в другое — отправить место в KOReader;
         // вернулись — забрать.
@@ -106,7 +119,7 @@ public struct MacReaderView: View {
         }
     }
 
-    // MARK: - KOReader
+    // MARK: - KOReader и Handoff
 
     /// Место на сервере KOReader дальше здешнего — плашка в подвале.
     private func pullKOReader() {
@@ -129,6 +142,11 @@ public struct MacReaderView: View {
         let record = model.record
         let spine = model.position.spineIndex
         Task { await kosync.push(record, spineIndex: spine, progression: progression) }
+    }
+
+    private var handoffPayload: ReadingHandoff.Payload? {
+        guard model.chapter != nil, let locator = model.handoffLocator else { return nil }
+        return ReadingHandoff.Payload(bookID: model.record.id, bookHash: model.record.contentHash, title: model.title, locator: locator)
     }
 
     private func followParallel() {
