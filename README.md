@@ -1,6 +1,7 @@
 # MBook
 
-Читалка EPUB, FB2, MOBI/AZW3, PDF, DOCX, TXT и других форматов для iOS / iPadOS и macOS. Нативный рендеринг текста (CoreText / TextKit 2),
+Читалка EPUB, FB2, MOBI/AZW3, PDF, DjVu, DOC/DOCX, TXT, комиксов (CBZ/CBR/CB7) и аудиокниг
+(M4B/MP3) для iOS / iPadOS и macOS. Нативный рендеринг текста (CoreText / TextKit 2),
 локальная библиотека, подключаемые OPDS-каталоги.
 
 ## Статус
@@ -38,7 +39,6 @@ make run     # установить и запустить на симулято�
 Не делаем, сознательно:
 
 - DRM (Adobe ADEPT, LCP) — детектим и честно сообщаем, что файл защищён
-- DjVu, CBR, старый DOC
 - Media overlays (EPUB с озвучкой)
 - Синхронизация через CloudKit — пока общая папка в iCloud Drive (ADR-027)
 - Редактирование книг, конвертация форматов
