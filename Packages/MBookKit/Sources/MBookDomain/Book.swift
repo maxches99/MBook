@@ -4,10 +4,12 @@ import Foundation
 public enum BookFormat: String, Sendable, Codable, CaseIterable {
     case epub, fb2
     case txt, html, md, rtf, docx, odt, mobi, cbz, pdf
+    case doc
 
     /// Расширения файлов, которые читалка берёт.
     public static let fileExtensions: Set<String> = [
         "epub", "fb2", "fbz", "txt", "text", "html", "htm", "xhtml", "md", "markdown", "rtf", "docx", "odt",
+        "doc",
         "mobi", "azw", "azw3", "prc", "cbz", "pdf",
     ]
 
