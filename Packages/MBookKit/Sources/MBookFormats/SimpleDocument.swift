@@ -23,23 +23,33 @@ public final class SimpleDocument: BookDocument {
     public let coverData: Data?
     private let chapters: [Chapter]
     private let resources: [String: Data]
+    /// Файл исходника → глава: цели внутренних ссылок «файл#якорь» (MOBI KF8).
+    private let chapterByPath: [String: Int]
 
-    public init(metadata: BookMetadata, chapters: [Chapter], resources: [String: Data] = [:], coverData: Data? = nil) throws {
+    /// `toc` — готовое оглавление из самого файла (NCX в KF8); без него —
+    /// по названиям глав.
+    public init(
+        metadata: BookMetadata, chapters: [Chapter], resources: [String: Data] = [:], coverData: Data? = nil,
+        toc: [TOCEntry]? = nil, chapterByPath: [String: Int] = [:]
+    ) throws {
         guard !chapters.isEmpty else { throw BookError.corrupted(String(localized: "в файле нет текста")) }
         self.metadata = metadata
         self.chapters = chapters
         self.resources = resources
         self.coverData = coverData
+        self.chapterByPath = chapterByPath
         spine = chapters.enumerated().map { index, chapter in
             SpineItem(id: "chapter-\(index)", index: index, characterCount: max(chapter.node.plainText.count, 1))
         }
         // Оглавление — только у глав с названием; если названий нет ни у одной,
         // а глав несколько, — «Часть N».
         let titled = chapters.enumerated().filter { $0.element.title != nil }
-        if titled.isEmpty, chapters.count > 1 {
-            toc = chapters.indices.map { TOCEntry(title: String(localized: "Часть \($0 + 1)"), spineIndex: $0) }
+        if let toc, !toc.isEmpty {
+            self.toc = toc
+        } else if titled.isEmpty, chapters.count > 1 {
+            self.toc = chapters.indices.map { TOCEntry(title: String(localized: "Часть \($0 + 1)"), spineIndex: $0) }
         } else {
-            toc = titled.map { TOCEntry(title: $0.element.title ?? "", spineIndex: $0.offset) }
+            self.toc = titled.map { TOCEntry(title: $0.element.title ?? "", spineIndex: $0.offset) }
         }
     }
 
@@ -51,6 +61,13 @@ public final class SimpleDocument: BookDocument {
     public func resource(_ ref: ResourceRef) async throws -> Data {
         guard let data = resources[ref.identifier] else { throw BookError.resourceMissing(ref.identifier) }
         return data
+    }
+
+    /// «файл#якорь» → глава; работает, только если формат сообщил свои файлы.
+    public func resolveLink(_ target: String) -> LinkLocation? {
+        let parts = target.split(separator: "#", maxSplits: 1)
+        guard let path = parts.first, let index = chapterByPath[String(path)] else { return nil }
+        return LinkLocation(spineIndex: index, anchor: parts.count > 1 ? String(parts[1]) : nil)
     }
 
     // MARK: - Сборка
