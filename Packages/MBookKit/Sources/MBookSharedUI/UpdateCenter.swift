@@ -57,6 +57,7 @@ public final class UpdateCenter {
         var found: [String] = []
         // Фанфики проверяются от имени вошедшего в браузере фикбука.
         await Ficbook.shareCookies()
+        await AO3Session.shareCookies()
 
         let books = await store.books()
         let due = force ? books.filter { $0.sourceURL != nil } : BookUpdater.due(books, interval: interval)
@@ -93,6 +94,7 @@ public final class UpdateCenter {
         guard let update = bookUpdates[bookID] else { return }
         defer { try? FileManager.default.removeItem(at: update.file.deletingLastPathComponent()) }
         try await store.replaceFile(bookID: bookID, with: update.file)
+        if let chapters = update.sourceChapters { await store.setSourceChapters(bookID: bookID, count: chapters) }
         bookUpdates[bookID] = nil
     }
 

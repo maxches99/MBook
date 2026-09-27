@@ -80,6 +80,18 @@ public struct LinkImporter: Sendable {
     }
 
     public func resolve(_ url: URL) async throws -> Resolution {
+        // AO3: страница работы → официальная ссылка на EPUB; серия → её работы.
+        if let link = AO3.link(url) {
+            let client = AO3Client(session: session)
+            switch link {
+            case .work(let id):
+                return .file(try await client.download(try await client.work(id)), source: AO3.workURL(id))
+            case .series(let id):
+                let series = try await client.series(id)
+                guard !series.works.isEmpty else { throw LinkError.notABook }
+                return .choices(series.works.map { Candidate(url: AO3.workURL($0.id), title: $0.title, format: .epub) })
+            }
+        }
         var request = URLRequest(url: url, timeoutInterval: 60)
         // Некоторые библиотеки не отдают книгу «роботу» без браузерного заголовка;
         // фикбуку — тот же User-Agent, что у встроенного браузера с вашим входом.

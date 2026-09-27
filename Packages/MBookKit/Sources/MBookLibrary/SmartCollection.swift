@@ -87,6 +87,7 @@ public struct SmartCollection: Codable, Hashable, Identifiable, Sendable {
         SmartCollection(name: String(localized: "Забытые"), rules: [.status(.reading), .notOpenedFor(days: 180)]),
         SmartCollection(name: String(localized: "Любимые"), rules: [.ratingAtLeast(5)]),
         SmartCollection(name: String(localized: "Фанфики"), rules: [.fromLink(host: "ficbook")]),
+        SmartCollection(name: "AO3", rules: [.fromLink(host: "archiveofourown")]),
         SmartCollection(name: String(localized: "Новые за месяц"), rules: [.addedWithin(days: 30), .status(.unread)]),
     ]
 }

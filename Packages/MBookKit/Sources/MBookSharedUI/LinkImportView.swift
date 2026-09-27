@@ -10,6 +10,8 @@ public final class LinkImportModel {
     public enum State: Equatable {
         case idle
         case working
+        /// Серия AO3: сколько работ готово из скольких и какая сейчас.
+        case progress(done: Int, total: Int, current: String)
         case choices([LinkImporter.Candidate])
         case done(String)
         case failed(String)
@@ -17,15 +19,36 @@ public final class LinkImportModel {
 
     public var text = ""
     public private(set) var state = State.idle
+    /// Работа AO3 закрыта для незарегистрированных — предложить войти.
+    public private(set) var needsAO3Login = false
     private let store: LibraryStore
     private let importer = LinkImporter()
+    private var task: Task<Void, Never>?
+    private var lastURL: URL?
 
     public init(store: LibraryStore, text: String = "") {
         self.store = store
         self.text = text
     }
 
-    public var canStart: Bool { LinkImporter.normalize(text) != nil && state != .working }
+    public var canStart: Bool { LinkImporter.normalize(text) != nil && !isBusy }
+
+    var isBusy: Bool {
+        switch state {
+        case .working, .progress: true
+        default: false
+        }
+    }
+
+    /// После входа на AO3 — ещё раз ту же ссылку.
+    public func retry() {
+        if let lastURL { fetch(lastURL) }
+    }
+
+    public func cancel() {
+        task?.cancel()
+        task = nil
+    }
 
     public func start() {
         guard let url = LinkImporter.normalize(text) else {
@@ -40,8 +63,14 @@ public final class LinkImportModel {
     }
 
     private func fetch(_ url: URL) {
+        lastURL = url
+        needsAO3Login = false
         state = .working
-        Task {
+        if let link = AO3.link(url) {
+            task = Task { await importAO3(link) }
+            return
+        }
+        task = Task {
             do {
                 switch try await importer.resolve(url) {
                 case .file(let file, let source):
@@ -62,10 +91,43 @@ public final class LinkImportModel {
             }
         }
     }
+
+    /// AO3: работа — одной книгой, серия — всеми работами по порядку.
+    private func importAO3(_ link: AO3.Link) async {
+        let ao3 = AO3Importer(store: store)
+        do {
+            switch link {
+            case .work(let id):
+                switch try await ao3.importWork(id) {
+                case .added(let title):
+                    state = .done(String(localized: "«\(title)» — на полке. Выйдут новые главы — MBook заметит."))
+                case .duplicate(let title), .known(let title):
+                    state = .done(String(localized: "«\(title)» уже была на полке."))
+                }
+            case .series(let id):
+                let (title, report) = try await ao3.importSeries(id) { [weak self] done, total, current in
+                    self?.state = .progress(done: done, total: total, current: current)
+                }
+                needsAO3Login = report.needsLogin
+                var lines = [String(localized: "Серия «\(title)»: добавлено \(report.added.count), уже были \(report.skipped).")]
+                lines += report.failures.prefix(3)
+                state = report.added.isEmpty && report.skipped == 0 ? .failed(lines.joined(separator: "\n")) : .done(lines.joined(separator: "\n"))
+            }
+        } catch is CancellationError {
+            state = .idle
+        } catch let failure as AO3Client.Failure {
+            needsAO3Login = failure == .restricted
+            state = .failed(failure.localizedDescription)
+        } catch {
+            state = .failed(error.localizedDescription)
+        }
+        task = nil
+    }
 }
 
 public struct LinkImportView: View {
     @State private var model: LinkImportModel
+    @State private var showsAO3Login = false
     private let autoStart: Bool
     private let onDone: () -> Void
     @Environment(\.dismiss) private var dismiss
@@ -90,13 +152,23 @@ public struct LinkImportView: View {
                     }
                     #endif
                 } footer: {
-                    Text("Прямая ссылка на EPUB или FB2 — или страница книги в библиотеке: ссылки на файлы найдутся сами.")
+                    Text("Прямая ссылка на EPUB или FB2, страница книги в библиотеке — ссылки на файлы найдутся сами. Работа или серия с AO3 — тоже.")
                 }
                 switch model.state {
                 case .idle:
                     EmptyView()
                 case .working:
                     Section { HStack { ProgressView(); Text("Скачиваю…").foregroundStyle(.secondary) } }
+                case .progress(let done, let total, let current):
+                    Section {
+                        ProgressView(value: Double(done), total: Double(max(total, 1))) {
+                            Text("Серия: \(done) из \(total)")
+                        } currentValueLabel: {
+                            Text(current).lineLimit(1)
+                        }
+                    } footer: {
+                        Text("Работы качаются по одной, с паузой в несколько секунд, — так просит сайт.")
+                    }
                 case .choices(let candidates):
                     Section("Книги на странице") {
                         ForEach(candidates) { candidate in
@@ -114,6 +186,13 @@ public struct LinkImportView: View {
                 case .failed(let message):
                     Section { Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
                 }
+                if model.needsAO3Login {
+                    Section {
+                        Button("Войти на AO3…", systemImage: "person.crop.circle") { showsAO3Login = true }
+                    } footer: {
+                        Text("Вы входите сами на странице сайта, пароль MBook не видит. После входа ссылка скачается ещё раз.")
+                    }
+                }
             }
             .formStyle(.grouped)
             .navigationTitle("Книга по ссылке")
@@ -127,6 +206,9 @@ public struct LinkImportView: View {
                 }
             }
             .task { if autoStart, model.canStart { model.start() } }
+            .sheet(isPresented: $showsAO3Login) {
+                AO3LoginView { model.retry() }
+            }
         }
         #if os(macOS)
         .frame(minWidth: 460, minHeight: 320)
@@ -139,6 +221,7 @@ public struct LinkImportView: View {
     }
 
     private func close() {
+        model.cancel()
         onDone()
         dismiss()
     }

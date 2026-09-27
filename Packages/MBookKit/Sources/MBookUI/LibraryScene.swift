@@ -554,6 +554,11 @@ public struct LibraryScene: View {
         for item in items {
             guard case .link(let url) = item else { continue }
             SharedInbox.remove(item)
+            // AO3: серия качается долго, а закрытой работе нужен вход — это в окне ссылки.
+            if AO3.link(url) != nil {
+                linkImport = LinkRequest(text: url.absoluteString, autoStart: true)
+                return
+            }
             do {
                 switch try await LinkImporter().resolve(url) {
                 case .file(let file, let source):

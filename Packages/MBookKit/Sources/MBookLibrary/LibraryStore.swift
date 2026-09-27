@@ -167,6 +167,14 @@ public actor LibraryStore {
         try? save()
     }
 
+    /// Счётчик глав на странице источника — для проверки обновлений без скачивания.
+    public func setSourceChapters(bookID: UUID, count: Int?) async {
+        await load()
+        guard let index = records.firstIndex(where: { $0.id == bookID }) else { return }
+        records[index].sourceChapters = count
+        try? save()
+    }
+
     public func markSourceChecked(bookID: UUID, at date: Date = Date()) async {
         await load()
         guard let index = records.firstIndex(where: { $0.id == bookID }) else { return }
