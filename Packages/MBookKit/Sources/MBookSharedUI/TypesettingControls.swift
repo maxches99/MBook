@@ -15,8 +15,26 @@ public struct FontFamilyRows: View {
         _settings = settings
     }
 
+    /// «Как в книге» в списке несёт пустая строка: выбрать её — включить шрифты
+    /// книги, оставив прежнюю гарнитуру для текста, где книга шрифт не назвала.
+    private var selection: Binding<String> {
+        Binding(
+            get: { settings.bookFonts ? "" : settings.fontFamily },
+            set: { family in
+                if family.isEmpty {
+                    settings.bookFonts = true
+                } else {
+                    settings.bookFonts = false
+                    settings.fontFamily = family
+                }
+            }
+        )
+    }
+
     public var body: some View {
-        Picker("Гарнитура", selection: $settings.fontFamily) {
+        Picker("Гарнитура", selection: selection) {
+            Text("Как в книге").tag("")
+            Divider()
             ForEach(ReaderSettings.builtInFonts, id: \.self) { Text($0).font(.custom($0, size: 15)).tag($0) }
             let own = FontLibrary.shared.families
             if !own.isEmpty {
@@ -33,12 +51,15 @@ public struct FontFamilyRows: View {
                     do { added += try FontLibrary.shared.install(from: url) } catch { self.error = error.localizedDescription }
                 }
                 revision += 1
-                if let first = added.first { settings.fontFamily = first }
+                if let first = added.first {
+                    settings.fontFamily = first
+                    settings.bookFonts = false
+                }
             }
             .alert("Шрифт не добавился", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
                 Button("Понятно", role: .cancel) {}
             } message: { Text(error ?? "") }
-        if FontLibrary.shared.contains(family: settings.fontFamily) {
+        if !settings.bookFonts, FontLibrary.shared.contains(family: settings.fontFamily) {
             Button("Удалить «\(settings.fontFamily)»", systemImage: "trash", role: .destructive) {
                 FontLibrary.shared.remove(family: settings.fontFamily)
                 settings.fontFamily = ReaderSettings().fontFamily

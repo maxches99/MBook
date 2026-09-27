@@ -162,6 +162,8 @@ public struct AttributedBuilder {
         var bold = false
         var italic = false
         var monospaced = false
+        /// Шрифт, который просит книга; наследуется вложенными блоками.
+        var fontFamily: BookFontFamily?
         var alignment: TextAlignment = .inherited
         var firstLineIndent: Double?
         var marginLeading: Double = 0
@@ -247,6 +249,7 @@ public struct AttributedBuilder {
             if style.weight == .bold { inner.bold = true }
             if style.italic { inner.italic = true }
             if style.monospaced { inner.monospaced = true }
+            if let family = style.fontFamily { inner.fontFamily = family }
             if style.alignment != .inherited, !context.inListItem { inner.alignment = style.alignment }
             inner.firstLineIndent = context.inListItem
                 ? context.firstLineIndent
@@ -547,6 +550,9 @@ public struct AttributedBuilder {
         let size = settings.fontSize * context.fontScale
         let font = fonts.font(
             family: settings.fontFamily,
+            // Шрифт книги — только если читатель оставил «как в книге»; оформление
+            // книги целиком выключено — контекст шрифта книги не получает вовсе.
+            book: settings.bookFonts ? context.fontFamily : nil,
             size: size,
             weight: context.bold ? .bold : .regular,
             italic: context.italic,

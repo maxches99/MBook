@@ -15,6 +15,11 @@ public final class EPUBDocument: BookDocument {
     private let archive: ZIPArchive
     private let hrefBySpineIndex: [String]
     private let styleCache = StyleSheetCache()
+    /// Обфусцированные шрифты: путь → ключ. Снимается при любом чтении файла.
+    private let obfuscation: FontObfuscation.Table
+    /// Встроенные шрифты книги: регистрируются при первом упоминании в CSS,
+    /// снимаются вместе с документом.
+    private let fonts: BookFonts
 
     public init(data: Data) throws {
         let archive = try ZIPArchive(data: data)
@@ -46,6 +51,12 @@ public final class EPUBDocument: BookDocument {
 
         let drm = Self.detectDRM(in: archive)
         metadata = EPUBMetadata.parse(root.firstChild(named: "metadata"), isDRMProtected: drm)
+
+        let obfuscation = Self.obfuscationTable(in: archive, package: root)
+        self.obfuscation = obfuscation
+        fonts = BookFonts { path in
+            (try? archive.data(for: path)).map { obfuscation.reveal($0, path: path) }
+        }
 
         // Spine: только то, что действительно читается подряд.
         let spineElement = root.firstChild(named: "spine")
@@ -107,7 +118,7 @@ public final class EPUBDocument: BookDocument {
 
     /// Любой файл архива по пути — для загрузки страницы в WebKit.
     public func file(at path: String) -> Data? {
-        try? archive.data(for: path)
+        (try? archive.data(for: path)).map { obfuscation.reveal($0, path: path) }
     }
 
     public func content(of item: SpineItem) async throws -> DocumentNode {
@@ -118,7 +129,7 @@ public final class EPUBDocument: BookDocument {
         let raw = try archive.data(for: href)
         let document = XMLReader.parse(String(decoding: raw, as: UTF8.self))
         let body = document.firstDescendant(named: "body") ?? document
-        return XHTMLNodeBuilder.build(body, filePath: href, styles: styleSheet(for: document, filePath: href))
+        return XHTMLNodeBuilder.build(body, filePath: href, styles: styleSheet(for: document, filePath: href), fonts: fonts)
     }
 
     /// «путь#якорь» → глава spine. Ссылка на файл вне spine (оглавление, файл сносок)
@@ -136,7 +147,7 @@ public final class EPUBDocument: BookDocument {
         guard parts.count == 2, let data = try? archive.data(for: String(parts[0])) else { return nil }
         let document = XMLReader.parse(String(decoding: data, as: UTF8.self))
         return XHTMLNodeBuilder.footnote(in: document, id: String(parts[1]), filePath: String(parts[0]),
-                                         styles: styleSheet(for: document, filePath: String(parts[0])))
+                                         styles: styleSheet(for: document, filePath: String(parts[0])), fonts: fonts)
     }
 
     /// CSS главы: подключённые файлы (разбираются один раз на книгу) и `<style>`
@@ -155,7 +166,7 @@ public final class EPUBDocument: BookDocument {
                     (try? archive.data(for: path)).map { String(decoding: $0, as: UTF8.self) }
                 })
             case "style":
-                sheets.append(StyleSheet(css: element.text))
+                sheets.append(StyleSheet(css: element.text, directory: directory))
             default:
                 continue
             }
@@ -164,7 +175,22 @@ public final class EPUBDocument: BookDocument {
     }
 
     public func resource(_ ref: ResourceRef) async throws -> Data {
-        try archive.data(for: ref.identifier)
+        obfuscation.reveal(try archive.data(for: ref.identifier), path: ref.identifier)
+    }
+
+    /// Ключи обфускации из `encryption.xml` и идентификаторов OPF.
+    private static func obfuscationTable(in archive: ZIPArchive, package: MarkupElement) -> FontObfuscation.Table {
+        guard archive.contains("META-INF/encryption.xml"),
+              let data = try? archive.data(for: "META-INF/encryption.xml")
+        else { return .empty }
+        let identifiers = package.firstChild(named: "metadata")?.children(named: "identifier") ?? []
+        let uniqueID = package["unique-identifier"]
+        let unique = identifiers.first { $0["id"] != nil && $0["id"] == uniqueID } ?? identifiers.first
+        return FontObfuscation.table(
+            encryptionXML: XMLReader.parse(String(decoding: data, as: UTF8.self)),
+            uniqueIdentifier: unique?.text,
+            identifiers: identifiers.map(\.text)
+        )
     }
 
     /// Шифрование шрифтов по IDPF/Adobe — это обфускация, а не DRM: книга читается.
@@ -174,11 +200,13 @@ public final class EPUBDocument: BookDocument {
         else { return false }
         let xml = XMLReader.parse(String(decoding: data, as: UTF8.self))
         let algorithms = xml.descendants(named: "encryptionmethod").compactMap { $0["algorithm"] }
+        // `enc#RC` — настоящий адрес алгоритма Adobe; `#RC4SHA1` держим для старых книг.
         let obfuscation = [
-            "http://www.idpf.org/2008/embedding",
+            FontObfuscation.Algorithm.idpf.uri,
+            FontObfuscation.Algorithm.adobe.uri,
             "http://ns.adobe.com/pdf/enc#RC4SHA1",
         ]
-        return algorithms.contains { algorithm in !obfuscation.contains(algorithm) }
+        return algorithms.contains { algorithm in !obfuscation.contains(algorithm.trimmingCharacters(in: .whitespacesAndNewlines)) }
     }
 }
 

@@ -153,6 +153,10 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
     public var bionic: Bool
     /// Линейка: приглушить всё, кроме одной строки, и вести её по странице.
     public var readingRuler: Bool
+    /// Гарнитура «как в книге»: там, где книга назвала свой шрифт (встроенный или
+    /// родовой), набирать им; остальное — `fontFamily`. Действует только вместе с
+    /// «уважать оформление книги». Выбор своей гарнитуры в списке это выключает.
+    public var bookFonts: Bool
 
     public init(
         fontFamily: String = "Georgia",
@@ -178,7 +182,8 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
         nightEnd: Int = 7 * 60,
         warmth: Double = 0,
         bionic: Bool = false,
-        readingRuler: Bool = false
+        readingRuler: Bool = false,
+        bookFonts: Bool = true
     ) {
         self.fontFamily = fontFamily
         self.fontSize = fontSize
@@ -204,6 +209,7 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
         self.warmth = warmth
         self.bionic = bionic
         self.readingRuler = readingRuler
+        self.bookFonts = bookFonts
     }
 
     /// Ночь ли сейчас — по выбранному способу автосмены.
@@ -247,6 +253,7 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
         let paragraphSpacing: Double
         let hangingPunctuation: Bool
         let bionic: Bool
+        let bookFonts: Bool
     }
 
     public var layout: Layout {
@@ -255,7 +262,7 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
             horizontalMargin: horizontalMargin, verticalMargin: verticalMargin,
             justified: justified, hyphenation: hyphenation, respectBookStyles: respectBookStyles,
             paragraphIndent: paragraphIndent, paragraphSpacing: paragraphSpacing,
-            hangingPunctuation: hangingPunctuation, bionic: bionic
+            hangingPunctuation: hangingPunctuation, bionic: bionic, bookFonts: bookFonts
         )
     }
 
@@ -268,6 +275,7 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
         case paragraphIndent, paragraphSpacing, hangingPunctuation
         case autoTheme, nightTheme, nightStart, nightEnd, warmth
         case bionic, readingRuler
+        case bookFonts
     }
 
     public init(from decoder: Decoder) throws {
@@ -297,11 +305,14 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
         warmth = min(max(try c.decodeIfPresent(Double.self, forKey: .warmth) ?? defaults.warmth, 0), 1)
         bionic = try c.decodeIfPresent(Bool.self, forKey: .bionic) ?? defaults.bionic
         readingRuler = try c.decodeIfPresent(Bool.self, forKey: .readingRuler) ?? defaults.readingRuler
+        // Настройки до шрифтов книги: кто сменил гарнитуру, выбрал её явно — книга
+        // её не перебивает. Кто оставил гарнитуру по умолчанию — получает «как в книге».
+        bookFonts = try c.decodeIfPresent(Bool.self, forKey: .bookFonts) ?? (fontFamily == defaults.fontFamily)
     }
 
     /// Версия вёрстки: меняется вместе с парсерами и сборкой строки — всё, что
     /// сдвигает разбивку, должно делать старый кэш пагинации недействительным.
-    public static let engineVersion = 7
+    public static let engineVersion = 8
 
     public static let builtInFonts = ["Georgia", "Palatino", "Charter", "Iowan Old Style", "Times New Roman", "Helvetica Neue", "Menlo"]
 
@@ -316,6 +327,9 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
             justified ? "j" : "l", hyphenation ? "h" : "-", respectBookStyles ? "s" : "-",
             paragraphIndent.map { String(format: "i%.1f", $0) } ?? "i-", String(format: "p%.2f", paragraphSpacing),
             bionic ? "b" : "-",
+            // Шрифты книги меняют ширину строк; сами файлы у книги постоянные,
+            // а кэш и так заведён на книгу — хватает признака.
+            respectBookStyles && bookFonts ? "f" : "-",
             "engine\(Self.engineVersion)",
         ]
         return parts.joined(separator: "|")

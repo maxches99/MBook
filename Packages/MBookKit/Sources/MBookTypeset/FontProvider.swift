@@ -15,10 +15,12 @@ import MBookDomain
 /// мгновенно. Каждый шрифт создаётся один раз, так что замок почти не ждут.
 final class FontProvider {
     private static let shared = LockedBox<[Key: CTFont]>([:])
-    private static let creation = NSLock()
+    /// Общий с регистрацией шрифтов книг: тот же демон, та же беда с параллельностью.
+    private static let creation = EmbeddedFontStore.coreTextLock
 
     private struct Key: Hashable {
         let family: String
+        let book: BookFontFamily?
         let size: Double
         let bold: Bool
         let italic: Bool
@@ -27,8 +29,23 @@ final class FontProvider {
 
     private var cache: [Key: CTFont] = [:]
 
-    func font(family: String, size: Double, weight: FontWeight, italic: Bool, monospaced: Bool) -> CTFont {
-        let key = Key(family: family, size: size, bold: weight == .bold, italic: italic, monospaced: monospaced)
+    /// Системные гарнитуры для родовых семейств CSS — есть и на iOS, и на macOS.
+    static func systemFamily(for family: BookFontFamily) -> String? {
+        switch family {
+        case .serif: "Times New Roman"
+        case .sansSerif: "Helvetica Neue"
+        case .monospace: "Menlo"
+        case .embedded, .reader: nil
+        }
+    }
+
+    /// `family` — гарнитура читателя; `book` — шрифт, который просит книга (уже
+    /// с учётом настроек: nil — книга не просит или читатель выбрал свой).
+    func font(family: String, book: BookFontFamily? = nil, size: Double, weight: FontWeight, italic: Bool, monospaced: Bool) -> CTFont {
+        // Код остаётся моноширинным, что бы ни просила книга; «шрифт читателя» —
+        // то же, что без книги: один ключ кэша на оба случая.
+        let book: BookFontFamily? = monospaced || book == .reader ? nil : book
+        let key = Key(family: family, book: book, size: size, bold: weight == .bold, italic: italic, monospaced: monospaced)
         if let cached = cache[key] { return cached }
         if let shared = Self.shared.value[key] {
             cache[key] = shared
@@ -42,10 +59,17 @@ final class FontProvider {
             return shared
         }
 
-        let baseName = monospaced ? "Menlo" : family
         var traits: CTFontSymbolicTraits = []
         if key.bold { traits.insert(.traitBold) }
         if italic { traits.insert(.traitItalic) }
+
+        if case .embedded(let faces)? = book, let font = Self.embeddedFont(faces, size: size, bold: key.bold, italic: italic) {
+            cache[key] = font
+            Self.shared.mutate { $0[key] = font }
+            return font
+        }
+        let family = book.flatMap(Self.systemFamily) ?? family
+        let baseName = monospaced ? "Menlo" : family
         // Свой шрифт ищем по семейству: имя семейства — не PostScript-имя, и
         // CTFontCreateWithName по нему подставил бы системный шрифт.
         if !monospaced, FontLibrary.shared.contains(family: family) {
@@ -70,5 +94,26 @@ final class FontProvider {
         cache[key] = font
         Self.shared.mutate { $0[key] = font }
         return font
+    }
+
+    /// Начертание встроенного шрифта: сначала точное по `@font-face`, иначе ближайшее
+    /// (курсив важнее жирного — его видно сильнее). Если нужного начертания в книге
+    /// нет, просим его у CoreText по признакам; не нашлось — берём ближайшее как есть.
+    /// nil — шрифт не зарегистрирован (книга закрыта, файл битый): тогда шрифт читателя.
+    private static func embeddedFont(_ faces: [EmbeddedFontFace], size: Double, bold: Bool, italic: Bool) -> CTFont? {
+        let store = EmbeddedFontStore.shared
+        let candidates = faces.filter { store.contains($0.key) }
+        guard let face = candidates.min(by: { distance($0, bold, italic) < distance($1, bold, italic) }),
+              let descriptor = store.descriptor(for: face.key) else { return nil }
+        let font = CTFontCreateWithFontDescriptor(descriptor, size, nil)
+        guard face.bold != bold || face.italic != italic else { return font }
+        var traits: CTFontSymbolicTraits = []
+        if bold { traits.insert(.traitBold) }
+        if italic { traits.insert(.traitItalic) }
+        return CTFontCreateCopyWithSymbolicTraits(font, size, nil, traits, [.traitBold, .traitItalic]) ?? font
+    }
+
+    private static func distance(_ face: EmbeddedFontFace, _ bold: Bool, _ italic: Bool) -> Int {
+        (face.italic == italic ? 0 : 2) + (face.bold == bold ? 0 : 1)
     }
 }

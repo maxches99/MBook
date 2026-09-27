@@ -140,6 +140,14 @@ public enum DocumentSnapshot {
         if style.marginTrailing != 0 { result["marginTrailing"] = round(style.marginTrailing) }
         if style.monospaced { result["monospaced"] = true }
         if style.keepWithNext { result["keepWithNext"] = true }
+        switch style.fontFamily {
+        case .serif?: result["font"] = "serif"
+        case .sansSerif?: result["font"] = "sans-serif"
+        case .monospace?: result["font"] = "monospace"
+        case .embedded(let faces)?: result["font"] = "embedded:\(faces.count)"
+        case .reader?: result["font"] = "reader"
+        case nil: break
+        }
         return result
     }
 
