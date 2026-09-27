@@ -63,14 +63,14 @@ public struct BookUpdater: Sendable {
     /// Книги с источником, которые пора проверить: не чаще раза в `interval`.
     public static func due(_ books: [BookRecord], now: Date = Date(), interval: TimeInterval = 6 * 3600) -> [BookRecord] {
         books.filter { book in
-            guard book.sourceURL != nil else { return false }
+            guard book.checksSource else { return false }
             guard let checked = book.sourceCheckedAt else { return true }
             return now.timeIntervalSince(checked) >= interval
         }
     }
 
     public func check(_ record: BookRecord) async throws -> BookUpdate? {
-        guard let source = record.sourceURL else { return nil }
+        guard let source = record.sourceURL, record.checksSource else { return nil }
         defer { Task { await store.markSourceChecked(bookID: record.id) } }
         if let work = AO3.workID(source) { return try await checkAO3(record, work: work) }
         guard case .file(let file, _) = try await importer.resolve(source, prefer: .epub) else { return nil }

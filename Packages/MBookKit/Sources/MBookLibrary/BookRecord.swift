@@ -39,6 +39,9 @@ public struct BookRecord: Sendable, Codable, Identifiable, Hashable {
     /// Сколько глав было опубликовано на странице источника, когда книгу
     /// скачали (AO3: счётчик `5/?`). Обновление ищется по нему, не скачивая файл.
     public var sourceChapters: Int?
+    /// Статья с сайта, сохранённая «прочитать позже»: источник — страница, но
+    /// обновлений у неё не ищем.
+    public var isArticle: Bool?
     /// Та же книга на другом языке — для параллельного чтения.
     public var pairedBookID: UUID?
 
@@ -80,6 +83,9 @@ public struct BookRecord: Sendable, Codable, Identifiable, Hashable {
 
     /// Дочитана: отмечена вручную или прочитана почти до конца (там обычно
     /// благодарности и реклама).
+    /// Проверять ли источник на новую версию: книги по ссылке — да, статьи — нет.
+    public var checksSource: Bool { sourceURL != nil && isArticle != true }
+
     public var isFinished: Bool { finishedAt != nil || progression >= Shelf.finishedThreshold }
 
     public var authorLine: String {

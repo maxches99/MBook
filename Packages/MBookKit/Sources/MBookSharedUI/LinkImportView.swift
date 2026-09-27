@@ -72,8 +72,16 @@ public final class LinkImportModel {
         }
         task = Task {
             do {
-                switch try await importer.resolve(url) {
-                case .file(let file, let source):
+                switch try await importer.inspect(url) {
+                case .page(let data, let pageURL):
+                    // Не книга и не каталог — обычная страница: сохранить статьёй.
+                    switch try await ArticleImporter().save(page: data, url: pageURL, to: store) {
+                    case .added(let title):
+                        state = .done(String(localized: "Статья «\(title)» — на полке, в «Статьях»."))
+                    case .duplicate(let title):
+                        state = .done(String(localized: "«\(title)» уже была на полке."))
+                    }
+                case .book(.file(let file, let source)):
                     defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
                     switch try await store.importBook(from: file) {
                     case .imported(let record):
@@ -83,7 +91,7 @@ public final class LinkImportModel {
                         if record.sourceURL == nil { await store.setSource(bookID: record.id, url: source) }
                         state = .done(String(localized: "«\(record.title)» уже была на полке."))
                     }
-                case .choices(let candidates):
+                case .book(.choices(let candidates)):
                     state = .choices(candidates)
                 }
             } catch {
@@ -152,7 +160,7 @@ public struct LinkImportView: View {
                     }
                     #endif
                 } footer: {
-                    Text("Прямая ссылка на EPUB или FB2, страница книги в библиотеке — ссылки на файлы найдутся сами. Работа или серия с AO3 — тоже.")
+                    Text("Прямая ссылка на EPUB или FB2, страница книги в библиотеке — ссылки на файлы найдутся сами. Работа или серия с AO3 — тоже. Любая другая страница сохранится статьёй — прочитать позже.")
                 }
                 switch model.state {
                 case .idle:

@@ -136,6 +136,7 @@ public struct MacLibraryView: View {
     @State private var showsDuplicates = false
     @State private var showsCalibre = false
     @State private var showsFicbook = false
+    @State private var showsDigest = false
     @State private var editingSmart: SmartEdit?
 
     struct SmartEdit: Identifiable {
@@ -241,6 +242,10 @@ public struct MacLibraryView: View {
                     .help("Найти дубликаты")
             }
             ToolbarItem {
+                Button { showsDigest = true } label: { Label("Сборник статей", systemImage: "newspaper") }
+                    .help("Собрать непрочитанные статьи в одну книгу")
+            }
+            ToolbarItem {
                 Button { showsLinkImport = true } label: { Label("По ссылке", systemImage: "link") }
                     .keyboardShortcut("l", modifiers: .command)
                     .help("Книга по ссылке (⌘L)")
@@ -297,6 +302,9 @@ public struct MacLibraryView: View {
         }
         .sheet(isPresented: $showsDuplicates) {
             DuplicatesView(store: model.store) { Task { await model.refresh() } }
+        }
+        .sheet(isPresented: $showsDigest) {
+            ArticleDigestView(store: model.store) { Task { await model.refresh() } }
         }
         .sheet(isPresented: $showsLinkImport) {
             LinkImportView(store: model.store) { Task { await model.refresh() } }

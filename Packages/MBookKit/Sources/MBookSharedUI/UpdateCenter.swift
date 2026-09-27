@@ -60,7 +60,7 @@ public final class UpdateCenter {
         await AO3Session.shareCookies()
 
         let books = await store.books()
-        let due = force ? books.filter { $0.sourceURL != nil } : BookUpdater.due(books, interval: interval)
+        let due = force ? books.filter(\.checksSource) : BookUpdater.due(books, interval: interval)
         let updater = BookUpdater(store: store)
         for record in due where bookUpdates[record.id] == nil {
             if let update = try? await updater.check(record) {

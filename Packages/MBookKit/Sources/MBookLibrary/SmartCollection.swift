@@ -27,6 +27,8 @@ public struct SmartCollection: Codable, Hashable, Identifiable, Sendable {
         case series(String)
         case language(String)
         case format(BookFormat)
+        /// Статья с сайта («прочитать позже»).
+        case article
 
         public var title: String {
             switch self {
@@ -39,6 +41,7 @@ public struct SmartCollection: Codable, Hashable, Identifiable, Sendable {
             case .series(let name): String(localized: "Серия: \(name)")
             case .language(let code): String(localized: "Язык: \(code)")
             case .format(let format): String(localized: "Формат: \(format.rawValue.uppercased())")
+            case .article: String(localized: "Статья с сайта")
             }
         }
 
@@ -60,6 +63,7 @@ public struct SmartCollection: Codable, Hashable, Identifiable, Sendable {
             case .series(let name): return book.series?.localizedStandardContains(name) ?? false
             case .language(let code): return book.language?.lowercased().hasPrefix(code.lowercased()) ?? false
             case .format(let format): return book.format == format
+            case .article: return book.isArticle == true
             }
         }
     }
@@ -82,12 +86,16 @@ public struct SmartCollection: Codable, Hashable, Identifiable, Sendable {
         return matchAll ? rules.allSatisfy { $0.matches(book, now: now) } : rules.contains { $0.matches(book, now: now) }
     }
 
+    /// «Статьи»: появляется сама, когда сохраняют первую статью.
+    public static let articles = SmartCollection(name: String(localized: "Статьи"), rules: [.article])
+
     /// С чего начать: самые частые подборки.
     public static let presets: [SmartCollection] = [
         SmartCollection(name: String(localized: "Забытые"), rules: [.status(.reading), .notOpenedFor(days: 180)]),
         SmartCollection(name: String(localized: "Любимые"), rules: [.ratingAtLeast(5)]),
         SmartCollection(name: String(localized: "Фанфики"), rules: [.fromLink(host: "ficbook")]),
         SmartCollection(name: "AO3", rules: [.fromLink(host: "archiveofourown")]),
+        SmartCollection.articles,
         SmartCollection(name: String(localized: "Новые за месяц"), rules: [.addedWithin(days: 30), .status(.unread)]),
     ]
 }

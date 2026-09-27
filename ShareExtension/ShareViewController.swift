@@ -111,7 +111,7 @@ struct ShareCard: View {
             case .added(let count):
                 Image(systemName: "checkmark.circle.fill").font(.system(size: 40)).foregroundStyle(.green)
                 Text(count == 1 ? String(localized: "Добавлено в MBook") : String(localized: "Добавлено в MBook: \(count)")).font(.headline)
-                Text("Книга появится на полке, когда вы откроете приложение.")
+                Text("Книга или статья появится на полке, когда вы откроете приложение.")
                     .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
             case .failed(let message):
                 Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 36)).foregroundStyle(.orange)

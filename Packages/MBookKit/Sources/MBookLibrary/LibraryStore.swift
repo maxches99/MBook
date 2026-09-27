@@ -175,6 +175,14 @@ public actor LibraryStore {
         try? save()
     }
 
+    /// Отметить книгу статьёй с сайта.
+    public func markArticle(bookID: UUID) async {
+        await load()
+        guard let index = records.firstIndex(where: { $0.id == bookID }) else { return }
+        records[index].isArticle = true
+        try? save()
+    }
+
     public func markSourceChecked(bookID: UUID, at date: Date = Date()) async {
         await load()
         guard let index = records.firstIndex(where: { $0.id == bookID }) else { return }
