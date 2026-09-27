@@ -8,8 +8,11 @@ import MBookFormatEPUB
 import MBookXML
 
 enum HTMLChapters {
-    static func chapters(_ html: String, path: String = "index.html") -> [SimpleDocument.Chapter] {
-        HTMLContent.chapters(fromHTML: html, path: path).map { SimpleDocument.Chapter(title: $0.title, node: $0.node) }
+    static func chapters(
+        _ html: String, path: String = "index.html", splitHeadings: [String] = ["h1", "h2", "h3"]
+    ) -> [SimpleDocument.Chapter] {
+        HTMLContent.chapters(fromHTML: html, path: path, splitHeadings: splitHeadings)
+            .map { SimpleDocument.Chapter(title: $0.title, node: $0.node) }
     }
 }
 
