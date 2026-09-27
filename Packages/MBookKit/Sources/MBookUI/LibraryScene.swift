@@ -24,7 +24,7 @@ public struct LibraryScene: View {
     @State private var showsDuplicates = false
     @State private var showsCalibre = false
     @State private var showsFicbook = false
-    @State private var showsDigest = false
+    @State private var showsArticleDigest = false
     /// Умная коллекция в редакторе: новая (nil внутри) или существующая.
     @State private var editingSmart: SmartEdit?
 
@@ -168,7 +168,7 @@ public struct LibraryScene: View {
         .sheet(isPresented: $showsCalibre) {
             CalibreImportView(store: model.store) { Task { await model.refresh() } }
         }
-        .sheet(isPresented: $showsDigest) {
+        .sheet(isPresented: $showsArticleDigest) {
             ArticleDigestView(store: model.store) { Task { await model.refresh() } }
         }
         .sheet(isPresented: $showsDuplicates) {
@@ -538,7 +538,7 @@ public struct LibraryScene: View {
                 .keyboardShortcut("l", modifiers: .command)
             Button("Из Calibre…", systemImage: "books.vertical") { showsCalibre = true }
             Button("С Книги фанфиков…", systemImage: "globe") { showsFicbook = true }
-            Button("Сборник статей…", systemImage: "newspaper") { showsDigest = true }
+            Button("Сборник статей…", systemImage: "newspaper") { showsArticleDigest = true }
         } label: {
             Image(systemName: "plus")
         }
