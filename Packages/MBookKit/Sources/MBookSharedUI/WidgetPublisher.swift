@@ -16,6 +16,9 @@ public enum WidgetPublisher {
     }
 
     public static func publish(_ store: LibraryStore) async {
+        // Подборка дня: сегодняшняя и неделя вперёд — для «Цитаты дня» и уведомлений
+        // (они нужны и там, где виджетов нет, — на Mac).
+        let digest = await QuoteDigestService.refresh(store)
         guard let directory = WidgetSnapshot.directory else { return }
         let books = await store.books()
         let sessions = await store.readingSessions()
@@ -24,7 +27,14 @@ public enum WidgetPublisher {
             let list = await store.annotations(for: book.id).highlights
             if !list.isEmpty { highlights[book.id] = list }
         }
-        let snapshot = WidgetSnapshot.make(books: books, sessions: sessions, highlights: highlights, goalMinutes: goalMinutes)
+        var snapshot = WidgetSnapshot.make(books: books, sessions: sessions, highlights: highlights, goalMinutes: goalMinutes)
+        var daily: [String: WidgetSnapshot.Quote] = [:]
+        for day in digest {
+            guard let first = day.items.first else { continue }
+            daily[day.key] = WidgetSnapshot.Quote(text: first.highlight.text, note: first.highlight.note, title: first.book.title,
+                                                  author: first.book.authorLine, bookID: first.book.id)
+        }
+        snapshot.daily = daily.isEmpty ? nil : daily
         if let current = snapshot.current, let file = current.coverFile,
            !FileManager.default.fileExists(atPath: directory.appendingPathComponent(file).path),
            let record = books.first(where: { $0.id == current.id }), let data = await store.coverData(for: record) {

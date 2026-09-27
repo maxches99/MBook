@@ -15,6 +15,8 @@ public struct LibraryScene: View {
     @State private var opening: OpenedBook?
     @State private var isOpening = false
     @State private var showsStats = false
+    @State private var showsDigest = false
+    @State private var showsVocabulary = false
     @State private var showsCatalogs = false
     @State private var showsSettings = false
     /// Книга по ссылке: что вставить в поле и качать ли сразу.
@@ -88,10 +90,11 @@ public struct LibraryScene: View {
     /// коллекции — в меню отбора.
     enum Section: Hashable {
         case shelf, catalogs, stats, settings
+        case digest, vocabulary
         case collection(UUID)
         case smart(UUID)
 
-        static let main: [Section] = [.shelf, .catalogs, .stats, .settings]
+        static let main: [Section] = [.shelf, .catalogs, .stats, .digest, .vocabulary, .settings]
 
         var title: String {
             switch self {
@@ -99,6 +102,8 @@ public struct LibraryScene: View {
             case .catalogs: String(localized: "Каталоги")
             case .stats: String(localized: "Статистика")
             case .settings: String(localized: "Настройки")
+            case .digest: String(localized: "Подборка дня")
+            case .vocabulary: String(localized: "Словарик")
             case .collection, .smart: ""
             }
         }
@@ -109,6 +114,8 @@ public struct LibraryScene: View {
             case .catalogs: "globe"
             case .stats: "chart.bar"
             case .settings: "gearshape"
+            case .digest: "quote.bubble"
+            case .vocabulary: "character.book.closed"
             case .collection: "rectangle.stack"
             case .smart: "gearshape.2"
             }
@@ -136,6 +143,16 @@ public struct LibraryScene: View {
         .sheet(isPresented: $showsCatalogs) { catalogsView(embedded: false) }
         .sheet(isPresented: $showsStats) {
             StatsView(store: model.store, books: model.books)
+        }
+        .sheet(isPresented: $showsDigest) {
+            QuoteDigestView(store: model.store) { item in openInBook(item.book.id, highlight: item.id) }
+        }
+        .sheet(isPresented: $showsVocabulary) {
+            VocabularyScreen(store: model.store) { entry in openInBook(entry.book.id, word: entry.id) }
+        }
+        // Нажали на уведомление «Подборка дня».
+        .onChange(of: IntentRouter.shared.showDigest) { _, show in
+            if show { takeShowDigest() }
         }
         .sheet(item: $editingSmart) { edit in
             SmartCollectionEditor(
@@ -239,6 +256,7 @@ public struct LibraryScene: View {
             await model.refresh()
             await takeInbox()
             takeIntent()
+            takeShowDigest()
             await WidgetPublisher.publish(model.store)
             await SpotlightIndexer.reindex(model.store)
             if let query = Benchmark.bookQuery,
@@ -300,6 +318,15 @@ public struct LibraryScene: View {
                         Button { showsSettings = true } label: { Image(systemName: "gearshape") }
                             .accessibilityLabel("Настройки")
                     }
+                    ToolbarItem(placement: .topBarLeading) {
+                        Menu {
+                            Button("Подборка дня", systemImage: "quote.bubble") { showsDigest = true }
+                            Button("Словарик", systemImage: "character.book.closed") { showsVocabulary = true }
+                        } label: {
+                            Image(systemName: "quote.bubble")
+                        }
+                        .accessibilityLabel("Цитаты и слова")
+                    }
                     ToolbarItem(placement: .primaryAction) {
                         Button { showsCatalogs = true } label: { Image(systemName: "globe") }
                             .accessibilityLabel("Каталоги OPDS")
@@ -357,6 +384,10 @@ public struct LibraryScene: View {
                 catalogsView(embedded: true)
             case .stats:
                 StatsView(store: model.store, books: model.books, isEmbedded: true)
+            case .digest:
+                QuoteDigestView(store: model.store, isEmbedded: true) { item in openInBook(item.book.id, highlight: item.id) }
+            case .vocabulary:
+                VocabularyScreen(store: model.store, isEmbedded: true) { entry in openInBook(entry.book.id, word: entry.id) }
             case .settings:
                 AppSettingsView(sync: sync, updates: updates, isEmbedded: true)
             }
@@ -367,7 +398,7 @@ public struct LibraryScene: View {
         switch section {
         case .shelf: model.books.count
         case .catalogs: downloads.activeCount
-        case .stats, .settings, .collection, .smart: 0
+        case .stats, .settings, .digest, .vocabulary, .collection, .smart: 0
         }
     }
 
@@ -545,6 +576,24 @@ public struct LibraryScene: View {
     }
 
     /// Книга из Команд: открыть (закрыв текущую, если это другая).
+    /// Из подборки или словарика — в книгу, к цитате или слову. Лист успевает
+    /// уехать, прежде чем откроется книга.
+    private func openInBook(_ bookID: UUID, highlight: UUID? = nil, word: UUID? = nil) {
+        showsDigest = false
+        showsVocabulary = false
+        Task {
+            try? await Task.sleep(for: .milliseconds(450))
+            IntentRouter.shared.highlight = highlight
+            IntentRouter.shared.word = word
+            IntentRouter.shared.openBook = bookID
+        }
+    }
+
+    private func takeShowDigest() {
+        guard IntentRouter.shared.takeShowDigest() else { return }
+        if sizeClass == .regular { section = .digest } else { showsDigest = true }
+    }
+
     private func takeIntent() {
         guard let id = IntentRouter.shared.takeOpenBook(),
               let record = model.books.first(where: { $0.id == id }) else { return }

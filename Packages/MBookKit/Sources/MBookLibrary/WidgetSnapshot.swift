@@ -42,14 +42,20 @@ public struct WidgetSnapshot: Codable, Hashable, Sendable {
     public var goalMinutes: Int
     public var streak: Int
     public var quotes: [Quote]
+    /// Цитата дня из «Подборки дня» на несколько дней вперёд (день «yyyy-MM-dd» →
+    /// первая цитата подборки): виджет показывает то же, что экран подборки.
+    /// Нет дня — старая ротация по `quotes`.
+    public var daily: [String: Quote]?
     public var updatedAt: Date
 
-    public init(current: Book?, todaySeconds: Double, goalMinutes: Int, streak: Int, quotes: [Quote], updatedAt: Date) {
+    public init(current: Book?, todaySeconds: Double, goalMinutes: Int, streak: Int, quotes: [Quote],
+                daily: [String: Quote]? = nil, updatedAt: Date) {
         self.current = current
         self.todaySeconds = todaySeconds
         self.goalMinutes = goalMinutes
         self.streak = streak
         self.quotes = quotes
+        self.daily = daily
         self.updatedAt = updatedAt
     }
 
@@ -60,6 +66,7 @@ public struct WidgetSnapshot: Codable, Hashable, Sendable {
     /// Цитата дня: одна и та же весь день, завтра — следующая. Порядок
     /// перемешан по дню, чтобы соседние дни не шли подряд из одной книги.
     public func quote(for date: Date, calendar: Calendar = .current) -> Quote? {
+        if let quote = daily?[QuoteDigest.dayKey(date, calendar: calendar)] { return quote }
         guard !quotes.isEmpty else { return nil }
         // Номер дня — от опорной даты по началу суток в своём поясе:
         // ordinality(of: .day, in: .era) на границах поясов ошибается.

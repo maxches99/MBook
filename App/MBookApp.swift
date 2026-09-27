@@ -75,6 +75,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     /// Фоновая проверка обновлений: система будит приложение, когда сочтёт
     /// нужным (обычно раз в несколько часов), — нашлось новое, будет уведомление.
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        // Нажатие на уведомление «Подборка дня» — до первого окна.
+        NotificationRouter.install()
         BGTaskScheduler.shared.register(forTaskWithIdentifier: Self.updateTask, using: nil) { task in
             Self.scheduleUpdateCheck()
             let work = Task { @MainActor in

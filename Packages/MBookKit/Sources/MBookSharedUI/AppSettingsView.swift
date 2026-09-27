@@ -1,3 +1,4 @@
+import MBookLibrary
 import SwiftUI
 
 /// Настройки приложения — всё, что не про вид страницы: синхронизация и прочее
@@ -21,6 +22,7 @@ public struct AppSettingsView: View {
         NavigationStack {
             Form {
                 ReadingGoalSection()
+                Section("Подборка дня") { QuoteDigestSettingsSection(store: LibraryStore()) }
                 if let sync { SyncSettingsSection(sync: sync) }
                 if let kosync { KOSyncSettingsSection(kosync: kosync) }
                 if let updates { UpdatesSettingsSection(updates: updates) }

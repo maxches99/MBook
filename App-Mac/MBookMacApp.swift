@@ -32,6 +32,8 @@ struct MBookMacApp: App {
         sync = SyncController(store: store)
         kosync = KOSyncController(store: store)
         updates = UpdateCenter(store: store, catalogStore: downloads.catalogStore)
+        // Нажатие на уведомление «Подборка дня».
+        NotificationRouter.install()
     }
 
     var body: some Scene {

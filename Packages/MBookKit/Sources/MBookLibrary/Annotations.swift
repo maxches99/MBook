@@ -104,27 +104,31 @@ public struct Highlight: Codable, Hashable, Identifiable, Sendable {
 public struct BookAnnotations: Codable, Hashable, Sendable {
     public var bookmarks: [Bookmark] = []
     public var highlights: [Highlight] = []
+    /// Словарик: слова, которые смотрели в словаре или переводе.
+    public var words: [VocabularyWord] = []
     /// Удалённые закладки и цитаты: id → когда удалили. Без этих меток удалённое
     /// на iPhone вернулось бы с Mac при следующей синхронизации.
     public var deleted: [UUID: Date] = [:]
 
-    public init(bookmarks: [Bookmark] = [], highlights: [Highlight] = [], deleted: [UUID: Date] = [:]) {
+    public init(bookmarks: [Bookmark] = [], highlights: [Highlight] = [], words: [VocabularyWord] = [], deleted: [UUID: Date] = [:]) {
         self.bookmarks = bookmarks
         self.highlights = highlights
+        self.words = words
         self.deleted = deleted
     }
 
-    private enum CodingKeys: String, CodingKey { case bookmarks, highlights, deleted }
+    private enum CodingKeys: String, CodingKey { case bookmarks, highlights, words, deleted }
 
     // Старые файлы без меток удаления читаются как есть.
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         bookmarks = try c.decodeIfPresent([Bookmark].self, forKey: .bookmarks) ?? []
         highlights = try c.decodeIfPresent([Highlight].self, forKey: .highlights) ?? []
+        words = try c.decodeIfPresent([VocabularyWord].self, forKey: .words) ?? []
         deleted = try c.decodeIfPresent([UUID: Date].self, forKey: .deleted) ?? [:]
     }
 
-    public var isEmpty: Bool { bookmarks.isEmpty && highlights.isEmpty && deleted.isEmpty }
+    public var isEmpty: Bool { bookmarks.isEmpty && highlights.isEmpty && words.isEmpty && deleted.isEmpty }
 
     public mutating func removeBookmarks(_ ids: Set<UUID>, at date: Date = Date()) {
         bookmarks.removeAll { ids.contains($0.id) }
@@ -160,7 +164,12 @@ public struct BookAnnotations: Codable, Hashable, Sendable {
             ($0.color.rawValue, $0.note ?? "") > ($1.color.rawValue, $1.note ?? "")
         }
         .sorted { ($0.createdAt, $0.id.uuidString) < ($1.createdAt, $1.id.uuidString) }
-        return BookAnnotations(bookmarks: bookmarks, highlights: highlights, deleted: deleted)
+        // Слова: при равной дате правки — где позже повторяли, потом где есть перевод.
+        let words = pick(a.words, b.words, updated: \.updatedAt) {
+            ($0.card.lastReviewedAt ?? .distantPast, $0.translation ?? "") > ($1.card.lastReviewedAt ?? .distantPast, $1.translation ?? "")
+        }
+        .sorted { ($0.createdAt, $0.id.uuidString) < ($1.createdAt, $1.id.uuidString) }
+        return BookAnnotations(bookmarks: bookmarks, highlights: highlights, words: words, deleted: deleted)
     }
 
     /// Порядок чтения: глава, затем место в ней.

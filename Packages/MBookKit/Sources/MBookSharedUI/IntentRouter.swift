@@ -19,6 +19,10 @@ public final class IntentRouter {
     /// Место из Handoff: читалка этой книги переходит к нему, когда откроется
     /// (или сразу, если уже открыта).
     public var handoff: HandoffJump?
+    /// Слово словарика, к которому перейти, когда книга откроется.
+    public var word: UUID?
+    /// Открыть «Подборку дня» — нажали на уведомление.
+    public var showDigest = false
 
     public init() {}
 
@@ -30,6 +34,16 @@ public final class IntentRouter {
     public func takeHighlight() -> UUID? {
         defer { highlight = nil }
         return highlight
+    }
+
+    public func takeWord() -> UUID? {
+        defer { word = nil }
+        return word
+    }
+
+    public func takeShowDigest() -> Bool {
+        defer { showDigest = false }
+        return showDigest
     }
 
     /// Найденное в Spotlight: открыть книгу, а цитату — когда та загрузится.
