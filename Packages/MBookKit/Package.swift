@@ -16,8 +16,10 @@ let package = Package(
         .target(name: "MBookFormatFB2", dependencies: ["MBookDomain", "MBookXML"]),
         .target(name: "MBookFormatEPUB", dependencies: ["MBookDomain", "MBookXML"]),
         .target(name: "MBookTypeset", dependencies: ["MBookDomain"]),
-        // TXT, HTML, Markdown, RTF, DOCX, ODT, MOBI/AZW3, CBZ, PDF — в то же дерево документа.
-        .target(name: "MBookFormats", dependencies: ["MBookDomain", "MBookXML", "MBookFormatEPUB"]),
+        // DjVu: свой декодер (IFF, ZP, BZZ, JB2, IW44) — без внешних библиотек.
+        .target(name: "MBookDjVu"),
+        // TXT, HTML, Markdown, RTF, DOCX, ODT, MOBI/AZW3, CBZ, PDF, DjVu — в то же дерево документа.
+        .target(name: "MBookFormats", dependencies: ["MBookDomain", "MBookXML", "MBookFormatEPUB", "MBookDjVu"]),
         .target(name: "MBookLibrary", dependencies: ["MBookDomain", "MBookFormatEPUB", "MBookFormatFB2", "MBookFormats"]),
         .target(name: "MBookOPDS", dependencies: ["MBookDomain", "MBookXML"]),
         // Чтение вслух: предложения главы и синтез речи, без UIKit — пригодится и на macOS.
@@ -37,7 +39,7 @@ let package = Package(
         .target(name: "MBookExport", dependencies: ["MBookDomain", "MBookLibrary"]),
         .target(name: "MBookSharedUI", dependencies: [
             "MBookDomain", "MBookLibrary", "MBookOPDS", "MBookSync", "MBookTypeset", "MBookUpdates", "MBookExport",
-            "MBookReader",
+            "MBookReader", "MBookFormats", "MBookDjVu",
         ]),
         .target(name: "MBookUI", dependencies: [
             "MBookDomain", "MBookTypeset", "MBookLibrary", "MBookOPDS", "MBookSpeech", "MBookFormatEPUB", "MBookReader",
@@ -55,6 +57,7 @@ let package = Package(
         .testTarget(name: "MBookKitTests", dependencies: [
             "MBookDomain", "MBookXML", "MBookFormatEPUB", "MBookFormatFB2", "MBookTypeset", "MBookLibrary",
             "MBookOPDS", "MBookCheck", "MBookSpeech", "MBookMacUI", "MBookSync", "MBookReader", "MBookUpdates", "MBookSharedUI", "MBookExport", "MBookFormats",
+            "MBookDjVu",
         ], resources: [.copy("Fixtures")]),
     ],
     swiftLanguageModes: [.v6]

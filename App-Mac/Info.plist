@@ -76,6 +76,7 @@
 				<string>com.amazon.mobi-ebook</string>
 				<string>com.maxchesnikov.mbook.cbz</string>
 				<string>net.daringfireball.markdown</string>
+				<string>com.lizardtech.djvu</string>
 			</array>
 		</dict>
 	</array>
@@ -105,6 +106,21 @@
             <dict>
                 <key>public.filename-extension</key>
                 <array><string>cbz</string></array>
+            </dict>
+        </dict>
+        <dict>
+            <key>UTTypeIdentifier</key>
+            <string>com.lizardtech.djvu</string>
+            <key>UTTypeDescription</key>
+            <string>Документ DjVu</string>
+            <key>UTTypeConformsTo</key>
+            <array><string>public.data</string></array>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key>
+                <array><string>djvu</string><string>djv</string></array>
+                <key>public.mime-type</key>
+                <array><string>image/vnd.djvu</string><string>image/x-djvu</string></array>
             </dict>
         </dict>
         <dict>
