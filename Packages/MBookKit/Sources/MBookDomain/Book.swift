@@ -10,12 +10,13 @@ public enum BookFormat: String, Sendable, Codable, CaseIterable {
     /// Аудиокнига: M4B/M4A/MP3 одним файлом или папка файлов (ADR про аудиокниги).
     /// Не документ: её не верстают, не ищут по ней и не собирают «Имена».
     case audio
+    case djvu
 
     /// Расширения файлов, которые читалка берёт.
     public static let fileExtensions: Set<String> = Set([
         "epub", "fb2", "fbz", "txt", "text", "html", "htm", "xhtml", "md", "markdown", "rtf", "docx", "odt",
         "doc",
-        "mobi", "azw", "azw3", "prc", "cbz", "pdf",
+        "mobi", "azw", "azw3", "prc", "cbz", "pdf", "djvu", "djv",
         "cbr", "cb7", "cbt",
     ]).union(audioExtensions)
 
@@ -38,6 +39,7 @@ public enum BookFormat: String, Sendable, Codable, CaseIterable {
         case .md: "Markdown"
         case .mobi: "MOBI/AZW3"
         case .audio: String(localized: "Аудиокнига")
+        case .djvu: "DjVu"
         default: rawValue.uppercased()
         }
     }

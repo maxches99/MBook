@@ -532,6 +532,7 @@ public enum BookFormatDetector {
 
         let head = [UInt8](data.prefix(68))
         if head.starts(with: Array("%PDF".utf8)) { return .pdf }
+        if head.starts(with: Array("AT&TFORM".utf8)) { return .djvu }
         if head.count >= 68, String(decoding: head[60..<68], as: UTF8.self) == "BOOKMOBI" { return .mobi }
         if head.starts(with: [0x50, 0x4B]) {
             // ZIP: EPUB, запакованный FB2, Word, LibreOffice или комикс — решает содержимое.
@@ -610,6 +611,9 @@ public enum BookOpener {
             return (document, document.coverData)
         case .pdf:
             let document = try PDFBookDocument(data: data, name: name)
+            return (document, document.coverData)
+        case .djvu:
+            let document = try DjVuBookDocument(data: data, name: name)
             return (document, document.coverData)
         case .audio:
             // Аудиокнига открывается из папки книги (`LibraryStore.open`), не из байтов.

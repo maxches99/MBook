@@ -563,6 +563,8 @@ public struct MacBookWindow: View {
                     PDFReaderView(record: opened.record, data: pdf.data, store: store)
                 } else if let comic = opened.document as? ComicDocument {
                     MacComicView(record: opened.record, document: comic, store: store)
+                } else if let djvu = opened.document as? DjVuBookDocument {
+                    DjVuReaderView(record: opened.record, document: djvu, store: store)
                 } else if opened.document.layout.isFixed, let epub = opened.document as? EPUBDocument {
                     MacFixedLayoutView(record: opened.record, document: epub, store: store)
                 } else {

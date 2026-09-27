@@ -543,6 +543,10 @@ struct BookReader: View {
             NavigationStack {
                 PDFReaderView(record: record, data: pdf.data, store: store, onClose: onClose ?? { dismiss() })
             }
+        } else if let djvu = document as? DjVuBookDocument {
+            NavigationStack {
+                DjVuReaderView(record: record, document: djvu, store: store, onClose: onClose ?? { dismiss() })
+            }
         } else if document.layout.isFixed, document is EPUBDocument || document is ComicDocument {
             FixedLayoutReaderScene(record: record, document: document, store: store, onClose: onClose)
         } else {

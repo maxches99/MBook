@@ -20,8 +20,10 @@ let package = Package(
         // Системный libarchive (RAR, 7z, tar): в SDK iOS и macOS есть библиотека, но нет
         // заголовка — нужное подмножество объявлено в своём shim.h.
         .systemLibrary(name: "CLibArchive", path: "Sources/CLibArchive"),
-        // TXT, HTML, Markdown, RTF, DOCX, ODT, MOBI/AZW3, CBZ, PDF — в то же дерево документа.
-        .target(name: "MBookFormats", dependencies: ["MBookDomain", "MBookXML", "MBookFormatEPUB", "CLibArchive"]),
+        // DjVu: свой декодер (IFF, ZP, BZZ, JB2, IW44) — без внешних библиотек.
+        .target(name: "MBookDjVu"),
+        // TXT, HTML, Markdown, RTF, DOCX, ODT, MOBI/AZW3, CBZ, PDF, DjVu — в то же дерево документа.
+        .target(name: "MBookFormats", dependencies: ["MBookDomain", "MBookXML", "MBookFormatEPUB", "CLibArchive", "MBookDjVu"]),
         // Аудиокниги: метаданные и главы M4B/MP3 через AVFoundation.
         .target(name: "MBookAudio", dependencies: ["MBookDomain"]),
         .target(name: "MBookLibrary", dependencies: ["MBookDomain", "MBookFormatEPUB", "MBookFormatFB2", "MBookFormats", "MBookAudio"]),
@@ -44,7 +46,7 @@ let package = Package(
         .target(name: "MBookExport", dependencies: ["MBookDomain", "MBookLibrary"]),
         .target(name: "MBookSharedUI", dependencies: [
             "MBookDomain", "MBookLibrary", "MBookOPDS", "MBookSync", "MBookTypeset", "MBookUpdates", "MBookExport",
-            "MBookReader", "MBookFormats", "MBookAudio",
+            "MBookReader", "MBookFormats", "MBookAudio", "MBookDjVu",
         ]),
         .target(name: "MBookUI", dependencies: [
             "MBookDomain", "MBookTypeset", "MBookLibrary", "MBookOPDS", "MBookSpeech", "MBookFormatEPUB", "MBookReader",
@@ -62,7 +64,7 @@ let package = Package(
         .testTarget(name: "MBookKitTests", dependencies: [
             "MBookDomain", "MBookXML", "MBookFormatEPUB", "MBookFormatFB2", "MBookTypeset", "MBookLibrary",
             "MBookOPDS", "MBookCheck", "MBookSpeech", "MBookMacUI", "MBookSync", "MBookReader", "MBookUpdates", "MBookSharedUI", "MBookExport", "MBookFormats",
-            "CLibArchive", "MBookAudio",
+            "CLibArchive", "MBookAudio", "MBookDjVu",
         ], resources: [.copy("Fixtures")]),
     ],
     swiftLanguageModes: [.v6]
