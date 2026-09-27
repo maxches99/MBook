@@ -270,14 +270,20 @@ struct DownloadButton: View {
                     Button { downloads.enqueue(acquisition.url, catalog: catalog, title: entry.title) } label: {
                         VStack(spacing: 2) {
                             Image(systemName: "arrow.down.circle").font(.title2)
-                            Text(acquisition.format?.title ?? "").font(.system(size: 9, weight: .semibold))
+                            Text(entry.preferredFormat?.title ?? "").font(.system(size: 9, weight: .semibold))
                         }
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(Color.accentColor)
-                    .accessibilityLabel("Скачать \(acquisition.format?.title ?? "")")
+                    .accessibilityLabel("Скачать \(entry.preferredFormat?.title ?? "")")
                 }
             }
+        } else if entry.pageStream != nil {
+            // Файлом не скачать (CBR, PDF), но читать онлайн можно — из карточки.
+            Image(systemName: "photo.on.rectangle")
+                .font(.title3)
+                .foregroundStyle(.secondary)
+                .accessibilityLabel("Можно читать онлайн")
         } else {
             Text("PDF и др.")
                 .font(.caption2)
@@ -294,6 +300,8 @@ struct EntryDetail: View {
     let downloads: DownloadCenter
     let isInLibrary: Bool
 
+    @State private var isReadingOnline = false
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
@@ -305,7 +313,7 @@ struct EntryDetail: View {
                         if !entry.authors.isEmpty {
                             Text(entry.authors.joined(separator: ", ")).foregroundStyle(.secondary)
                         }
-                        if let format = entry.preferredAcquisition?.format {
+                        if let format = entry.preferredFormat {
                             Text(format.title)
                                 .font(.caption.weight(.semibold))
                                 .padding(.horizontal, 6)
@@ -313,7 +321,16 @@ struct EntryDetail: View {
                                 .background(Color.secondary.opacity(0.15), in: Capsule())
                         }
                         Spacer(minLength: 8)
-                        DownloadButton(entry: entry, catalog: session.catalog, downloads: downloads, isInLibrary: isInLibrary)
+                        HStack(spacing: 14) {
+                            if let stream = entry.pageStream {
+                                Button { isReadingOnline = true } label: {
+                                    Label("Читать онлайн", systemImage: "book.pages")
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .help("\(stream.count) стр. — страницы грузятся по мере листания, файл не скачивается")
+                            }
+                            DownloadButton(entry: entry, catalog: session.catalog, downloads: downloads, isInLibrary: isInLibrary)
+                        }
                     }
                 }
                 if let acquisition = entry.preferredAcquisition,
@@ -322,7 +339,7 @@ struct EntryDetail: View {
                         .font(.footnote)
                         .foregroundStyle(.orange)
                 }
-                if entry.preferredAcquisition == nil, !entry.acquisitions.isEmpty {
+                if entry.preferredAcquisition == nil, !entry.acquisitions.isEmpty, entry.pageStream == nil {
                     Text("Каталог предлагает эту книгу только в форматах, которые читалка не открывает (PDF, MOBI и т. п.), или за плату.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
@@ -332,6 +349,11 @@ struct EntryDetail: View {
                 }
             }
             .padding(20)
+        }
+        .comicReader(isPresented: $isReadingOnline) {
+            if let stream = entry.pageStream {
+                PageStreamReader(entry: entry, stream: stream, session: session, downloads: downloads, isInLibrary: isInLibrary)
+            }
         }
     }
 }

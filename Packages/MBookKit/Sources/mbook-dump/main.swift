@@ -22,7 +22,7 @@ if arguments.first == "--opds", arguments.count >= 2, let url = URL(string: argu
         print("«\(feed.title)» — записей: \(feed.entries.count), дальше: \(feed.nextURL?.absoluteString ?? "—")")
         print("Поиск: \(feed.search.map { "\($0)" } ?? "нет")")
         for entry in feed.entries.prefix(6) {
-            let kind = entry.isBook ? (entry.preferredAcquisition?.format?.title ?? "не наш формат") : "раздел"
+            let kind = entry.isBook ? (entry.preferredFormat?.title ?? "не наш формат") : "раздел"
             print("  [\(kind)] \(entry.title)\(entry.authors.isEmpty ? "" : " — " + entry.authors.joined(separator: ", "))")
         }
     }
