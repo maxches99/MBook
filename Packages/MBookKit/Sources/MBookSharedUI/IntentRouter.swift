@@ -18,6 +18,8 @@ public final class IntentRouter {
     public var highlight: UUID?
     /// Слово словарика, к которому перейти, когда книга откроется.
     public var word: UUID?
+    /// Открыть «Подборку дня» — нажали на уведомление.
+    public var showDigest = false
 
     public init() {}
 
@@ -34,6 +36,11 @@ public final class IntentRouter {
     public func takeWord() -> UUID? {
         defer { word = nil }
         return word
+    }
+
+    public func takeShowDigest() -> Bool {
+        defer { showDigest = false }
+        return showDigest
     }
 
     /// Найденное в Spotlight: открыть книгу, а цитату — когда та загрузится.

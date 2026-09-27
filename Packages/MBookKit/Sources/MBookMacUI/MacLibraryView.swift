@@ -124,7 +124,7 @@ public struct MacLibraryView: View {
         case shelf(Shelf.Filter)
         case catalogs
         case stats
-        case vocabulary
+        case digest, vocabulary
     }
 
     @State private var model: MacLibraryModel
@@ -200,6 +200,7 @@ public struct MacLibraryView: View {
                             .tag(Pane.catalogs)
                     }
                     Label("Статистика", systemImage: "chart.bar").tag(Pane.stats)
+                    Label("Подборка дня", systemImage: "quote.bubble").tag(Pane.digest)
                     Label("Словарик", systemImage: "character.book.closed").tag(Pane.vocabulary)
                 }
             }
@@ -215,6 +216,11 @@ public struct MacLibraryView: View {
                     )
                 }
             case .stats: StatsView(store: model.store, books: model.books, isEmbedded: true)
+            case .digest:
+                QuoteDigestView(store: model.store, isEmbedded: true) { item in
+                    IntentRouter.shared.highlight = item.id
+                    openWindow(value: item.book.id)
+                }
             case .vocabulary:
                 VocabularyScreen(store: model.store, isEmbedded: true) { entry in
                     IntentRouter.shared.word = entry.id
@@ -311,6 +317,13 @@ public struct MacLibraryView: View {
         .task {
             await model.refresh()
             await SpotlightIndexer.reindex(model.store)
+            if IntentRouter.shared.takeShowDigest() { pane = .digest }
+            // Подборка дня на неделю вперёд и уведомления о ней.
+            await WidgetPublisher.publish(model.store)
+        }
+        // Нажали на уведомление «Подборка дня».
+        .onChange(of: IntentRouter.shared.showDigest) { _, show in
+            if show, IntentRouter.shared.takeShowDigest() { pane = .digest }
         }
         .onContinueUserActivity(CSSearchableItemActionType) { activity in
             guard let id = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String,
