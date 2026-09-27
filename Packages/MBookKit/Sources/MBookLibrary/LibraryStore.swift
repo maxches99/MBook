@@ -48,7 +48,12 @@ public actor LibraryStore {
 
     // MARK: - Импорт
 
-    public func importBook(from url: URL) async throws -> ImportResult {
+    /// Архив с одной книгой внутри (`.txt.zip`, `.epub.rar`, FB2.ZIP) ложится на полку
+    /// распакованным: хеш — у самой книги, поэтому та же книга без архива — дубликат,
+    /// «Поделиться» отдаёт читаемый файл, а синхронизация — тот же файл с тем же хешем.
+    /// `unpack: false` — взять файл как есть: так приходят книги с других устройств,
+    /// где записи из архивов старых версий хранятся архивом.
+    public func importBook(from url: URL, unpack: Bool = true) async throws -> ImportResult {
         let interval = Trace.signposter.beginInterval("Импорт книги", id: Trace.signposter.makeSignpostID())
         defer { Trace.signposter.endInterval("Импорт книги", interval) }
         await load()
@@ -56,14 +61,25 @@ public actor LibraryStore {
         let accessed = url.startAccessingSecurityScopedResource()
         defer { if accessed { url.stopAccessingSecurityScopedResource() } }
 
-        let data = try Data(contentsOf: url)
-        let hash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-        if let existing = records.first(where: { $0.contentHash == hash }) {
+        let original = try Data(contentsOf: url)
+        let originalHash = Self.contentHash(of: original)
+        if let existing = records.first(where: { $0.contentHash == originalHash }) {
             return .duplicate(existing)
         }
+        var data = original
+        var hash = originalHash
+        var bookURL = url
+        if unpack, let inner = try ArchivedBook.unwrap(original) {
+            data = inner.data
+            hash = Self.contentHash(of: data)
+            bookURL = url.deletingLastPathComponent().appendingPathComponent(inner.name)
+            if let existing = records.first(where: { $0.contentHash == hash }) {
+                return .duplicate(existing)
+            }
+        }
 
-        let format = try BookFormatDetector.detect(url: url, data: data)
-        let (document, cover) = try await BookOpener.open(data: data, format: format, name: url.lastPathComponent)
+        let format = try BookFormatDetector.detect(url: bookURL, data: data)
+        let (document, cover) = try await BookOpener.open(data: data, format: format, name: bookURL.lastPathComponent)
 
         let id = UUID()
         let directory = bookDirectory(id)
@@ -89,9 +105,15 @@ public actor LibraryStore {
             annotation: document.metadata.annotation
         )
         record.originalFileName = url.lastPathComponent
+        if document.pageProgression == .rightToLeft { record.rightToLeft = true }
         records.append(record)
         try save()
         return .imported(record)
+    }
+
+    /// SHA-256 файла книги — по нему дубликаты и синхронизация.
+    public static func contentHash(of data: Data) -> String {
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 
     public func open(_ record: BookRecord) async throws -> any BookDocument {
@@ -198,9 +220,9 @@ public actor LibraryStore {
     public func replaceFile(bookID: UUID, with url: URL) async throws -> BookRecord? {
         await load()
         guard let index = records.firstIndex(where: { $0.id == bookID }) else { return nil }
-        let data = try Data(contentsOf: url)
-        let hash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-        let format = try BookFormatDetector.detect(url: url, data: data)
+        let (data, name) = try BookOpener.unpacked(Data(contentsOf: url), name: url.lastPathComponent)
+        let hash = Self.contentHash(of: data)
+        let format = try BookFormatDetector.detect(url: url.deletingLastPathComponent().appendingPathComponent(name), data: data)
         let (document, cover) = try await BookOpener.open(data: data, format: format)
 
         let directory = bookDirectory(bookID)
@@ -347,7 +369,16 @@ public actor LibraryStore {
         records[index].seriesIndex = record.seriesIndex
         records[index].annotation = record.annotation
         records[index].language = record.language
+        records[index].rightToLeft = record.rightToLeft
         try save()
+    }
+
+    /// Направление листания книги-макета, выбранное вручную (nil — как в файле).
+    public func setRightToLeft(bookID: UUID, _ value: Bool?) async {
+        await load()
+        guard let index = records.firstIndex(where: { $0.id == bookID }) else { return }
+        records[index].rightToLeft = value
+        try? save()
     }
 
     /// Своя обложка вместо той, что в файле (или её отсутствия). nil — убрать.
@@ -488,6 +519,10 @@ public enum BookFormatDetector {
         let ext = url?.pathExtension.lowercased() ?? ""
         if ext == "fb2" || name.hasSuffix(".fb2.zip") || ext == "fbz" { return .fb2 }
         if ext == "epub" { return .epub }
+        // Архив-упаковка: формат — у книги внутри.
+        if let inner = try ArchivedBook.unwrap(data) {
+            return try detect(url: URL(fileURLWithPath: inner.name), data: inner.data)
+        }
 
         let head = [UInt8](data.prefix(68))
         if head.starts(with: Array("%PDF".utf8)) { return .pdf }
@@ -498,14 +533,24 @@ public enum BookFormatDetector {
                 if archive.contains("META-INF/container.xml") { return .epub }
                 if archive.contains("word/document.xml") { return .docx }
                 if archive.contains("content.xml"), archive.contains("mimetype") { return .odt }
-                if archive.entries.keys.contains(where: { $0.lowercased().hasSuffix(".fb2") }) { return .fb2 }
-                if CBZDocument.isComic(archive) { return .cbz }
+                if ComicDocument.isComic(archive.fileNames) { return .cbz }
             }
             if ext == "cbz" { return .cbz }
             return .epub
         }
         // Составной файл Microsoft: старый Word — если внутри поток WordDocument.
         if DOCDocument.isWordDocument(data) { return .doc }
+        if let kind = ArchiveKind.detect(data) {
+            // RAR, 7z, tar с книгой внутри распакованы выше — тут комиксы. Содержимое только перечисляем.
+            let archive = try PackedArchive(data: data, extracting: { _ in false })
+            let comic: BookFormat = switch kind {
+            case .rar: .cbr
+            case .sevenZip: .cb7
+            case .tar, .zip: .cbt
+            }
+            if ComicDocument.isComic(archive.fileNames) || ["cbr", "cb7", "cbt"].contains(ext) { return comic }
+            throw BookError.unsupportedFormat(String(localized: "в архиве нет книги"))
+        }
         let prefix = String(decoding: data.prefix(2048), as: UTF8.self).lowercased()
         if prefix.contains("fictionbook") { return .fb2 }
         if prefix.hasPrefix("{\\rtf") { return .rtf }
@@ -527,6 +572,13 @@ public enum BookOpener {
     /// Открывает книгу и заодно отдаёт обложку — она нужна библиотеке при импорте.
     /// `name` — имя файла: у TXT и Markdown название книги берётся из него.
     public static func open(data: Data, format: BookFormat, name: String? = nil) async throws -> (any BookDocument, Data?) {
+        // Архив-упаковка — открываем книгу внутри: так хранились FB2.ZIP до распаковки
+        // при импорте, так открывают файл в обход полки (mbook-dump, обновления).
+        // Только если внутри книга того же формата: ZIP с readme под именем .epub — не EPUB.
+        if ![.cbz, .cbr, .cb7, .cbt].contains(format), let inner = (try? ArchivedBook.unwrap(data)) ?? nil,
+           (try? BookFormatDetector.detect(url: URL(fileURLWithPath: inner.name), data: inner.data)) == format {
+            return try await open(data: inner.data, format: format, name: inner.name)
+        }
         switch format {
         case .epub:
             let document = try EPUBDocument(data: data)
@@ -545,8 +597,8 @@ public enum BookOpener {
         case .mobi:
             let document = try MOBIDocument.open(data: data, name: name)
             return (document, document.coverData)
-        case .cbz:
-            let document = try CBZDocument.open(data: data, name: name)
+        case .cbz, .cbr, .cb7, .cbt:
+            let document = try ComicDocument.open(data: data, name: name)
             return (document, document.coverData)
         case .pdf:
             let document = try PDFBookDocument(data: data, name: name)
@@ -554,7 +606,15 @@ public enum BookOpener {
         }
     }
 
-    /// FB2.ZIP: внутри один файл, распаковываем и работаем с ним как с обычным FB2.
+    /// Книга из архива-упаковки — распакованной, остальное — как есть. Так книга
+    /// хранится на полке; имя — файла внутри архива.
+    public static func unpacked(_ data: Data, name: String) throws -> (data: Data, name: String) {
+        guard let inner = try ArchivedBook.unwrap(data) else { return (data, name) }
+        return (inner.data, inner.name)
+    }
+
+    /// FB2.ZIP, который не разобрался как архив с одной книгой (внутри файл без
+    /// расширения или несколько FB2): берём первый FB2 или просто первый файл.
     private static func unpackIfNeeded(_ data: Data) throws -> Data {
         guard data.prefix(2).starts(with: [0x50, 0x4B]), let archive = try? ZIPArchive(data: data) else {
             return data

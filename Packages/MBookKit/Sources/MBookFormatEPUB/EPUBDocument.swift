@@ -11,6 +11,8 @@ public final class EPUBDocument: BookDocument {
     public let footnotes: [String: DocumentNode] = [:]
     public let coverData: Data?
     public let layout: BookLayout
+    /// `<spine page-progression-direction="rtl">` — манга и японские книги-макеты.
+    public let pageProgression: PageProgression
 
     private let archive: ZIPArchive
     private let hrefBySpineIndex: [String]
@@ -60,6 +62,7 @@ public final class EPUBDocument: BookDocument {
 
         // Spine: только то, что действительно читается подряд.
         let spineElement = root.firstChild(named: "spine")
+        pageProgression = spineElement?["page-progression-direction"]?.lowercased() == "rtl" ? .rightToLeft : .leftToRight
         var hrefs: [String] = []
         for itemref in spineElement?.children(named: "itemref") ?? [] {
             guard let idref = itemref["idref"], let item = manifest[idref] else { continue }

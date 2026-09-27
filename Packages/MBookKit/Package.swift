@@ -16,8 +16,11 @@ let package = Package(
         .target(name: "MBookFormatFB2", dependencies: ["MBookDomain", "MBookXML"]),
         .target(name: "MBookFormatEPUB", dependencies: ["MBookDomain", "MBookXML"]),
         .target(name: "MBookTypeset", dependencies: ["MBookDomain"]),
+        // Системный libarchive (RAR, 7z, tar): в SDK iOS и macOS есть библиотека, но нет
+        // заголовка — нужное подмножество объявлено в своём shim.h.
+        .systemLibrary(name: "CLibArchive", path: "Sources/CLibArchive"),
         // TXT, HTML, Markdown, RTF, DOCX, ODT, MOBI/AZW3, CBZ, PDF — в то же дерево документа.
-        .target(name: "MBookFormats", dependencies: ["MBookDomain", "MBookXML", "MBookFormatEPUB"]),
+        .target(name: "MBookFormats", dependencies: ["MBookDomain", "MBookXML", "MBookFormatEPUB", "CLibArchive"]),
         .target(name: "MBookLibrary", dependencies: ["MBookDomain", "MBookFormatEPUB", "MBookFormatFB2", "MBookFormats"]),
         .target(name: "MBookOPDS", dependencies: ["MBookDomain", "MBookXML"]),
         // Чтение вслух: предложения главы и синтез речи, без UIKit — пригодится и на macOS.
@@ -55,6 +58,7 @@ let package = Package(
         .testTarget(name: "MBookKitTests", dependencies: [
             "MBookDomain", "MBookXML", "MBookFormatEPUB", "MBookFormatFB2", "MBookTypeset", "MBookLibrary",
             "MBookOPDS", "MBookCheck", "MBookSpeech", "MBookMacUI", "MBookSync", "MBookReader", "MBookUpdates", "MBookSharedUI", "MBookExport", "MBookFormats",
+            "CLibArchive",
         ], resources: [.copy("Fixtures")]),
     ],
     swiftLanguageModes: [.v6]

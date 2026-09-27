@@ -76,6 +76,9 @@
 				<string>com.microsoft.word.doc</string>
 				<string>com.amazon.mobi-ebook</string>
 				<string>com.maxchesnikov.mbook.cbz</string>
+				<string>com.maxchesnikov.mbook.cbr</string>
+				<string>com.maxchesnikov.mbook.cb7</string>
+				<string>com.maxchesnikov.mbook.cbt</string>
 				<string>net.daringfireball.markdown</string>
 			</array>
 		</dict>
@@ -106,6 +109,45 @@
             <dict>
                 <key>public.filename-extension</key>
                 <array><string>cbz</string></array>
+            </dict>
+        </dict>
+        <dict>
+            <key>UTTypeIdentifier</key>
+            <string>com.maxchesnikov.mbook.cbr</string>
+            <key>UTTypeDescription</key>
+            <string>Комикс CBR</string>
+            <key>UTTypeConformsTo</key>
+            <array><string>public.data</string><string>public.archive</string></array>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key>
+                <array><string>cbr</string></array>
+            </dict>
+        </dict>
+        <dict>
+            <key>UTTypeIdentifier</key>
+            <string>com.maxchesnikov.mbook.cb7</string>
+            <key>UTTypeDescription</key>
+            <string>Комикс CB7</string>
+            <key>UTTypeConformsTo</key>
+            <array><string>public.data</string><string>public.archive</string></array>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key>
+                <array><string>cb7</string></array>
+            </dict>
+        </dict>
+        <dict>
+            <key>UTTypeIdentifier</key>
+            <string>com.maxchesnikov.mbook.cbt</string>
+            <key>UTTypeDescription</key>
+            <string>Комикс CBT</string>
+            <key>UTTypeConformsTo</key>
+            <array><string>public.tar-archive</string></array>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key>
+                <array><string>cbt</string></array>
             </dict>
         </dict>
         <dict>

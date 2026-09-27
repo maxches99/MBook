@@ -47,6 +47,9 @@ public struct BookRecord: Sendable, Codable, Identifiable, Hashable {
     /// Имя файла, с которым книгу добавили: KOReader может опознавать книги по
     /// нему (kosync, способ «Filename»). У книг, добавленных раньше, его нет.
     public var originalFileName: String?
+    /// Листать справа налево (манга). Проставляется при импорте из файла, меняется
+    /// вручную; nil — у записей старых версий: как скажет файл.
+    public var rightToLeft: Bool?
 
     public init(
         id: UUID = UUID(),
@@ -88,6 +91,7 @@ public struct BookRecord: Sendable, Codable, Identifiable, Hashable {
     /// благодарности и реклама).
     /// Проверять ли источник на новую версию: книги по ссылке — да, статьи — нет.
     public var checksSource: Bool { sourceURL != nil && isArticle != true }
+    public var isComic: Bool { [.cbz, .cbr, .cb7, .cbt].contains(format) }
 
     public var isFinished: Bool { finishedAt != nil || progression >= Shelf.finishedThreshold }
 

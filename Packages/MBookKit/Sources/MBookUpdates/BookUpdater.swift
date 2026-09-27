@@ -74,9 +74,12 @@ public struct BookUpdater: Sendable {
         defer { Task { await store.markSourceChecked(bookID: record.id) } }
         if let work = AO3.workID(source) { return try await checkAO3(record, work: work) }
         guard case .file(let file, _) = try await importer.resolve(source, prefer: .epub) else { return nil }
-        let data = try Data(contentsOf: file)
-        let hash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-        guard hash != record.contentHash else {
+        let raw = try Data(contentsOf: file)
+        // Книга из архива хранится распакованной — сравниваем то, что внутри
+        // (и сам архив — так хранились FB2.ZIP раньше).
+        let data = try BookOpener.unpacked(raw, name: file.lastPathComponent).data
+        let hash = LibraryStore.contentHash(of: data)
+        guard hash != record.contentHash, LibraryStore.contentHash(of: raw) != record.contentHash else {
             try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
             return nil
         }

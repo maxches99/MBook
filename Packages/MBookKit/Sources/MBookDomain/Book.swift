@@ -5,17 +5,22 @@ public enum BookFormat: String, Sendable, Codable, CaseIterable {
     case epub, fb2
     case txt, html, md, rtf, docx, odt, mobi, cbz, pdf
     case doc
+    /// Комиксы в RAR, 7z и tar — через системный libarchive.
+    case cbr, cb7, cbt
 
     /// Расширения файлов, которые читалка берёт.
     public static let fileExtensions: Set<String> = [
         "epub", "fb2", "fbz", "txt", "text", "html", "htm", "xhtml", "md", "markdown", "rtf", "docx", "odt",
         "doc",
         "mobi", "azw", "azw3", "prc", "cbz", "pdf",
+        "cbr", "cb7", "cbt",
     ]
 
-    /// Книга ли это по имени файла (включая «.fb2.zip»).
+    /// Книга ли это по имени файла — включая архив с книгой: «.fb2.zip», «.txt.zip», «.epub.rar».
     public static func isBookFile(_ url: URL) -> Bool {
-        fileExtensions.contains(url.pathExtension.lowercased()) || url.lastPathComponent.lowercased().hasSuffix(".fb2.zip")
+        let ext = url.pathExtension.lowercased()
+        if fileExtensions.contains(ext) { return true }
+        return ["zip", "rar", "7z"].contains(ext) && fileExtensions.contains(url.deletingPathExtension().pathExtension.lowercased())
     }
 
     public var title: String {
@@ -104,9 +109,16 @@ public enum BookLayout: Sendable, Equatable {
     public var isFixed: Bool { if case .fixed = self { true } else { false } }
 }
 
+/// В какую сторону листается книга: манга и японские/арабские книги-макеты —
+/// справа налево (ComicInfo `Manga=YesAndRightToLeft`, EPUB `page-progression-direction`).
+public enum PageProgression: String, Sendable, Codable {
+    case leftToRight, rightToLeft
+}
+
 public protocol BookDocument: Sendable {
     var metadata: BookMetadata { get }
     var layout: BookLayout { get }
+    var pageProgression: PageProgression { get }
     var spine: [SpineItem] { get }
     var toc: [TOCEntry] { get }
     var footnotes: [String: DocumentNode] { get }
@@ -121,6 +133,7 @@ public protocol BookDocument: Sendable {
 
 extension BookDocument {
     public var layout: BookLayout { .reflowable }
+    public var pageProgression: PageProgression { .leftToRight }
     public func footnote(_ id: String) async -> DocumentNode? { footnotes[id] }
     public func resolveLink(_ target: String) -> LinkLocation? { nil }
 }
