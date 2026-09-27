@@ -153,7 +153,7 @@ public final class ReaderViewModel {
     private var totalCharacters: Int = 1
     private var saveTask: Task<Void, Never>?
     private var searchTask: Task<Void, Never>?
-    private let search: BookSearchService
+    let search: BookSearchService
     /// Интервал «Первая страница»: от создания читалки до первой отрисовки.
     private var openInterval: OSSignpostIntervalState?
 

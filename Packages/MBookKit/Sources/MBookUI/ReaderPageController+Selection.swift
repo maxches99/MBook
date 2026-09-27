@@ -259,6 +259,14 @@ extension ReaderPageController: UIGestureRecognizerDelegate, @preconcurrency UIE
                 self?.showMentions(of: text)
             })
         }
+        if onAsk != nil, words <= 12 {
+            actions.append(UIAction(title: String(localized: "Спросить о…"), image: UIImage(systemName: "questionmark.bubble")) { [weak self] _ in
+                guard let self else { return }
+                self.clearSelection()
+                self.menuHighlight = nil
+                self.onAsk?(text)
+            })
+        }
         if words <= 6 {
             actions.append(UIAction(title: String(localized: "Найти в книге"), image: UIImage(systemName: "magnifyingglass")) { [weak self] _ in
                 guard let self else { return }
