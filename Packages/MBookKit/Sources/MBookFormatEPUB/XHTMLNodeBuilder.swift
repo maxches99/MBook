@@ -13,21 +13,38 @@ enum XHTMLNodeBuilder {
     /// CSS главы на время разбора. Task-local, а не параметр: иначе его пришлось бы
     /// протаскивать через каждую функцию разбора ради одного вызова в каждой.
     @TaskLocal static var styles: StyleSheet = .empty
+    /// Встроенные шрифты книги — для `font-family`; nil — разбор вне книги.
+    @TaskLocal static var fonts: BookFonts?
 
     /// `filePath` — путь главы внутри архива: от него разрешаются ссылки,
     /// в том числе на сноски в этом же файле (`#n1`).
-    static func build(_ body: MarkupElement, filePath: String, styles: StyleSheet = .empty) -> DocumentNode {
+    static func build(_ body: MarkupElement, filePath: String, styles: StyleSheet = .empty, fonts: BookFonts? = nil) -> DocumentNode {
         let baseDirectory = (filePath as NSString).deletingLastPathComponent
         return $styles.withValue(styles) {
-            .block(.section(id: body["id"]), attrs: NodeAttributes(id: body["id"]),
-                   children: blocks(in: body, baseDirectory: baseDirectory, filePath: filePath, depth: 0))
+            $fonts.withValue(fonts) {
+                // От `body` берём только гарнитуру: его поля и выключка у конвертеров
+                // рассчитаны на браузер, а основной шрифт книги часто задан именно тут.
+                var attrs = NodeAttributes(id: body["id"])
+                attrs.style.fontFamily = fontFamily(of: body, sheetFamilies: Self.styles.resolve(body).fontFamilies)
+                return .block(.section(id: body["id"]), attrs: attrs,
+                              children: blocks(in: body, baseDirectory: baseDirectory, filePath: filePath, depth: 0))
+            }
         }
     }
 
     /// Текст сноски по якорю. Якорь бывает на самом блоке (`<aside id>`, `<p id>`)
     /// или на пустом `<a id>` внутри абзаца — тогда берём ближайший блок-предок.
-    static func footnote(in document: MarkupElement, id: String, filePath: String, styles: StyleSheet = .empty) -> DocumentNode? {
-        $styles.withValue(styles) { footnoteContent(in: document, id: id, filePath: filePath) }
+    static func footnote(in document: MarkupElement, id: String, filePath: String, styles: StyleSheet = .empty,
+                         fonts: BookFonts? = nil) -> DocumentNode? {
+        $styles.withValue(styles) {
+            $fonts.withValue(fonts) { footnoteContent(in: document, id: id, filePath: filePath) }
+        }
+    }
+
+    /// Гарнитура элемента: инлайновый `style` важнее таблицы. nil — не задана, наследуется.
+    static func fontFamily(of element: MarkupElement, sheetFamilies: [String]?) -> BookFontFamily? {
+        guard let names = Styles.fontFamilies(element["style"]) ?? sheetFamilies else { return nil }
+        return BookFonts.family(for: names, faces: styles.fontFaces, fonts: fonts)
     }
 
     private static func footnoteContent(in document: MarkupElement, id: String, filePath: String) -> DocumentNode? {
@@ -125,9 +142,12 @@ enum XHTMLNodeBuilder {
         // `display: none` — служебное (скрытые оглавления, заглушки); якорь оставляем.
         if sheet.hidden { return id.map { [.inline(.anchor(id: $0), children: [])] } ?? [] }
 
+        let family = fontFamily(of: element, sheetFamilies: sheet.fontFamilies)
         // По тегу → по CSS книги → инлайновый `style`: каждый следующий уточняет.
         func attributes(_ base: ComputedStyle) -> NodeAttributes {
-            NodeAttributes(id: id, style: Styles.merge(Styles.merge(base, sheet.style), inlineStyle), lang: lang)
+            var style = Styles.merge(Styles.merge(base, sheet.style), inlineStyle)
+            if let family { style.fontFamily = family }
+            return NodeAttributes(id: id, style: style, lang: lang)
         }
 
         if isNoteBody(element) { return [] }
@@ -407,6 +427,80 @@ enum Styles {
         if override.fontScale != 1 { result.fontScale = override.fontScale }
         if override.keepWithNext { result.keepWithNext = true }
         if override.monospaced { result.monospaced = true }
+        if let family = override.fontFamily { result.fontFamily = family }
+        return result
+    }
+
+    /// Список семейств из объявлений (`font-family` или сокращённого `font`), в нижнем
+    /// регистре и без кавычек; побеждает последнее объявление. nil — гарнитура не задана.
+    static func fontFamilies(_ declaration: String?) -> [String]? {
+        guard let declaration, !declaration.isEmpty else { return nil }
+        var result: [String]?
+        for (name, value) in declarations(declaration) {
+            switch name {
+            case "font-family":
+                let families = familyList(value)
+                if !families.isEmpty { result = families }
+            case "font":
+                if let families = shorthandFamilies(value) { result = families }
+            default:
+                continue
+            }
+        }
+        return result
+    }
+
+    /// `"Literata", 'PT Serif', serif !important` → ["literata", "pt serif", "serif"].
+    /// `inherit` и прочие служебные слова — не семейства.
+    static func familyList(_ value: String) -> [String] {
+        let cleaned = value.replacingOccurrences(of: "!important", with: "", options: .caseInsensitive)
+        return cleaned.split(separator: ",").compactMap { part in
+            let name = part.trimmed.trimmingCharacters(in: CharacterSet(charactersIn: "\"'")).trimmed.lowercased()
+                .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            return name.isEmpty || ["inherit", "initial", "unset", "revert", "default"].contains(name) ? nil : name
+        }
+    }
+
+    /// `font: italic bold 1.2em/1.4 "Literata", serif` — семейства идут за кеглем.
+    private static func shorthandFamilies(_ value: String) -> [String]? {
+        let tokens = value.split(whereSeparator: \.isWhitespace)
+        let sizeKeywords: Set<String> = ["xx-small", "x-small", "small", "medium", "large", "x-large", "xx-large", "smaller", "larger"]
+        guard let sizeIndex = tokens.firstIndex(where: { token in
+            let size = token.split(separator: "/").first.map(String.init)?.lowercased() ?? ""
+            return sizeKeywords.contains(size) || size.first.map { $0.isNumber || $0 == "." } == true
+        }), sizeIndex + 1 < tokens.count else { return nil }
+        let families = familyList(tokens[(sizeIndex + 1)...].joined(separator: " "))
+        return families.isEmpty ? nil : families
+    }
+
+    /// Объявления блока `имя: значение;` — значение без изменения регистра (пути в url).
+    /// Точка с запятой внутри `url(…)` и кавычек не режет объявление.
+    static func declarations(_ body: String) -> [(name: String, value: String)] {
+        var result: [(name: String, value: String)] = []
+        var current = ""
+        var quote: Character?
+        var parentheses = 0
+        func finish() {
+            let parts = current.split(separator: ":", maxSplits: 1)
+            if parts.count == 2 { result.append((parts[0].trimmed.lowercased(), parts[1].trimmed)) }
+            current = ""
+        }
+        for character in body {
+            if let open = quote {
+                if character == open { quote = nil }
+            } else if character == "\"" || character == "'" {
+                quote = character
+            } else if character == "(" {
+                parentheses += 1
+            } else if character == ")" {
+                parentheses = max(0, parentheses - 1)
+            } else if character == ";", parentheses == 0 {
+                finish()
+                continue
+            }
+            current.append(character)
+        }
+        finish()
         return result
     }
 

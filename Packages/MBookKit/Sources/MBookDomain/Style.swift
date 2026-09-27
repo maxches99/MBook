@@ -22,6 +22,34 @@ public struct ComputedStyle: Sendable, Hashable {
     public var marginTrailing: Double = 0
     public var monospaced: Bool = false
     public var keepWithNext: Bool = false
+    /// Гарнитура из `font-family` книги, уже разрешённая парсером; nil — наследуется.
+    public var fontFamily: BookFontFamily?
 
     public init() {}
+}
+
+/// Шрифт, который просит книга (ADR «Встроенные шрифты EPUB»). Разрешается в
+/// парсере: из списка `font-family` берётся первое семейство, которое есть среди
+/// встроенных в книгу или родовых. Применяет его вёрстка — и только если читатель
+/// оставил «как в книге».
+public enum BookFontFamily: Sendable, Hashable {
+    case serif, sansSerif, monospace
+    /// Встроенный в книгу шрифт: начертания, зарегистрированные в `EmbeddedFontStore`.
+    case embedded([EmbeddedFontFace])
+    /// Книга назвала семейство, которого у нас нет, — шрифт читателя.
+    case reader
+}
+
+/// Одно начертание встроенного шрифта: ключ в `EmbeddedFontStore` и признаки
+/// из `@font-face` (им верим больше, чем таблицам самого шрифта).
+public struct EmbeddedFontFace: Sendable, Hashable {
+    public let key: String
+    public let bold: Bool
+    public let italic: Bool
+
+    public init(key: String, bold: Bool, italic: Bool) {
+        self.key = key
+        self.bold = bold
+        self.italic = italic
+    }
 }
