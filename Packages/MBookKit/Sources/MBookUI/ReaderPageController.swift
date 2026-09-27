@@ -53,6 +53,8 @@ public final class ReaderPageController: UIViewController {
     public var onFind: (() -> Void)?
     /// «Перевести» в меню выделения: системный лист перевода живёт в SwiftUI.
     public var onTranslate: ((String) -> Void)?
+    /// «Спросить о…» в меню выделения: вопрос по книге модели на устройстве.
+    public var onAsk: ((String) -> Void)?
     /// ⌘T — оглавление.
     public var onContents: (() -> Void)?
     /// Esc — закрыть книгу.

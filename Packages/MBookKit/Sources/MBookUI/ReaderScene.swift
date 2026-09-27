@@ -34,6 +34,10 @@ public struct ReaderScene: View {
     @State private var activity = ReadingActivityController()
     @State private var showsParallel = false
     @State private var parallel: ParallelReader?
+    @State private var recap: RecapController
+    @State private var showsRecap = false
+    @State private var recapAutoStart = false
+    @State private var question: QuestionSeed?
 
     public init(
         record: BookRecord,
@@ -49,6 +53,7 @@ public struct ReaderScene: View {
         let model = ReaderViewModel(record: record, document: document, store: store, settings: settingsStore.effective)
         _model = State(wrappedValue: model)
         _readAloud = State(wrappedValue: ReadAloudController(model: model))
+        _recap = State(wrappedValue: RecapController(reader: model))
     }
 
     public var body: some View {
@@ -61,6 +66,10 @@ public struct ReaderScene: View {
                 onFind: { showsSearch = true },
                 onContents: { showsTOC = true },
                 onTranslate: Self.canTranslate ? { translation = $0 } : nil,
+                onAsk: recap.isVisible ? { text in
+                    let seed = RecapController.question(about: text)
+                    question = QuestionSeed(text: seed.text, send: seed.send)
+                } : nil,
                 onClose: close
             )
             .ignoresSafeArea()
@@ -131,6 +140,22 @@ public struct ReaderScene: View {
             .preferredColorScheme(model.settings.theme.isDarkContent ? .dark : .light)
         }
         .modifier(TranslationSheet(text: $translation))
+        .sheet(isPresented: $showsRecap) {
+            RecapSheet(controller: recap, autoStart: recapAutoStart, onAsk: {
+                showsRecap = false
+                Task {
+                    try? await Task.sleep(for: .milliseconds(400))
+                    question = QuestionSeed(text: "", send: false)
+                }
+            })
+            .presentationDetents([.medium, .large])
+            .preferredColorScheme(model.settings.theme.isDarkContent ? .dark : .light)
+        }
+        .sheet(item: $question) { seed in
+            BookQuestionsView(controller: recap, question: seed.text, autoSend: seed.send)
+                .presentationDetents([.medium, .large])
+                .preferredColorScheme(model.settings.theme.isDarkContent ? .dark : .light)
+        }
         .inspector(isPresented: $showsParallel) {
             if let parallel {
                 ParallelPanel(parallel: parallel)
@@ -181,6 +206,9 @@ public struct ReaderScene: View {
                 if minutes > 0 { readAloud.setSleepTimer(.minutes(minutes)) }
             }
             activity.start(bookID: model.record.id, title: model.title, author: model.record.authorLine, state: activityState)
+            // Модель и язык книги — когда книга открылась: плашка «Напомнить, что было?»
+            // и пункты меню зависят от них.
+            Task { await recap.refresh() }
             // Handoff пришёл, пока книга открывалась.
             if let jump = IntentRouter.shared.takeHandoff(for: model.record.id) {
                 Task { await model.go(to: jump.locator) }
@@ -196,6 +224,7 @@ public struct ReaderScene: View {
         .userActivity(ReadingHandoff.activityType, element: handoffPayload) { payload, activity in
             ReadingHandoff.update(activity, with: payload)
         }
+        .onChange(of: model.position.spineIndex) { old, new in recap.chapterChanged(from: old, to: new) }
         .onChange(of: model.position) {
             activity.update(activityState)
             if showsParallel { followParallel() }
@@ -227,6 +256,7 @@ public struct ReaderScene: View {
         .onChange(of: model.position) { _, position in readAloud.positionChanged(to: position) }
         .onDisappear {
             readAloud.stop()
+            recap.stop()
             model.close()
             if let export { Task { await export.autoExport(await model.notesDocument()) } }
             activity.end()
@@ -362,6 +392,17 @@ public struct ReaderScene: View {
                 Label("Читать вслух", systemImage: "headphones")
             }
             .disabled(readAloud.isActive)
+            if recap.isVisible {
+                Button {
+                    recapAutoStart = false
+                    showsRecap = true
+                } label: {
+                    Label("Что было раньше", systemImage: "clock.arrow.circlepath")
+                }
+                Button { question = QuestionSeed(text: "", send: false) } label: {
+                    Label("Вопрос по книге", systemImage: "questionmark.bubble")
+                }
+            }
             if model.record.pairedBookID != nil {
                 Button {
                     withAnimation(.easeOut(duration: 0.18)) { showsChrome = false }
@@ -437,7 +478,7 @@ public struct ReaderScene: View {
     // MARK: - Плашки
 
     private enum OverlayCapsule {
-        case speech, search, back(ReaderViewModel.BackEntry), remote(device: String, progression: Double)
+        case speech, search, back(ReaderViewModel.BackEntry), remote(device: String, progression: Double), recap
     }
 
     /// Одновременно — одна плашка: поиск важнее возврата. После закрытия поиска
@@ -448,6 +489,7 @@ public struct ReaderScene: View {
         if let remote = model.remoteProgress {
             return .remote(device: remote.device, progression: remote.locator.progression)
         }
+        if recap.offersRecap, recap.availability.isAvailable { return .recap }
         if let entry = model.backStack.last { return .back(entry) }
         return nil
     }
@@ -459,6 +501,7 @@ public struct ReaderScene: View {
         case .search: searchCapsule
         case .back(let entry): backCapsule(entry)
         case .remote(let device, let progression): remoteCapsule(device: device, progression: progression)
+        case .recap: recapCapsule
         }
     }
 
@@ -514,6 +557,30 @@ public struct ReaderScene: View {
 
             Button { model.dismissBack() } label: { Image(systemName: "xmark") }
                 .accessibilityLabel("Не возвращаться")
+        }
+        .font(.footnote.weight(.medium))
+        .padding(.horizontal, 14)
+        .padding(.vertical, 7)
+        .background(.regularMaterial, in: Capsule())
+        .transition(.opacity)
+    }
+
+    /// После долгого перерыва: «Напомнить, что было?» — ненавязчиво, одним тапом прочь.
+    private var recapCapsule: some View {
+        HStack(spacing: 12) {
+            Button {
+                recapAutoStart = true
+                showsRecap = true
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "clock.arrow.circlepath")
+                    Text("Напомнить, что было?")
+                        .lineLimit(1)
+                }
+            }
+            Divider().frame(height: 14)
+            Button { recap.dismissOffer() } label: { Image(systemName: "xmark") }
+                .accessibilityLabel("Не напоминать")
         }
         .font(.footnote.weight(.medium))
         .padding(.horizontal, 14)
@@ -594,6 +661,7 @@ struct PageHostView: UIViewControllerRepresentable {
     let onFind: () -> Void
     let onContents: () -> Void
     let onTranslate: ((String) -> Void)?
+    let onAsk: ((String) -> Void)?
     let onClose: () -> Void
 
     func makeUIViewController(context: Context) -> ReaderPageController {
@@ -602,6 +670,7 @@ struct PageHostView: UIViewControllerRepresentable {
         controller.onFind = onFind
         controller.onContents = onContents
         controller.onTranslate = onTranslate
+        controller.onAsk = onAsk
         controller.onClose = onClose
         return controller
     }
@@ -758,5 +827,14 @@ struct TranslationSheet: ViewModifier {
             content
         }
     }
+}
+#endif
+
+#if canImport(UIKit)
+/// Вопрос, с которым открывается лист «Вопрос по книге».
+struct QuestionSeed: Identifiable {
+    let id = UUID()
+    let text: String
+    let send: Bool
 }
 #endif

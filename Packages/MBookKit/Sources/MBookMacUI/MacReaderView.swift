@@ -24,6 +24,10 @@ public struct MacReaderView: View {
     @State private var parallel: ParallelReader?
     /// Текст в системном листе перевода, пока он открыт.
     @State private var translating: String?
+    @State private var recap: RecapController
+    @State private var showsRecap = false
+    @State private var recapAutoStart = false
+    @State private var question: MacQuestionSeed?
     @Environment(ExportController.self) private var export: ExportController?
     @Environment(KOSyncController.self) private var kosync: KOSyncController?
     /// Доля книги, которую KOReader уже знает: отправляем, только если сдвинулись.
@@ -38,6 +42,7 @@ public struct MacReaderView: View {
         let model = ReaderViewModel(record: record, document: document, store: store, settings: settingsStore.effective)
         _model = State(wrappedValue: model)
         _readAloud = State(wrappedValue: ReadAloudController(model: model))
+        _recap = State(wrappedValue: RecapController(reader: model))
         self.settingsStore = settingsStore
     }
 
@@ -56,6 +61,7 @@ public struct MacReaderView: View {
         .onChange(of: model.chapter == nil) { _, missing in
             guard !missing else { return }
             takeRouterTarget()
+            Task { await recap.refresh() }
             // Handoff пришёл, пока окно открывалось.
             if let jump = IntentRouter.shared.takeHandoff(for: model.record.id) {
                 Task { await model.go(to: jump.locator) }
@@ -88,7 +94,17 @@ public struct MacReaderView: View {
             readAloud.positionChanged(to: position)
             if showsParallel { followParallel() }
         }
+        .onChange(of: model.position.spineIndex) { old, new in recap.chapterChanged(from: old, to: new) }
         .sheet(item: $noteTarget) { highlight in noteEditor(highlight) }
+        .sheet(isPresented: $showsRecap) {
+            RecapSheet(controller: recap, autoStart: recapAutoStart, onAsk: {
+                showsRecap = false
+                question = MacQuestionSeed(text: "", send: false)
+            })
+        }
+        .sheet(item: $question) { seed in
+            BookQuestionsView(controller: recap, question: seed.text, autoSend: seed.send)
+        }
         .inspector(isPresented: $showsParallel) {
             if let parallel { ParallelPanel(parallel: parallel).inspectorColumnWidth(min: 280, ideal: 380, max: 600) }
         }
@@ -115,6 +131,7 @@ public struct MacReaderView: View {
         }
         .onDisappear {
             readAloud.stop()
+            recap.stop()
             model.close()
             if let export { Task { await export.autoExport(await model.notesDocument()) } }
             pushKOReader()
@@ -219,6 +236,19 @@ public struct MacReaderView: View {
                     }
                     Button { model.dismissRemoteProgress() } label: { Image(systemName: "xmark") }
                         .help("Остаться здесь")
+                }
+                .buttonStyle(.borderless)
+                .font(.caption)
+            }
+            if recap.offersRecap, recap.availability.isAvailable, model.remoteProgress == nil {
+                // После долгого перерыва — ненавязчиво, в подвале.
+                HStack(spacing: 8) {
+                    Button("Напомнить, что было?", systemImage: "clock.arrow.circlepath") {
+                        recapAutoStart = true
+                        showsRecap = true
+                    }
+                    Button { recap.dismissOffer() } label: { Image(systemName: "xmark") }
+                        .help("Не напоминать")
                 }
                 .buttonStyle(.borderless)
                 .font(.caption)
@@ -427,6 +457,14 @@ public struct MacReaderView: View {
             actions.append(.init(title: String(localized: "Кто это?"), symbol: "person.text.rectangle") {
                 close()
                 showMentions(of: text, rect: rect, in: view)
+            })
+        }
+        if recap.isVisible, words <= 12 {
+            actions.append(.init(title: String(localized: "Спросить о…"), symbol: "questionmark.bubble") {
+                close()
+                view.clearSelection()
+                let seed = RecapController.question(about: text)
+                question = MacQuestionSeed(text: seed.text, send: seed.send)
             })
         }
         if words <= 6 {
@@ -740,6 +778,15 @@ public struct MacReaderView: View {
                     .help("Параллельно с переводом")
                     .keyboardShortcut("p", modifiers: [.command, .shift])
             }
+            if recap.isVisible {
+                Button {
+                    recapAutoStart = false
+                    showsRecap = true
+                } label: { Image(systemName: "clock.arrow.circlepath") }
+                    .help("Что было раньше")
+                Button { question = MacQuestionSeed(text: "", send: false) } label: { Image(systemName: "questionmark.bubble") }
+                    .help("Вопрос по книге")
+            }
             Button {
                 sidebar = .all
                 sidebarTab = .search
@@ -808,6 +855,13 @@ struct MacQuoteBar: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
     }
+}
+
+/// Вопрос, с которым открывается лист «Вопрос по книге».
+struct MacQuestionSeed: Identifiable {
+    let id = UUID()
+    let text: String
+    let send: Bool
 }
 
 /// Пункт меню с замыканием вместо target/action.
