@@ -112,6 +112,11 @@ enum AtomParser {
         for link in entry.children(named: "link") {
             let rel = (link["rel"] ?? "").lowercased()
             let type = (link["type"] ?? "").lowercased()
+            if rel == OPDSPageStream.relation {
+                // Если ссылок несколько (JPEG и «как есть»), берём первую со счётчиком.
+                if result.pageStream == nil { result.pageStream = OPDSPageStream(link: link, base: base) }
+                continue
+            }
             guard let url = OPDSParser.resolve(link["href"], base: base) else { continue }
 
             if rel.hasPrefix("http://opds-spec.org/acquisition") {

@@ -39,8 +39,10 @@ public final class OPDSClient: Sendable {
     private let session: URLSession
     private let policy: RequestPolicy
 
-    public init(credentials: Credentials? = nil, timeout: TimeInterval = 30) {
+    /// `protocolClasses` — подменная сеть в тестах.
+    public init(credentials: Credentials? = nil, timeout: TimeInterval = 30, protocolClasses: [AnyClass]? = nil) {
         let configuration = URLSessionConfiguration.default
+        if let protocolClasses { configuration.protocolClasses = protocolClasses }
         configuration.timeoutIntervalForRequest = timeout
         configuration.httpAdditionalHeaders = [
             "Accept": "application/atom+xml;profile=opds-catalog, application/opds+json, application/atom+xml, application/xml;q=0.9, */*;q=0.5",
@@ -147,6 +149,7 @@ public enum BookFile {
         case .epub: fileExtension = "epub"
         case .fb2: fileExtension = "fb2"
         case .zip: fileExtension = "fb2.zip"
+        case .cbz: fileExtension = "cbz"
         case .html(let preview):
             try? FileManager.default.removeItem(at: location)
             throw OPDSError.notABook(preview)
@@ -168,7 +171,7 @@ public enum BookFile {
 /// Что лежит в скачанном файле — по первым байтам.
 public enum BookSniffer {
     public enum Kind: Equatable, Sendable {
-        case epub, fb2, zip, html(String), unknown
+        case epub, fb2, zip, cbz, html(String), unknown
     }
 
     public static func format(of head: Data) -> Kind {
@@ -192,11 +195,15 @@ public enum BookSniffer {
 
     /// ZIP по оглавлению: EPUB, если есть `META-INF/container.xml` (упаковщики
     /// часто кладут `mimetype` не первым, и по заголовку его не видно); FB2.ZIP,
-    /// если внутри `.fb2`; иначе — не книга.
+    /// если внутри `.fb2`; CBZ, если внутри картинки (хотя бы две — одна
+    /// фотография в архиве ещё не комикс); иначе — не книга.
     public static func zipContents(_ tail: Data) -> Kind {
         let names = String(decoding: tail, as: UTF8.self)
         if names.contains("META-INF/container.xml") { return .epub }
-        if names.lowercased().contains(".fb2") { return .zip }
+        let lowercased = names.lowercased()
+        if lowercased.contains(".fb2") { return .zip }
+        let images = lowercased.matches(of: /\.(jpe?g|png|gif|webp|heic|bmp)/).count
+        if images >= 2 { return .cbz }
         return .unknown
     }
 }

@@ -43,11 +43,14 @@ public struct OPDSEntry: Sendable, Hashable, Identifiable {
     public var thumbnailURL: URL?
     public var imageURL: URL?
     public var language: String?
+    /// Постраничная раздача комикса (OPDS-PSE): читать, не скачивая файл.
+    public var pageStream: OPDSPageStream?
 
     public init(
         id: String, title: String, authors: [String] = [], summary: String? = nil,
         navigationURL: URL? = nil, acquisitions: [OPDSAcquisition] = [],
-        thumbnailURL: URL? = nil, imageURL: URL? = nil, language: String? = nil
+        thumbnailURL: URL? = nil, imageURL: URL? = nil, language: String? = nil,
+        pageStream: OPDSPageStream? = nil
     ) {
         self.id = id
         self.title = title
@@ -58,16 +61,23 @@ public struct OPDSEntry: Sendable, Hashable, Identifiable {
         self.thumbnailURL = thumbnailURL
         self.imageURL = imageURL
         self.language = language
+        self.pageStream = pageStream
     }
 
-    public var isBook: Bool { !acquisitions.isEmpty }
+    public var isBook: Bool { !acquisitions.isEmpty || pageStream != nil }
 
-    /// Лучший формат из предложенных: EPUB, потом FB2 (в том числе в ZIP).
-    /// PDF, MOBI и прочее читалка не открывает — такие ссылки не показываем.
+    /// Лучший формат из предложенных: EPUB, потом FB2 (в том числе в ZIP), потом CBZ.
+    /// PDF, MOBI и прочее из каталога не качаем — такие ссылки не показываем.
     public var preferredAcquisition: OPDSAcquisition? {
-        acquisitions
-            .filter { $0.format != nil && $0.isOpenAccess }
-            .min { ($0.format?.rank ?? 99) < ($1.format?.rank ?? 99) }
+        let isComic = pageStream != nil
+        return acquisitions
+            .filter { $0.format(isComic: isComic) != nil && $0.isOpenAccess }
+            .min { ($0.format(isComic: isComic)?.rank ?? 99) < ($1.format(isComic: isComic)?.rank ?? 99) }
+    }
+
+    /// Формат лучшей ссылки — с учётом того, что у комикса «просто ZIP» — это CBZ.
+    public var preferredFormat: OPDSAcquisition.Format? {
+        preferredAcquisition?.format(isComic: pageStream != nil)
     }
 }
 
@@ -83,13 +93,14 @@ public struct OPDSAcquisition: Sendable, Hashable {
     }
 
     public enum Format: Sendable, Hashable {
-        case epub, fb2, fb2zip
+        case epub, fb2, fb2zip, cbz
 
         var rank: Int {
             switch self {
             case .epub: 0
             case .fb2zip: 1
             case .fb2: 2
+            case .cbz: 3
             }
         }
 
@@ -98,17 +109,24 @@ public struct OPDSAcquisition: Sendable, Hashable {
             case .epub: "EPUB"
             case .fb2: "FB2"
             case .fb2zip: "FB2.ZIP"
+            case .cbz: "CBZ"
             }
         }
     }
 
     /// Формат по MIME-типу, а если он неточный — по расширению в ссылке.
-    public var format: Format? {
+    public var format: Format? { format(isComic: false) }
+
+    /// Komga и Kavita отдают CBZ как `application/zip` по адресу без расширения:
+    /// у записи с постраничной раздачей такой ZIP — комикс.
+    public func format(isComic: Bool) -> Format? {
         let type = type.lowercased()
         let path = url.path.lowercased()
         if type.contains("epub") || path.hasSuffix(".epub") || path.contains(".epub") { return .epub }
         if type.contains("fb2") && type.contains("zip") || path.hasSuffix(".fb2.zip") { return .fb2zip }
         if type.contains("fb2") || type.contains("fictionbook") || path.hasSuffix(".fb2") { return .fb2 }
+        if type.contains("cbz") || type.contains("comicbook+zip") || path.hasSuffix(".cbz") { return .cbz }
+        if isComic, type.contains("zip") || path.hasSuffix(".zip") { return .cbz }
         return nil
     }
 
