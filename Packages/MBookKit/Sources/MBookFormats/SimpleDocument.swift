@@ -19,17 +19,21 @@ public final class SimpleDocument: BookDocument {
     public let metadata: BookMetadata
     public let spine: [SpineItem]
     public let toc: [TOCEntry]
-    public let footnotes: [String: DocumentNode] = [:]
+    public let footnotes: [String: DocumentNode]
     public let coverData: Data?
     private let chapters: [Chapter]
     private let resources: [String: Data]
 
-    public init(metadata: BookMetadata, chapters: [Chapter], resources: [String: Data] = [:], coverData: Data? = nil) throws {
+    public init(
+        metadata: BookMetadata, chapters: [Chapter], resources: [String: Data] = [:], coverData: Data? = nil,
+        footnotes: [String: DocumentNode] = [:]
+    ) throws {
         guard !chapters.isEmpty else { throw BookError.corrupted(String(localized: "в файле нет текста")) }
         self.metadata = metadata
         self.chapters = chapters
         self.resources = resources
         self.coverData = coverData
+        self.footnotes = footnotes
         spine = chapters.enumerated().map { index, chapter in
             SpineItem(id: "chapter-\(index)", index: index, characterCount: max(chapter.node.plainText.count, 1))
         }

@@ -182,6 +182,7 @@
                 <string>public.rtf</string>
                 <string>org.openxmlformats.wordprocessingml.document</string>
                 <string>org.oasis-open.opendocument.text</string>
+                <string>com.microsoft.word.doc</string>
                 <string>com.amazon.mobi-ebook</string>
                 <string>com.maxchesnikov.mbook.cbz</string>
                 <string>net.daringfireball.markdown</string>

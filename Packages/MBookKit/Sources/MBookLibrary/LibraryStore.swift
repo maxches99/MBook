@@ -487,6 +487,8 @@ public enum BookFormatDetector {
             if ext == "cbz" { return .cbz }
             return .epub
         }
+        // Составной файл Microsoft: старый Word — если внутри поток WordDocument.
+        if DOCDocument.isWordDocument(data) { return .doc }
         let prefix = String(decoding: data.prefix(2048), as: UTF8.self).lowercased()
         if prefix.contains("fictionbook") { return .fb2 }
         if prefix.hasPrefix("{\\rtf") { return .rtf }
@@ -498,6 +500,8 @@ public enum BookFormatDetector {
         default: break
         }
         if prefix.contains("<html") || prefix.contains("<!doctype html") { return .html }
+        // «.doc», который не составной файл: пусть разбор скажет, что с ним не так.
+        if ext == "doc" { return .doc }
         throw BookError.unsupportedFormat(ext.isEmpty ? String(localized: "неизвестный") : ext)
     }
 }
@@ -520,6 +524,7 @@ public enum BookOpener {
         case .rtf: return (try RTFDocument.open(data: data, name: name), nil)
         case .docx: return (try DOCXDocument.open(data: data, name: name), nil)
         case .odt: return (try ODTDocument.open(data: data, name: name), nil)
+        case .doc: return (try DOCDocument.open(data: data, name: name), nil)
         case .mobi:
             let document = try MOBIDocument.open(data: data, name: name)
             return (document, document.coverData)
