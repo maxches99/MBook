@@ -482,10 +482,21 @@ public enum BookFormatDetector {
                 if archive.contains("word/document.xml") { return .docx }
                 if archive.contains("content.xml"), archive.contains("mimetype") { return .odt }
                 if archive.entries.keys.contains(where: { $0.lowercased().hasSuffix(".fb2") }) { return .fb2 }
-                if CBZDocument.isComic(archive) { return .cbz }
+                if ComicDocument.isComic(archive.fileNames) { return .cbz }
             }
             if ext == "cbz" { return .cbz }
             return .epub
+        }
+        if let kind = ArchiveKind.detect(data) {
+            // RAR, 7z, tar: пока только комиксы. Содержимое только перечисляем.
+            let archive = try PackedArchive(data: data, extracting: { _ in false })
+            let comic: BookFormat = switch kind {
+            case .rar: .cbr
+            case .sevenZip: .cb7
+            case .tar, .zip: .cbt
+            }
+            if ComicDocument.isComic(archive.fileNames) || ["cbr", "cb7", "cbt"].contains(ext) { return comic }
+            throw BookError.unsupportedFormat(String(localized: "архив без книги"))
         }
         let prefix = String(decoding: data.prefix(2048), as: UTF8.self).lowercased()
         if prefix.contains("fictionbook") { return .fb2 }
@@ -523,8 +534,8 @@ public enum BookOpener {
         case .mobi:
             let document = try MOBIDocument.open(data: data, name: name)
             return (document, document.coverData)
-        case .cbz:
-            let document = try CBZDocument.open(data: data, name: name)
+        case .cbz, .cbr, .cb7, .cbt:
+            let document = try ComicDocument.open(data: data, name: name)
             return (document, document.coverData)
         case .pdf:
             let document = try PDFBookDocument(data: data, name: name)

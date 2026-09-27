@@ -4,11 +4,14 @@ import Foundation
 public enum BookFormat: String, Sendable, Codable, CaseIterable {
     case epub, fb2
     case txt, html, md, rtf, docx, odt, mobi, cbz, pdf
+    /// Комиксы в RAR, 7z и tar — через системный libarchive.
+    case cbr, cb7, cbt
 
     /// Расширения файлов, которые читалка берёт.
     public static let fileExtensions: Set<String> = [
         "epub", "fb2", "fbz", "txt", "text", "html", "htm", "xhtml", "md", "markdown", "rtf", "docx", "odt",
         "mobi", "azw", "azw3", "prc", "cbz", "pdf",
+        "cbr", "cb7", "cbt",
     ]
 
     /// Книга ли это по имени файла (включая «.fb2.zip»).
