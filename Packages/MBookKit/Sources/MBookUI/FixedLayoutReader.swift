@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import MBookAudio
 import MBookReader
 import MBookDomain
 import MBookFormatEPUB
@@ -424,7 +425,12 @@ struct BookReader: View {
     var onOpenBook: ((BookRecord) -> Void)?
 
     var body: some View {
-        if let pdf = document as? PDFBookDocument {
+        if let audiobook = document as? AudiobookDocument {
+            NavigationStack {
+                AudiobookPlayerView(record: record, document: audiobook, store: store,
+                                    onClose: onClose ?? { dismiss() }, onOpenBook: onOpenBook)
+            }
+        } else if let pdf = document as? PDFBookDocument {
             NavigationStack {
                 PDFReaderView(record: record, data: pdf.data, store: store, onClose: onClose ?? { dismiss() })
             }

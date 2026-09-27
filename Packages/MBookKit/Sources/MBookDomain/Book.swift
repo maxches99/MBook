@@ -4,12 +4,22 @@ import Foundation
 public enum BookFormat: String, Sendable, Codable, CaseIterable {
     case epub, fb2
     case txt, html, md, rtf, docx, odt, mobi, cbz, pdf
+    /// Аудиокнига: M4B/M4A/MP3 одним файлом или папка файлов (ADR про аудиокниги).
+    /// Не документ: её не верстают, не ищут по ней и не собирают «Имена».
+    case audio
 
     /// Расширения файлов, которые читалка берёт.
-    public static let fileExtensions: Set<String> = [
+    public static let fileExtensions: Set<String> = Set([
         "epub", "fb2", "fbz", "txt", "text", "html", "htm", "xhtml", "md", "markdown", "rtf", "docx", "odt",
         "mobi", "azw", "azw3", "prc", "cbz", "pdf",
-    ]
+    ]).union(audioExtensions)
+
+    /// Звуковые файлы аудиокниг.
+    public static let audioExtensions: Set<String> = ["m4b", "m4a", "mp3", "aac"]
+
+    public static func isAudioFile(_ url: URL) -> Bool { audioExtensions.contains(url.pathExtension.lowercased()) }
+
+    public var isAudio: Bool { self == .audio }
 
     /// Книга ли это по имени файла (включая «.fb2.zip»).
     public static func isBookFile(_ url: URL) -> Bool {
@@ -20,6 +30,7 @@ public enum BookFormat: String, Sendable, Codable, CaseIterable {
         switch self {
         case .md: "Markdown"
         case .mobi: "MOBI/AZW3"
+        case .audio: String(localized: "Аудиокнига")
         default: rawValue.uppercased()
         }
     }

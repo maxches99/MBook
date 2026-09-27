@@ -666,6 +666,7 @@ struct BookCoverView: View {
                 .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.quaternary))
                 .overlay(alignment: .bottom) { progressBar }
                 .overlay(alignment: .topTrailing) { finishedBadge }
+                .overlay(alignment: .bottomLeading) { if record.format.isAudio { AudioBadge() } }
 
             Text(record.title)
                 .font(.footnote.weight(.medium))
@@ -749,6 +750,19 @@ struct BookCoverView: View {
             }
             .frame(height: 4)
         }
+    }
+}
+/// Метка аудиокниги на обложке: наушники в углу.
+struct AudioBadge: View {
+    var body: some View {
+        Image(systemName: "headphones")
+            .font(.caption2.weight(.bold))
+            .foregroundStyle(.white)
+            .padding(5)
+            .background(.black.opacity(0.55), in: Circle())
+            .padding(6)
+            .padding(.bottom, 4)
+            .accessibilityLabel("Аудиокнига")
     }
 }
 #endif

@@ -1,6 +1,7 @@
 #if os(macOS)
 import AppKit
 import CoreSpotlight
+import MBookAudio
 import MBookDomain
 import MBookFormatEPUB
 import MBookFormats
@@ -94,6 +95,11 @@ public final class MacLibraryModel {
 
     func pair(_ record: BookRecord, with other: UUID?) async {
         await store.pair(bookID: record.id, with: other)
+        await refresh()
+    }
+
+    func linkAudiobook(text: UUID, audio: UUID?) async {
+        await store.linkAudiobook(bookID: text, audiobookID: audio)
         await refresh()
     }
 
@@ -357,14 +363,17 @@ public struct MacLibraryView: View {
     private func actions(_ record: BookRecord) -> some View {
         Button("Открыть") { openWindow(value: record.id) }
         Button("Изменить…") { editing = record }
-        Menu("Перевод или оригинал") {
-            Button(record.pairedBookID == nil ? String(localized: "✓ Нет") : String(localized: "Нет")) { Task { await model.pair(record, with: nil) } }
-            ForEach(model.books.filter { $0.id != record.id }.sorted { $0.sortTitle < $1.sortTitle }) { book in
-                Button(book.id == record.pairedBookID ? "✓ \(book.title)" : book.title) {
-                    Task { await model.pair(record, with: book.id) }
+        if !record.format.isAudio {
+            Menu("Перевод или оригинал") {
+                Button(record.pairedBookID == nil ? String(localized: "✓ Нет") : String(localized: "Нет")) { Task { await model.pair(record, with: nil) } }
+                ForEach(model.books.filter { $0.id != record.id && !$0.format.isAudio }.sorted { $0.sortTitle < $1.sortTitle }) { book in
+                    Button(book.id == record.pairedBookID ? "✓ \(book.title)" : book.title) {
+                        Task { await model.pair(record, with: book.id) }
+                    }
                 }
             }
         }
+        audioLinkMenu(record)
         Button("Показать в Finder") { Task { await model.reveal(record) } }
         Menu("Коллекции") {
             ForEach(model.collections) { collection in
@@ -376,6 +385,41 @@ public struct MacLibraryView: View {
         }
         Divider()
         Button("Удалить", role: .destructive) { Task { await model.delete(record) } }
+    }
+
+    /// Книга и аудиокнига: у текста — аудиоверсия, у аудиокниги — её текст.
+    @ViewBuilder
+    private func audioLinkMenu(_ record: BookRecord) -> some View {
+        let candidates = model.books.filter { $0.id != record.id && $0.format.isAudio != record.format.isAudio }
+            .sorted { $0.sortTitle < $1.sortTitle }
+        let linked = record.format.isAudio
+            ? model.books.first { $0.audiobookID == record.id }?.id
+            : record.audiobookID
+        if !candidates.isEmpty {
+            Menu(record.format.isAudio ? String(localized: "Текст книги") : String(localized: "Аудиоверсия")) {
+                Button(linked == nil ? String(localized: "✓ Нет") : String(localized: "Нет")) {
+                    Task {
+                        if record.format.isAudio {
+                            if let linked { await model.linkAudiobook(text: linked, audio: nil) }
+                        } else {
+                            await model.linkAudiobook(text: record.id, audio: nil)
+                        }
+                    }
+                }
+                ForEach(candidates) { book in
+                    Button(book.id == linked ? "✓ \(book.title)" : book.title) {
+                        Task {
+                            if record.format.isAudio {
+                                if let linked { await model.linkAudiobook(text: linked, audio: nil) }
+                                await model.linkAudiobook(text: book.id, audio: record.id)
+                            } else {
+                                await model.linkAudiobook(text: record.id, audio: book.id)
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     static var importTypes: [UTType] { BookFileTypes.importTypes }
@@ -417,6 +461,13 @@ struct MacCoverView: View {
                     .frame(height: 4)
                 }
             }
+            .overlay(alignment: .bottomLeading) {
+                if record.format.isAudio {
+                    Image(systemName: "headphones").font(.caption.weight(.bold)).foregroundStyle(.white)
+                        .padding(5).background(.black.opacity(0.55), in: Circle()).padding(6).padding(.bottom, 4)
+                        .help("Аудиокнига")
+                }
+            }
             .overlay(alignment: .topTrailing) {
                 if record.isFinished {
                     Image(systemName: "checkmark.circle.fill").symbolRenderingMode(.palette)
@@ -438,6 +489,7 @@ public struct MacBookWindow: View {
     let settingsStore: ReaderSettingsStore
     @State private var opened: (record: BookRecord, document: any BookDocument)?
     @State private var failure: String?
+    @Environment(\.openWindow) private var openWindow
 
     public init(bookID: UUID?, store: LibraryStore, settingsStore: ReaderSettingsStore) {
         self.bookID = bookID
@@ -448,7 +500,10 @@ public struct MacBookWindow: View {
     public var body: some View {
         Group {
             if let opened {
-                if let pdf = opened.document as? PDFBookDocument {
+                if let audiobook = opened.document as? AudiobookDocument {
+                    AudiobookPlayerView(record: opened.record, document: audiobook, store: store,
+                                        onOpenBook: { openWindow(value: $0.id) })
+                } else if let pdf = opened.document as? PDFBookDocument {
                     PDFReaderView(record: opened.record, data: pdf.data, store: store)
                 } else if opened.document.layout.isFixed, let epub = opened.document as? EPUBDocument {
                     MacFixedLayoutView(record: opened.record, document: epub, store: store)

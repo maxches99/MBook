@@ -187,6 +187,21 @@
                 <string>net.daringfireball.markdown</string>
             </array>
         </dict>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>Аудиокнига</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>com.apple.protected-mpeg-4-audio-b</string>
+                <string>com.apple.m4a-audio</string>
+                <string>public.mpeg-4-audio</string>
+                <string>public.mp3</string>
+            </array>
+        </dict>
     </array>
 </dict>
 </plist>

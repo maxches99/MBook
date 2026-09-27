@@ -8,6 +8,7 @@ let package = Package(
         .library(name: "MBookKit", targets: [
             "MBookDomain", "MBookFormatEPUB", "MBookFormatFB2",
             "MBookTypeset", "MBookLibrary", "MBookOPDS", "MBookSpeech", "MBookReader", "MBookSync", "MBookUpdates", "MBookExport", "MBookFormats", "MBookSharedUI", "MBookUI", "MBookMacUI",
+            "MBookAudio",
         ]),
     ],
     targets: [
@@ -18,7 +19,9 @@ let package = Package(
         .target(name: "MBookTypeset", dependencies: ["MBookDomain"]),
         // TXT, HTML, Markdown, RTF, DOCX, ODT, MOBI/AZW3, CBZ, PDF — в то же дерево документа.
         .target(name: "MBookFormats", dependencies: ["MBookDomain", "MBookXML", "MBookFormatEPUB"]),
-        .target(name: "MBookLibrary", dependencies: ["MBookDomain", "MBookFormatEPUB", "MBookFormatFB2", "MBookFormats"]),
+        // Аудиокниги: метаданные и главы M4B/MP3 через AVFoundation.
+        .target(name: "MBookAudio", dependencies: ["MBookDomain"]),
+        .target(name: "MBookLibrary", dependencies: ["MBookDomain", "MBookFormatEPUB", "MBookFormatFB2", "MBookFormats", "MBookAudio"]),
         .target(name: "MBookOPDS", dependencies: ["MBookDomain", "MBookXML"]),
         // Чтение вслух: предложения главы и синтез речи, без UIKit — пригодится и на macOS.
         .target(name: "MBookSpeech", dependencies: ["MBookDomain", "MBookTypeset"]),
@@ -27,6 +30,7 @@ let package = Package(
         // Модель читалки, настройки и чтение вслух — общие для iOS и macOS.
         .target(name: "MBookReader", dependencies: [
             "MBookDomain", "MBookTypeset", "MBookLibrary", "MBookSpeech", "MBookFormatEPUB", "MBookExport",
+            "MBookAudio",
         ]),
         // SwiftUI-экраны, одинаковые на iPhone и Mac: каталоги OPDS, загрузки, статистика.
         // Синхронизация места чтения и цитат между устройствами.
@@ -37,16 +41,16 @@ let package = Package(
         .target(name: "MBookExport", dependencies: ["MBookDomain", "MBookLibrary"]),
         .target(name: "MBookSharedUI", dependencies: [
             "MBookDomain", "MBookLibrary", "MBookOPDS", "MBookSync", "MBookTypeset", "MBookUpdates", "MBookExport",
-            "MBookReader",
+            "MBookReader", "MBookAudio",
         ]),
         .target(name: "MBookUI", dependencies: [
             "MBookDomain", "MBookTypeset", "MBookLibrary", "MBookOPDS", "MBookSpeech", "MBookFormatEPUB", "MBookReader",
-            "MBookSharedUI",
+            "MBookSharedUI", "MBookAudio",
         ]),
         // Приложение для Mac: AppKit и SwiftUI поверх того же движка.
         .target(name: "MBookMacUI", dependencies: [
             "MBookDomain", "MBookTypeset", "MBookLibrary", "MBookSpeech", "MBookFormatEPUB", "MBookReader",
-            "MBookOPDS", "MBookSharedUI",
+            "MBookOPDS", "MBookSharedUI", "MBookAudio",
         ]),
         .executableTarget(name: "mbook-dump", dependencies: [
             "MBookDomain", "MBookXML", "MBookFormatEPUB", "MBookFormatFB2", "MBookTypeset", "MBookLibrary", "MBookOPDS",
@@ -55,6 +59,7 @@ let package = Package(
         .testTarget(name: "MBookKitTests", dependencies: [
             "MBookDomain", "MBookXML", "MBookFormatEPUB", "MBookFormatFB2", "MBookTypeset", "MBookLibrary",
             "MBookOPDS", "MBookCheck", "MBookSpeech", "MBookMacUI", "MBookSync", "MBookReader", "MBookUpdates", "MBookSharedUI", "MBookExport", "MBookFormats",
+            "MBookAudio",
         ], resources: [.copy("Fixtures")]),
     ],
     swiftLanguageModes: [.v6]

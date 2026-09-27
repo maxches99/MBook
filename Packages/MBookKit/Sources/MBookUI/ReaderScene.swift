@@ -345,6 +345,14 @@ public struct ReaderScene: View {
                     Label(showsParallel ? String(localized: "Скрыть перевод") : String(localized: "Параллельно с переводом"), systemImage: "rectangle.split.2x1")
                 }
             }
+            // Аудиоверсия книги: продолжить её примерно с этой страницы.
+            if model.record.audiobookID != nil, let onOpenBook {
+                Button {
+                    Task { if let audio = await AudiobookLink.listen(from: model) { onOpenBook(audio) } }
+                } label: {
+                    Label("Слушать с этого места", systemImage: "headphones.circle")
+                }
+            }
         } label: {
             Image(systemName: "line.3.horizontal")
                 .font(.system(size: 15, weight: .semibold))

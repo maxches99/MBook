@@ -22,7 +22,7 @@ public actor LibraryStore {
 
     private let root: URL
     private let indexURL: URL
-    private var records: [BookRecord] = []
+    var records: [BookRecord] = []
     private var loaded = false
 
     public init(root: URL? = nil) {
@@ -56,13 +56,17 @@ public actor LibraryStore {
         let accessed = url.startAccessingSecurityScopedResource()
         defer { if accessed { url.stopAccessingSecurityScopedResource() } }
 
-        let data = try Data(contentsOf: url)
+        // Аудиокнига — файл на сотни мегабайт или папка: в память целиком не читаем.
+        if AudiobookSource.isAudiobook(url) { return try await importAudiobook(from: url) }
+
+        let data = try Data(contentsOf: url, options: .mappedIfSafe)
         let hash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
         if let existing = records.first(where: { $0.contentHash == hash }) {
             return .duplicate(existing)
         }
 
         let format = try BookFormatDetector.detect(url: url, data: data)
+        if format == .audio { return try await importAudiobook(zip: data, name: url.lastPathComponent) }
         let (document, cover) = try await BookOpener.open(data: data, format: format, name: url.lastPathComponent)
 
         let id = UUID()
@@ -94,6 +98,7 @@ public actor LibraryStore {
     }
 
     public func open(_ record: BookRecord) async throws -> any BookDocument {
+        if record.format == .audio { return try await openAudiobook(record) }
         let url = bookDirectory(record.id).appendingPathComponent(record.fileName)
         let data = try Data(contentsOf: url)
         let (document, _) = try await BookOpener.open(data: data, format: record.format)
@@ -245,7 +250,7 @@ public actor LibraryStore {
     }
 
     /// Состояние книги изменилось — синхронизации пора отправить его.
-    private nonisolated func notifyChanged(_ bookID: UUID) {
+    nonisolated func notifyChanged(_ bookID: UUID) {
         Task { @MainActor in
             NotificationCenter.default.post(name: .libraryBookStateChanged, object: nil, userInfo: ["bookID": bookID])
         }
@@ -441,11 +446,11 @@ public actor LibraryStore {
 
     // MARK: - Диск
 
-    private func bookDirectory(_ id: UUID) -> URL {
+    func bookDirectory(_ id: UUID) -> URL {
         root.appendingPathComponent("Books/\(id.uuidString)", isDirectory: true)
     }
 
-    private func load() async {
+    func load() async {
         guard !loaded else { return }
         loaded = true
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -455,7 +460,7 @@ public actor LibraryStore {
         records = (try? decoder.decode([BookRecord].self, from: data)) ?? []
     }
 
-    private func save() throws {
+    func save() throws {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -471,6 +476,7 @@ public enum BookFormatDetector {
         let ext = url?.pathExtension.lowercased() ?? ""
         if ext == "fb2" || name.hasSuffix(".fb2.zip") || ext == "fbz" { return .fb2 }
         if ext == "epub" { return .epub }
+        if BookFormat.audioExtensions.contains(ext) { return .audio }
 
         let head = [UInt8](data.prefix(68))
         if head.starts(with: Array("%PDF".utf8)) { return .pdf }
@@ -482,6 +488,8 @@ public enum BookFormatDetector {
                 if archive.contains("word/document.xml") { return .docx }
                 if archive.contains("content.xml"), archive.contains("mimetype") { return .odt }
                 if archive.entries.keys.contains(where: { $0.lowercased().hasSuffix(".fb2") }) { return .fb2 }
+                // Архив с MP3 — аудиокнига из нескольких файлов.
+                if archive.entries.keys.contains(where: { BookFormat.isAudioFile(URL(fileURLWithPath: $0)) }) { return .audio }
                 if CBZDocument.isComic(archive) { return .cbz }
             }
             if ext == "cbz" { return .cbz }
@@ -529,6 +537,9 @@ public enum BookOpener {
         case .pdf:
             let document = try PDFBookDocument(data: data, name: name)
             return (document, document.coverData)
+        case .audio:
+            // Аудиокнига открывается из папки книги (`LibraryStore.open`), не из байтов.
+            throw BookError.unsupportedFormat(String(localized: "аудиокнига"))
         }
     }
 

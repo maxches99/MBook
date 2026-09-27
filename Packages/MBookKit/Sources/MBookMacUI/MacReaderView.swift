@@ -640,6 +640,12 @@ public struct MacReaderView: View {
                     .help("Параллельно с переводом")
                     .keyboardShortcut("p", modifiers: [.command, .shift])
             }
+            if model.record.audiobookID != nil {
+                Button {
+                    Task { if let audio = await AudiobookLink.listen(from: model) { openWindow(value: audio.id) } }
+                } label: { Image(systemName: "headphones.circle") }
+                    .help("Слушать с этого места")
+            }
             Button {
                 sidebar = .all
                 sidebarTab = .search
