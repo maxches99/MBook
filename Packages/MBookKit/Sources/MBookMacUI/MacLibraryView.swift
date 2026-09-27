@@ -124,6 +124,7 @@ public struct MacLibraryView: View {
         case shelf(Shelf.Filter)
         case catalogs
         case stats
+        case vocabulary
     }
 
     @State private var model: MacLibraryModel
@@ -199,6 +200,7 @@ public struct MacLibraryView: View {
                             .tag(Pane.catalogs)
                     }
                     Label("Статистика", systemImage: "chart.bar").tag(Pane.stats)
+                    Label("Словарик", systemImage: "character.book.closed").tag(Pane.vocabulary)
                 }
             }
             .navigationSplitViewColumnWidth(min: 180, ideal: 210)
@@ -213,6 +215,11 @@ public struct MacLibraryView: View {
                     )
                 }
             case .stats: StatsView(store: model.store, books: model.books, isEmbedded: true)
+            case .vocabulary:
+                VocabularyScreen(store: model.store, isEmbedded: true) { entry in
+                    IntentRouter.shared.word = entry.id
+                    openWindow(value: entry.book.id)
+                }
             }
         }
         .onChange(of: pane) { _, pane in

@@ -16,6 +16,8 @@ public final class IntentRouter {
     public var readAloudMinutes: Int?
     /// Цитата, к которой перейти, когда книга откроется (из Spotlight).
     public var highlight: UUID?
+    /// Слово словарика, к которому перейти, когда книга откроется.
+    public var word: UUID?
 
     public init() {}
 
@@ -27,6 +29,11 @@ public final class IntentRouter {
     public func takeHighlight() -> UUID? {
         defer { highlight = nil }
         return highlight
+    }
+
+    public func takeWord() -> UUID? {
+        defer { word = nil }
+        return word
     }
 
     /// Найденное в Spotlight: открыть книгу, а цитату — когда та загрузится.

@@ -850,6 +850,67 @@ public final class ReaderViewModel {
         await load(spineIndex: bookmark.spineIndex, restoring: bookmark.locator)
     }
 
+    // MARK: - Словарик
+
+    /// Длиннее — уже фраза: её переводят, но в словарик не кладут.
+    public static let vocabularyMaxWords = 4
+
+    /// Слово из выделения (диапазон в строке вёрстки) — в словарик, с предложением
+    /// вокруг, местом в книге и языком книги. Уже есть в этой книге — вернёт его.
+    @discardableResult
+    public func addWord(range: NSRange, at date: Date = Date()) -> VocabularyWord? {
+        guard let chapter, range.length > 0 else { return nil }
+        let typeset = chapter.typeset
+        let string = typeset.attributed.string as NSString
+        let safe = NSIntersectionRange(range, NSRange(location: 0, length: string.length))
+        guard let raw = selectedText(safe)?.replacingOccurrences(of: "\n", with: " ") else { return nil }
+        let edges = CharacterSet.whitespacesAndNewlines.union(.punctuationCharacters)
+        let term = raw.trimmingCharacters(in: edges)
+        guard !term.isEmpty, term.split(whereSeparator: \.isWhitespace).count <= Self.vocabularyMaxWords else { return nil }
+
+        let paragraph = string.paragraphRange(for: safe)
+        let paragraphStart = typeset.plainOffset(for: paragraph.location)
+        let start = typeset.plainOffset(for: safe.location)
+        let end = typeset.plainOffset(for: safe.location + safe.length)
+        let context = VocabularyContext.sentence(
+            in: typeset.plainText(in: paragraph),
+            around: NSRange(location: start - paragraphStart, length: end - start)
+        )
+        let lead = raw.prefix { $0.unicodeScalars.allSatisfy(edges.contains) }.utf16.count
+        let word = VocabularyWord(
+            term: term,
+            context: context.text,
+            contextOffset: context.termRange.location + lead,
+            spineIndex: position.spineIndex,
+            characterOffset: start + lead,
+            language: record.language ?? bookLanguage,
+            createdAt: date
+        )
+        let result = annotations.addWord(word)
+        if result.isNew { persistAnnotations() }
+        return result.word
+    }
+
+    public func deleteWord(_ id: UUID) {
+        annotations.removeWords([id])
+        persistAnnotations()
+    }
+
+    public func setTranslation(_ text: String?, forWord id: UUID) {
+        annotations.setTranslation(text, for: id)
+        persistAnnotations()
+    }
+
+    /// К слову в тексте — и подсветить его, как совпадение поиска.
+    public func go(to word: VocabularyWord) async {
+        rememberPosition()
+        await load(spineIndex: word.spineIndex, restoring: word.locator)
+        guard let chapter, chapter.typeset.spineIndex == word.spineIndex else { return }
+        let start = chapter.typeset.index(forPlainOffset: word.characterOffset)
+        let end = chapter.typeset.index(forPlainOffset: word.characterOffset + (word.term as NSString).length)
+        highlight = NSRange(location: start, length: max(end - start, 1))
+    }
+
     // MARK: - Кто это?
 
     /// Упоминания имени в книге: первое и сколько всего.

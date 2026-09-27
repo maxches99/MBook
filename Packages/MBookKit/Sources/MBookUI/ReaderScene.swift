@@ -167,6 +167,11 @@ public struct ReaderScene: View {
                let highlight = model.annotations.highlights.first(where: { $0.id == id }) {
                 Task { await model.go(to: highlight) }
             }
+            // Слово из словарика — к месту, где его смотрели.
+            if let id = IntentRouter.shared.takeWord(),
+               let word = model.annotations.words.first(where: { $0.id == id }) {
+                Task { await model.go(to: word) }
+            }
             // «Читай вслух» из Команд — начать сразу, с таймером сна, если просили.
             if let minutes = IntentRouter.shared.takeReadAloud() {
                 readAloud.start()

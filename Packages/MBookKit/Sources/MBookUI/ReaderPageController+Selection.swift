@@ -232,26 +232,40 @@ extension ReaderPageController: UIGestureRecognizerDelegate, @preconcurrency UIE
             self.clearSelection()
             self.showQuoteCard(text)
         }
-        return UIMenu(children: [quote, note, copy, card] + lookupActions(for: selectedText))
+        return UIMenu(children: [quote, note, copy, card] + lookupActions(for: selectedText, range: selection))
     }
 
     var selectedText: String? { selection.flatMap(model.selectedText) }
 
     /// Словарь, перевод и поиск по книге — для выделения и для цитаты.
     /// Словарь — только для слова или короткого оборота: фразу он не найдёт.
-    func lookupActions(for text: String?) -> [UIMenuElement] {
+    /// Слово или оборот, который посмотрели в словаре или переводе, сам ложится
+    /// в словарик (`range` — где он в строке вёрстки); есть и явный пункт.
+    func lookupActions(for text: String?, range: NSRange?) -> [UIMenuElement] {
         guard let text else { return [] }
         var actions: [UIMenuElement] = []
         let words = text.split(whereSeparator: { $0.isWhitespace }).count
+        let isTerm = words <= ReaderViewModel.vocabularyMaxWords
         if words <= 4 {
             actions.append(UIAction(title: String(localized: "Словарь"), image: UIImage(systemName: "character.book.closed")) { [weak self] _ in
+                if isTerm, let range { self?.model.addWord(range: range) }
                 self?.showDictionary(for: text)
             })
         }
         if onTranslate != nil {
             actions.append(UIAction(title: String(localized: "Перевести"), image: UIImage(systemName: "translate")) { [weak self] _ in
+                if isTerm, let range { self?.model.addWord(range: range) }
                 self?.menuHighlight = nil
                 self?.onTranslate?(text)
+            })
+        }
+        if isTerm, let range {
+            actions.append(UIAction(title: String(localized: "В словарик"), image: UIImage(systemName: "text.badge.plus")) { [weak self] _ in
+                guard let self else { return }
+                self.model.addWord(range: range)
+                self.clearSelection()
+                self.menuHighlight = nil
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
             })
         }
         if words <= 3 {
@@ -373,7 +387,7 @@ extension ReaderPageController: UIGestureRecognizerDelegate, @preconcurrency UIE
         return UIMenu(children: [
             UIMenu(options: .displayInline, children: colors),
             note, copy, card,
-        ] + lookupActions(for: highlight.text) + [delete])
+        ] + lookupActions(for: highlight.text, range: model.chapterHighlights.first { $0.highlight.id == highlight.id }?.range) + [delete])
     }
 
     @discardableResult

@@ -15,6 +15,7 @@ public struct LibraryScene: View {
     @State private var opening: OpenedBook?
     @State private var isOpening = false
     @State private var showsStats = false
+    @State private var showsVocabulary = false
     @State private var showsCatalogs = false
     @State private var showsSettings = false
     /// Книга по ссылке: что вставить в поле и качать ли сразу.
@@ -88,10 +89,11 @@ public struct LibraryScene: View {
     /// коллекции — в меню отбора.
     enum Section: Hashable {
         case shelf, catalogs, stats, settings
+        case vocabulary
         case collection(UUID)
         case smart(UUID)
 
-        static let main: [Section] = [.shelf, .catalogs, .stats, .settings]
+        static let main: [Section] = [.shelf, .catalogs, .stats, .vocabulary, .settings]
 
         var title: String {
             switch self {
@@ -99,6 +101,7 @@ public struct LibraryScene: View {
             case .catalogs: String(localized: "Каталоги")
             case .stats: String(localized: "Статистика")
             case .settings: String(localized: "Настройки")
+            case .vocabulary: String(localized: "Словарик")
             case .collection, .smart: ""
             }
         }
@@ -109,6 +112,7 @@ public struct LibraryScene: View {
             case .catalogs: "globe"
             case .stats: "chart.bar"
             case .settings: "gearshape"
+            case .vocabulary: "character.book.closed"
             case .collection: "rectangle.stack"
             case .smart: "gearshape.2"
             }
@@ -136,6 +140,9 @@ public struct LibraryScene: View {
         .sheet(isPresented: $showsCatalogs) { catalogsView(embedded: false) }
         .sheet(isPresented: $showsStats) {
             StatsView(store: model.store, books: model.books)
+        }
+        .sheet(isPresented: $showsVocabulary) {
+            VocabularyScreen(store: model.store) { entry in openInBook(entry.book.id, word: entry.id) }
         }
         .sheet(item: $editingSmart) { edit in
             SmartCollectionEditor(
@@ -295,6 +302,10 @@ public struct LibraryScene: View {
                         Button { showsSettings = true } label: { Image(systemName: "gearshape") }
                             .accessibilityLabel("Настройки")
                     }
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button { showsVocabulary = true } label: { Image(systemName: "character.book.closed") }
+                            .accessibilityLabel("Словарик")
+                    }
                     ToolbarItem(placement: .primaryAction) {
                         Button { showsCatalogs = true } label: { Image(systemName: "globe") }
                             .accessibilityLabel("Каталоги OPDS")
@@ -352,6 +363,8 @@ public struct LibraryScene: View {
                 catalogsView(embedded: true)
             case .stats:
                 StatsView(store: model.store, books: model.books, isEmbedded: true)
+            case .vocabulary:
+                VocabularyScreen(store: model.store, isEmbedded: true) { entry in openInBook(entry.book.id, word: entry.id) }
             case .settings:
                 AppSettingsView(sync: sync, updates: updates, isEmbedded: true)
             }
@@ -362,7 +375,7 @@ public struct LibraryScene: View {
         switch section {
         case .shelf: model.books.count
         case .catalogs: downloads.activeCount
-        case .stats, .settings, .collection, .smart: 0
+        case .stats, .settings, .vocabulary, .collection, .smart: 0
         }
     }
 
@@ -524,6 +537,18 @@ public struct LibraryScene: View {
     }
 
     /// Книга из Команд: открыть (закрыв текущую, если это другая).
+    /// Из словарика — в книгу, к слову. Лист успевает уехать, прежде чем
+    /// откроется книга.
+    private func openInBook(_ bookID: UUID, highlight: UUID? = nil, word: UUID? = nil) {
+        showsVocabulary = false
+        Task {
+            try? await Task.sleep(for: .milliseconds(450))
+            IntentRouter.shared.highlight = highlight
+            IntentRouter.shared.word = word
+            IntentRouter.shared.openBook = bookID
+        }
+    }
+
     private func takeIntent() {
         guard let id = IntentRouter.shared.takeOpenBook(),
               let record = model.books.first(where: { $0.id == id }) else { return }

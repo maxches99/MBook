@@ -9,7 +9,7 @@ import SwiftUI
 struct NavigatorView: View {
     @Environment(ExportController.self) private var export: ExportController?
     enum Tab: String, CaseIterable, Identifiable {
-        case contents, bookmarks, quotes, names
+        case contents, bookmarks, quotes, names, words
         var id: String { rawValue }
         var title: String {
             switch self {
@@ -17,6 +17,7 @@ struct NavigatorView: View {
             case .bookmarks: String(localized: "Закладки")
             case .quotes: String(localized: "Цитаты")
             case .names: String(localized: "Имена")
+            case .words: String(localized: "Слова")
             }
         }
     }
@@ -49,6 +50,12 @@ struct NavigatorView: View {
                 case .contents: contents
                 case .bookmarks: bookmarks
                 case .quotes: quotes
+                case .words:
+                    // Словарик этой книги: слова, которые смотрели в словаре и переводе.
+                    VocabularyList(store: model.store, bookID: model.record.id) { entry in
+                        onClose()
+                        Task { await model.go(to: entry.word) }
+                    }
                 case .names:
                     NamesList(
                         load: { await model.names() },

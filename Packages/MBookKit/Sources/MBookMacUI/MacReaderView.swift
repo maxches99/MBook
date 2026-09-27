@@ -22,11 +22,13 @@ public struct MacReaderView: View {
     @State private var cardText: String?
     @State private var showsParallel = false
     @State private var parallel: ParallelReader?
+    /// Текст в системном листе перевода, пока он открыт.
+    @State private var translating: String?
     @Environment(ExportController.self) private var export: ExportController?
     @Environment(\.openWindow) private var openWindow
     private let settingsStore: ReaderSettingsStore
 
-    enum SidebarTab: Hashable { case contents, bookmarks, search, names }
+    enum SidebarTab: Hashable { case contents, bookmarks, search, names, words }
 
     public init(record: BookRecord, document: any BookDocument, store: LibraryStore, settingsStore: ReaderSettingsStore) {
         let model = ReaderViewModel(record: record, document: document, store: store, settings: settingsStore.effective)
@@ -48,10 +50,12 @@ public struct MacReaderView: View {
         .onChange(of: settingsStore.effective) { _, new in model.settings = new }
         .onAppear { settingsStore.startClock() }
         .onChange(of: model.chapter == nil) { _, missing in
-            guard !missing, let id = IntentRouter.shared.takeHighlight(),
-                  let highlight = model.annotations.highlights.first(where: { $0.id == id }) else { return }
-            Task { await model.go(to: highlight) }
+            if !missing { takeRouterTarget() }
         }
+        // Цитата из подборки или слово из словарика, а окно книги уже открыто.
+        .onChange(of: IntentRouter.shared.highlight) { if model.chapter != nil { takeRouterTarget() } }
+        .onChange(of: IntentRouter.shared.word) { if model.chapter != nil { takeRouterTarget() } }
+        .modifier(SystemTranslation(text: $translating))
         .onChange(of: model.position) { _, position in
             readAloud.positionChanged(to: position)
             if showsParallel { followParallel() }
@@ -86,6 +90,20 @@ public struct MacReaderView: View {
             model.close()
             if let export { Task { await export.autoExport(await model.notesDocument()) } }
             Task { await model.saveNow() }
+        }
+    }
+
+    /// Цитата (Spotlight, подборка дня) или слово (словарик), к которым просили
+    /// перейти, — если они из этой книги: окон книг может быть несколько.
+    private func takeRouterTarget() {
+        let router = IntentRouter.shared
+        if let id = router.highlight, let highlight = model.annotations.highlights.first(where: { $0.id == id }) {
+            _ = router.takeHighlight()
+            Task { await model.go(to: highlight) }
+        }
+        if let id = router.word, let word = model.annotations.words.first(where: { $0.id == id }) {
+            _ = router.takeWord()
+            Task { await model.go(to: word) }
         }
     }
 
@@ -292,7 +310,7 @@ public struct MacReaderView: View {
                 view.clearSelection()
                 cardText = text
             },
-        ] + lookupActions(text, rect: rect, in: view, close: close)
+        ] + lookupActions(text, range: range, rect: rect, in: view, close: close)
     }
 
     private func quoteActions(_ highlight: Highlight, rect: CGRect, in view: MacPageView, close: @escaping () -> Void) -> [MacQuoteBar.Action] {
@@ -309,7 +327,8 @@ public struct MacReaderView: View {
                 close()
                 cardText = highlight.text
             },
-        ] + lookupActions(highlight.text, rect: rect, in: view, close: close) + [
+        ] + lookupActions(highlight.text, range: model.chapterHighlights.first { $0.highlight.id == highlight.id }?.range,
+                          rect: rect, in: view, close: close) + [
             .init(title: String(localized: "Удалить"), symbol: "trash", destructive: true) {
                 close()
                 model.deleteHighlight(highlight.id)
@@ -318,14 +337,31 @@ public struct MacReaderView: View {
     }
 
     /// Словарь — для слова или короткого оборота, поиск — для фразы до шести слов.
-    private func lookupActions(_ text: String, rect: CGRect, in view: MacPageView, close: @escaping () -> Void) -> [MacQuoteBar.Action] {
+    /// Слово, которое посмотрели в словаре или переводе, ложится в словарик.
+    private func lookupActions(_ text: String, range: NSRange?, rect: CGRect, in view: MacPageView, close: @escaping () -> Void) -> [MacQuoteBar.Action] {
         let words = text.split(whereSeparator: \.isWhitespace).count
+        let isTerm = words <= ReaderViewModel.vocabularyMaxWords
         var actions: [MacQuoteBar.Action] = []
         if words <= 4 {
             actions.append(.init(title: String(localized: "Словарь"), symbol: "character.book.closed") {
                 close()
+                if isTerm, let range { model.addWord(range: range) }
                 view.showDefinition(for: NSAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: 15)]),
                                     at: CGPoint(x: rect.minX, y: rect.minY))
+            })
+        }
+        if SystemTranslation.isAvailable {
+            actions.append(.init(title: String(localized: "Перевести"), symbol: "translate") {
+                close()
+                if isTerm, let range { model.addWord(range: range) }
+                translating = text
+            })
+        }
+        if isTerm, let range {
+            actions.append(.init(title: String(localized: "В словарик"), symbol: "text.badge.plus") {
+                close()
+                model.addWord(range: range)
+                view.clearSelection()
             })
         }
         if words <= 3 {
@@ -487,12 +523,17 @@ public struct MacReaderView: View {
                 Image(systemName: "bookmark").tag(SidebarTab.bookmarks).help("Закладки и цитаты")
                 Image(systemName: "magnifyingglass").tag(SidebarTab.search).help("Поиск")
                 Image(systemName: "person.2").tag(SidebarTab.names).help("Имена")
+                Image(systemName: "character.book.closed").tag(SidebarTab.words).help("Словарик книги")
             }
             .pickerStyle(.segmented)
             .labelsHidden()
             .padding(8)
             switch sidebarTab {
             case .contents: contents
+            case .words:
+                VocabularyList(store: model.store, bookID: model.record.id) { entry in
+                    Task { await model.go(to: entry.word) }
+                }
             case .bookmarks: bookmarks
             case .search: search
             case .names:
