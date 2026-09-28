@@ -119,6 +119,12 @@ public final class MacLibraryModel {
         await refresh()
     }
 
+    /// Сведения из FantLab или Open Library легли в книги (ADR-059): обложки перечитать.
+    func metadataChanged(_ ids: [UUID]) async {
+        for id in ids { covers[id] = nil }
+        await refresh()
+    }
+
     func createCollection(_ name: String) async {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return }
@@ -160,6 +166,14 @@ public struct MacLibraryView: View {
     @State private var showsDigest = false
     @State private var showsReadingImport = false
     @State private var editingSmart: SmartEdit?
+    /// «Дополнить сведения» и «Найти сведения» (ADR-059).
+    @State private var metadataBatch: MetadataBatch?
+    @State private var lookingUp: BookRecord?
+
+    struct MetadataBatch: Identifiable {
+        let id = UUID()
+        var books: [BookRecord]
+    }
 
     struct SmartEdit: Identifiable {
         let id = UUID()
@@ -175,6 +189,7 @@ public struct MacLibraryView: View {
     private var isPresentingOther: Bool {
         isImporterPresented || newCollection != nil || showsLinkImport || editing != nil || showsDuplicates
             || showsCalibre || showsFicbook || showsComics || showsBubble || showsDigest || editingSmart != nil
+            || metadataBatch != nil || lookingUp != nil
             || model.errorMessage != nil || model.isImporting
     }
 
@@ -373,7 +388,13 @@ public struct MacLibraryView: View {
                 Button { showsReadingImport = true } label: { Label("История чтения", systemImage: "clock.arrow.circlepath") }
                     .help("История из других сервисов: Goodreads, StoryGraph, LiveLib")
             }
-            ToolbarItem {
+            // Одна группа: в построителе панели не больше десяти элементов.
+            ToolbarItemGroup {
+                Button { metadataBatch = MetadataBatch(books: model.visibleBooks) } label: {
+                    Label("Дополнить сведения", systemImage: "text.magnifyingglass")
+                }
+                .help("Дополнить сведения книг на полке из FantLab и Open Library")
+                .disabled(model.visibleBooks.isEmpty)
                 Button { showsDuplicates = true } label: { Label("Дубликаты", systemImage: "square.on.square") }
                     .help("Найти дубликаты")
             }
@@ -427,6 +448,16 @@ public struct MacLibraryView: View {
                 Task { await model.apply(edit) }
             }
         }
+        .sheet(item: $metadataBatch) { batch in
+            MetadataBatchView(store: model.store, books: batch.books, covers: { cgImage(model.covers[$0]) }) { ids in
+                Task { await model.metadataChanged(ids) }
+            }
+        }
+        .sheet(item: $lookingUp) { record in
+            MetadataLookupView(record: record, store: model.store, currentCover: cgImage(model.covers[record.id])) { id in
+                Task { await model.metadataChanged([id]) }
+            }
+        }
         .sheet(item: $editingSmart) { edit in
             SmartCollectionEditor(
                 collection: edit.collection,
@@ -464,6 +495,10 @@ public struct MacLibraryView: View {
         // Добавили книгу, которая уже есть на полке в другой версии (ADR-048).
     }
 
+    private func cgImage(_ image: NSImage?) -> CGImage? {
+        image?.cgImage(forProposedRect: nil, context: nil, hints: nil)
+    }
+
     @ViewBuilder
     private var shelf: some View {
         if model.books.isEmpty {
@@ -488,6 +523,10 @@ public struct MacLibraryView: View {
                     ForEach(model.visibleBooks) { record in
                         MacCoverView(record: record, image: model.covers[record.id], selected: selection.contains(record.id))
                             .onTapGesture(count: 2) { openWindow(value: record.id) }
+                            // ⌘-щелчок — добавить к выбору: «Дополнить сведения» для нескольких книг.
+                            .gesture(TapGesture().modifiers(.command).onEnded {
+                                if selection.contains(record.id) { selection.remove(record.id) } else { selection.insert(record.id) }
+                            })
                             .onTapGesture { selection = [record.id] }
                             .contextMenu { actions(record) }
                     }
@@ -504,6 +543,12 @@ public struct MacLibraryView: View {
     private func actions(_ record: BookRecord) -> some View {
         Button("Открыть") { openWindow(value: record.id) }
         Button("Изменить…") { editing = record }
+        Button("Найти сведения…") { lookingUp = record }
+        Button(selection.count > 1 && selection.contains(record.id)
+               ? String(localized: "Дополнить сведения (\(selection.count))…") : String(localized: "Дополнить сведения…")) {
+            let ids = selection.contains(record.id) ? selection : [record.id]
+            metadataBatch = MetadataBatch(books: model.books.filter { ids.contains($0.id) })
+        }
         if !record.format.isAudio {
             Menu("Перевод или оригинал") {
                 Button(record.pairedBookID == nil ? String(localized: "✓ Нет") : String(localized: "Нет")) { Task { await model.pair(record, with: nil) } }

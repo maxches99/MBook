@@ -62,6 +62,10 @@ public struct BookRecord: Sendable, Codable, Identifiable, Hashable {
     /// Нарезка на главы, в которой сохранены места (`BookDocument.spineVersion`);
     /// nil — исходная. Другая у открытой книги — места переносятся (ADR-061).
     public var spineVersion: Int?
+    /// Год первой публикации и жанры с тегами — из FantLab или Open Library
+    /// («Найти сведения», ADR-059) или вписанные вручную.
+    public var year: Int?
+    public var tags: [String]?
 
     public init(
         id: UUID = UUID(),

@@ -439,6 +439,9 @@ public actor LibraryStore {
         records[index].annotation = record.annotation
         records[index].language = record.language
         records[index].rightToLeft = record.rightToLeft
+        records[index].year = record.year
+        records[index].tags = record.tags.flatMap { $0.isEmpty ? nil : $0 }
+        records[index].isbn = record.isbn.flatMap(BookMatching.normalizedISBN)
         try save()
         // Исправили название или автора — теперь книга может совпасть с записью «Хочу прочитать».
         reconcileWishlist()

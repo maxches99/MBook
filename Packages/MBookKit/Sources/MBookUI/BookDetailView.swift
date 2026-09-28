@@ -13,6 +13,7 @@ struct BookDetailView: View {
     @State private var fileURL: URL?
     @State private var showsAnnotation = false
     @State private var editing = false
+    @State private var findsMetadata = false
     @State private var confirmsDelete = false
     @State private var newCollection: String?
     @State private var checkingSource = false
@@ -44,6 +45,13 @@ struct BookDetailView: View {
                 if let record {
                     BookMetadataEditor(record: record, currentCover: model.covers[record.id]?.cgImage) { edit in
                         Task { await model.apply(edit) }
+                    }
+                }
+            }
+            .sheet(isPresented: $findsMetadata) {
+                if let record {
+                    MetadataLookupView(record: record, store: model.store, currentCover: model.covers[record.id]?.cgImage) { id in
+                        Task { await model.metadataChanged([id]) }
                     }
                 }
             }
@@ -185,6 +193,12 @@ struct BookDetailView: View {
                 if let language = record.language, !language.isEmpty {
                     LabeledContent("Язык", value: Locale.current.localizedString(forLanguageCode: language) ?? language)
                 }
+                if let year = record.year {
+                    LabeledContent("Год", value: String(year))
+                }
+                if let tags = record.tags, !tags.isEmpty {
+                    LabeledContent("Жанры и теги", value: tags.joined(separator: ", "))
+                }
                 LabeledContent("Добавлена", value: record.addedAt.formatted(date: .long, time: .omitted))
                 if let source = record.sourceURL {
                     LabeledContent("Источник") {
@@ -211,6 +225,12 @@ struct BookDetailView: View {
                 if let opened = record.openedAt {
                     LabeledContent("Последнее чтение", value: opened.formatted(.relative(presentation: .named)))
                 }
+            }
+
+            Section {
+                Button("Найти сведения…", systemImage: "text.magnifyingglass") { findsMetadata = true }
+            } footer: {
+                Text("Название, авторы, цикл по порядку, аннотация, обложка и жанры из FantLab или Open Library — с выбором, что заменить.")
             }
 
             Section {

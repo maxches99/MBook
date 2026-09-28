@@ -37,6 +37,34 @@ if arguments.first == "--opds", arguments.count >= 2, let url = URL(string: argu
     exit(0)
 }
 
+// mbook-dump --metadata fantlab|openlibrary "название автор" — живой поиск сведений (ADR-059):
+// выдача, сведения о первой книге и её цикл по порядку.
+if arguments.first == "--metadata", arguments.count >= 3, let source = [
+    "fantlab": MetadataSource.fantLab, "openlibrary": MetadataSource.openLibrary,
+][arguments[1].lowercased()] {
+    let lookup = MetadataLookup(client: MetadataClient(cacheDirectory: nil))
+    let found = try await lookup.search(arguments[2], in: source)
+    print("\(source.title): найдено \(found.count)")
+    for candidate in found.prefix(8) {
+        let facts = [candidate.kind, candidate.year.map(String.init), candidate.series].compactMap { $0 }.joined(separator: " · ")
+        print("  [\(candidate.remoteID)] \(candidate.title) — \(candidate.authors.joined(separator: ", ")) \(facts) (\(candidate.popularity))")
+    }
+    if let first = found.first {
+        let details = try await lookup.details(first)
+        print("\n«\(details.title)» — \(details.authors.joined(separator: ", ")), \(details.year.map(String.init) ?? "год ?")")
+        print("Обложка: \(details.coverURL?.absoluteString ?? "—"), ISBN: \(details.isbn ?? "—"), изданий с ISBN: \(details.isbns.count)")
+        print("Жанры: \(details.tags.joined(separator: ", "))")
+        print("Аннотация: \(details.annotation.map { String($0.prefix(200)) } ?? "—")")
+        if let ref = details.series {
+            print("Цикл «\(ref.name)», номер \(details.seriesIndex.map { String($0) } ?? "—")")
+            for entry in try await lookup.series(ref).entries.prefix(15) {
+                print("  \(entry.index.map { String(Int($0)) } ?? "•") \(entry.title) \(entry.year.map(String.init) ?? "")\(entry.isUnpublished ? " (не издана)" : "")")
+            }
+        }
+    }
+    exit(0)
+}
+
 // mbook-dump --rules правила.json latest [страница] | search запрос | series URL | pages URL [папка]
 // — проверка правил источника комиксов на живом сайте; с папкой — картинки главы на диск.
 if arguments.first == "--rules", arguments.count >= 3 {

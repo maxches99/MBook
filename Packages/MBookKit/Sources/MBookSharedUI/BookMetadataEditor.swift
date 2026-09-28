@@ -24,6 +24,8 @@ public struct BookMetadataEditor: View {
     @State private var seriesIndex = ""
     @State private var annotation = ""
     @State private var language = ""
+    @State private var year = ""
+    @State private var tags = ""
     @State private var rightToLeft = false
     @State private var cover: Data??
     @State private var photo: PhotosPickerItem?
@@ -70,6 +72,8 @@ public struct BookMetadataEditor: View {
                 Section {
                     TextField("Аннотация", text: $annotation, axis: .vertical).lineLimit(3...10)
                     TextField("Язык (ru, en…)", text: $language)
+                    TextField("Год", text: $year)
+                    TextField("Жанры и теги через запятую", text: $tags, axis: .vertical)
                 } header: {
                     Text("О книге")
                 } footer: {
@@ -127,6 +131,9 @@ public struct BookMetadataEditor: View {
         edited.annotation = text.isEmpty ? nil : text
         let lang = language.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         edited.language = lang.isEmpty ? nil : lang
+        edited.year = Int(year.trimmingCharacters(in: .whitespacesAndNewlines))
+        let tagList = tags.split(separator: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        edited.tags = tagList.isEmpty ? nil : tagList
         // Направление — только если его трогали: иначе «как в файле» осталось бы как есть.
         if record.isComic, rightToLeft != (record.rightToLeft ?? false) { edited.rightToLeft = rightToLeft }
         return edited
@@ -158,6 +165,8 @@ public struct BookMetadataEditor: View {
         seriesIndex = record.seriesIndex.map { $0 == $0.rounded() ? String(Int($0)) : String($0) } ?? ""
         annotation = record.annotation ?? ""
         language = record.language ?? ""
+        year = record.year.map(String.init) ?? ""
+        tags = (record.tags ?? []).joined(separator: ", ")
         rightToLeft = record.rightToLeft ?? false
     }
 
