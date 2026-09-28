@@ -1,4 +1,5 @@
 import Foundation
+import MBookTypeset
 import Observation
 
 /// Команды и Siri → интерфейс: что открыть и надо ли сразу читать вслух.
@@ -21,8 +22,13 @@ public final class IntentRouter {
     public var handoff: HandoffJump?
     /// Слово словарика, к которому перейти, когда книга откроется.
     public var word: UUID?
+    /// Место из поиска по библиотеке: книга открывается на нём, совпадение
+    /// подсвечено, как у поиска внутри книги.
+    public var textJump: LibrarySearchJump?
     /// Открыть «Подборку дня» — нажали на уведомление.
     public var showDigest = false
+    /// Открыть поиск по тексту книг — ⌘⇧F на Mac.
+    public var showTextSearch = false
 
     public init() {}
 
@@ -46,6 +52,11 @@ public final class IntentRouter {
         return showDigest
     }
 
+    public func takeShowTextSearch() -> Bool {
+        defer { showTextSearch = false }
+        return showTextSearch
+    }
+
     /// Найденное в Spotlight: открыть книгу, а цитату — когда та загрузится.
     public func open(_ target: SpotlightIndexer.Target) {
         highlight = target.highlightID
@@ -59,8 +70,31 @@ public final class IntentRouter {
         return jump
     }
 
+    /// Забрать место из поиска по библиотеке, если оно для этой книги.
+    public func takeTextJump(for bookID: UUID) -> LibrarySearchJump? {
+        guard let jump = textJump, jump.bookID == bookID else { return nil }
+        textJump = nil
+        return jump
+    }
+
     public func takeReadAloud() -> Int? {
         defer { readAloudMinutes = nil }
         return readAloudMinutes
+    }
+}
+
+/// Куда открыть книгу из поиска по библиотеке.
+public struct LibrarySearchJump: Equatable, Sendable {
+    public let id = UUID()
+    public let bookID: UUID
+    /// Место в тексте главы — для обычной читалки.
+    public let hit: SearchHit
+    /// Найденное слово как в книге: DjVu и PDF подсвечивают его на странице.
+    public let text: String
+
+    public init(bookID: UUID, hit: SearchHit, text: String) {
+        self.bookID = bookID
+        self.hit = hit
+        self.text = text
     }
 }

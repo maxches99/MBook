@@ -17,6 +17,8 @@ struct MBookMacApp: App {
     private let kosync: KOSyncController
     private let updates: UpdateCenter
     private let export = ExportController()
+    /// Поиск по тексту всех книг (⌘⇧F): индекс строится в фоне.
+    private let librarySearch: LibrarySearchCenter
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
@@ -32,6 +34,7 @@ struct MBookMacApp: App {
         sync = SyncController(store: store)
         kosync = KOSyncController(store: store)
         updates = UpdateCenter(store: store, catalogStore: downloads.catalogStore)
+        librarySearch = LibrarySearchCenter(store: store)
         // Нажатие на уведомление «Подборка дня».
         NotificationRouter.install()
     }
@@ -43,12 +46,15 @@ struct MBookMacApp: App {
                 .environment(updates)
                 .environment(export)
                 .environment(kosync)
+                .environment(librarySearch)
         }
         .defaultSize(width: 1000, height: 700)
+        .commands { LibrarySearchCommands() }
         .onChange(of: scenePhase, initial: true) { _, phase in
             if phase == .active {
                 sync.startPeriodic()
                 updates.checkIfDue()
+                librarySearch.resume()
             } else {
                 sync.stopPeriodic()
             }

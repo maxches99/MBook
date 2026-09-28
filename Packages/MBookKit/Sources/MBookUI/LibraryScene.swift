@@ -36,6 +36,14 @@ public struct LibraryScene: View {
     }
     @Environment(\.scenePhase) private var scenePhase
     @Environment(UpdateCenter.self) private var updates: UpdateCenter?
+    /// Поиск по тексту всех книг (ADR-051) — общий на приложение.
+    @Environment(LibrarySearchCenter.self) private var librarySearch: LibrarySearchCenter?
+    /// Что ищет поле полки: названия или текст книг.
+    @State private var searchScope = SearchScope.titles
+
+    enum SearchScope: Hashable {
+        case titles, text
+    }
     @State private var section: Section? = .shelf
     /// Карточка книги, подтверждение удаления, имя новой коллекции.
     @State private var details: BookRef?
@@ -281,6 +289,8 @@ public struct LibraryScene: View {
         }
         // Книга из каталога легла на полку — в любом окне, даже скачанная в фоне.
         .onChange(of: downloads.importedCount) { Task { await model.refresh() } }
+        // Книги добавили, удалили или заменили файл — индекс поиска по тексту догоняет.
+        .onChange(of: model.books.map { "\($0.id)\($0.contentHash)" }) { librarySearch?.libraryChanged() }
         .onOpenURL(perform: handleURL)
         // Найденное в Spotlight: книга или цитата.
         .onContinueUserActivity(CSSearchableItemActionType) { activity in
@@ -445,6 +455,10 @@ public struct LibraryScene: View {
         Group {
             if model.books.isEmpty {
                 emptyState
+            } else if searchScope == .text, !model.query.isEmpty, let librarySearch {
+                LibraryTextSearchView(center: librarySearch, query: model.query, books: model.books) { record in
+                    open(record)
+                }
             } else if model.visibleBooks.isEmpty {
                 if model.query.isEmpty {
                     ContentUnavailableView(
@@ -460,7 +474,11 @@ public struct LibraryScene: View {
             }
         }
         .navigationTitle(model.filterTitle)
-        .searchable(text: $model.query, prompt: "Название, автор, серия")
+        .searchable(text: $model.query, prompt: searchScope == .text ? Text("Слова или «фраза» в тексте книг") : Text("Название, автор, серия"))
+        .searchScopes($searchScope) {
+            Text("Названия").tag(SearchScope.titles)
+            Text("Текст книг").tag(SearchScope.text)
+        }
         // Книги можно бросить на полку прямо из «Файлов» (iPad, Split View).
         .dropDestination(for: URL.self) { urls, _ in
             let books = urls.filter { Self.isBookFile($0) }

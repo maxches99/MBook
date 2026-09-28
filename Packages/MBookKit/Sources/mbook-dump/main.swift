@@ -7,6 +7,7 @@ import MBookTypeset
 import MBookFormatFB2
 import MBookXML
 import MBookCheck
+import MBookSearch
 
 /// Разбор книги из консоли: метаданные, оглавление, главы, замеры вёрстки, поиск.
 /// Нужен, чтобы гонять реальные книги без симулятора (ROADMAP, M1).
@@ -140,6 +141,69 @@ if arguments.first == "--check" {
         let report = await BookCheck.run(URL(fileURLWithPath: file))
         print(String(decoding: try encoder.encode(report), as: UTF8.self))
     }
+    exit(0)
+}
+
+if arguments.first == "--fulltext" {
+    // mbook-dump --fulltext книга… [--query запрос]… [--index путь] — поиск по библиотеке
+    // (ADR-051): индексация книг во временную базу, её размер, время запросов.
+    var files: [String] = []
+    var queries: [String] = []
+    var indexPath: String?
+    var rest = arguments.dropFirst()
+    while let argument = rest.popFirst() {
+        switch argument {
+        case "--query": if let query = rest.popFirst() { queries.append(query) }
+        case "--index": indexPath = rest.popFirst()
+        default: files.append(argument)
+        }
+    }
+    let temporary = FileManager.default.temporaryDirectory.appendingPathComponent("mbook-fulltext-\(UUID().uuidString).sqlite")
+    let index = LibraryTextIndex(url: indexPath.map { URL(fileURLWithPath: $0) } ?? temporary)
+    let indexer = LibraryIndexer(index: index)
+    var titles: [UUID: String] = [:]
+    var totalMs = 0.0
+    for file in files {
+        let url = URL(fileURLWithPath: file)
+        let data = try Data(contentsOf: url, options: .mappedIfSafe)
+        let format = try BookFormatDetector.detect(url: url, data: data)
+        let (document, openMs) = try await measure { try await BookOpener.open(data: data, format: format, name: url.lastPathComponent).0 }
+        let record = BookRecord(title: document.metadata.title, authors: document.metadata.authors, format: format,
+                                fileName: url.lastPathComponent, fileSize: data.count,
+                                contentHash: LibraryStore.contentHash(of: data), hasCover: false)
+        titles[record.id] = record.title
+        let (outcome, indexMs) = try await measure { try await indexer.index(record, document: document) }
+        totalMs += openMs + indexMs
+        var characters = 0
+        if case .indexed(let count) = outcome { characters = count }
+        print(String(format: "«%@»: %d глав, %d символов — открытие %.0f мс, индекс %.0f мс (%.1f млн симв/с) %@",
+                     record.title, document.spine.count, characters, openMs, indexMs,
+                     Double(characters) / max(indexMs, 1) / 1000, "\(outcome)"))
+    }
+    let statistics = await index.statistics()
+    print(String(format: "Итого: %d книг, %d символов, %d кусков, база %.1f МБ (%.2f байта на символ), %.1f с",
+                 statistics.books, statistics.characters, statistics.chunks, Double(statistics.fileSize) / 1_048_576,
+                 Double(statistics.fileSize) / Double(max(statistics.characters, 1)), totalMs / 1000))
+    for text in queries.isEmpty ? ["любовь", "\"он сказал\""] : queries {
+        let query = LibraryQuery(text)
+        // Первый прогон — холодный кэш страниц SQLite, дальше медиана из пяти.
+        let (results, firstMs) = await measure { await index.search(query) }
+        var runs: [Double] = []
+        for _ in 0..<5 { runs.append(await measure { _ = await index.search(query) }.1) }
+        let median = runs.sorted()[runs.count / 2]
+        let places = results.reduce(0) { $0 + $1.count }
+        print(String(format: "\nЗапрос «%@» → %@: %d книг, %d мест; первый раз %.1f мс, дальше %.1f мс",
+                     text, query.matchExpression, results.count, places, firstMs, median))
+        for result in results.prefix(3) {
+            print("  \(titles[result.bookID] ?? "?"): \(result.count)")
+            for hit in result.hits { print("    [\(hit.spineIndex)@\(hit.characterOffset)] \(hit.snippet)") }
+        }
+        if let first = results.first {
+            let (all, allMs) = await measure { await index.hits(bookID: first.bookID, query: query) }
+            print(String(format: "  все места первой книги (до 200): %d за %.1f мс", all.count, allMs))
+        }
+    }
+    if indexPath == nil { await index.reset() }
     exit(0)
 }
 

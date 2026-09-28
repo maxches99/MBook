@@ -20,6 +20,8 @@ struct MBookApp: App {
     private let kosync: KOSyncController
     private let updates: UpdateCenter
     private let export = ExportController()
+    /// Поиск по тексту всех книг: индекс строится в фоне, пока приложение на экране.
+    private let librarySearch: LibrarySearchCenter
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
@@ -36,6 +38,7 @@ struct MBookApp: App {
         kosync = KOSyncController(store: store)
         updates = UpdateCenter(store: store, catalogStore: downloads.catalogStore)
         AppDelegate.updates = updates
+        librarySearch = LibrarySearchCenter(store: store)
     }
 
     var body: some Scene {
@@ -50,10 +53,15 @@ struct MBookApp: App {
             .environment(updates)
             .environment(export)
             .environment(kosync)
+            .environment(librarySearch)
         }
         // Пока приложение на экране — синхронизация раз в минуту; свернули — хватит.
+        // Индексация поиска по книгам — тоже только на экране: в фоне она встаёт
+        // и потом продолжается с той же главы.
         .onChange(of: scenePhase, initial: true) { _, phase in
             if phase == .active { sync.startPeriodic() } else { sync.stopPeriodic() }
+            if phase == .active { librarySearch.resume() }
+            if phase == .background { librarySearch.suspend() }
             if phase == .background { AppDelegate.scheduleUpdateCheck() }
         }
 

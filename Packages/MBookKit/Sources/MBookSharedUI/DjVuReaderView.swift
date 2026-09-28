@@ -63,6 +63,12 @@ public final class DjVuReaderModel {
         self.store = store
         pages = DjVuPageCache(document: document.djvu)
         pageIndex = min(max(record.locator?.spineIndex ?? 0, 0), document.djvu.pageCount - 1)
+        // Открыли из поиска по библиотеке: страница совпадения и то же слово в поиске
+        // по страницам — оно и подсветится.
+        if let jump = IntentRouter.shared.takeTextJump(for: record.id) {
+            pageIndex = min(max(jump.hit.spineIndex, 0), document.djvu.pageCount - 1)
+            query = jump.text
+        }
     }
 
     var pageCount: Int { document.djvu.pageCount }
@@ -87,6 +93,7 @@ public final class DjVuReaderModel {
 
     func open() async {
         await store.markOpened(bookID: record.id)
+        if !query.isEmpty, searchedQuery.isEmpty { search() }
     }
 
     /// Поиск по текстовому слою всех страниц — в фоне, результаты по мере нахождения.

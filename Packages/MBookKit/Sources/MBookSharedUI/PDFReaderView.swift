@@ -11,6 +11,8 @@ public final class PDFReaderModel {
     public let record: BookRecord
     public let document: PDFDocument?
     public private(set) var pageIndex = 0
+    /// Найденное поиском по библиотеке: страница и диапазон в её тексте.
+    private(set) var found: (page: Int, range: NSRange)?
     private let store: LibraryStore
     private var saveTask: Task<Void, Never>?
 
@@ -19,6 +21,11 @@ public final class PDFReaderModel {
         self.store = store
         document = data.flatMap(PDFDocument.init(data:))
         pageIndex = record.locator?.spineIndex ?? 0
+        // Открыли из поиска по библиотеке: смещение — в тексте страницы из PDFKit.
+        if let jump = IntentRouter.shared.takeTextJump(for: record.id), jump.hit.spineIndex < pageCount {
+            pageIndex = jump.hit.spineIndex
+            found = (jump.hit.spineIndex, NSRange(location: jump.hit.characterOffset, length: jump.hit.length))
+        }
     }
 
     public var pageCount: Int { document?.pageCount ?? 0 }
@@ -69,6 +76,17 @@ struct PDFKitView: PlatformViewRepresentable {
         view.displayDirection = .vertical
         view.document = model.document
         if let page = model.document?.page(at: model.pageIndex) { view.go(to: page) }
+        if let found = model.found, let page = model.document?.page(at: found.page),
+           let selection = page.selection(for: found.range) {
+            // Жёлтым, как совпадение поиска в обычной читалке.
+            #if os(iOS)
+            selection.color = UIColor.systemYellow.withAlphaComponent(0.5)
+            #else
+            selection.color = NSColor.systemYellow.withAlphaComponent(0.5)
+            #endif
+            view.highlightedSelections = [selection]
+            view.go(to: selection)
+        }
         context.coordinator.observe(view)
         return view
     }
