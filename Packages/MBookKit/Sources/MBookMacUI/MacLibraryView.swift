@@ -150,6 +150,7 @@ public struct MacLibraryView: View {
     @State private var showsCalibre = false
     @State private var showsFicbook = false
     @State private var showsComics = false
+    @State private var showsBubble = false
     @State private var showsDigest = false
     @State private var editingSmart: SmartEdit?
 
@@ -270,6 +271,10 @@ public struct MacLibraryView: View {
                     .help("Комиксы из общественного достояния: Comic Book Plus и Digital Comic Museum")
             }
             ToolbarItem {
+                Button { showsBubble = true } label: { Label("Bubble", systemImage: "bubble.left.and.bubble.right") }
+                    .help("Купленные и бесплатные комиксы Bubble")
+            }
+            ToolbarItem {
                 Button { showsCalibre = true } label: { Label("Из Calibre", systemImage: "books.vertical") }
                     .help("Добавить книги из библиотеки Calibre")
             }
@@ -335,6 +340,9 @@ public struct MacLibraryView: View {
         }
         .sheet(isPresented: $showsComics) {
             PublicDomainComicsBrowser(store: model.store) { Task { await model.refresh() } }
+        }
+        .sheet(isPresented: $showsBubble) {
+            BubbleBrowser(store: model.store) { Task { await model.refresh() } }
         }
         .sheet(isPresented: $showsCalibre) {
             CalibreImportView(store: model.store) { Task { await model.refresh() } }
@@ -500,7 +508,8 @@ struct MacCoverView: View {
         VStack(alignment: .leading, spacing: 6) {
             ZStack {
                 if let image {
-                    Image(nsImage: image).resizable().aspectRatio(contentMode: .fill)
+                    // Размер задаёт ячейка: широкая обложка (разворот комикса) не распирает её.
+                    Color.clear.overlay { Image(nsImage: image).resizable().aspectRatio(contentMode: .fill) }
                 } else {
                     LinearGradient(colors: [.indigo.opacity(0.85), .teal.opacity(0.75)], startPoint: .topLeading, endPoint: .bottomTrailing)
                         .overlay(

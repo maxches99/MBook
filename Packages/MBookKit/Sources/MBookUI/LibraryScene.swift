@@ -25,6 +25,7 @@ public struct LibraryScene: View {
     @State private var showsCalibre = false
     @State private var showsFicbook = false
     @State private var showsComics = false
+    @State private var showsBubble = false
     @State private var showsArticleDigest = false
     /// Умная коллекция в редакторе: новая (nil внутри) или существующая.
     @State private var editingSmart: SmartEdit?
@@ -168,6 +169,9 @@ public struct LibraryScene: View {
         }
         .fullScreenCover(isPresented: $showsComics) {
             PublicDomainComicsBrowser(store: model.store) { Task { await model.refresh() } }
+        }
+        .fullScreenCover(isPresented: $showsBubble) {
+            BubbleBrowser(store: model.store) { Task { await model.refresh() } }
         }
         .sheet(isPresented: $showsCalibre) {
             CalibreImportView(store: model.store) { Task { await model.refresh() } }
@@ -557,6 +561,7 @@ public struct LibraryScene: View {
             Button("Из Calibre…", systemImage: "books.vertical") { showsCalibre = true }
             Button("С Книги фанфиков…", systemImage: "globe") { showsFicbook = true }
             Button("Комиксы из общественного достояния…", systemImage: "books.vertical.circle") { showsComics = true }
+            Button("Мои комиксы Bubble…", systemImage: "bubble.left.and.bubble.right") { showsBubble = true }
             Button("Сборник статей…", systemImage: "newspaper") { showsArticleDigest = true }
         } label: {
             Image(systemName: "plus")
@@ -792,9 +797,13 @@ struct BookCoverView: View {
         var body: some View {
             ZStack {
                 if let image {
-                    Image(uiImage: image)
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
+                    // Размер задаёт ячейка, картинка её только заполняет: широкая
+                    // обложка (разворот комикса) иначе распирает ячейку вбок.
+                    Color.clear.overlay {
+                        Image(uiImage: image)
+                            .resizable()
+                            .aspectRatio(contentMode: .fill)
+                    }
                 } else {
                     LinearGradient(
                         colors: [Color(.systemIndigo).opacity(0.85), Color(.systemTeal).opacity(0.75)],

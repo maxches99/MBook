@@ -168,12 +168,15 @@ public struct EPUBWriter: Sendable {
 }
 
 /// ZIP без сжатия (метод 0): локальные заголовки, центральный каталог, конец.
-struct ZIPWriter {
+/// Годится и для CBZ: картинки уже сжаты.
+public struct ZIPWriter {
     private var output = Data()
     private var central = Data()
     private var count = 0
 
-    mutating func add(_ name: String, _ data: Data) {
+    public init() {}
+
+    public mutating func add(_ name: String, _ data: Data) {
         let nameBytes = Data(name.utf8)
         let crc = CRC32.checksum(data)
         let offset = UInt32(output.count)
@@ -216,7 +219,7 @@ struct ZIPWriter {
         count += 1
     }
 
-    mutating func finish() -> Data {
+    public mutating func finish() -> Data {
         let start = UInt32(output.count)
         output.append(central)
         output.append(le32: 0x0605_4B50)
