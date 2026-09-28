@@ -273,6 +273,7 @@ public struct ReaderScene: View {
     }
 
     private func close() {
+        model.isInking = false
         Task { await model.saveNow() }
         if let onClose { onClose() } else { dismiss() }
     }
@@ -281,10 +282,28 @@ public struct ReaderScene: View {
 
     // MARK: - Шапка
 
+    /// Рукописные заметки — на iPad, где есть Apple Pencil (ADR-054).
+    private var canDraw: Bool { UIDevice.current.userInterfaceIdiom == .pad }
+
     @ViewBuilder
     private var header: some View {
         ZStack {
-            if showsChrome {
+            if model.isInking {
+                // Пока рисуем, шапка — только «Готово»: панель могла быть скрыта,
+                // а касания пальцем, возможно, уходят в рисунок.
+                HStack {
+                    Text("Рукописные заметки")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(foreground.opacity(0.6))
+                        .padding(.leading, model.windowControlsInset)
+                    Spacer()
+                    Button("Готово") {
+                        withAnimation(.easeOut(duration: 0.18)) { model.isInking = false }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                }
+            } else if showsChrome {
                 HStack {
                     circleButton(
                         onClose == nil ? "chevron.left" : "xmark",
@@ -293,6 +312,14 @@ public struct ReaderScene: View {
                     )
                     .padding(.leading, model.windowControlsInset)
                     Spacer()
+                    if canDraw {
+                        circleButton("pencil.tip.crop.circle", label: String(localized: "Рисовать")) {
+                            withAnimation(.easeOut(duration: 0.18)) {
+                                showsChrome = false
+                                model.isInking = true
+                            }
+                        }
+                    }
                     circleButton(
                         model.isCurrentPageBookmarked ? "bookmark.fill" : "bookmark",
                         label: model.isCurrentPageBookmarked ? String(localized: "Убрать закладку") : String(localized: "Добавить закладку")
@@ -311,7 +338,7 @@ public struct ReaderScene: View {
                             .lineLimit(1)
                     }
                 }
-                .padding(.horizontal, 48 + model.windowControlsInset)
+                .padding(.horizontal, (canDraw ? 90 : 48) + model.windowControlsInset)
             } else {
                 // На первой странице главы её название и так стоит заголовком.
                 Text(model.spreadStart == 0 ? "" : model.chapterTitle)
@@ -691,6 +718,7 @@ struct PageHostView: UIViewControllerRepresentable {
         _ = model.highlight
         _ = model.speechRange.map(\.range)
         _ = model.annotations
+        _ = model.isInking
         // Пересборка может сменить главу, оставив тот же номер страницы, — перерисовка нужна и тогда.
         _ = model.chapter?.typeset
         controller.refresh()

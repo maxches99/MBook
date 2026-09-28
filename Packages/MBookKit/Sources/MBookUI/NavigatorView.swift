@@ -224,9 +224,37 @@ struct NavigatorView: View {
 
     // MARK: - Цитаты
 
+    /// Строка списка заметок: цитата или рукописная заметка — вперемешку, в порядке текста.
+    private enum NoteEntry: Identifiable {
+        case quote(Highlight)
+        case ink(InkNote)
+
+        var id: UUID {
+            switch self {
+            case .quote(let highlight): highlight.id
+            case .ink(let ink): ink.id
+            }
+        }
+
+        var spineIndex: Int {
+            switch self {
+            case .quote(let highlight): highlight.spineIndex
+            case .ink(let ink): ink.spineIndex
+            }
+        }
+
+        var offset: Int {
+            switch self {
+            case .quote(let highlight): highlight.startOffset
+            case .ink(let ink): ink.startOffset
+            }
+        }
+    }
+
     @ViewBuilder
     private var quotes: some View {
-        let items = model.annotations.sortedHighlights
+        let items = (model.annotations.highlights.map(NoteEntry.quote) + model.annotations.inks.map(NoteEntry.ink))
+            .sorted { ($0.spineIndex, $0.offset) < ($1.spineIndex, $1.offset) }
         if items.isEmpty {
             ContentUnavailableView(
                 String(localized: "Цитат нет"),
@@ -237,13 +265,47 @@ struct NavigatorView: View {
             List {
                 ForEach(groups(items), id: \.spineIndex) { group in
                     Section(model.title(forSpineIndex: group.spineIndex)) {
-                        ForEach(group.items) { highlight in
-                            quoteRow(highlight)
+                        ForEach(group.items) { entry in
+                            switch entry {
+                            case .quote(let highlight): quoteRow(highlight)
+                            case .ink(let ink): inkRow(ink)
+                            }
                         }
                     }
                 }
             }
         }
+    }
+
+    /// Рукописная заметка: миниатюра рисунка и текст, к которому она привязана.
+    private func inkRow(_ ink: InkNote) -> some View {
+        Button {
+            onClose()
+            Task { await model.go(to: ink) }
+        } label: {
+            HStack(alignment: .top, spacing: 10) {
+                InkThumbnail(note: ink)
+                VStack(alignment: .leading, spacing: 4) {
+                    Label("Рукописная заметка", systemImage: "pencil.tip")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Text("«\(ink.text)»")
+                        .font(.subheadline)
+                        .foregroundStyle(.primary)
+                        .lineLimit(3)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .swipeActions {
+            Button(role: .destructive) { model.deleteInks([ink.id]) } label: {
+                Label("Удалить", systemImage: "trash")
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("Открыть место заметки")
     }
 
     private func quoteRow(_ highlight: Highlight) -> some View {
@@ -300,8 +362,8 @@ struct NavigatorView: View {
         .accessibilityHint("Открыть место цитаты")
     }
 
-    private func groups(_ items: [Highlight]) -> [(spineIndex: Int, items: [Highlight])] {
-        var result: [(spineIndex: Int, items: [Highlight])] = []
+    private func groups(_ items: [NoteEntry]) -> [(spineIndex: Int, items: [NoteEntry])] {
+        var result: [(spineIndex: Int, items: [NoteEntry])] = []
         for item in items {
             if result.last?.spineIndex == item.spineIndex {
                 result[result.count - 1].items.append(item)
