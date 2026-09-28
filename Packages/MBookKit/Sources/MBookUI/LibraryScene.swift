@@ -48,6 +48,8 @@ public struct LibraryScene: View {
     enum SearchScope: Hashable {
         case titles, text
     }
+    /// Входящие «Поделиться» уже разбираются.
+    @State private var isTakingInbox = false
     @State private var section: Section? = .shelf
     /// Карточка книги, подтверждение удаления, имя новой коллекции.
     @State private var details: BookRef?
@@ -715,7 +717,11 @@ public struct LibraryScene: View {
     private func takeInbox() async {
         // Идёт другой импорт — входящие подождут следующего раза: иначе файл
         // удалился бы из входящих, не попав на полку.
-        guard !model.isBusy else { return }
+        guard !model.isBusy, !isTakingInbox else { return }
+        // Запуск зовёт сюда дважды — из `.task` и при переходе в `.active`; флаг
+        // ставится до первого `await`, иначе второй вызов возьмёт те же файлы.
+        isTakingInbox = true
+        defer { isTakingInbox = false }
         let items = SharedInbox.pending()
         let files = items.compactMap { item -> URL? in if case .file(let url) = item { return url } else { return nil } }
         if !files.isEmpty {
