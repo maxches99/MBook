@@ -35,21 +35,25 @@ public struct PaginationCache: Sendable {
 
     // MARK: - Формат
 
-    /// «MBPC», версия, длина строки главы, число страниц, затем страницы по 16 байт.
-    /// Высота — Float64: страница с диска должна совпадать с посчитанной бит в бит.
-    /// Длина строки — страховка: если глава собралась иначе (сменился парсер,
-    /// не загрузилась картинка), диапазоны недействительны, и запись отбрасывается.
+    /// «MBPC», версия, длина строки главы, отпечаток вставок перевода, число
+    /// страниц, затем страницы по 16 байт. Высота — Float64: страница с диска
+    /// должна совпадать с посчитанной бит в бит. Длина строки и отпечаток —
+    /// страховка: если глава собралась иначе (сменился парсер, не загрузилась
+    /// картинка, пришёл или скрыт перевод — ADR-050), диапазоны недействительны,
+    /// и запись отбрасывается.
     static let magic: UInt32 = 0x4D42_5043
-    static let formatVersion: UInt16 = 2
+    static let formatVersion: UInt16 = 3
+    static let headerSize = 18
 
-    static func encode(_ pages: [PageBox], chapterLength: Int) -> Data {
-        var data = Data(capacity: 14 + pages.count * 16)
+    static func encode(_ pages: [PageBox], chapterLength: Int, fingerprint: UInt32 = 0) -> Data {
+        var data = Data(capacity: headerSize + pages.count * 16)
         func append<T: FixedWidthInteger>(_ value: T) {
             withUnsafeBytes(of: value.littleEndian) { data.append(contentsOf: $0) }
         }
         append(magic)
         append(formatVersion)
         append(UInt32(chapterLength))
+        append(fingerprint)
         append(UInt32(pages.count))
         for page in pages {
             append(UInt32(page.range.location))
@@ -59,25 +63,26 @@ public struct PaginationCache: Sendable {
         return data
     }
 
-    static func decode(_ data: Data, spineIndex: Int, chapterLength: Int) -> [PageBox]? {
+    static func decode(_ data: Data, spineIndex: Int, chapterLength: Int, fingerprint: UInt32 = 0) -> [PageBox]? {
         let bytes = [UInt8](data)
-        guard bytes.count >= 14 else { return nil }
+        guard bytes.count >= headerSize else { return nil }
         func read32(_ offset: Int) -> UInt32 {
             UInt32(bytes[offset]) | UInt32(bytes[offset + 1]) << 8
                 | UInt32(bytes[offset + 2]) << 16 | UInt32(bytes[offset + 3]) << 24
         }
         guard read32(0) == magic,
               UInt16(bytes[4]) | UInt16(bytes[5]) << 8 == formatVersion,
-              Int(read32(6)) == chapterLength
+              Int(read32(6)) == chapterLength,
+              read32(10) == fingerprint
         else { return nil }
-        let count = Int(read32(10))
-        guard count > 0, bytes.count == 14 + count * 16 else { return nil }
+        let count = Int(read32(14))
+        guard count > 0, bytes.count == headerSize + count * 16 else { return nil }
 
         var pages: [PageBox] = []
         pages.reserveCapacity(count)
         var expected = 0
         for index in 0..<count {
-            let base = 14 + index * 16
+            let base = headerSize + index * 16
             let location = Int(read32(base))
             let length = Int(read32(base + 4))
             // Диапазоны обязаны идти встык и покрывать главу — иначе это мусор.
@@ -104,16 +109,16 @@ public struct PaginationCache: Sendable {
         directory(for: key).appendingPathComponent("\(spineIndex).pages")
     }
 
-    public func pages(for key: Key, spineIndex: Int, chapterLength: Int) -> [PageBox]? {
+    public func pages(for key: Key, spineIndex: Int, chapterLength: Int, fingerprint: UInt32 = 0) -> [PageBox]? {
         guard let data = try? Data(contentsOf: file(for: key, spineIndex: spineIndex)) else { return nil }
-        return Self.decode(data, spineIndex: spineIndex, chapterLength: chapterLength)
+        return Self.decode(data, spineIndex: spineIndex, chapterLength: chapterLength, fingerprint: fingerprint)
     }
 
-    public func store(_ pages: [PageBox], for key: Key, spineIndex: Int, chapterLength: Int) {
+    public func store(_ pages: [PageBox], for key: Key, spineIndex: Int, chapterLength: Int, fingerprint: UInt32 = 0) {
         let directory = directory(for: key)
         let fresh = !FileManager.default.fileExists(atPath: directory.path)
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        try? Self.encode(pages, chapterLength: chapterLength)
+        try? Self.encode(pages, chapterLength: chapterLength, fingerprint: fingerprint)
             .write(to: file(for: key, spineIndex: spineIndex), options: .atomic)
         if fresh { evictOldLayouts(book: key.book, keeping: directory) }
     }
@@ -122,11 +127,11 @@ public struct PaginationCache: Sendable {
     public func pageCount(for key: Key, spineIndex: Int) -> Int? {
         guard let handle = try? FileHandle(forReadingFrom: file(for: key, spineIndex: spineIndex)) else { return nil }
         defer { try? handle.close() }
-        guard let head = try? handle.read(upToCount: 14), head.count == 14 else { return nil }
+        guard let head = try? handle.read(upToCount: Self.headerSize), head.count == Self.headerSize else { return nil }
         let bytes = [UInt8](head)
         let magic = UInt32(bytes[0]) | UInt32(bytes[1]) << 8 | UInt32(bytes[2]) << 16 | UInt32(bytes[3]) << 24
-        guard magic == Self.magic else { return nil }
-        return Int(UInt32(bytes[10]) | UInt32(bytes[11]) << 8 | UInt32(bytes[12]) << 16 | UInt32(bytes[13]) << 24)
+        guard magic == Self.magic, UInt16(bytes[4]) | UInt16(bytes[5]) << 8 == Self.formatVersion else { return nil }
+        return Int(UInt32(bytes[14]) | UInt32(bytes[15]) << 8 | UInt32(bytes[16]) << 16 | UInt32(bytes[17]) << 24)
     }
 
     /// Старые макеты книги вытесняются по времени последней записи.

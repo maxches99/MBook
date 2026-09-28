@@ -34,6 +34,7 @@ public struct ReaderScene: View {
     @State private var activity = ReadingActivityController()
     @State private var showsParallel = false
     @State private var parallel: ParallelReader?
+    @State private var showsInterlinear = false
     @State private var recap: RecapController
     @State private var showsRecap = false
     @State private var recapAutoStart = false
@@ -162,6 +163,21 @@ public struct ReaderScene: View {
             .preferredColorScheme(model.settings.theme.isDarkContent ? .dark : .light)
         }
         .modifier(TranslationSheet(text: $translation))
+        .modifier(InterlinearTranslationHost(controller: model.interlinear))
+        .sheet(isPresented: $showsInterlinear) {
+            NavigationStack {
+                InterlinearSettingsView(controller: model.interlinear)
+                    .navigationTitle("Перевод под абзацами")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Готово") { showsInterlinear = false }
+                        }
+                    }
+            }
+            .presentationDetents([.medium, .large])
+            .preferredColorScheme(model.settings.theme.isDarkContent ? .dark : .light)
+        }
         .sheet(isPresented: $showsRecap) {
             RecapSheet(controller: recap, autoStart: recapAutoStart, onAsk: {
                 showsRecap = false
@@ -429,6 +445,12 @@ public struct ReaderScene: View {
                 }
                 Button { question = QuestionSeed(text: "", send: false) } label: {
                     Label("Вопрос по книге", systemImage: "questionmark.bubble")
+                }
+            }
+            // Метод Франка: перевод под каждым абзацем — там, где есть системный перевод.
+            if InterlinearController.isSupported {
+                Button { showsInterlinear = true } label: {
+                    Label("Перевод под абзацами", systemImage: "text.insert")
                 }
             }
             if model.record.pairedBookID != nil {

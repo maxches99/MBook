@@ -28,11 +28,29 @@ public final class TypesetChapter: @unchecked Sendable {
     public let breaks: [BlockBreak]
     public let anchors: [String: Int]
     public let images: [Int: ImagePlacement]
-    /// Позиции мягких переносов по возрастанию. Перевод между позицией в строке
-    /// вёрстки и смещением «как у читателя» — двоичным поиском по ним, а не
-    /// проходом по главе: эти переводы идут на главном потоке при каждом
-    /// перелистывании и каждом пересчёте подвала.
+    /// Позиции мягких переносов по возрастанию.
     let softHyphenPositions: [Int]
+    /// Вставленный перевод (ADR-050): диапазоны строки вёрстки по возрастанию.
+    /// Для читателя этого текста нет — смещения, поиск, цитаты и закладки идут
+    /// по оригиналу, как будто перевода не вставляли.
+    public let translationRanges: [NSRange]
+    /// Отпечаток вставок: у главы с переводом и без него (или со скрытым абзацем)
+    /// страницы разные, даже если длина строки случайно совпала.
+    public let interlinearFingerprint: UInt32
+
+    /// Кусок строки вёрстки, которого нет в тексте читателя: мягкий перенос (один
+    /// знак) или вставленный перевод. `before` — сколько скрытых знаков до него.
+    struct HiddenRun {
+        let location: Int
+        let length: Int
+        let before: Int
+    }
+
+    /// Перевод между позицией в строке вёрстки и смещением «как у читателя» —
+    /// двоичным поиском по скрытым кускам, а не проходом по главе: эти переводы
+    /// идут на главном потоке при каждом перелистывании и пересчёте подвала.
+    let hiddenRuns: [HiddenRun]
+    private let hiddenTotal: Int
     /// Выносить пунктуацию за край колонки при отрисовке (ReaderSettings).
     public internal(set) var hangingPunctuation = false
 
@@ -41,72 +59,183 @@ public final class TypesetChapter: @unchecked Sendable {
         attributed: NSAttributedString,
         breaks: [BlockBreak],
         anchors: [String: Int],
-        images: [Int: ImagePlacement]
+        images: [Int: ImagePlacement],
+        translationRanges: [NSRange] = []
     ) {
         self.spineIndex = spineIndex
         self.attributed = attributed
         self.breaks = breaks
         self.anchors = anchors
         self.images = images
+        self.translationRanges = translationRanges
         let string = attributed.string as NSString
         var positions: [Int] = []
-        for index in 0..<string.length where string.character(at: index) == 0x00AD {
-            positions.append(index)
+        var runs: [HiddenRun] = []
+        var hidden = 0
+        var next = 0
+        var index = 0
+        while index < string.length {
+            // Перевод скрыт целиком, вместе с переносами внутри него.
+            if next < translationRanges.count, translationRanges[next].location == index {
+                let range = translationRanges[next]
+                runs.append(HiddenRun(location: index, length: range.length, before: hidden))
+                for inner in index..<(index + range.length) where string.character(at: inner) == 0x00AD {
+                    positions.append(inner)
+                }
+                hidden += range.length
+                index += max(range.length, 1)
+                next += 1
+                continue
+            }
+            if string.character(at: index) == 0x00AD {
+                positions.append(index)
+                runs.append(HiddenRun(location: index, length: 1, before: hidden))
+                hidden += 1
+            }
+            index += 1
         }
         softHyphenPositions = positions
+        hiddenRuns = runs
+        hiddenTotal = hidden
+        var fingerprint = FNV1a()
+        for range in translationRanges {
+            fingerprint.combine(range.location)
+            fingerprint.combine(range.length)
+        }
+        interlinearFingerprint = translationRanges.isEmpty ? 0 : fingerprint.value
     }
 
     public var length: Int { attributed.length }
 
-    /// Смещение без мягких переносов: они вставлены движком и в контракт позиции
-    /// чтения не входят (ARCHITECTURE §5).
+    /// Смещение без мягких переносов и вставленного перевода: их вставил движок,
+    /// в контракт позиции чтения они не входят (ARCHITECTURE §5, ADR-050).
     public func plainOffset(for index: Int) -> Int {
-        index - softHyphens(before: min(index, length))
+        index - hidden(before: min(max(index, 0), length))
     }
 
-    /// Позиция символа читателя с номером `offset` — перед ним, но после мягких
-    /// переносов, которые стоят перед ним вплотную. Смещение «сразу за переносом»
+    /// Позиция символа читателя с номером `offset` — перед ним, но после скрытых
+    /// кусков, которые стоят перед ним вплотную. Смещение «сразу за переносом»
     /// и «перед переносом» для читателя одно и то же, а страница, разорванная на
     /// переносе, начинается после него: без этого место чтения, сохранённое на
-    /// такой странице, открывалось страницей раньше.
+    /// такой странице, открывалось страницей раньше. С переводом так же: начало
+    /// абзаца — после перевода предыдущего.
     ///
-    /// Перенос с номером `j` стоит перед символом читателя `position − j`; до цели
-    /// лежат те, у которых `position − j ≤ offset`. Эта величина не убывает —
-    /// границу ищем двоичным поиском.
+    /// Кусок `j` стоит перед символом читателя `location − before`; до цели
+    /// лежат те, у которых эта величина ≤ offset. Она не убывает — границу ищем
+    /// двоичным поиском.
     public func index(forPlainOffset offset: Int) -> Int {
         guard offset >= 0 else { return 0 }
         var low = 0
-        var high = softHyphenPositions.count
+        var high = hiddenRuns.count
         while low < high {
             let middle = (low + high) / 2
-            if softHyphenPositions[middle] - middle <= offset { low = middle + 1 } else { high = middle }
+            if hiddenRuns[middle].location - hiddenRuns[middle].before <= offset { low = middle + 1 } else { high = middle }
         }
-        return min(offset + low, length)
+        let skipped = low > 0 ? hiddenRuns[low - 1].before + hiddenRuns[low - 1].length : 0
+        return min(offset + skipped, length)
     }
 
-    public var plainLength: Int { length - softHyphenPositions.count }
+    public var plainLength: Int { length - hiddenTotal }
+
+    /// Текст главы в единицах читателя: без мягких переносов и вставок перевода.
+    public var plainString: String { plainText(in: NSRange(location: 0, length: length)) }
 
     /// Много смещений сразу — для цитат главы.
     public func indices(forPlainOffsets offsets: [Int]) -> [Int] {
         offsets.map(index(forPlainOffset:))
     }
 
-    /// Текст диапазона так, как его видит читатель: без мягких переносов.
+    /// Текст диапазона так, как его видит читатель: без мягких переносов и без
+    /// вставленного перевода.
     public func plainText(in range: NSRange) -> String {
+        let safe = NSIntersectionRange(range, NSRange(location: 0, length: length))
+        let string = attributed.string as NSString
+        var pieces: [NSRange] = []
+        var cursor = safe.location
+        let end = safe.location + safe.length
+        for translation in translationRanges(intersecting: safe) {
+            if translation.location > cursor { pieces.append(NSRange(location: cursor, length: translation.location - cursor)) }
+            cursor = max(cursor, translation.location + translation.length)
+        }
+        if cursor < end { pieces.append(NSRange(location: cursor, length: end - cursor)) }
+        return pieces.map { string.substring(with: $0) }.joined()
+            .replacingOccurrences(of: "\u{00AD}", with: "")
+    }
+
+    /// Текст диапазона как он нарисован — с переводом, без мягких переносов:
+    /// для копирования выделенного перевода.
+    public func displayText(in range: NSRange) -> String {
         let safe = NSIntersectionRange(range, NSRange(location: 0, length: length))
         return (attributed.string as NSString).substring(with: safe)
             .replacingOccurrences(of: "\u{00AD}", with: "")
     }
 
-    /// Сколько мягких переносов стоит строго до позиции.
-    func softHyphens(before index: Int) -> Int {
+    /// Вставки перевода, задевающие диапазон.
+    public func translationRanges(intersecting range: NSRange) -> [NSRange] {
+        guard !translationRanges.isEmpty else { return [] }
+        // Первая вставка, которая кончается после начала диапазона.
         var low = 0
-        var high = softHyphenPositions.count
+        var high = translationRanges.count
         while low < high {
             let middle = (low + high) / 2
-            if softHyphenPositions[middle] < index { low = middle + 1 } else { high = middle }
+            if translationRanges[middle].location + translationRanges[middle].length <= range.location { low = middle + 1 } else { high = middle }
         }
-        return low
+        var result: [NSRange] = []
+        let end = range.location + range.length
+        var index = low
+        while index < translationRanges.count, translationRanges[index].location < end {
+            result.append(translationRanges[index])
+            index += 1
+        }
+        return result
+    }
+
+    /// Вставка перевода, в которой лежит позиция.
+    public func translationRange(containing index: Int) -> NSRange? {
+        translationRanges(intersecting: NSRange(location: index, length: 1))
+            .first { NSLocationInRange(index, $0) }
+    }
+
+    /// Выделение целиком внутри перевода: с ним можно только копировать —
+    /// цитата, словарик и поиск работают по оригиналу.
+    public func isTranslation(_ range: NSRange) -> Bool {
+        guard range.length > 0, let first = translationRange(containing: range.location) else { return false }
+        return range.location + range.length <= first.location + first.length
+    }
+
+    /// Исходный кусок, к которому относится перевод под позицией.
+    public func translationSource(at index: Int) -> String? {
+        guard index >= 0, index < length else { return nil }
+        return attributed.attribute(translationAttributeName, at: index, effectiveRange: nil) as? String
+    }
+
+    /// Диапазон без вставок перевода — куски оригинала. Если диапазон целиком в
+    /// переводе (выделение в нём), он возвращается как есть.
+    public func originalPieces(of range: NSRange) -> [NSRange] {
+        let translations = translationRanges(intersecting: range)
+        guard !translations.isEmpty else { return [range] }
+        var pieces: [NSRange] = []
+        var cursor = range.location
+        let end = range.location + range.length
+        for translation in translations {
+            if translation.location > cursor { pieces.append(NSRange(location: cursor, length: translation.location - cursor)) }
+            cursor = max(cursor, translation.location + translation.length)
+        }
+        if cursor < end { pieces.append(NSRange(location: cursor, length: end - cursor)) }
+        return pieces.isEmpty ? [range] : pieces
+    }
+
+    /// Сколько скрытых знаков стоит строго до позиции.
+    func hidden(before index: Int) -> Int {
+        var low = 0
+        var high = hiddenRuns.count
+        while low < high {
+            let middle = (low + high) / 2
+            if hiddenRuns[middle].location < index { low = middle + 1 } else { high = middle }
+        }
+        guard low > 0 else { return 0 }
+        let run = hiddenRuns[low - 1]
+        return run.before + min(run.length, index - run.location)
     }
 
     /// Ближайший якорь, начинающийся не позже позиции, — для восстановления места.
@@ -137,6 +266,8 @@ public struct AttributedBuilder {
         /// Только текст, без шрифтов и стилей абзацев: для поиска. Строка получается
         /// та же самая символ в символ — меняются лишь атрибуты.
         public var textOnly: Bool
+        /// Перевод под абзацем или предложением (ADR-050); nil — только оригинал.
+        public var interlinear: InterlinearInsert?
 
         public init(
             node: DocumentNode,
@@ -145,7 +276,8 @@ public struct AttributedBuilder {
             columnHeight: Double,
             imageSizes: [String: CGSize] = [:],
             bookLanguage: String? = nil,
-            textOnly: Bool = false
+            textOnly: Bool = false,
+            interlinear: InterlinearInsert? = nil
         ) {
             self.node = node
             self.spineIndex = spineIndex
@@ -154,6 +286,7 @@ public struct AttributedBuilder {
             self.imageSizes = imageSizes
             self.bookLanguage = bookLanguage
             self.textOnly = textOnly
+            self.interlinear = interlinear
         }
     }
 
@@ -196,6 +329,7 @@ public struct AttributedBuilder {
 
     public func build(_ input: Input) -> TypesetChapter {
         var state = State(input: input, settings: settings)
+        state.unitGranularity = input.interlinear?.layout.granularity
         var context = Context()
         context.lang = input.bookLanguage
         emitBlocks([input.node], context: context, state: &state)
@@ -205,10 +339,27 @@ public struct AttributedBuilder {
             attributed: state.string,
             breaks: state.breaks,
             anchors: state.anchors,
-            images: state.images
+            images: state.images,
+            translationRanges: state.translationRanges
         )
         chapter.hangingPunctuation = settings.hangingPunctuation && !input.textOnly
         return chapter
+    }
+
+    /// Куски главы для перевода (ADR-050) — ровно те, по которым вёрстка потом
+    /// ищет перевод: абзацы или предложения без мягких переносов, по порядку,
+    /// без повторов. Картинки, код и строки таблиц не переводятся.
+    public func translationUnits(_ input: Input, granularity: TranslationGranularity) -> [String] {
+        var input = input
+        input.textOnly = true
+        input.interlinear = nil
+        var state = State(input: input, settings: settings)
+        state.unitGranularity = granularity
+        var context = Context()
+        context.lang = input.bookLanguage
+        emitBlocks([input.node], context: context, state: &state)
+        state.flushParagraph(context: Context(), builder: self)
+        return state.units
     }
 
     // MARK: - Обход дерева
@@ -734,6 +885,11 @@ public struct AttributedBuilder {
         var paragraphStart: Int = 0
         var markerPending: String?
         var paragraphImage: ImagePlacement?
+        /// Режим перевода: по каким кускам искать перевод (и собирать ключи).
+        var unitGranularity: TranslationGranularity?
+        var units: [String] = []
+        private var seenUnits: Set<String> = []
+        var translationRanges: [NSRange] = []
 
         init(input: Input, settings: ReaderSettings) {
             self.input = input
@@ -813,19 +969,23 @@ public struct AttributedBuilder {
                context.alignment == .justified || (context.alignment == .inherited && settings.justified) {
                 context.alignment = .leading
             }
-            if !input.textOnly {
-                paragraph.addAttribute(
-                    NSAttributedString.Key(kCTParagraphStyleAttributeName as String),
-                    value: builder.paragraphStyle(for: context, columnWidth: input.columnWidth),
-                    range: NSRange(location: 0, length: paragraph.length)
-                )
-            }
+            let hasImage = paragraphImage != nil
             if let placement = paragraphImage {
                 images[location] = placement
                 paragraphImage = nil
             }
             if settings.bionic, !input.textOnly, !context.monospaced {
                 builder.emboldenWordStarts(paragraph)
+            }
+            // Перевод после предложений и значки скрытых переводов встают внутрь
+            // абзаца — до стиля абзаца, чтобы стиль лёг и на них (ADR-050).
+            let below = hasImage ? nil : interleave(context: context, location: location, builder: builder)
+            if !input.textOnly {
+                paragraph.addAttribute(
+                    NSAttributedString.Key(kCTParagraphStyleAttributeName as String),
+                    value: builder.paragraphStyle(for: context, columnWidth: input.columnWidth),
+                    range: NSRange(location: 0, length: paragraph.length)
+                )
             }
             string.append(paragraph)
             string.append(NSAttributedString(
@@ -839,9 +999,178 @@ public struct AttributedBuilder {
                 keepWithNext: context.keepWithNext,
                 atomic: context.atomic || images[location] != nil
             ))
+            if let below { appendTranslationParagraph(below, context: context, builder: builder) }
             paragraph = NSMutableAttributedString()
             paragraphStart = string.length
         }
+
+        // MARK: Перевод (ADR-050)
+
+        /// Ключи кусков абзаца и вставки перевода внутрь него. Возвращает перевод,
+        /// который надо поставить отдельным абзацем под этим (режим «после абзаца»).
+        private mutating func interleave(
+            context: Context, location: Int, builder: AttributedBuilder
+        ) -> (key: String, text: String)? {
+            guard let granularity = unitGranularity, !context.monospaced, context.tabStops.isEmpty else { return nil }
+            // Текст абзаца без мягких переносов и карта «знак читателя → позиция в абзаце».
+            let raw = paragraph.string as NSString
+            var units: [unichar] = []
+            var map: [Int] = []
+            units.reserveCapacity(raw.length)
+            map.reserveCapacity(raw.length + 1)
+            for index in 0..<raw.length where raw.character(at: index) != 0x00AD {
+                units.append(raw.character(at: index))
+                map.append(index)
+            }
+            map.append(raw.length)
+            let plain = String(utf16CodeUnits: units, count: units.count)
+            let insert = input.textOnly ? nil : input.interlinear
+
+            switch granularity {
+            case .paragraph:
+                let key = InterlinearUnits.key(plain)
+                guard InterlinearUnits.isTranslatable(key) else { return nil }
+                collect(key)
+                guard let insert, let text = insert.translations[key], !text.isEmpty else { return nil }
+                if insert.hidden.contains(key) {
+                    insertPieces([(raw.length, builder.collapsedMarker(
+                        key: key, context: context, layout: insert.layout, leadingSpace: true, trailingSpace: false
+                    ))], location: location)
+                    return nil
+                }
+                return (key, text)
+
+            case .sentence:
+                var pieces: [(at: Int, text: NSAttributedString)] = []
+                let plainString = plain as NSString
+                for range in InterlinearUnits.sentences(in: plain) {
+                    let key = InterlinearUnits.key(plainString.substring(with: range))
+                    guard InterlinearUnits.isTranslatable(key) else { continue }
+                    collect(key)
+                    guard let insert, let text = insert.translations[key], !text.isEmpty else { continue }
+                    let at = map[range.location + range.length]
+                    let leading = at > 0 && !Self.isSpace(raw.character(at: at - 1))
+                    let trailing = at < raw.length
+                    if insert.hidden.contains(key) {
+                        pieces.append((at, builder.collapsedMarker(
+                            key: key, context: context, layout: insert.layout, leadingSpace: leading, trailingSpace: trailing
+                        )))
+                    } else {
+                        let body = (leading ? " " : "") + builder.translationText(text, layout: insert.layout, context: context)
+                            + (trailing ? " " : "")
+                        pieces.append((at, NSAttributedString(
+                            string: body,
+                            attributes: builder.translationAttributes(for: context, layout: insert.layout, key: key)
+                        )))
+                    }
+                }
+                insertPieces(pieces, location: location)
+                return nil
+            }
+        }
+
+        private mutating func collect(_ key: String) {
+            guard seenUnits.insert(key).inserted else { return }
+            units.append(key)
+        }
+
+        /// Вставить куски перевода в абзац (позиции — в абзаце до вставки, по
+        /// возрастанию). Якоря внутри абзаца сдвигаются вслед за текстом.
+        private mutating func insertPieces(_ pieces: [(at: Int, text: NSAttributedString)], location: Int) {
+            guard !pieces.isEmpty else { return }
+            let originalLength = paragraph.length
+            let rebuilt = NSMutableAttributedString()
+            var cursor = 0
+            for piece in pieces {
+                if piece.at > cursor {
+                    rebuilt.append(paragraph.attributedSubstring(from: NSRange(location: cursor, length: piece.at - cursor)))
+                }
+                translationRanges.append(NSRange(location: location + rebuilt.length, length: piece.text.length))
+                rebuilt.append(piece.text)
+                cursor = max(cursor, piece.at)
+            }
+            if cursor < originalLength {
+                rebuilt.append(paragraph.attributedSubstring(from: NSRange(location: cursor, length: originalLength - cursor)))
+            }
+            for (id, value) in anchors where value > location && value <= location + originalLength {
+                let inParagraph = value - location
+                let shift = pieces.filter { $0.at <= inParagraph }.reduce(0) { $0 + $1.text.length }
+                anchors[id] = value + shift
+            }
+            paragraph = rebuilt
+        }
+
+        /// Перевод абзаца — своим абзацем под оригиналом: мельче, с отступом слева.
+        private mutating func appendTranslationParagraph(
+            _ translation: (key: String, text: String), context: Context, builder: AttributedBuilder
+        ) {
+            guard let layout = input.interlinear?.layout else { return }
+            let location = string.length
+            var style = context
+            style.fontScale = context.fontScale * InterlinearLayout.fontScale
+            style.firstLineIndent = 0
+            style.marginLeading = context.marginLeading / InterlinearLayout.fontScale + 1
+            style.marginTrailing = context.marginTrailing / InterlinearLayout.fontScale
+            style.spaceBefore = 0.15
+            style.spaceAfter = max(context.spaceAfter / InterlinearLayout.fontScale, 0.8)
+            style.keepWithNext = false
+            style.atomic = false
+            style.tightLines = false
+            let body = NSMutableAttributedString(
+                string: builder.translationText(translation.text, layout: layout, context: context) + "\n",
+                attributes: builder.translationAttributes(for: context, layout: layout, key: translation.key)
+            )
+            body.addAttribute(
+                NSAttributedString.Key(kCTParagraphStyleAttributeName as String),
+                value: builder.paragraphStyle(for: style, columnWidth: input.columnWidth),
+                range: NSRange(location: 0, length: body.length)
+            )
+            string.append(body)
+            translationRanges.append(NSRange(location: location, length: body.length))
+            breaks.append(BlockBreak(location: location, length: body.length))
+        }
+
+        private static func isSpace(_ unit: unichar) -> Bool {
+            unit == 0x20 || unit == 0x00A0 || unit == 0x0A || unit == 0x2028 || unit == 0x09
+        }
+    }
+
+    // MARK: - Оформление перевода
+
+    /// Атрибуты вставленного перевода: мельче оригинала, курсив по выбору, без
+    /// ссылок и сносок; значение атрибута перевода — исходный кусок.
+    fileprivate func translationAttributes(
+        for context: Context, layout: InterlinearLayout, key: String
+    ) -> [NSAttributedString.Key: Any] {
+        var inner = context
+        inner.fontScale = context.fontScale * InterlinearLayout.fontScale
+        inner.bold = false
+        if layout.appearance == .italic { inner.italic = true }
+        inner.baseline = 0
+        inner.footnoteID = nil
+        inner.link = nil
+        var result = attributes(for: inner)
+        result[translationAttributeName] = key
+        if layout.appearance == .accent { result[translationAccentAttributeName] = true }
+        return result
+    }
+
+    /// Значок скрытого перевода: тап по нему показывает перевод снова.
+    fileprivate func collapsedMarker(
+        key: String, context: Context, layout: InterlinearLayout, leadingSpace: Bool, trailingSpace: Bool
+    ) -> NSAttributedString {
+        var attributes = translationAttributes(for: context, layout: layout, key: key)
+        attributes[translationCollapsedAttributeName] = true
+        // Неразрывный пробел: значок не уезжает на строку один.
+        let text = (leadingSpace ? "\u{00A0}" : "") + "⋯" + (trailingSpace ? " " : "")
+        return NSAttributedString(string: text, attributes: attributes)
+    }
+
+    /// Текст перевода: пробелы и переводы строк нормализованы, переносы — по языку перевода.
+    fileprivate func translationText(_ raw: String, layout: InterlinearLayout, context: Context) -> String {
+        let text = TextNormalizer.normalize(raw.replacingOccurrences(of: "\n", with: " "))
+            .trimmingCharacters(in: .whitespaces)
+        return allowsHyphenation(context) ? hyphenate(text, language: layout.targetLanguage) : text
     }
 }
 

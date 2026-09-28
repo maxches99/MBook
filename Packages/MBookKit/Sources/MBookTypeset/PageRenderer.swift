@@ -289,6 +289,23 @@ public final class PageLayout: @unchecked Sendable {
         }
     }
 
+    /// Значок скрытого перевода под пальцем (ADR-050) — исходный кусок, перевод
+    /// которого показать снова. Значок мелкий, зона попадания — как у сноски.
+    public func collapsedTranslation(at point: CGPoint, in chapter: TypesetChapter, tolerance: CGFloat = 14) -> String? {
+        let visible = CTFrameGetVisibleStringRange(frame)
+        let range = NSRange(location: visible.location, length: visible.length)
+        guard range.length > 0, !chapter.translationRanges(intersecting: range).isEmpty else { return nil }
+        var found: (key: String, distance: CGFloat)?
+        chapter.attributed.enumerateAttribute(translationCollapsedAttributeName, in: range) { value, subrange, _ in
+            guard value != nil, let key = chapter.translationSource(at: subrange.location) else { return }
+            for rect in rects(for: subrange) where rect.insetBy(dx: -tolerance, dy: -tolerance).contains(point) {
+                let gap = distance(rect, point)
+                if found == nil || gap < found!.distance { found = (key, gap) }
+            }
+        }
+        return found?.key
+    }
+
     private func distance(_ rect: CGRect, _ point: CGPoint) -> CGFloat {
         hypot(rect.midX - point.x, rect.midY - point.y)
     }
@@ -312,7 +329,9 @@ public struct PageRenderer: Sendable {
         if !highlights.isEmpty {
             context.saveGState()
             for highlight in highlights {
-                for rect in layout.rects(for: highlight.range) {
+                // Цитата через абзацы не закрашивает вставленный перевод между ними.
+                let pieces = chapter.originalPieces(of: highlight.range)
+                for rect in pieces.flatMap(layout.rects(for:)) {
                     context.setFillColor(highlight.color)
                     switch highlight.style {
                     case .fill:
@@ -365,7 +384,11 @@ public struct PageRenderer: Sendable {
                 let isLink = attributes[footnoteAttributeName] != nil
                     || attributes[linkAttributeName] != nil
                     || attributes[externalLinkAttributeName] != nil
-                context.setFillColor(isLink ? theme.link : theme.foreground)
+                if attributes[translationAttributeName] != nil {
+                    context.setFillColor(attributes[translationAccentAttributeName] != nil ? theme.link : theme.translation)
+                } else {
+                    context.setFillColor(isLink ? theme.link : theme.foreground)
+                }
                 context.textPosition = layout.origins[index]
                 CTRunDraw(run, context, CFRange(location: 0, length: 0))
             }
@@ -386,11 +409,16 @@ public struct PageRenderer: Sendable {
             ) else { continue }
 
             let width = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
+            var color = theme.foreground
+            if chapter.attributed.attribute(translationAttributeName, at: last, effectiveRange: nil) != nil {
+                color = chapter.attributed.attribute(translationAccentAttributeName, at: last, effectiveRange: nil) != nil
+                    ? theme.link : theme.translation
+            }
             let hyphen = CTLineCreateWithAttributedString(NSAttributedString(
                 string: "-",
                 attributes: [
                     NSAttributedString.Key(kCTFontAttributeName as String): font,
-                    NSAttributedString.Key(kCTForegroundColorAttributeName as String): theme.foreground,
+                    NSAttributedString.Key(kCTForegroundColorAttributeName as String): color,
                 ]
             ))
             context.textPosition = CGPoint(x: layout.origins[index].x + width, y: layout.origins[index].y)

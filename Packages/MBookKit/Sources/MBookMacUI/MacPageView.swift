@@ -29,6 +29,8 @@ final class MacPageView: NSView {
         case link(LinkMark)
         /// Клик по цитате: её диапазон и где она нарисована.
         case quote(NSRange, rect: CGRect)
+        /// Клик по вставленному переводу или значку «⋯» скрытого (ADR-050): исходный кусок.
+        case translation(String)
         case turn(forward: Bool)
         /// Клик по тексту в середине страницы — позиция в строке главы
         /// («читать и слушать» перематывает звук к этому предложению).
@@ -254,6 +256,15 @@ final class MacPageView: NSView {
                let quote = content.quotes.first(where: { NSLocationInRange(index, $0) }),
                layouts[column].rects(for: quote).contains(where: { $0.insetBy(dx: -2, dy: -2).contains(local) }) {
                 return .quote(quote, rect: selectionRect(quote))
+            }
+            if let source = layouts[column].collapsedTranslation(at: local, in: content.chapter) { return .translation(source) }
+            // Клик по самому переводу — скрыть его; у краёв страницы клик листает.
+            if point.x >= bounds.width * 0.2, point.x <= bounds.width * 0.8,
+               let index = layouts[column].stringIndex(at: local),
+               let range = content.chapter.translationRange(containing: index),
+               let source = content.chapter.translationSource(at: index),
+               layouts[column].rects(for: range).contains(where: { $0.insetBy(dx: -2, dy: -2).contains(local) }) {
+                return .translation(source)
             }
         }
         if point.x < bounds.width * 0.2 { return .turn(forward: false) }
