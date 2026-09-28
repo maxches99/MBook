@@ -134,6 +134,8 @@ public struct MacLibraryView: View {
 
     enum Pane: Hashable {
         case shelf(Shelf.Filter)
+        /// Поиск по тексту всех книг, цитатам и заметкам (ADR-051).
+        case textSearch
         case catalogs
         case stats
         case digest, vocabulary
@@ -160,6 +162,7 @@ public struct MacLibraryView: View {
     }
     @Environment(\.openWindow) private var openWindow
     @Environment(BookVersionCenter.self) private var versions: BookVersionCenter?
+    @Environment(LibrarySearchCenter.self) private var librarySearch: LibrarySearchCenter?
     private let sampleBookURL: URL?
     private let downloads: DownloadCenter?
 
@@ -182,6 +185,10 @@ public struct MacLibraryView: View {
         NavigationSplitView {
             List(selection: Binding(get: { pane }, set: { pane = $0 ?? .shelf(.all) })) {
                 Section("Полка") {
+                    if librarySearch != nil {
+                        Label("Поиск по книгам", systemImage: "text.magnifyingglass").tag(Pane.textSearch)
+                            .help("Текст всех книг, цитаты и заметки (⌘⇧F)")
+                    }
                     Label("Все книги", systemImage: "books.vertical").tag(Pane.shelf(.all))
                     Label("Читаю", systemImage: "book").tag(Pane.shelf(.reading))
                     Label("Не начатые", systemImage: "book.closed").tag(Pane.shelf(.unread))
@@ -235,6 +242,12 @@ public struct MacLibraryView: View {
             Group {
             switch pane {
             case .shelf: shelf
+            case .textSearch:
+                if let librarySearch {
+                    LibraryTextSearchView(center: librarySearch, query: model.query, books: model.books) { record in
+                        openWindow(value: record.id)
+                    }
+                }
             case .catalogs:
                 if let downloads {
                     CatalogsView(
@@ -262,7 +275,14 @@ public struct MacLibraryView: View {
         }
         // Книга из каталога легла на полку — показать её.
         .onChange(of: downloads?.importedCount) { _, _ in Task { await model.refresh() } }
-        .searchable(text: $model.query, placement: .toolbar, prompt: "Название, автор, серия")
+        .searchable(text: $model.query, placement: .toolbar,
+                    prompt: pane == .textSearch ? Text("Слова или «фраза» в тексте книг") : Text("Название, автор, серия"))
+        // ⌘⇧F из меню «Правка» — сюда, к поиску по тексту книг.
+        .onChange(of: IntentRouter.shared.showTextSearch) { _, show in
+            if show, IntentRouter.shared.takeShowTextSearch() { pane = .textSearch }
+        }
+        // Книги добавили, удалили или заменили файл — индекс поиска по тексту догоняет.
+        .onChange(of: model.books.map { "\($0.id)\($0.contentHash)" }) { librarySearch?.libraryChanged() }
         .toolbar {
             ToolbarItem {
                 Picker("Порядок", selection: $model.sort) {
@@ -371,6 +391,7 @@ public struct MacLibraryView: View {
             await model.refresh()
             await SpotlightIndexer.reindex(model.store)
             if IntentRouter.shared.takeShowDigest() { pane = .digest }
+            if IntentRouter.shared.takeShowTextSearch() { pane = .textSearch }
             // Подборка дня на неделю вперёд и уведомления о ней.
             await WidgetPublisher.publish(model.store)
         }
@@ -611,6 +632,23 @@ public struct MacBookWindow: View {
                 return
             }
             do { opened = (record, try await store.open(record)) } catch { failure = error.localizedDescription }
+        }
+    }
+}
+
+/// «Правка → Найти в книгах…» (⌘⇧F): окно библиотеки, раздел поиска по тексту.
+public struct LibrarySearchCommands: Commands {
+    @Environment(\.openWindow) private var openWindow
+
+    public init() {}
+
+    public var body: some Commands {
+        CommandGroup(after: .textEditing) {
+            Button("Найти в книгах…") {
+                IntentRouter.shared.showTextSearch = true
+                openWindow(id: "library")
+            }
+            .keyboardShortcut("f", modifiers: [.command, .shift])
         }
     }
 }

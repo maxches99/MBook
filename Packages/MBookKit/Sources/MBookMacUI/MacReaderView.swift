@@ -103,9 +103,9 @@ public struct MacReaderView: View {
             @unknown default: break
             }
         }
-        // Цитата из подборки или слово из словарика, а окно книги уже открыто.
-        .onChange(of: IntentRouter.shared.highlight) { if model.chapter != nil { takeRouterTarget() } }
-        .onChange(of: IntentRouter.shared.word) { if model.chapter != nil { takeRouterTarget() } }
+        // Цитата из подборки, слово из словарика или место из поиска по книгам,
+        // а окно книги уже открыто.
+        .onChange(of: routerTargets) { if model.chapter != nil { takeRouterTarget() } }
         .modifier(SystemTranslation(text: $translating))
         .modifier(InterlinearTranslationHost(controller: model.interlinear))
         .onChange(of: model.position) { _, position in
@@ -190,8 +190,14 @@ public struct MacReaderView: View {
         return ReadingHandoff.Payload(bookID: model.record.id, bookHash: model.record.contentHash, title: model.title, locator: locator)
     }
 
-    /// Цитата (Spotlight, подборка дня) или слово (словарик), к которым просили
-    /// перейти, — если они из этой книги: окон книг может быть несколько.
+    private var routerTargets: [UUID?] {
+        let router = IntentRouter.shared
+        return [router.highlight, router.word, router.textJump?.id]
+    }
+
+    /// Цитата (Spotlight, подборка дня), слово (словарик) или место из поиска по
+    /// книгам, к которым просили перейти, — если они из этой книги: окон книг
+    /// может быть несколько.
     private func takeRouterTarget() {
         let router = IntentRouter.shared
         if let id = router.highlight, let highlight = model.annotations.highlights.first(where: { $0.id == id }) {
@@ -201,6 +207,10 @@ public struct MacReaderView: View {
         if let id = router.word, let word = model.annotations.words.first(where: { $0.id == id }) {
             _ = router.takeWord()
             Task { await model.go(to: word) }
+        }
+        // Место из поиска по библиотеке — с подсветкой, как у поиска в книге.
+        if let jump = router.takeTextJump(for: model.record.id) {
+            Task { await model.go(to: jump.hit) }
         }
     }
 

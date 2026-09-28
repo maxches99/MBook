@@ -238,6 +238,10 @@ public struct ReaderScene: View {
                let word = model.annotations.words.first(where: { $0.id == id }) {
                 Task { await model.go(to: word) }
             }
+            // Место из поиска по библиотеке — с подсветкой, как у поиска в книге.
+            if let jump = IntentRouter.shared.takeTextJump(for: model.record.id) {
+                Task { await model.go(to: jump.hit) }
+            }
             // «Читай вслух» из Команд — начать сразу, с таймером сна, если просили.
             if let minutes = IntentRouter.shared.takeReadAloud() {
                 listen.stop()
@@ -259,6 +263,12 @@ public struct ReaderScene: View {
             guard jump != nil, model.chapter != nil,
                   let jump = IntentRouter.shared.takeHandoff(for: model.record.id) else { return }
             Task { await model.go(to: jump.locator) }
+        }
+        // Поиск по библиотеке в другом окне iPad, а книга уже открыта здесь.
+        .onChange(of: IntentRouter.shared.textJump) { _, jump in
+            guard jump != nil, model.chapter != nil,
+                  let jump = IntentRouter.shared.takeTextJump(for: model.record.id) else { return }
+            Task { await model.go(to: jump.hit) }
         }
         .userActivity(ReadingHandoff.activityType, element: handoffPayload) { payload, activity in
             ReadingHandoff.update(activity, with: payload)

@@ -67,12 +67,13 @@ public enum BookSearch {
     /// «Магнус», «Болконский» → «Болконск». Русские имена склоняются, а поиск —
     /// по подстроке: отрезаем одно падежное окончание (самое длинное из
     /// подходящих), если основа остаётся не короче четырёх букв. Несколько слов
-    /// («Андрей Болконский») ищем как есть.
-    public static func stem(_ name: String) -> String {
+    /// («Андрей Болконский») ищем как есть. `minimumStem` — сколько букв должно
+    /// остаться: для имён 4, поиск по библиотеке берёт 3 («окна» → «окн»).
+    public static func stem(_ name: String, minimumStem: Int = 4) -> String {
         let trimmed = name.trimmed.trimmingCharacters(in: .punctuationCharacters)
         guard !trimmed.contains(" ") else { return trimmed }
         let lower = trimmed.lowercased()
-        for ending in caseEndings where lower.hasSuffix(ending) && trimmed.count - ending.count >= 4 {
+        for ending in caseEndings where lower.hasSuffix(ending) && trimmed.count - ending.count >= minimumStem {
             return String(trimmed.dropLast(ending.count))
         }
         return trimmed
