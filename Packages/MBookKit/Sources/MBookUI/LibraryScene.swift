@@ -320,7 +320,7 @@ public struct LibraryScene: View {
         view
         .sheet(isPresented: $showsCatalogs) { catalogsView(embedded: false) }
         .sheet(isPresented: $showsStats) {
-            StatsView(store: model.store, books: model.books)
+            StatsView(store: model.store, books: model.books) { id, locator in openInBook(id, at: locator) }
         }
         .sheet(isPresented: $showsDigest) {
             QuoteDigestView(store: model.store) { item in openInBook(item.book.id, highlight: item.id) }
@@ -482,7 +482,9 @@ public struct LibraryScene: View {
             case .catalogs:
                 catalogsView(embedded: true)
             case .stats:
-                StatsView(store: model.store, books: model.books, isEmbedded: true)
+                StatsView(store: model.store, books: model.books, isEmbedded: true) { id, locator in
+                    openInBook(id, at: locator)
+                }
             case .digest:
                 QuoteDigestView(store: model.store, isEmbedded: true) { item in openInBook(item.book.id, highlight: item.id) }
             case .vocabulary:
@@ -721,6 +723,17 @@ public struct LibraryScene: View {
             try? await Task.sleep(for: .milliseconds(450))
             IntentRouter.shared.highlight = highlight
             IntentRouter.shared.word = word
+            IntentRouter.shared.openBook = bookID
+        }
+    }
+
+    /// Место из тепловой карты книги в статистике (ADR-060): лист уезжает, книга
+    /// открывается и переходит туда, как по Handoff.
+    private func openInBook(_ bookID: UUID, at locator: ReadingLocator) {
+        showsStats = false
+        Task {
+            try? await Task.sleep(for: .milliseconds(450))
+            IntentRouter.shared.handoff = HandoffJump(bookID: bookID, locator: locator)
             IntentRouter.shared.openBook = bookID
         }
     }

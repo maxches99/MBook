@@ -21,6 +21,8 @@ public struct MacReaderView: View {
     @State private var noteTarget: Highlight?
     @State private var noteText = ""
     @State private var nextInSeries: BookRecord?
+    /// Мини-карта для «Конца книги».
+    @State private var endHeatmap: BookHeatmap?
     @State private var cardText: String?
     @State private var showsParallel = false
     @State private var parallel: ParallelReader?
@@ -43,7 +45,7 @@ public struct MacReaderView: View {
     @Environment(\.openWindow) private var openWindow
     private let settingsStore: ReaderSettingsStore
 
-    enum SidebarTab: Hashable { case contents, bookmarks, search, names, words }
+    enum SidebarTab: Hashable { case contents, bookmarks, search, names, words, heatmap }
 
     public init(record: BookRecord, document: any BookDocument, store: LibraryStore, settingsStore: ReaderSettingsStore) {
         let model = ReaderViewModel(record: record, document: document, store: store, settings: settingsStore.effective)
@@ -157,9 +159,13 @@ public struct MacReaderView: View {
                     model.dismissEnd()
                     openWindow(value: next.id)
                 },
-                onClose: { model.dismissEnd() }
+                onClose: { model.dismissEnd() },
+                heatmap: endHeatmap
             )
-            .task { nextInSeries = await model.nextInSeries() }
+            .task {
+                nextInSeries = await model.nextInSeries()
+                endHeatmap = await model.heatmap()
+            }
         }
         .onDisappear {
             readAloud.stop()
@@ -774,12 +780,17 @@ public struct MacReaderView: View {
                 Image(systemName: "magnifyingglass").tag(SidebarTab.search).help("Поиск")
                 Image(systemName: "person.2").tag(SidebarTab.names).help("Имена")
                 Image(systemName: "character.book.closed").tag(SidebarTab.words).help("Словарик книги")
+                Image(systemName: "chart.bar.xaxis").tag(SidebarTab.heatmap).help("Карта чтения")
             }
             .pickerStyle(.segmented)
             .labelsHidden()
             .padding(8)
             switch sidebarTab {
             case .contents: contents
+            case .heatmap:
+                ReaderHeatmapList(model: model) { progression in
+                    Task { await model.go(toProgression: progression) }
+                }
             case .words:
                 VocabularyList(store: model.store, bookID: model.record.id) { entry in
                     Task { await model.go(to: entry.word) }

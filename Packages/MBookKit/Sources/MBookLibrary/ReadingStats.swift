@@ -16,6 +16,10 @@ public struct ReadingSession: Codable, Hashable, Identifiable, Sendable {
     public var charactersRead: Int
     public var startProgression: Double
     public var endProgression: Double
+    /// Где в книге шло время: участки по 1 % текста (ADR-060). У сессий, записанных
+    /// до тепловой карты, и у аудиокниг — nil: их время раскладывается ровно
+    /// от начала до конца сессии.
+    public var spans: [ReadingSpan]?
 
     public init(
         id: UUID = UUID(),
@@ -26,7 +30,8 @@ public struct ReadingSession: Codable, Hashable, Identifiable, Sendable {
         pagesForward: Int = 0,
         charactersRead: Int = 0,
         startProgression: Double = 0,
-        endProgression: Double = 0
+        endProgression: Double = 0,
+        spans: [ReadingSpan]? = nil
     ) {
         self.id = id
         self.bookID = bookID
@@ -37,10 +42,80 @@ public struct ReadingSession: Codable, Hashable, Identifiable, Sendable {
         self.charactersRead = charactersRead
         self.startProgression = startProgression
         self.endProgression = endProgression
+        self.spans = spans
+    }
+
+    /// Прибавить к участку, где `progression`, время, знаки, перечитывание, возврат.
+    mutating func addToSpan(
+        at progression: Double, seconds: Double = 0, characters: Int = 0, rereadSeconds: Double = 0, returns: Int = 0
+    ) {
+        let bin = ReadingSpan.bin(progression)
+        var list = spans ?? []
+        if let index = list.firstIndex(where: { $0.bin == bin }) {
+            list[index].seconds += seconds
+            list[index].characters += characters
+            list[index].rereadSeconds += rereadSeconds
+            list[index].returns += returns
+        } else {
+            list.append(ReadingSpan(bin: bin, seconds: seconds, characters: characters,
+                                    rereadSeconds: rereadSeconds, returns: returns))
+            list.sort { $0.bin < $1.bin }
+        }
+        spans = list
     }
 
     /// Пустую сессию (открыл и закрыл) не храним.
     public var isMeaningful: Bool { activeSeconds >= 10 || pagesForward > 0 }
+}
+
+/// Участок книги в сессии: 1 % текста по доле книги в знаках (как `progression`).
+/// В файле — массив чисел `[участок, секунды, знаки, секунды перечитывания, возвраты]`:
+/// сессий сотни, а ключи на каждом участке раздули бы `reading-stats.json` вдвое.
+public struct ReadingSpan: Codable, Hashable, Sendable {
+    public static let binCount = 100
+
+    /// Номер участка, 0…99.
+    public var bin: Int
+    /// Активное время на страницах участка.
+    public var seconds: Double
+    /// Знаки страниц, перелистанных вперёд с этого участка, — для темпа.
+    public var characters: Int
+    /// Время, проведённое позади самого дальнего места чтения, — перечитывание.
+    public var rereadSeconds: Double
+    /// Сколько раз сюда возвращались: листание назад, переход к месту раньше.
+    public var returns: Int
+
+    public init(bin: Int, seconds: Double = 0, characters: Int = 0, rereadSeconds: Double = 0, returns: Int = 0) {
+        self.bin = bin
+        self.seconds = seconds
+        self.characters = characters
+        self.rereadSeconds = rereadSeconds
+        self.returns = returns
+    }
+
+    public static func bin(_ progression: Double) -> Int {
+        guard progression.isFinite else { return 0 }
+        return min(max(Int(progression * Double(binCount)), 0), binCount - 1)
+    }
+
+    public init(from decoder: any Decoder) throws {
+        var container = try decoder.unkeyedContainer()
+        bin = try container.decode(Int.self)
+        seconds = try container.isAtEnd ? 0 : container.decode(Double.self)
+        characters = try container.isAtEnd ? 0 : container.decode(Int.self)
+        rereadSeconds = try container.isAtEnd ? 0 : container.decode(Double.self)
+        returns = try container.isAtEnd ? 0 : container.decode(Int.self)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.unkeyedContainer()
+        try container.encode(bin)
+        // Секунды — с точностью до десятой: дробь в JSON иначе тянет полтора десятка знаков.
+        try container.encode((seconds * 10).rounded() / 10)
+        try container.encode(characters)
+        try container.encode((rereadSeconds * 10).rounded() / 10)
+        try container.encode(returns)
+    }
 }
 
 /// Учёт времени по событиям. Время между событиями засчитывается, но не больше
@@ -48,15 +123,26 @@ public struct ReadingSession: Codable, Hashable, Identifiable, Sendable {
 /// Чистая структура с явным «сейчас» — проверяется тестами без часов.
 public struct ReadingTracker: Sendable {
     public static let idleCap: TimeInterval = 4 * 60
+    /// Насколько позади самого дальнего места время считается перечитыванием:
+    /// пересборка страницы после смены кегля сдвигает долю книги на волосок.
+    public static let rereadTolerance = 0.002
 
     public private(set) var session: ReadingSession
     private var lastEvent: Date?
+    /// Самое дальнее место в книге — за прошлые сессии и эту.
+    private var furthest: Double
+    /// Где были до последнего сдвига: знаки перелистанной страницы идут туда.
+    private var previous: Double
 
-    public init(bookID: UUID, progression: Double, now: Date) {
+    /// `furthest` — самое дальнее место в прошлых сессиях этой книги: время
+    /// позади него — перечитывание.
+    public init(bookID: UUID, progression: Double, furthest: Double? = nil, now: Date) {
         session = ReadingSession(
             bookID: bookID, startedAt: now, startProgression: progression, endProgression: progression
         )
         lastEvent = now
+        self.furthest = max(furthest ?? progression, progression)
+        previous = progression
     }
 
     /// Любое действие читателя: тап, панели, выделение.
@@ -68,11 +154,22 @@ public struct ReadingTracker: Sendable {
     public mutating func pageTurned(forward: Bool, characters: Int, progression: Double, at now: Date) {
         accumulate(until: now)
         lastEvent = now
+        relocate(to: progression)
         if forward {
             session.pagesForward += 1
             session.charactersRead += max(characters, 0)
+            // Страница, которую дочитали, — там, откуда ушли.
+            session.addToSpan(at: previous, characters: max(characters, 0))
         }
-        session.endProgression = progression
+    }
+
+    /// Место сдвинулось не листанием (оглавление, цитата, слайдер) или раньше,
+    /// чем об этом сообщили: время до сдвига — прежнему месту.
+    public mutating func moved(to progression: Double, at now: Date) {
+        guard progression != session.endProgression else { return }
+        accumulate(until: now)
+        if lastEvent != nil { lastEvent = now }
+        relocate(to: progression)
     }
 
     /// Уход в фон или закрытие: время до этого момента засчитано, дальше — нет.
@@ -86,15 +183,28 @@ public struct ReadingTracker: Sendable {
     }
 
     public mutating func update(progression: Double) {
+        relocate(to: progression)
+    }
+
+    private mutating func relocate(to progression: Double) {
+        guard progression != session.endProgression else { return }
+        if progression < session.endProgression {
+            session.addToSpan(at: progression, returns: 1)
+        }
+        previous = session.endProgression
         session.endProgression = progression
+        furthest = max(furthest, progression)
     }
 
     private mutating func accumulate(until now: Date) {
         guard let lastEvent else { return }
         let gap = now.timeIntervalSince(lastEvent)
         guard gap > 0 else { return }
-        session.activeSeconds += min(gap, Self.idleCap)
+        let credited = min(gap, Self.idleCap)
+        session.activeSeconds += credited
         session.endedAt = now
+        let behind = session.endProgression < furthest - Self.rereadTolerance
+        session.addToSpan(at: session.endProgression, seconds: credited, rereadSeconds: behind ? credited : 0)
     }
 }
 

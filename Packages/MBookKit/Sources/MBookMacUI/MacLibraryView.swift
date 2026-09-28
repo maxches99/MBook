@@ -327,7 +327,12 @@ public struct MacLibraryView: View {
                         libraryTitles: Set(model.books.map { $0.title.lowercased() }), isEmbedded: true
                     )
                 }
-            case .stats: StatsView(store: model.store, books: model.books, isEmbedded: true)
+            case .stats:
+                StatsView(store: model.store, books: model.books, isEmbedded: true) { id, locator in
+                    // Место из тепловой карты книги: окно книги откроется и перейдёт туда.
+                    IntentRouter.shared.handoff = HandoffJump(bookID: id, locator: locator)
+                    openWindow(value: id)
+                }
             case .digest:
                 QuoteDigestView(store: model.store, isEmbedded: true) { item in
                     IntentRouter.shared.highlight = item.id

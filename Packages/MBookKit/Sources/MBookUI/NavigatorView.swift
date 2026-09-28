@@ -9,7 +9,7 @@ import SwiftUI
 struct NavigatorView: View {
     @Environment(ExportController.self) private var export: ExportController?
     enum Tab: String, CaseIterable, Identifiable {
-        case contents, bookmarks, quotes, names, words
+        case contents, bookmarks, quotes, names, words, heatmap
         var id: String { rawValue }
         var title: String {
             switch self {
@@ -18,6 +18,7 @@ struct NavigatorView: View {
             case .quotes: String(localized: "Цитаты")
             case .names: String(localized: "Имена")
             case .words: String(localized: "Слова")
+            case .heatmap: String(localized: "Карта")
             }
         }
     }
@@ -48,6 +49,11 @@ struct NavigatorView: View {
 
                 switch tab {
                 case .contents: contents
+                case .heatmap:
+                    ReaderHeatmapList(model: model) { progression in
+                        onClose()
+                        Task { await model.go(toProgression: progression) }
+                    }
                 case .bookmarks: bookmarks
                 case .quotes: quotes
                 case .words:
@@ -72,7 +78,7 @@ struct NavigatorView: View {
                     )
                 }
             }
-            .navigationTitle(tab.title)
+            .navigationTitle(tab == .heatmap ? String(localized: "Карта чтения") : tab.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

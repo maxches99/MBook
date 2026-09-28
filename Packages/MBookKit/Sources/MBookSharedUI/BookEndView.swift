@@ -9,6 +9,8 @@ public struct BookEndView: View {
     let onFinish: (_ rating: Int?, _ review: String?) -> Void
     let onOpenNext: ((BookRecord) -> Void)?
     let onClose: () -> Void
+    /// Мини-карта прочитанного (ADR-060): где шло медленнее, где останавливались.
+    let heatmap: BookHeatmap?
 
     @State private var rating: Int?
     @State private var review = ""
@@ -18,13 +20,15 @@ public struct BookEndView: View {
         next: BookRecord?,
         onFinish: @escaping (_ rating: Int?, _ review: String?) -> Void,
         onOpenNext: ((BookRecord) -> Void)?,
-        onClose: @escaping () -> Void
+        onClose: @escaping () -> Void,
+        heatmap: BookHeatmap? = nil
     ) {
         self.record = record
         self.next = next
         self.onFinish = onFinish
         self.onOpenNext = onOpenNext
         self.onClose = onClose
+        self.heatmap = heatmap
         _rating = State(initialValue: record.rating)
         _review = State(initialValue: record.review ?? "")
     }
@@ -37,6 +41,7 @@ public struct BookEndView: View {
                 Text(record.title).font(.headline).multilineTextAlignment(.center)
                 Text(record.authorLine).font(.subheadline).foregroundStyle(.secondary)
             }
+            if let heatmap, heatmap.hasData { miniMap(heatmap) }
             stars
             TextField("Пара слов о книге — для себя", text: $review, axis: .vertical)
                 .lineLimit(2...5)
@@ -71,6 +76,26 @@ public struct BookEndView: View {
         }
         .padding(24)
         .frame(maxWidth: 440)
+    }
+
+    /// Мини-версия карты: полоса и одна строка — самая медленная глава.
+    private func miniMap(_ heatmap: BookHeatmap) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text("Как читалась книга")
+                Spacer()
+                Text(ReadingStats.duration(heatmap.totalSeconds))
+            }
+            .font(.caption.weight(.medium))
+            .foregroundStyle(.secondary)
+            BookHeatmapPanel(heatmap: heatmap, barHeight: 14, showsLegend: false)
+            if let slowest = heatmap.slowestChapters(limit: 1).first, let relative = slowest.relativePace, relative < 0.92 {
+                Text("Медленнее всего — «\(slowest.title)», на \(Int(((1 - relative) * 100).rounded())) %")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+            }
+        }
     }
 
     private var stars: some View {

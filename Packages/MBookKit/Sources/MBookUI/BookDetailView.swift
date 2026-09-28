@@ -18,6 +18,9 @@ struct BookDetailView: View {
     @State private var newCollection: String?
     @State private var checkingSource = false
     @State private var sourceStatus: String?
+    /// Тепловая карта (ADR-060) и главы для переходов из неё.
+    @State private var heatmap: BookHeatmap?
+    @State private var outline: BookOutline?
     @Environment(UpdateCenter.self) private var updates: UpdateCenter?
     @Environment(\.dismiss) private var dismiss
 
@@ -75,6 +78,8 @@ struct BookDetailView: View {
             }
             .task(id: bookID) {
                 if let record { fileURL = await model.fileURL(for: record) }
+                heatmap = await model.store.heatmap(for: bookID)
+                outline = await model.store.outline(for: bookID)
             }
         }
     }
@@ -99,6 +104,18 @@ struct BookDetailView: View {
                         .font(.callout)
                     }
                 }
+            }
+
+            if let heatmap, !record.format.isAudio {
+                BookHeatmapSections(
+                    heatmap: heatmap, current: record.isFinished ? nil : record.progression,
+                    onGo: outline.map { outline in { progression in
+                        // Книга откроется и перейдёт к месту, как по Handoff; прежнее место — в «Назад».
+                        IntentRouter.shared.handoff = HandoffJump(bookID: record.id, locator: outline.locator(at: progression))
+                        dismiss()
+                        onRead(record)
+                    } }
+                )
             }
 
             if record.rating != nil || record.review != nil {
