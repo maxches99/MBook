@@ -16,6 +16,8 @@ struct MBookMacApp: App {
     /// Место чтения с KOReader (Kindle, Kobo) через его сервер синхронизации.
     private let kosync: KOSyncController
     private let updates: UpdateCenter
+    /// Новая версия книги, которая уже на полке: предложить обновить (ADR-048).
+    private let versions: BookVersionCenter
     private let export = ExportController()
     @Environment(\.scenePhase) private var scenePhase
 
@@ -32,6 +34,7 @@ struct MBookMacApp: App {
         sync = SyncController(store: store)
         kosync = KOSyncController(store: store)
         updates = UpdateCenter(store: store, catalogStore: downloads.catalogStore)
+        versions = BookVersionCenter(store: store)
         // Нажатие на уведомление «Подборка дня».
         NotificationRouter.install()
     }
@@ -41,6 +44,7 @@ struct MBookMacApp: App {
             MacLibraryView(store: store, downloads: downloads, sampleBookURL: Bundle.main.url(forResource: "sample", withExtension: "fb2"))
                 .frame(minWidth: 640, minHeight: 440)
                 .environment(updates)
+                .environment(versions)
                 .environment(export)
                 .environment(kosync)
         }

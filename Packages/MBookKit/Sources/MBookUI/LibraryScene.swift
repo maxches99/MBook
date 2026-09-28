@@ -36,6 +36,7 @@ public struct LibraryScene: View {
     }
     @Environment(\.scenePhase) private var scenePhase
     @Environment(UpdateCenter.self) private var updates: UpdateCenter?
+    @Environment(BookVersionCenter.self) private var versions: BookVersionCenter?
     @State private var section: Section? = .shelf
     /// Карточка книги, подтверждение удаления, имя новой коллекции.
     @State private var details: BookRef?
@@ -183,6 +184,10 @@ public struct LibraryScene: View {
             DuplicatesView(store: model.store) { Task { await model.refresh() } }
         }
         .sheet(isPresented: $showsSettings) { AppSettingsView(sync: sync, updates: updates) }
+        // Добавили книгу, которая уже есть на полке в другой версии, — спросить,
+        // когда читатель вернётся на полку (лист поверх листа не показать).
+        .bookVersionOffers(versions, suspended: isPresentingOther)
+        .onChange(of: versions?.revision) { Task { await model.refresh() } }
         .sheet(item: $linkImport) { request in
             LinkImportView(store: model.store, text: request.text, autoStart: request.autoStart) {
                 Task { await model.refresh() }
@@ -313,6 +318,14 @@ public struct LibraryScene: View {
             default: break
             }
         }
+    }
+
+    /// На экране уже что-то поверх полки.
+    private var isPresentingOther: Bool {
+        isImporterPresented || opening != nil || showsStats || showsDigest || showsVocabulary || showsCatalogs
+            || showsSettings || linkImport != nil || showsDuplicates || showsCalibre || showsFicbook || showsComics
+            || showsBubble || showsArticleDigest || editingSmart != nil || details != nil || deleting != nil
+            || newCollection != nil || renaming != nil || model.errorMessage != nil || model.isBusy
     }
 
     // MARK: - Разметка
