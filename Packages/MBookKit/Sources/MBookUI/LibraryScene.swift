@@ -27,6 +27,7 @@ public struct LibraryScene: View {
     @State private var showsComics = false
     @State private var showsBubble = false
     @State private var showsArticleDigest = false
+    @State private var showsReadingImport = false
     /// «Хочу прочитать» из «Поделиться»: черновик карточки со сведениями со страницы.
     @State private var wishDraft: WishlistItem?
     /// Умная коллекция в редакторе: новая (nil внутри) или существующая.
@@ -183,6 +184,9 @@ public struct LibraryScene: View {
         }
         .sheet(isPresented: $showsArticleDigest) {
             ArticleDigestView(store: model.store) { Task { await model.refresh() } }
+        }
+        .sheet(isPresented: $showsReadingImport) {
+            ReadingImportView(store: model.store) { Task { await model.refresh() } }
         }
         .sheet(item: $wishDraft) { draft in
             WishlistItemEditor(item: draft, isNew: true) { item in
@@ -590,6 +594,7 @@ public struct LibraryScene: View {
             Button("Комиксы из общественного достояния…", systemImage: "books.vertical.circle") { showsComics = true }
             Button("Мои комиксы Bubble…", systemImage: "bubble.left.and.bubble.right") { showsBubble = true }
             Button("Сборник статей…", systemImage: "newspaper") { showsArticleDigest = true }
+            Button("История из других сервисов…", systemImage: "clock.arrow.circlepath") { showsReadingImport = true }
         } label: {
             Image(systemName: "plus")
         }

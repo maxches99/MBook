@@ -96,6 +96,11 @@ public struct YearRecapView: View {
                 ForEach(recap.finished) { item in
                     HStack {
                         Text(item.book.title).lineLimit(1)
+                        if item.withoutFile {
+                            Image(systemName: "clock.arrow.circlepath").font(.caption).foregroundStyle(.secondary)
+                                .accessibilityLabel("Прочитана без файла")
+                                .help("Из истории другого сервиса — без файла")
+                        }
                         Spacer()
                         if let rating = item.book.rating {
                             Text(String(repeating: "★", count: rating)).foregroundStyle(.orange).font(.caption)
@@ -153,15 +158,15 @@ public struct YearRecapView: View {
     private func load() async {
         let books = await store.books()
         let sessions = await store.readingSessions()
-        let calendar = Calendar.current
-        let current = calendar.component(.year, from: Date())
-        years = Array(Set(sessions.map { calendar.component(.year, from: $0.startedAt) } + [current])).sorted()
+        let history = await store.readingHistory()
+        years = YearRecap.years(sessions: sessions, history: history)
         var highlights: [UUID: [Highlight]] = [:]
         for book in books {
             let list = await store.annotations(for: book.id).highlights
             if !list.isEmpty { highlights[book.id] = list }
         }
-        let made = YearRecap.make(year: year, books: books, sessions: sessions, highlights: highlights, goal: YearGoal.books)
+        let made = YearRecap.make(year: year, books: books, sessions: sessions, highlights: highlights, goal: YearGoal.books,
+                                  history: history)
         recap = made
         shareFile = Self.renderShareCard(made)
     }

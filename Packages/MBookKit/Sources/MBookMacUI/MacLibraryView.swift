@@ -156,6 +156,7 @@ public struct MacLibraryView: View {
     @State private var showsComics = false
     @State private var showsBubble = false
     @State private var showsDigest = false
+    @State private var showsReadingImport = false
     @State private var editingSmart: SmartEdit?
 
     struct SmartEdit: Identifiable {
@@ -292,6 +293,10 @@ public struct MacLibraryView: View {
                     .help("Добавить книги из библиотеки Calibre")
             }
             ToolbarItem {
+                Button { showsReadingImport = true } label: { Label("История чтения", systemImage: "clock.arrow.circlepath") }
+                    .help("История из других сервисов: Goodreads, StoryGraph, LiveLib")
+            }
+            ToolbarItem {
                 Button { showsDuplicates = true } label: { Label("Дубликаты", systemImage: "square.on.square") }
                     .help("Найти дубликаты")
             }
@@ -359,6 +364,9 @@ public struct MacLibraryView: View {
         }
         .sheet(isPresented: $showsCalibre) {
             CalibreImportView(store: model.store) { Task { await model.refresh() } }
+        }
+        .sheet(isPresented: $showsReadingImport) {
+            ReadingImportView(store: model.store) { Task { await model.refresh() } }
         }
         .onReceive(NotificationCenter.default.publisher(for: .wishlistChanged)) { _ in
             Task { await model.refresh() }

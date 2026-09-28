@@ -6,6 +6,8 @@ public struct YearRecap: Sendable {
     public struct FinishedBook: Sendable, Hashable, Identifiable {
         public let book: BookRecord
         public let finishedAt: Date
+        /// Прочитана без файла — из истории Goodreads, StoryGraph, LiveLib.
+        public var withoutFile = false
         public var id: UUID { book.id }
     }
 
@@ -37,22 +39,45 @@ public struct YearRecap: Sendable {
             .map(\.endedAt).min()
     }
 
+    /// Сколько книг дочитано за год — с книгами без файла. Для цели на год.
+    public static func finishedCount(
+        year: Int, books: [BookRecord], sessions: [ReadingSession], history: [ReadingHistoryEntry],
+        calendar: Calendar = .current
+    ) -> Int {
+        let inYear = { (date: Date) in calendar.component(.year, from: date) == year }
+        return books.filter { finishDate($0, sessions: sessions).map(inYear) ?? false }.count
+            + history.filter { $0.finishedAt.map(inYear) ?? false }.count
+    }
+
+    /// Годы, за которые есть что показать: чтение в MBook и история из других сервисов.
+    public static func years(sessions: [ReadingSession], history: [ReadingHistoryEntry], now: Date = Date(),
+                             calendar: Calendar = .current) -> [Int] {
+        Array(Set(sessions.map { calendar.component(.year, from: $0.startedAt) }
+            + history.compactMap { $0.finishedAt.map { calendar.component(.year, from: $0) } }
+            + [calendar.component(.year, from: now)])).sorted()
+    }
+
     public static func make(
         year: Int,
         books: [BookRecord],
         sessions: [ReadingSession],
         highlights: [UUID: [Highlight]],
         goal: Int,
+        history: [ReadingHistoryEntry] = [],
         calendar: Calendar = .current
     ) -> YearRecap {
         let inYear = { (date: Date) in calendar.component(.year, from: date) == year }
         let yearSessions = sessions.filter { inYear($0.startedAt) }
         let byID = Dictionary(uniqueKeysWithValues: books.map { ($0.id, $0) })
 
-        let finished = books.compactMap { book -> FinishedBook? in
+        // Прочитанное без файла — в книги года, но не во время: его никто не мерил.
+        let finished = (books.compactMap { book -> FinishedBook? in
             guard let date = finishDate(book, sessions: sessions), inYear(date) else { return nil }
             return FinishedBook(book: book, finishedAt: date)
-        }
+        } + history.compactMap { entry -> FinishedBook? in
+            guard let date = entry.finishedAt, inYear(date) else { return nil }
+            return FinishedBook(book: entry.placeholderRecord, finishedAt: date, withoutFile: true)
+        })
         .sorted { $0.finishedAt < $1.finishedAt }
 
         var monthly = [Double](repeating: 0, count: 12)

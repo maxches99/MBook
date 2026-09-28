@@ -16,6 +16,8 @@ public struct StatsView: View {
     }
 
     @State private var sessions: [ReadingSession] = []
+    /// Прочитанное без файла — из Goodreads, StoryGraph, LiveLib.
+    @State private var history: [ReadingHistoryEntry] = []
     @State private var range: Range = .week
     @State private var selectedDay: Date?
     @State private var showsTable = false
@@ -32,7 +34,7 @@ public struct StatsView: View {
     public var body: some View {
         NavigationStack {
             Group {
-                if sessions.isEmpty {
+                if sessions.isEmpty && history.isEmpty {
                     ContentUnavailableView(
                         String(localized: "Статистики пока нет"),
                         systemImage: "chart.bar",
@@ -52,7 +54,10 @@ public struct StatsView: View {
                 }
             }
         }
-        .task { sessions = await store.readingSessions() }
+        .task {
+            sessions = await store.readingSessions()
+            history = await store.readingHistory()
+        }
     }
 
     private var content: some View {
@@ -66,7 +71,7 @@ public struct StatsView: View {
                     YearRecapView(store: store)
                 } label: {
                     let year = Calendar.current.component(.year, from: now)
-                    let finished = books.filter { YearRecap.finishDate($0, sessions: sessions).map { Calendar.current.component(.year, from: $0) == year } ?? false }.count
+                    let finished = YearRecap.finishedCount(year: year, books: books, sessions: sessions, history: history)
                     HStack {
                         Gauge(value: min(Double(finished) / Double(max(YearGoal.books, 1)), 1)) { EmptyView() } currentValueLabel: {
                             Text("\(finished)")
@@ -102,6 +107,17 @@ public struct StatsView: View {
             Section("Книги") {
                 ForEach(ReadingStats.books(sessions)) { summary in
                     bookRow(summary)
+                }
+                if !history.isEmpty {
+                    NavigationLink {
+                        ReadingHistoryView(store: store)
+                    } label: {
+                        LabeledContent {
+                            Text("\(history.count)")
+                        } label: {
+                            Label("Прочитано без файла", systemImage: "clock.arrow.circlepath")
+                        }
+                    }
                 }
             }
         }

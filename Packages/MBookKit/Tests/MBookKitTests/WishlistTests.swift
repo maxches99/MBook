@@ -80,7 +80,7 @@ struct WishlistTests {
         #expect(revived.items.map(\.title) == ["А2"])
     }
 
-    @Test("Синхронизация: список переезжает, удаление — тоже")
+    @Test("Синхронизация: список и история переезжают, удаление — тоже")
     func sync() async throws {
         let base = FileManager.default.temporaryDirectory.appendingPathComponent("wishlist-sync-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: base) }
@@ -92,9 +92,11 @@ struct WishlistTests {
 
         let wish = try await phone.saveWishlistItem(WishlistItem(title: "Шантарам", authors: ["Грегори Дэвид Робертс"],
                                                                   recommendedBy: "Лена"))
+        try await phone.saveReadingHistory([ReadingHistoryEntry(title: "Мы", authors: ["Евгений Замятин"], source: "LiveLib")])
         try await phoneEngine.syncCollections()
         #expect(try await macEngine.syncCollections())
         #expect(await mac.wishlist().map(\.recommendedBy) == ["Лена"])
+        #expect(await mac.readingHistory().map(\.title) == ["Мы"])
 
         try await mac.deleteWishlistItems([wish.id])
         try await macEngine.syncCollections()

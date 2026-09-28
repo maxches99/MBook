@@ -81,6 +81,8 @@ public actor SyncEngine {
         let localDeleted = await store.deletedCollections()
         let localWishlist = await store.wishlist()
         let localWishlistDeleted = await store.deletedWishlist()
+        let localHistory = await store.readingHistory()
+        let localHistoryDeleted = await store.deletedReadingHistory()
         let own = LibrarySyncState(
             deviceID: device.id, deviceName: device.name,
             collections: local.map { collection in
@@ -91,11 +93,13 @@ public actor SyncEngine {
                 )
             },
             deleted: localDeleted,
-            wishlist: localWishlist, wishlistDeleted: localWishlistDeleted
+            wishlist: localWishlist, wishlistDeleted: localWishlistDeleted,
+            history: localHistory, historyDeleted: localHistoryDeleted
         )
         let remote = try await transport.libraryStates().filter { $0.deviceID != device.id }
         let merged = SyncMerge.collections([own] + remote)
         let wishlist = SyncMerge.wishlist([own] + remote)
+        let history = SyncMerge.history([own] + remote)
 
         let result = merged.collections.map { synced -> BookCollection in
             var collection = BookCollection(
@@ -113,12 +117,17 @@ public actor SyncEngine {
             try await store.replaceWishlist(wishlist.items, deleted: wishlist.deleted)
             changed = true
         }
+        if Set(history.items) != Set(localHistory) || history.deleted != localHistoryDeleted {
+            try await store.replaceReadingHistory(history.items, deleted: history.deleted)
+            changed = true
+        }
         // Своя копия — со списком после сверки с полкой: книга, что появилась здесь,
         // уходит из «Хочу прочитать» и на других устройствах.
         try await transport.push(LibrarySyncState(
             deviceID: device.id, deviceName: device.name,
             collections: merged.collections, deleted: merged.deleted,
-            wishlist: await store.wishlist(), wishlistDeleted: wishlist.deleted
+            wishlist: await store.wishlist(), wishlistDeleted: wishlist.deleted,
+            history: history.items, historyDeleted: history.deleted
         ))
         return changed
     }
