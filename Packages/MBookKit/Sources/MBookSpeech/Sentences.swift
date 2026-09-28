@@ -19,7 +19,12 @@ public enum SentenceSplitter {
     /// где начинается, а не на предложение раньше.
     public static func sentences(in chapter: TypesetChapter, from location: Int = 0) -> [SpokenSentence] {
         let string = chapter.attributed.string as NSString
-        return pieces(in: string, from: location).map { SpokenSentence(range: $0.range, text: $0.text) }
+        // Вставленный перевод (ADR-050) вслух не читаем: только оригинал.
+        let original: (NSRange) -> [NSRange] = chapter.translationRanges.isEmpty
+            ? { [$0] }
+            : { chapter.isTranslation($0) ? [] : chapter.originalPieces(of: $0) }
+        return pieces(in: string, from: location, original: original)
+            .map { SpokenSentence(range: $0.range, text: $0.text) }
     }
 
     /// Предложения строки — диапазоны в ней. Та же разбивка, что у чтения вслух:
@@ -29,7 +34,10 @@ public enum SentenceSplitter {
         pieces(in: string as NSString, from: location).map(\.range)
     }
 
-    private static func pieces(in string: NSString, from location: Int) -> [(range: NSRange, text: String)] {
+    private static func pieces(
+        in string: NSString, from location: Int,
+        original: @escaping (NSRange) -> [NSRange] = { [$0] }
+    ) -> [(range: NSRange, text: String)] {
         let start = min(max(location, 0), string.length)
         guard start < string.length else { return [] }
         var result: [(range: NSRange, text: String)] = []
@@ -43,11 +51,7 @@ public enum SentenceSplitter {
             let range = NSRange(location: from, length: end - from)
             // Длинное «предложение» без точек (стихи, списки) режем по строкам:
             // иначе подсветка стоит на полстраницы, а страница не листается вовремя.
-            // Вставленный перевод (ADR-050) вслух не читаем: только оригинал.
-            let original = chapter.translationRanges.isEmpty
-                ? [range]
-                : (chapter.isTranslation(range) ? [] : chapter.originalPieces(of: range))
-            for piece in original.flatMap({ splitDialogue($0, in: string) }).flatMap({ split($0, in: string) }) {
+            for piece in original(range).flatMap({ splitDialogue($0, in: string) }).flatMap({ split($0, in: string) }) {
                 let text = speakable(string.substring(with: piece))
                 if !text.isEmpty { result.append((piece, text)) }
             }

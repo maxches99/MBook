@@ -97,6 +97,9 @@ public final class AutoPageController {
     @ObservationIgnored private var screenActivity: NSObjectProtocol?
     #endif
 
+    /// Перед стартом: «читать и слушать» (ADR-049) тоже листает сам — выключается.
+    @ObservationIgnored public var onWillStart: (() -> Void)?
+
     public init(model: ReaderViewModel, readAloud: ReadAloudController? = nil) {
         self.model = model
         self.readAloud = readAloud
@@ -109,6 +112,7 @@ public final class AutoPageController {
     public func start() {
         guard let model, model.visibleRange != nil else { return }
         if readAloud?.isActive == true { readAloud?.stop() }
+        onWillStart?()
         basePace = model.charactersPerSecond
         speed = 1
         state = .running

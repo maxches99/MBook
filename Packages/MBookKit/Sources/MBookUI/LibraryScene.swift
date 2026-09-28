@@ -141,6 +141,145 @@ public struct LibraryScene: View {
     }
 
     public var body: some View {
+        // Тело разбито на части: одной цепочкой компилятор не успевает вывести тип.
+        presentedSheets(content)
+            .bookVersionOffers(versions, suspended: isPresentingOther)
+            .onChange(of: versions?.revision) { Task { await model.refresh() } }
+            .sheet(item: $linkImport) { request in
+                LinkImportView(store: model.store, text: request.text, autoStart: request.autoStart) {
+                    Task { await model.refresh() }
+                }
+            }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active {
+                    Task { await takeInbox() }
+                    updates?.checkIfDue()
+                }
+                if phase == .background {
+                    let store = model.store
+                    Task {
+                        await WidgetPublisher.publish(store)
+                        await SpotlightIndexer.reindex(store)
+                    }
+                }
+            }
+            // Команда «Открыть книгу» или «Читать вслух» пришла, когда полка уже на экране.
+            .onChange(of: IntentRouter.shared.openBook) { _, id in
+                if id != nil { Task { await model.refresh(); takeIntent() } }
+            }
+            // Синхронизация сдвинула место или принесла цитаты — прогресс на обложках.
+            .onReceive(NotificationCenter.default.publisher(for: .syncDidUpdateBook)) { _ in
+                Task { await model.refresh() }
+            }
+            .sheet(item: $details) { ref in
+                BookDetailView(bookID: ref.id, model: model) { record in open(record) }
+            }
+            .fullScreenCover(item: $opening) { opened in
+                BookReader(record: opened.record, document: opened.document, store: model.store, settingsStore: settingsStore,
+                           onOpenBook: { next in
+                               // Следующая книга серии: закрыть эту и открыть ту, когда лист уехал.
+                               opening = nil
+                               Task {
+                                   try? await Task.sleep(for: .milliseconds(450))
+                                   open(next)
+                               }
+                           })
+            }
+            .alert(
+                String(localized: "Не получилось"),
+                isPresented: Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.errorMessage = nil } })
+            ) {
+                Button("Ладно", role: .cancel) { model.errorMessage = nil }
+            } message: {
+                Text(model.errorMessage ?? "")
+            }
+            .alert("Новая коллекция", isPresented: Binding(get: { newCollection != nil }, set: { if !$0 { newCollection = nil } })) {
+                TextField("Название", text: Binding(get: { newCollection?.name ?? "" }, set: { newCollection?.name = $0 }))
+                Button("Отмена", role: .cancel) { newCollection = nil }
+                Button("Создать") {
+                    guard let request = newCollection else { return }
+                    newCollection = nil
+                    Task { await model.createCollection(named: request.name, with: request.book) }
+                }
+            } message: {
+                if let book = newCollection?.book { Text("В неё сразу попадёт «\(book.title)».") }
+            }
+            .alert("Переименовать коллекцию", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+                TextField("Название", text: $renameText)
+                Button("Отмена", role: .cancel) { renaming = nil }
+                Button("Сохранить") {
+                    guard let collection = renaming else { return }
+                    renaming = nil
+                    Task { await model.renameCollection(collection, to: renameText) }
+                }
+            }
+            .confirmationDialog(
+                String(localized: "Удалить «\(deleting?.title ?? "")»?"),
+                isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                titleVisibility: .visible
+            ) {
+                Button("Удалить книгу, закладки и цитаты", role: .destructive) {
+                    guard let record = deleting else { return }
+                    deleting = nil
+                    Task { await model.delete(record) }
+                }
+            } message: {
+                Text("Файл книги удалится с устройства. Это не отменить.")
+            }
+            .task {
+                await model.refresh()
+                await takeInbox()
+                takeIntent()
+                takeShowDigest()
+                await WidgetPublisher.publish(model.store)
+                await SpotlightIndexer.reindex(model.store)
+                if let query = Benchmark.bookQuery,
+                   let record = model.books.first(where: { $0.title.localizedCaseInsensitiveContains(query) }) {
+                    open(record)
+                } else if opening == nil, let id = UUID(uuidString: openBookID),
+                   let record = model.books.first(where: { $0.id == id }) {
+                    open(record)
+                }
+            }
+            // Книга из каталога легла на полку — в любом окне, даже скачанная в фоне.
+            .onChange(of: downloads.importedCount) { Task { await model.refresh() } }
+            // Книги добавили, удалили или заменили файл — индекс поиска по тексту догоняет.
+            .onChange(of: model.books.map { "\($0.id)\($0.contentHash)" }) { librarySearch?.libraryChanged() }
+            .onOpenURL(perform: handleURL)
+            // Найденное в Spotlight: книга или цитата.
+            .onContinueUserActivity(CSSearchableItemActionType) { activity in
+                guard let id = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String,
+                      let target = SpotlightIndexer.target(from: id) else { return }
+                IntentRouter.shared.open(target)
+                takeIntent()
+            }
+            // Handoff: эту книгу читают на другом устройстве — продолжить здесь.
+            .onContinueUserActivity(ReadingHandoff.activityType) { activity in
+                guard let payload = ReadingHandoff.payload(from: activity.userInfo) else { return }
+                Task { await continueReading(payload) }
+            }
+            .onChange(of: opening == nil) { _, closed in
+                if closed {
+                    openBookID = ""
+                    Task { await model.refresh() }
+                }
+            }
+            // Коллекция в боковой панели iPad — та же полка с отбором.
+            .onChange(of: section) { _, selected in
+                switch selected {
+                case .collection(let id): model.filter = .collection(id)
+                case .smart(let id): model.filter = .smart(id)
+                case .shelf:
+                    switch model.filter {
+                    case .collection, .smart, .wishlist: model.filter = .all
+                    default: break
+                    }
+                default: break
+                }
+            }
+    }
+
+    private var content: some View {
         Group {
             if sizeClass == .regular {
                 splitView
@@ -158,6 +297,10 @@ public struct LibraryScene: View {
             case .failure(let error): model.errorMessage = error.localizedDescription
             }
         }
+    }
+
+    private func presentedSheets(_ view: some View) -> some View {
+        view
         .sheet(isPresented: $showsCatalogs) { catalogsView(embedded: false) }
         .sheet(isPresented: $showsStats) {
             StatsView(store: model.store, books: model.books)
@@ -216,140 +359,6 @@ public struct LibraryScene: View {
         .sheet(isPresented: $showsSettings) { AppSettingsView(sync: sync, updates: updates) }
         // Добавили книгу, которая уже есть на полке в другой версии, — спросить,
         // когда читатель вернётся на полку (лист поверх листа не показать).
-        .bookVersionOffers(versions, suspended: isPresentingOther)
-        .onChange(of: versions?.revision) { Task { await model.refresh() } }
-        .sheet(item: $linkImport) { request in
-            LinkImportView(store: model.store, text: request.text, autoStart: request.autoStart) {
-                Task { await model.refresh() }
-            }
-        }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active {
-                Task { await takeInbox() }
-                updates?.checkIfDue()
-            }
-            if phase == .background {
-                let store = model.store
-                Task {
-                    await WidgetPublisher.publish(store)
-                    await SpotlightIndexer.reindex(store)
-                }
-            }
-        }
-        // Команда «Открыть книгу» или «Читать вслух» пришла, когда полка уже на экране.
-        .onChange(of: IntentRouter.shared.openBook) { _, id in
-            if id != nil { Task { await model.refresh(); takeIntent() } }
-        }
-        // Синхронизация сдвинула место или принесла цитаты — прогресс на обложках.
-        .onReceive(NotificationCenter.default.publisher(for: .syncDidUpdateBook)) { _ in
-            Task { await model.refresh() }
-        }
-        .sheet(item: $details) { ref in
-            BookDetailView(bookID: ref.id, model: model) { record in open(record) }
-        }
-        .fullScreenCover(item: $opening) { opened in
-            BookReader(record: opened.record, document: opened.document, store: model.store, settingsStore: settingsStore,
-                       onOpenBook: { next in
-                           // Следующая книга серии: закрыть эту и открыть ту, когда лист уехал.
-                           opening = nil
-                           Task {
-                               try? await Task.sleep(for: .milliseconds(450))
-                               open(next)
-                           }
-                       })
-        }
-        .alert(
-            String(localized: "Не получилось"),
-            isPresented: Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.errorMessage = nil } })
-        ) {
-            Button("Ладно", role: .cancel) { model.errorMessage = nil }
-        } message: {
-            Text(model.errorMessage ?? "")
-        }
-        .alert("Новая коллекция", isPresented: Binding(get: { newCollection != nil }, set: { if !$0 { newCollection = nil } })) {
-            TextField("Название", text: Binding(get: { newCollection?.name ?? "" }, set: { newCollection?.name = $0 }))
-            Button("Отмена", role: .cancel) { newCollection = nil }
-            Button("Создать") {
-                guard let request = newCollection else { return }
-                newCollection = nil
-                Task { await model.createCollection(named: request.name, with: request.book) }
-            }
-        } message: {
-            if let book = newCollection?.book { Text("В неё сразу попадёт «\(book.title)».") }
-        }
-        .alert("Переименовать коллекцию", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
-            TextField("Название", text: $renameText)
-            Button("Отмена", role: .cancel) { renaming = nil }
-            Button("Сохранить") {
-                guard let collection = renaming else { return }
-                renaming = nil
-                Task { await model.renameCollection(collection, to: renameText) }
-            }
-        }
-        .confirmationDialog(
-            String(localized: "Удалить «\(deleting?.title ?? "")»?"),
-            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
-            titleVisibility: .visible
-        ) {
-            Button("Удалить книгу, закладки и цитаты", role: .destructive) {
-                guard let record = deleting else { return }
-                deleting = nil
-                Task { await model.delete(record) }
-            }
-        } message: {
-            Text("Файл книги удалится с устройства. Это не отменить.")
-        }
-        .task {
-            await model.refresh()
-            await takeInbox()
-            takeIntent()
-            takeShowDigest()
-            await WidgetPublisher.publish(model.store)
-            await SpotlightIndexer.reindex(model.store)
-            if let query = Benchmark.bookQuery,
-               let record = model.books.first(where: { $0.title.localizedCaseInsensitiveContains(query) }) {
-                open(record)
-            } else if opening == nil, let id = UUID(uuidString: openBookID),
-               let record = model.books.first(where: { $0.id == id }) {
-                open(record)
-            }
-        }
-        // Книга из каталога легла на полку — в любом окне, даже скачанная в фоне.
-        .onChange(of: downloads.importedCount) { Task { await model.refresh() } }
-        // Книги добавили, удалили или заменили файл — индекс поиска по тексту догоняет.
-        .onChange(of: model.books.map { "\($0.id)\($0.contentHash)" }) { librarySearch?.libraryChanged() }
-        .onOpenURL(perform: handleURL)
-        // Найденное в Spotlight: книга или цитата.
-        .onContinueUserActivity(CSSearchableItemActionType) { activity in
-            guard let id = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String,
-                  let target = SpotlightIndexer.target(from: id) else { return }
-            IntentRouter.shared.open(target)
-            takeIntent()
-        }
-        // Handoff: эту книгу читают на другом устройстве — продолжить здесь.
-        .onContinueUserActivity(ReadingHandoff.activityType) { activity in
-            guard let payload = ReadingHandoff.payload(from: activity.userInfo) else { return }
-            Task { await continueReading(payload) }
-        }
-        .onChange(of: opening == nil) { _, closed in
-            if closed {
-                openBookID = ""
-                Task { await model.refresh() }
-            }
-        }
-        // Коллекция в боковой панели iPad — та же полка с отбором.
-        .onChange(of: section) { _, selected in
-            switch selected {
-            case .collection(let id): model.filter = .collection(id)
-            case .smart(let id): model.filter = .smart(id)
-            case .shelf:
-                switch model.filter {
-                case .collection, .smart, .wishlist: model.filter = .all
-                default: break
-                }
-            default: break
-            }
-        }
     }
 
     /// На экране уже что-то поверх полки.

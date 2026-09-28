@@ -50,9 +50,14 @@ public struct MacReaderView: View {
         _model = State(wrappedValue: model)
         let readAloud = ReadAloudController(model: model)
         _readAloud = State(wrappedValue: readAloud)
-        _autoPage = State(wrappedValue: AutoPageController(model: model, readAloud: readAloud))
+        let autoPage = AutoPageController(model: model, readAloud: readAloud)
+        let listen = ListenAlongController(model: model)
+        // Автолистание и «читать и слушать» листают сами — вместе не работают.
+        autoPage.onWillStart = { [weak listen] in listen?.stop() }
+        listen.onWillStart = { [weak autoPage] in autoPage?.stop() }
+        _autoPage = State(wrappedValue: autoPage)
         _recap = State(wrappedValue: RecapController(reader: model))
-        _listen = State(wrappedValue: ListenAlongController(model: model))
+        _listen = State(wrappedValue: listen)
         self.settingsStore = settingsStore
     }
 

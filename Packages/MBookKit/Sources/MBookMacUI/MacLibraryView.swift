@@ -187,6 +187,51 @@ public struct MacLibraryView: View {
     private static let columns = [GridItem(.adaptive(minimum: 140, maximum: 190), spacing: 22)]
 
     public var body: some View {
+        // Тело разбито на части: одной цепочкой компилятор не успевает вывести тип.
+        presentedSheets(content)
+            .bookVersionOffers(versions, suspended: isPresentingOther)
+            .onChange(of: versions?.revision) { _, _ in Task { await model.refresh() } }
+            .task {
+                await model.refresh()
+                await SpotlightIndexer.reindex(model.store)
+                if IntentRouter.shared.takeShowDigest() { pane = .digest }
+                if IntentRouter.shared.takeShowTextSearch() { pane = .textSearch }
+                // Подборка дня на неделю вперёд и уведомления о ней.
+                await WidgetPublisher.publish(model.store)
+            }
+            // Нажали на уведомление «Подборка дня».
+            .onChange(of: IntentRouter.shared.showDigest) { _, show in
+                if show, IntentRouter.shared.takeShowDigest() { pane = .digest }
+            }
+            .onContinueUserActivity(CSSearchableItemActionType) { activity in
+                guard let id = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String,
+                      let target = SpotlightIndexer.target(from: id) else { return }
+                IntentRouter.shared.highlight = target.highlightID
+                openWindow(value: target.bookID)
+            }
+            // Handoff: книгу читают на iPhone или iPad — продолжить здесь с того же места.
+            .onContinueUserActivity(ReadingHandoff.activityType) { activity in
+                guard let payload = ReadingHandoff.payload(from: activity.userInfo) else { return }
+                Task {
+                    await model.refresh()
+                    guard let record = ReadingHandoff.book(for: payload, in: model.books) else {
+                        model.errorMessage = ReadingHandoff.missingMessage(payload)
+                        return
+                    }
+                    // Место — в библиотеку (с него откроется новое окно) и читалке,
+                    // если окно книги уже открыто.
+                    await model.store.updateProgress(bookID: record.id, locator: payload.locator)
+                    IntentRouter.shared.handoff = HandoffJump(bookID: record.id, locator: payload.locator)
+                    openWindow(value: record.id)
+                }
+            }
+            // Окно книги могло сдвинуть прогресс — полка обновляется, когда к ней вернулись.
+            .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
+                Task { await model.refresh() }
+            }
+    }
+
+    private var content: some View {
         NavigationSplitView {
             List(selection: Binding(get: { pane }, set: { pane = $0 ?? .shelf(.all) })) {
                 Section("Полка") {
@@ -369,6 +414,10 @@ public struct MacLibraryView: View {
                 Task { await model.createCollection(name) }
             }
         }
+    }
+
+    private func presentedSheets(_ view: some View) -> some View {
+        view
         .sheet(item: $editing) { record in
             BookMetadataEditor(record: record, currentCover: model.covers[record.id]?.cgImage(forProposedRect: nil, context: nil, hints: nil)) { edit in
                 Task { await model.apply(edit) }
@@ -409,46 +458,6 @@ public struct MacLibraryView: View {
             LinkImportView(store: model.store) { Task { await model.refresh() } }
         }
         // Добавили книгу, которая уже есть на полке в другой версии (ADR-048).
-        .bookVersionOffers(versions, suspended: isPresentingOther)
-        .onChange(of: versions?.revision) { _, _ in Task { await model.refresh() } }
-        .task {
-            await model.refresh()
-            await SpotlightIndexer.reindex(model.store)
-            if IntentRouter.shared.takeShowDigest() { pane = .digest }
-            if IntentRouter.shared.takeShowTextSearch() { pane = .textSearch }
-            // Подборка дня на неделю вперёд и уведомления о ней.
-            await WidgetPublisher.publish(model.store)
-        }
-        // Нажали на уведомление «Подборка дня».
-        .onChange(of: IntentRouter.shared.showDigest) { _, show in
-            if show, IntentRouter.shared.takeShowDigest() { pane = .digest }
-        }
-        .onContinueUserActivity(CSSearchableItemActionType) { activity in
-            guard let id = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String,
-                  let target = SpotlightIndexer.target(from: id) else { return }
-            IntentRouter.shared.highlight = target.highlightID
-            openWindow(value: target.bookID)
-        }
-        // Handoff: книгу читают на iPhone или iPad — продолжить здесь с того же места.
-        .onContinueUserActivity(ReadingHandoff.activityType) { activity in
-            guard let payload = ReadingHandoff.payload(from: activity.userInfo) else { return }
-            Task {
-                await model.refresh()
-                guard let record = ReadingHandoff.book(for: payload, in: model.books) else {
-                    model.errorMessage = ReadingHandoff.missingMessage(payload)
-                    return
-                }
-                // Место — в библиотеку (с него откроется новое окно) и читалке,
-                // если окно книги уже открыто.
-                await model.store.updateProgress(bookID: record.id, locator: payload.locator)
-                IntentRouter.shared.handoff = HandoffJump(bookID: record.id, locator: payload.locator)
-                openWindow(value: record.id)
-            }
-        }
-        // Окно книги могло сдвинуть прогресс — полка обновляется, когда к ней вернулись.
-        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
-            Task { await model.refresh() }
-        }
     }
 
     @ViewBuilder

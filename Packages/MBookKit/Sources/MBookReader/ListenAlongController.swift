@@ -27,6 +27,9 @@ public final class ListenAlongController {
     @ObservationIgnored private var expectedPosition: ReaderViewModel.Position?
     @ObservationIgnored private var turning = false
 
+    /// Перед стартом: другие режимы, которые сами листают (автолистание), выключаются.
+    @ObservationIgnored public var onWillStart: (() -> Void)?
+
     public init(model: ReaderViewModel) {
         self.model = model
     }
@@ -48,6 +51,7 @@ public final class ListenAlongController {
               let audio = await model.store.book(id: audioID),
               let document = try? await model.store.open(audio) as? AudiobookDocument else { return }
         self.map = map
+        onWillStart?()
         let player = AudiobookPlayer(record: audio, document: document, store: model.store)
         self.player = player
         seekToVisible()
