@@ -30,6 +30,9 @@ final class MacPageView: NSView {
         /// Клик по цитате: её диапазон и где она нарисована.
         case quote(NSRange, rect: CGRect)
         case turn(forward: Bool)
+        /// Клик по тексту в середине страницы — позиция в строке главы
+        /// («читать и слушать» перематывает звук к этому предложению).
+        case text(Int)
         case none
     }
 
@@ -255,6 +258,13 @@ final class MacPageView: NSView {
         }
         if point.x < bounds.width * 0.2 { return .turn(forward: false) }
         if point.x > bounds.width * 0.8 { return .turn(forward: true) }
+        if let content, let column = columnIndex(at: point) {
+            let local = CGPoint(x: point.x - columnOriginX(column), y: point.y - content.insets.bottom)
+            if let word = layouts[column].wordRange(at: local, in: content.chapter),
+               layouts[column].rects(for: word).contains(where: { $0.insetBy(dx: -3, dy: -3).contains(local) }) {
+                return .text(word.location)
+            }
+        }
         return .none
     }
 

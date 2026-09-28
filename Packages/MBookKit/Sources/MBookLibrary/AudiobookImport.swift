@@ -191,6 +191,12 @@ extension LibraryStore {
         try? save()
     }
 
+    /// Папка аудиокниги. Рядом с её файлами лежат распознанный текст и карта
+    /// синхронизации с текстовой книгой (ADR-049): удалили аудиокнигу — ушли и они.
+    public func audiobookFolder(_ audiobookID: UUID) -> URL {
+        bookDirectory(audiobookID)
+    }
+
     /// Текстовая книга, у которой эта аудиокнига указана аудиоверсией.
     public func textBook(forAudiobook audiobookID: UUID) async -> BookRecord? {
         await load()

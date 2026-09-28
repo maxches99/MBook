@@ -28,6 +28,10 @@ public struct MacReaderView: View {
     @State private var showsRecap = false
     @State private var recapAutoStart = false
     @State private var question: MacQuestionSeed?
+    /// «Читать и слушать»: аудиокнига играет, предложение подсвечивается (ADR-049).
+    @State private var listen: ListenAlongController
+    @State private var canListenAlong = false
+    @State private var showsAudioSync = false
     @Environment(ExportController.self) private var export: ExportController?
     @Environment(KOSyncController.self) private var kosync: KOSyncController?
     /// Доля книги, которую KOReader уже знает: отправляем, только если сдвинулись.
@@ -43,10 +47,22 @@ public struct MacReaderView: View {
         _model = State(wrappedValue: model)
         _readAloud = State(wrappedValue: ReadAloudController(model: model))
         _recap = State(wrappedValue: RecapController(reader: model))
+        _listen = State(wrappedValue: ListenAlongController(model: model))
         self.settingsStore = settingsStore
     }
 
     public var body: some View {
+        window
+            .sheet(isPresented: $showsAudioSync) {
+                if let audioID = model.record.audiobookID { AudioSyncSheet(audiobookID: audioID, store: model.store) }
+            }
+            // Карта готова — в меню появляется «Читать и слушать».
+            .task(id: model.record.audiobookID.map { AudioSyncCenter.shared.phase(for: $0) }) {
+                canListenAlong = await listen.isAvailable()
+            }
+    }
+
+    private var window: some View {
         NavigationSplitView(columnVisibility: $sidebar) {
             sidebarContent
                 .navigationSplitViewColumnWidth(min: 220, ideal: 280)
@@ -92,10 +108,12 @@ public struct MacReaderView: View {
         .modifier(SystemTranslation(text: $translating))
         .onChange(of: model.position) { _, position in
             readAloud.positionChanged(to: position)
+            listen.positionChanged(to: position)
             if showsParallel { followParallel() }
         }
         .onChange(of: model.position.spineIndex) { old, new in recap.chapterChanged(from: old, to: new) }
         .sheet(item: $noteTarget) { highlight in noteEditor(highlight) }
+
         .sheet(isPresented: $showsRecap) {
             RecapSheet(controller: recap, autoStart: recapAutoStart, onAsk: {
                 showsRecap = false
@@ -131,6 +149,7 @@ public struct MacReaderView: View {
         }
         .onDisappear {
             readAloud.stop()
+            listen.stop()
             recap.stop()
             model.close()
             if let export { Task { await export.autoExport(await model.notesDocument()) } }
@@ -228,6 +247,12 @@ public struct MacReaderView: View {
     private var footer: some View {
         HStack {
             if readAloud.isActive { readAloudControls }
+            if listen.isActive {
+                ListenAlongControls(listen: listen)
+                    .buttonStyle(.borderless)
+                    .menuStyle(.borderlessButton)
+                    .font(.caption)
+            }
             if let remote = model.remoteProgress {
                 HStack(spacing: 8) {
                     Button("\(remote.device): \(remote.locator.progression.formatted(.percent.precision(.fractionLength(0)))) · Перейти",
@@ -346,6 +371,8 @@ public struct MacReaderView: View {
             guard let highlight = model.chapterHighlights.first(where: { $0.range == range })?.highlight else { return }
             guard let page = view as? MacPageView else { return }
             showQuoteBar(highlight, rect: rect, in: page)
+        case .text(let index):
+            if listen.isActive { listen.seek(toTypesetIndex: index) }
         case .none: break
         }
     }
@@ -769,7 +796,14 @@ public struct MacReaderView: View {
             }
             .help("Закладка")
             .keyboardShortcut("d", modifiers: .command)
-            Button { readAloud.isActive ? readAloud.stop() : readAloud.start() } label: {
+            Button {
+                if readAloud.isActive {
+                    readAloud.stop()
+                } else {
+                    listen.stop()
+                    readAloud.start()
+                }
+            } label: {
                 Image(systemName: readAloud.isActive ? "speaker.slash" : "speaker.wave.2")
             }
             .help(readAloud.isActive ? String(localized: "Остановить чтение вслух") : String(localized: "Читать вслух"))
@@ -788,10 +822,22 @@ public struct MacReaderView: View {
                     .help("Вопрос по книге")
             }
             if model.record.audiobookID != nil {
-                Button {
-                    Task { if let audio = await AudiobookLink.listen(from: model) { openWindow(value: audio.id) } }
+                Menu {
+                    if canListenAlong {
+                        Button("Читать и слушать", systemImage: "waveform") {
+                            readAloud.stop()
+                            Task { await listen.start() }
+                        }
+                        .disabled(listen.isActive)
+                    }
+                    Button("Слушать с этого места", systemImage: "headphones.circle") {
+                        listen.stop()
+                        Task { if let audio = await AudiobookLink.listen(from: model) { openWindow(value: audio.id) } }
+                    }
+                    Divider()
+                    Button("Текст и аудиокнига…", systemImage: "text.badge.checkmark") { showsAudioSync = true }
                 } label: { Image(systemName: "headphones.circle") }
-                    .help("Слушать с этого места")
+                    .help("Аудиокнига")
             }
             Button {
                 sidebar = .all

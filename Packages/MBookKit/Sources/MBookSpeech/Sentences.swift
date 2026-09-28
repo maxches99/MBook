@@ -19,9 +19,20 @@ public enum SentenceSplitter {
     /// где начинается, а не на предложение раньше.
     public static func sentences(in chapter: TypesetChapter, from location: Int = 0) -> [SpokenSentence] {
         let string = chapter.attributed.string as NSString
+        return pieces(in: string, from: location).map { SpokenSentence(range: $0.range, text: $0.text) }
+    }
+
+    /// Предложения строки — диапазоны в ней. Та же разбивка, что у чтения вслух:
+    /// по ней же сопоставляется текст с аудиокнигой (ADR-049), поэтому подсветка
+    /// «читать и слушать» стоит на тех же кусках, что и у синтеза.
+    public static func ranges(in string: String, from location: Int = 0) -> [NSRange] {
+        pieces(in: string as NSString, from: location).map(\.range)
+    }
+
+    private static func pieces(in string: NSString, from location: Int) -> [(range: NSRange, text: String)] {
         let start = min(max(location, 0), string.length)
         guard start < string.length else { return [] }
-        var result: [SpokenSentence] = []
+        var result: [(range: NSRange, text: String)] = []
         string.enumerateSubstrings(
             in: NSRange(location: 0, length: string.length),
             options: [.bySentences, .localized]
@@ -34,7 +45,7 @@ public enum SentenceSplitter {
             // иначе подсветка стоит на полстраницы, а страница не листается вовремя.
             for piece in splitDialogue(range, in: string).flatMap({ split($0, in: string) }) {
                 let text = speakable(string.substring(with: piece))
-                if !text.isEmpty { result.append(SpokenSentence(range: piece, text: text)) }
+                if !text.isEmpty { result.append((piece, text)) }
             }
         }
         return result

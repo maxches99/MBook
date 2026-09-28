@@ -5,7 +5,8 @@ import MBookLibrary
 import MBookTypeset
 
 /// Книга и её аудиоверсия: «Слушать с этого места» и «Читать с этого места».
-/// Сопоставление грубое, по доле — как у параллельного чтения с переводом
+/// Если текст сопоставлен с аудиокнигой (`AudioSyncMap`, ADR-049) — точно, по
+/// предложению. Иначе грубо, по доле — как у параллельного чтения с переводом
 /// (`ParallelMapping`): если глав текста столько же, сколько глав аудио, —
 /// та же глава и та же доля в ней; иначе — та же доля всей книги (знаки ↔ секунды).
 public enum AudiobookLink {
@@ -40,7 +41,11 @@ public enum AudiobookLink {
               let audio = await model.store.book(id: audioID),
               let document = try? await model.store.open(audio) as? AudiobookDocument else { return nil }
         let manifest = document.manifest
-        let time = seconds(spine: anchor.spine, fraction: anchor.fraction, textSizes: anchor.sizes, chapters: manifest.chapters)
+        var time = seconds(spine: anchor.spine, fraction: anchor.fraction, textSizes: anchor.sizes, chapters: manifest.chapters)
+        if let map = await AudioSyncCenter.shared.map(audiobookID: audioID, store: model.store),
+           let place = model.handoffLocator, let exact = map.seconds(spine: place.spineIndex, offset: place.characterOffset) {
+            time = exact
+        }
         await model.saveNow()
         await model.store.updateProgress(
             bookID: audioID, locator: .audio(seconds: time, duration: manifest.duration, chapter: manifest.chapterIndex(at: time))
@@ -54,9 +59,27 @@ public enum AudiobookLink {
         guard let text = await store.textBook(forAudiobook: player.record.id),
               let document = try? await store.open(text) else { return nil }
         await player.saveNow()
-        let locator = await textLocator(seconds: player.currentTime, chapters: player.chapters, document: document)
+        var locator = await textLocator(seconds: player.currentTime, chapters: player.chapters, document: document)
+        if let map = await AudioSyncCenter.shared.map(audiobookID: player.record.id, store: store),
+           let exact = textLocator(seconds: player.currentTime, map: map, document: document) {
+            locator = exact
+        }
         await store.updateProgress(bookID: text.id, locator: locator)
         return await store.book(id: text.id)
+    }
+
+    /// Место в тексте по карте синхронизации: начало звучащего предложения.
+    public static func textLocator(seconds: Double, map: AudioSyncMap, document: any BookDocument) -> ReadingLocator? {
+        guard let index = map.sentenceIndex(at: seconds) else { return nil }
+        let sentence = map.sentences[index]
+        let sizes = document.spine.map { Double(max($0.characterCount, 1)) }
+        guard sizes.indices.contains(sentence.spine) else { return nil }
+        let total = sizes.reduce(0, +)
+        let before = sizes.prefix(sentence.spine).reduce(0, +)
+        // Доля — примерная: вес главы у EPUB до индексации — байты, а не знаки.
+        let inChapter = min(Double(sentence.offset) / sizes[sentence.spine], 1)
+        let progression = total > 0 ? (before + sizes[sentence.spine] * inChapter) / total : 0
+        return ReadingLocator(spineIndex: sentence.spine, characterOffset: sentence.offset, progression: min(max(progression, 0), 1))
     }
 
     /// Место в тексте по секундам. Знаки в главе — по её настоящему тексту: у EPUB
