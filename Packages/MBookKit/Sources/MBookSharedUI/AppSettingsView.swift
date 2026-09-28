@@ -8,6 +8,8 @@ public struct AppSettingsView: View {
     let updates: UpdateCenter?
     @Environment(ExportController.self) private var export: ExportController?
     @Environment(KOSyncController.self) private var kosync: KOSyncController?
+    /// Папка «Входящие» (ADR-058).
+    @Environment(InboxFolderController.self) private var inboxFolder: InboxFolderController?
     /// Встроен в боковую панель iPad, а не открыт листом: закрывать нечего.
     var isEmbedded = false
     @Environment(\.dismiss) private var dismiss
@@ -26,6 +28,7 @@ public struct AppSettingsView: View {
                 if let sync { SyncSettingsSection(sync: sync) }
                 if let kosync { KOSyncSettingsSection(kosync: kosync) }
                 if let updates { UpdatesSettingsSection(updates: updates) }
+                if let inboxFolder { InboxFolderSettingsSection(inbox: inboxFolder) }
                 if let export { ExportSettingsSection(export: export) }
             }
             .formStyle(.grouped)

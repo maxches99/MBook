@@ -229,6 +229,10 @@ public struct MacLibraryView: View {
             .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
                 Task { await model.refresh() }
             }
+            // Из папки «Входящие» пришли книги (ADR-058).
+            .onReceive(NotificationCenter.default.publisher(for: .inboxFolderDidImport)) { _ in
+                Task { await model.refresh() }
+            }
     }
 
     private var content: some View {

@@ -28,6 +28,8 @@ public struct LibraryScene: View {
     @State private var showsBubble = false
     @State private var showsArticleDigest = false
     @State private var showsReadingImport = false
+    /// Передача по Wi-Fi: книги с компьютера через браузер (ADR-057).
+    @State private var showsWiFiTransfer = false
     /// «Хочу прочитать» из «Поделиться»: черновик карточки со сведениями со страницы.
     @State private var wishDraft: WishlistItem?
     /// Умная коллекция в редакторе: новая (nil внутри) или существующая.
@@ -171,6 +173,10 @@ public struct LibraryScene: View {
             }
             // Синхронизация сдвинула место или принесла цитаты — прогресс на обложках.
             .onReceive(NotificationCenter.default.publisher(for: .syncDidUpdateBook)) { _ in
+                Task { await model.refresh() }
+            }
+            // Из папки «Входящие» пришли книги.
+            .onReceive(NotificationCenter.default.publisher(for: .inboxFolderDidImport)) { _ in
                 Task { await model.refresh() }
             }
             .sheet(item: $details) { ref in
@@ -342,6 +348,9 @@ public struct LibraryScene: View {
         .sheet(isPresented: $showsReadingImport) {
             ReadingImportView(store: model.store) { Task { await model.refresh() } }
         }
+        .sheet(isPresented: $showsWiFiTransfer, onDismiss: { Task { await model.refresh() } }) {
+            WiFiTransferView(store: model.store) { Task { await model.refresh() } }
+        }
         .sheet(item: $wishDraft) { draft in
             WishlistItemEditor(item: draft, isNew: true) { item in
                 Task {
@@ -367,7 +376,7 @@ public struct LibraryScene: View {
     private var isPresentingOther: Bool {
         isImporterPresented || opening != nil || showsStats || showsDigest || showsVocabulary || showsCatalogs
             || showsSettings || linkImport != nil || showsDuplicates || showsCalibre || showsFicbook || showsComics
-            || showsBubble || showsArticleDigest || editingSmart != nil || details != nil || deleting != nil
+            || showsBubble || showsArticleDigest || showsWiFiTransfer || editingSmart != nil || details != nil || deleting != nil
             || newCollection != nil || renaming != nil || model.errorMessage != nil || model.isBusy
     }
 
@@ -631,6 +640,7 @@ public struct LibraryScene: View {
                 .keyboardShortcut("o", modifiers: .command)
             Button("По ссылке…", systemImage: "link") { linkImport = LinkRequest() }
                 .keyboardShortcut("l", modifiers: .command)
+            Button("Передача по Wi-Fi…", systemImage: "wifi") { showsWiFiTransfer = true }
             Button("Из Calibre…", systemImage: "books.vertical") { showsCalibre = true }
             Button("С Книги фанфиков…", systemImage: "globe") { showsFicbook = true }
             Button("Комиксы из общественного достояния…", systemImage: "books.vertical.circle") { showsComics = true }

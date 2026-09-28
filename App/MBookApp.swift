@@ -22,6 +22,8 @@ struct MBookApp: App {
     /// Новая версия книги, которая уже на полке: предложить обновить (ADR-048).
     private let versions: BookVersionCenter
     private let export = ExportController()
+    /// Папка «Входящие»: новые книги из выбранной папки — на полку (ADR-058).
+    private let inboxFolder: InboxFolderController
     /// Поиск по тексту всех книг: индекс строится в фоне, пока приложение на экране.
     private let librarySearch: LibrarySearchCenter
     @Environment(\.scenePhase) private var scenePhase
@@ -42,6 +44,7 @@ struct MBookApp: App {
         versions = BookVersionCenter(store: store)
         AppDelegate.updates = updates
         librarySearch = LibrarySearchCenter(store: store)
+        inboxFolder = InboxFolderController(store: store)
     }
 
     var body: some Scene {
@@ -58,6 +61,7 @@ struct MBookApp: App {
             .environment(export)
             .environment(kosync)
             .environment(librarySearch)
+            .environment(inboxFolder)
         }
         // Пока приложение на экране — синхронизация раз в минуту; свернули — хватит.
         // Индексация поиска по книгам — тоже только на экране: в фоне она встаёт
@@ -66,6 +70,9 @@ struct MBookApp: App {
             if phase == .active { sync.startPeriodic() } else { sync.stopPeriodic() }
             if phase == .active { librarySearch.resume() }
             if phase == .background { librarySearch.suspend() }
+            // Папку «Входящие» проверяем, когда приложение на экране; в фоне не следим.
+            if phase == .active { inboxFolder.activate() }
+            if phase == .background { inboxFolder.deactivate() }
             if phase == .background { AppDelegate.scheduleUpdateCheck() }
         }
 
