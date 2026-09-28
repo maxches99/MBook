@@ -86,6 +86,40 @@ if arguments.first == "--rules", arguments.count >= 3 {
     exit(0)
 }
 
+if arguments.first == "--bench", arguments.count >= 2 {
+    // mbook-dump --bench книга [--runs N] [--query слово]… — таблица против бюджетов §4.6 (ADR-061).
+    var runs = 3
+    var queries: [String] = []
+    var rest = arguments.dropFirst(2)
+    while let argument = rest.popFirst() {
+        switch argument {
+        case "--runs": runs = rest.popFirst().flatMap(Int.init) ?? runs
+        case "--query": if let query = rest.popFirst() { queries.append(query) }
+        default: break
+        }
+    }
+    try await Bench.run(path: arguments[1], runs: max(runs, 1), queries: queries.isEmpty ? ["Наташа"] : queries)
+    exit(0)
+}
+
+if arguments.first == "--bench-run", arguments.count >= 2 {
+    // Один прогон замера в своём процессе — его запускает `--bench`.
+    var run = 1
+    var part = Bench.Part.reader
+    var queries: [String] = []
+    var rest = arguments.dropFirst(2)
+    while let argument = rest.popFirst() {
+        switch argument {
+        case "--run": run = rest.popFirst().flatMap(Int.init) ?? run
+        case "--part": part = rest.popFirst().flatMap(Bench.Part.init(rawValue:)) ?? part
+        case "--query": if let query = rest.popFirst() { queries.append(query) }
+        default: break
+        }
+    }
+    try await Bench.runOnce(path: arguments[1], run: run, part: part, queries: queries)
+    exit(0)
+}
+
 guard let path = arguments.first else {
     print("usage: mbook-dump <book.epub|book.fb2> [--typeset] [--search query] [--chapter N]")
     exit(2)
