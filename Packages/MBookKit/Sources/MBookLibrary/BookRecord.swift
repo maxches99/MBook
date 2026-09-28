@@ -59,6 +59,10 @@ public struct BookRecord: Sendable, Codable, Identifiable, Hashable {
     /// ISBN из метаданных файла (EPUB `dc:identifier`, FB2 `publish-info/isbn`):
     /// по нему книга узнаётся в «Хочу прочитать» и в импорте истории чтения.
     public var isbn: String?
+    /// Год первой публикации и жанры с тегами — из FantLab или Open Library
+    /// («Найти сведения», ADR-059) или вписанные вручную.
+    public var year: Int?
+    public var tags: [String]?
 
     public init(
         id: UUID = UUID(),

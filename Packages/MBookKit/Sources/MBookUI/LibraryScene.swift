@@ -28,6 +28,15 @@ public struct LibraryScene: View {
     @State private var showsBubble = false
     @State private var showsArticleDigest = false
     @State private var showsReadingImport = false
+    /// «Дополнить сведения» (ADR-059): книги полки, какие видны сейчас.
+    @State private var metadataBatch: MetadataBatch?
+    /// «Найти сведения» из меню книги на полке.
+    @State private var lookingUp: BookRecord?
+
+    struct MetadataBatch: Identifiable {
+        let id = UUID()
+        var books: [BookRecord]
+    }
     /// «Хочу прочитать» из «Поделиться»: черновик карточки со сведениями со страницы.
     @State private var wishDraft: WishlistItem?
     /// Умная коллекция в редакторе: новая (nil внутри) или существующая.
@@ -358,6 +367,16 @@ public struct LibraryScene: View {
         .sheet(isPresented: $showsDuplicates) {
             DuplicatesView(store: model.store) { Task { await model.refresh() } }
         }
+        .sheet(item: $metadataBatch) { batch in
+            MetadataBatchView(store: model.store, books: batch.books, covers: { model.covers[$0]?.cgImage }) { ids in
+                Task { await model.metadataChanged(ids) }
+            }
+        }
+        .sheet(item: $lookingUp) { record in
+            MetadataLookupView(record: record, store: model.store, currentCover: model.covers[record.id]?.cgImage) { id in
+                Task { await model.metadataChanged([id]) }
+            }
+        }
         .sheet(isPresented: $showsSettings) { AppSettingsView(sync: sync, updates: updates) }
         // Добавили книгу, которая уже есть на полке в другой версии, — спросить,
         // когда читатель вернётся на полку (лист поверх листа не показать).
@@ -613,6 +632,10 @@ public struct LibraryScene: View {
                 Button("Изменить «\(smart.name)»…", systemImage: "slider.horizontal.3") { editingSmart = SmartEdit(collection: smart) }
             }
             Button("Дубликаты…", systemImage: "square.on.square") { showsDuplicates = true }
+            Button("Дополнить сведения…", systemImage: "text.magnifyingglass") {
+                metadataBatch = MetadataBatch(books: model.visibleBooks)
+            }
+            .disabled(model.visibleBooks.isEmpty)
             // Открытой коллекцией можно управлять прямо отсюда — на iPhone боковой панели нет.
             if case .collection(let id) = model.filter, let collection = model.collections.first(where: { $0.id == id }) {
                 SwiftUI.Section(collection.name) { collectionActions(collection) }
@@ -811,6 +834,7 @@ public struct LibraryScene: View {
     @ViewBuilder
     private func bookActions(_ record: BookRecord) -> some View {
         Button("О книге", systemImage: "info.circle") { details = BookRef(id: record.id) }
+        Button("Найти сведения…", systemImage: "text.magnifyingglass") { lookingUp = record }
         Menu {
             let member = model.collections(containing: record)
             ForEach(model.collections) { collection in

@@ -193,6 +193,22 @@ extension LibraryStore {
         try writeWishlist(Wishlist.reconcile(list, with: records).items)
     }
 
+    /// Недостающие книги цикла (ADR-059): записи, которых ещё нет в списке ни по
+    /// id, ни по названию с автором. Возвращает, сколько добавилось.
+    @discardableResult
+    public func addToWishlist(_ items: [WishlistItem]) async throws -> Int {
+        await load()
+        let list = wishlist()
+        let known = Set(list.map(\.id))
+        let keys = list.map(\.matchKey)
+        let fresh = items.filter { item in
+            !known.contains(item.id) && !keys.contains { BookMatching.matches(item.matchKey, $0) }
+        }
+        guard !fresh.isEmpty else { return 0 }
+        try addWishlistItems(fresh)
+        return fresh.count
+    }
+
     public func deleteWishlistItems(_ ids: Set<UUID>) throws {
         var deleted = deletedWishlist()
         let now = Date()

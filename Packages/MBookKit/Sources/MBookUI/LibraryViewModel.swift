@@ -167,6 +167,12 @@ public final class LibraryViewModel {
         await refresh()
     }
 
+    /// Сведения из FantLab или Open Library легли в книги (ADR-059): обложки перечитать.
+    public func metadataChanged(_ ids: [UUID]) async {
+        for id in ids { covers[id] = nil }
+        await refresh()
+    }
+
     public func fileURL(for record: BookRecord) async -> URL {
         await store.fileURL(for: record)
     }
