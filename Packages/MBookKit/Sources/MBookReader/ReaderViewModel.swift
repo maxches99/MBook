@@ -845,6 +845,25 @@ public final class ReaderViewModel {
         await load(spineIndex: locator.spineIndex, restoring: locator)
     }
 
+    /// Показать знак `offset` главы `spine` — без записи в «Назад»: так за звуком
+    /// аудиокниги идёт «читать и слушать» (ADR-049). Место чтения — само это знак,
+    /// а не начало страницы: на паузе книга запоминает звучавшее предложение.
+    public func reveal(spine: Int, plainOffset offset: Int) async {
+        let target = ReadingLocator(spineIndex: spine, characterOffset: max(offset, 0))
+        guard let chapter, position.spineIndex == spine, chapter.typeset.spineIndex == spine else {
+            await load(spineIndex: spine, restoring: target)
+            return
+        }
+        let index = chapter.typeset.index(forPlainOffset: offset)
+        let page = max(0, Paginator.pageIndex(for: index, in: chapter.pages))
+        if Self.spreadStart(page, columns: columns) != spreadStart {
+            position.pageIndex = page
+            highlight = nil
+        }
+        if relayoutDepth == 0 { readingAnchor = target }
+        updateProgress()
+    }
+
     /// Текущее место чтения — для Handoff: якорь, а не начало страницы.
     public var handoffLocator: ReadingLocator? {
         guard var locator = readingAnchor ?? currentLocator() else { return nil }

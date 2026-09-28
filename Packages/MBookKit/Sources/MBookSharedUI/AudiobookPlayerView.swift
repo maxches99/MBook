@@ -204,6 +204,15 @@ public struct AudiobookPlayerView: View {
                 .disabled(isSwitching)
                 .help(Text("Открыть «\(textBook.title)» примерно на том же месте"))
             }
+
+            // Сопоставление с текстом: подсветка предложения и точный переход (ADR-049).
+            if textBook != nil {
+                GroupBox {
+                    AudioSyncStatusView(audiobookID: player.record.id, store: store)
+                } label: {
+                    Label("Текст и аудиокнига", systemImage: "text.badge.checkmark")
+                }
+            }
         }
     }
 

@@ -59,6 +59,9 @@ public final class ReaderPageController: UIViewController {
     public var onContents: (() -> Void)?
     /// Esc — закрыть книгу.
     public var onClose: (() -> Void)?
+    /// «Читать и слушать» (ADR-049): тап по слову в середине страницы — перемотать
+    /// аудиокнигу к его предложению. `true` — тап обработан.
+    public var onTextTap: ((Int) -> Bool)?
     /// Страница сменилась (после анимации) — SwiftUI обновляет подвал.
     public var onPageChange: (() -> Void)?
 
@@ -303,6 +306,15 @@ public final class ReaderPageController: UIViewController {
         let x = gesture.location(in: view).x
         let isLeft = x < view.bounds.width * 0.3
         let isRight = x > view.bounds.width * 0.7
+        // Края листают и при «читать и слушать»; середина — перемотка к предложению.
+        if let onTextTap, !isLeft, !isRight {
+            let point = gesture.location(in: page)
+            if let word = page.wordRange(at: point),
+               page.rects(for: word).contains(where: { $0.insetBy(dx: -4, dy: -4).contains(point) }),
+               onTextTap(word.location) {
+                return
+            }
+        }
         switch model.settings.tapZones {
         case _ where !isLeft && !isRight:
             onToggleChrome?()

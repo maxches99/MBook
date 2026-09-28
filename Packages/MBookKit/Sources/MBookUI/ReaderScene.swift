@@ -38,6 +38,10 @@ public struct ReaderScene: View {
     @State private var showsRecap = false
     @State private var recapAutoStart = false
     @State private var question: QuestionSeed?
+    /// «Читать и слушать»: аудиокнига играет, предложение подсвечивается (ADR-049).
+    @State private var listen: ListenAlongController
+    @State private var canListenAlong = false
+    @State private var showsAudioSync = false
 
     public init(
         record: BookRecord,
@@ -54,9 +58,26 @@ public struct ReaderScene: View {
         _model = State(wrappedValue: model)
         _readAloud = State(wrappedValue: ReadAloudController(model: model))
         _recap = State(wrappedValue: RecapController(reader: model))
+        _listen = State(wrappedValue: ListenAlongController(model: model))
     }
 
     public var body: some View {
+        page
+            .sheet(isPresented: $showsAudioSync) {
+                if let audioID = model.record.audiobookID {
+                    AudioSyncSheet(audiobookID: audioID, store: model.store)
+                        .presentationDetents([.medium, .large])
+                        .preferredColorScheme(model.settings.theme.isDarkContent ? .dark : .light)
+                }
+            }
+            // Карта готова — в меню появляется «Читать и слушать».
+            .task(id: model.record.audiobookID.map { AudioSyncCenter.shared.phase(for: $0) }) {
+                canListenAlong = await listen.isAvailable()
+            }
+            .onChange(of: listen.isActive) { activity.update(activityState, force: true) }
+    }
+
+    private var page: some View {
         ZStack {
             Color(cgColor: model.settings.theme.background).ignoresSafeArea()
 
@@ -70,6 +91,7 @@ public struct ReaderScene: View {
                     let seed = RecapController.question(about: text)
                     question = QuestionSeed(text: seed.text, send: seed.send)
                 } : nil,
+                onTextTap: listen.isActive ? { listen.seek(toTypesetIndex: $0) } : nil,
                 onClose: close
             )
             .ignoresSafeArea()
@@ -202,6 +224,7 @@ public struct ReaderScene: View {
             }
             // «Читай вслух» из Команд — начать сразу, с таймером сна, если просили.
             if let minutes = IntentRouter.shared.takeReadAloud() {
+                listen.stop()
                 readAloud.start()
                 if minutes > 0 { readAloud.setSleepTimer(.minutes(minutes)) }
             }
@@ -253,9 +276,13 @@ public struct ReaderScene: View {
             if !isDraggingSlider { sliderValue = new }
         }
         .task { sliderValue = model.progression }
-        .onChange(of: model.position) { _, position in readAloud.positionChanged(to: position) }
+        .onChange(of: model.position) { _, position in
+            readAloud.positionChanged(to: position)
+            listen.positionChanged(to: position)
+        }
         .onDisappear {
             readAloud.stop()
+            listen.stop()
             recap.stop()
             model.close()
             if let export { Task { await export.autoExport(await model.notesDocument()) } }
@@ -387,6 +414,7 @@ public struct ReaderScene: View {
             }
             Button {
                 withAnimation(.easeOut(duration: 0.18)) { showsChrome = false }
+                listen.stop()
                 readAloud.start()
             } label: {
                 Label("Читать вслух", systemImage: "headphones")
@@ -411,12 +439,29 @@ public struct ReaderScene: View {
                     Label(showsParallel ? String(localized: "Скрыть перевод") : String(localized: "Параллельно с переводом"), systemImage: "rectangle.split.2x1")
                 }
             }
-            // Аудиоверсия книги: продолжить её примерно с этой страницы.
-            if model.record.audiobookID != nil, let onOpenBook {
-                Button {
-                    Task { if let audio = await AudiobookLink.listen(from: model) { onOpenBook(audio) } }
-                } label: {
-                    Label("Слушать с этого места", systemImage: "headphones.circle")
+            // Аудиоверсия книги: слушать прямо здесь с подсветкой, если текст с ней
+            // сопоставлен, или продолжить её с этой страницы в проигрывателе.
+            if model.record.audiobookID != nil {
+                if canListenAlong {
+                    Button {
+                        withAnimation(.easeOut(duration: 0.18)) { showsChrome = false }
+                        readAloud.stop()
+                        Task { await listen.start() }
+                    } label: {
+                        Label("Читать и слушать", systemImage: "waveform")
+                    }
+                    .disabled(listen.isActive)
+                }
+                if let onOpenBook {
+                    Button {
+                        listen.stop()
+                        Task { if let audio = await AudiobookLink.listen(from: model) { onOpenBook(audio) } }
+                    } label: {
+                        Label("Слушать с этого места", systemImage: "headphones.circle")
+                    }
+                }
+                Button { showsAudioSync = true } label: {
+                    Label("Текст и аудиокнига", systemImage: "text.badge.checkmark")
                 }
             }
         } label: {
@@ -479,20 +524,21 @@ public struct ReaderScene: View {
         .init(
             chapter: model.chapterTitle, progression: model.progression,
             minutesLeftInChapter: model.chapterTimeLeft.map { max(1, Int(($0 / 60).rounded())) },
-            isSpeaking: readAloud.isActive
+            isSpeaking: readAloud.isActive || listen.isActive
         )
     }
 
     // MARK: - Плашки
 
     private enum OverlayCapsule {
-        case speech, search, back(ReaderViewModel.BackEntry), remote(device: String, progression: Double), recap
+        case speech, listen, search, back(ReaderViewModel.BackEntry), remote(device: String, progression: Double), recap
     }
 
     /// Одновременно — одна плашка: поиск важнее возврата. После закрытия поиска
     /// возврат снова на месте.
     private var activeCapsule: OverlayCapsule? {
         if readAloud.isActive { return .speech }
+        if listen.isActive { return .listen }
         if model.currentHitIndex != nil, !model.searchHits.isEmpty { return .search }
         if let remote = model.remoteProgress {
             return .remote(device: remote.device, progression: remote.locator.progression)
@@ -506,6 +552,13 @@ public struct ReaderScene: View {
     private func capsuleView(_ capsule: OverlayCapsule) -> some View {
         switch capsule {
         case .speech: speechCapsule
+        case .listen:
+            ListenAlongControls(listen: listen)
+                .font(.footnote.weight(.medium))
+                .padding(.horizontal, 16)
+                .padding(.vertical, 7)
+                .background(.regularMaterial, in: Capsule())
+                .transition(.opacity)
         case .search: searchCapsule
         case .back(let entry): backCapsule(entry)
         case .remote(let device, let progression): remoteCapsule(device: device, progression: progression)
@@ -670,6 +723,7 @@ struct PageHostView: UIViewControllerRepresentable {
     let onContents: () -> Void
     let onTranslate: ((String) -> Void)?
     let onAsk: ((String) -> Void)?
+    let onTextTap: ((Int) -> Bool)?
     let onClose: () -> Void
 
     func makeUIViewController(context: Context) -> ReaderPageController {
@@ -693,6 +747,7 @@ struct PageHostView: UIViewControllerRepresentable {
         _ = model.annotations
         // Пересборка может сменить главу, оставив тот же номер страницы, — перерисовка нужна и тогда.
         _ = model.chapter?.typeset
+        controller.onTextTap = onTextTap
         controller.refresh()
     }
 }

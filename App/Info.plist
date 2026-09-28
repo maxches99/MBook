@@ -52,6 +52,8 @@
         <key>NSAllowsArbitraryLoads</key>
         <true/>
     </dict>
+    <key>NSSpeechRecognitionUsageDescription</key>
+    <string>Чтобы сопоставить аудиокнигу с текстом: речь распознаётся на устройстве и никуда не отправляется.</string>
     <key>NSLocalNetworkUsageDescription</key>
     <string>Чтобы открывать каталоги книг в домашней сети, например сервер Calibre.</string>
     <key>UILaunchScreen</key>
