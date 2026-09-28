@@ -11,6 +11,7 @@ public struct ReaderScene: View {
     @State private var model: ReaderViewModel
     @State private var readAloud: ReadAloudController
     @State private var autoPage: AutoPageController
+    @State private var showsVoices = false
     @State private var showsChrome = false
     @State private var showsTOC = false
     @State private var showsTypography = false
@@ -246,6 +247,11 @@ public struct ReaderScene: View {
             if showsParallel { followParallel() }
         }
         .onChange(of: readAloud.isActive) { activity.update(activityState, force: true) }
+        .sheet(isPresented: $showsVoices) {
+            VoicePickerView(language: model.bookLanguage) { readAloud.voiceChanged() }
+                .presentationDetents([.medium, .large])
+                .preferredColorScheme(model.settings.theme.isDarkContent ? .dark : .light)
+        }
         .onDisappear { settingsStore.stopClock() }
         // Время в фоне — не время чтения.
         .onChange(of: scenePhase) { _, phase in
@@ -297,7 +303,7 @@ public struct ReaderScene: View {
 
     /// Что-то закрыло страницу: лист, панели, меню, «Конец книги».
     private var coversPage: Bool {
-        showsChrome || showsTOC || showsSearch || showsTypography || showsRecap || showsParallel
+        showsChrome || showsTOC || showsSearch || showsTypography || showsRecap || showsParallel || showsVoices
             || translation != nil || question != nil || model.reachedEnd
     }
 
@@ -431,6 +437,9 @@ public struct ReaderScene: View {
                 Label("Читать вслух", systemImage: "headphones")
             }
             .disabled(readAloud.isActive)
+            Button { showsVoices = true } label: {
+                Label("Голос для чтения вслух", systemImage: "person.wave.2")
+            }
             autoPageMenu
             if recap.isVisible {
                 Button {
@@ -594,6 +603,9 @@ public struct ReaderScene: View {
             .accessibilityValue(readAloud.rate.formatted() + String(localized: " от обычной"))
 
             SleepTimerMenu(readAloud: readAloud)
+
+            Button { showsVoices = true } label: { Image(systemName: "person.wave.2") }
+                .accessibilityLabel("Голос")
 
             Divider().frame(height: 14)
 

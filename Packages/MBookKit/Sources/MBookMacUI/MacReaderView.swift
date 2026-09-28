@@ -13,6 +13,7 @@ public struct MacReaderView: View {
     @State private var model: ReaderViewModel
     @State private var readAloud: ReadAloudController
     @State private var autoPage: AutoPageController
+    @State private var showsVoices = false
     @State private var sidebar = NavigationSplitViewVisibility.detailOnly
     @State private var sidebarTab = SidebarTab.contents
     @State private var query = ""
@@ -148,7 +149,7 @@ public struct MacReaderView: View {
 
     /// Лист поверх страницы: заметка, карточка, «Что было раньше», конец книги.
     private var coversPage: Bool {
-        noteTarget != nil || cardText != nil || showsRecap || question != nil || translating != nil || model.reachedEnd
+        noteTarget != nil || cardText != nil || showsRecap || showsVoices || question != nil || translating != nil || model.reachedEnd
     }
 
     // MARK: - KOReader и Handoff
@@ -227,6 +228,9 @@ public struct MacReaderView: View {
             autoPage.pause()
         }
         .onChange(of: coversPage) { _, covered in if covered { autoPage.pause() } }
+        .sheet(isPresented: $showsVoices) {
+            VoicePickerView(language: model.bookLanguage) { readAloud.voiceChanged() }
+        }
     }
 
     private func pageView(_ size: CGSize) -> some View {
@@ -336,6 +340,8 @@ public struct MacReaderView: View {
             Button { readAloud.skip(forward: true) } label: { Image(systemName: "forward.fill") }
             Button(readAloud.rate.formatted() + "×") { readAloud.cycleRate() }.monospacedDigit()
             SleepTimerMenu(readAloud: readAloud).menuStyle(.borderlessButton).fixedSize()
+            Button { showsVoices = true } label: { Image(systemName: "person.wave.2") }
+                .help("Голос для чтения вслух")
             Button { readAloud.stop() } label: { Image(systemName: "xmark") }
         }
         .buttonStyle(.borderless)

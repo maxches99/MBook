@@ -111,6 +111,11 @@ public final class ReadAloudController {
         speaker.applyRate()
     }
 
+    /// Читатель выбрал другой голос для языка книги — продолжаем им же.
+    public func voiceChanged() {
+        speaker.reloadVoice(language: model?.bookLanguage)
+    }
+
     /// Позиция читалки сменилась. Если не нами — читатель сам перелистнул:
     /// продолжаем с новой страницы, как Apple Books.
     public func positionChanged(to position: ReaderViewModel.Position) {
