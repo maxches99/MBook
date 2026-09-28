@@ -23,11 +23,14 @@ public struct OPDSCatalog: Codable, Hashable, Identifiable, Sendable {
 }
 
 public actor CatalogStore {
+    /// Папка данных: рядом живут и другие списки источников.
+    public nonisolated let root: URL
     private let fileURL: URL
     private var cache: [OPDSCatalog]?
     private let keychain: KeychainStore
 
     public init(root: URL, keychain: KeychainStore = KeychainStore(service: "MBook.OPDS")) {
+        self.root = root
         fileURL = root.appendingPathComponent("catalogs.json")
         self.keychain = keychain
     }

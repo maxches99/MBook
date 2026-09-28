@@ -27,7 +27,7 @@ let package = Package(
         // Аудиокниги: метаданные и главы M4B/MP3 через AVFoundation.
         .target(name: "MBookAudio", dependencies: ["MBookDomain"]),
         .target(name: "MBookLibrary", dependencies: ["MBookDomain", "MBookFormatEPUB", "MBookFormatFB2", "MBookFormats", "MBookAudio"]),
-        .target(name: "MBookOPDS", dependencies: ["MBookDomain", "MBookXML"]),
+        .target(name: "MBookOPDS", dependencies: ["MBookDomain", "MBookXML", "MBookFormatEPUB"]),
         // Чтение вслух: предложения главы и синтез речи, без UIKit — пригодится и на macOS.
         .target(name: "MBookSpeech", dependencies: ["MBookDomain", "MBookTypeset"]),
         // Проверка книги целиком — для прогона корпуса (mbook-dump --check) и тестов.

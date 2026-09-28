@@ -43,11 +43,13 @@
     <string>$(CURRENT_PROJECT_VERSION)</string>
     <key>NSAppTransportSecurity</key>
     <dict>
-        <!-- Каталоги OPDS бывают по http: домашний Calibre, старые серверы.
-             Приложение предупреждает о таком каталоге при добавлении. -->
+        <!-- Каталоги OPDS и источники по правилам бывают по http: домашний
+             Calibre, старые серверы, картинки сайтов. Приложение предупреждает
+             о таком каталоге при добавлении.
+             NSAllowsLocalNetworking сюда не добавлять: при нём iOS молча
+             игнорирует NSAllowsArbitraryLoads, и весь http снова запрещён.
+             Локальная сеть и так покрыта ArbitraryLoads. -->
         <key>NSAllowsArbitraryLoads</key>
-        <true/>
-        <key>NSAllowsLocalNetworking</key>
         <true/>
     </dict>
     <key>NSLocalNetworkUsageDescription</key>

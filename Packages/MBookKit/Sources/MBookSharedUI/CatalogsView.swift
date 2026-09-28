@@ -33,11 +33,18 @@ public struct CatalogsView: View {
         self.downloads = downloads
         self.libraryTitles = libraryTitles
         self.isEmbedded = isEmbedded
+        ruleStore = RuleSourceStore(root: catalogStore.root)
     }
 
+    let ruleStore: RuleSourceStore
+
     @State private var catalogs: [OPDSCatalog] = []
-    @State private var path: [FeedRoute] = []
+    // Разнотипный путь: фиды каталогов и экраны источников по правилам.
+    @State private var path = NavigationPath()
     @State private var editing: EditTarget?
+    @State private var ruleEditing: RuleSourcesSection.EditTarget?
+    @State private var ruleReload = 0
+    @State private var showsDownloads = false
     @Environment(UpdateCenter.self) private var updates: UpdateCenter?
     @Environment(\.dismiss) private var dismiss
 
@@ -107,6 +114,7 @@ public struct CatalogsView: View {
                         }
                     }
                 }
+                RuleSourcesSection(store: ruleStore, reloadToken: ruleReload) { ruleEditing = $0 }
             }
             .navigationTitle("Каталоги")
             .inlineNavigationTitle()
@@ -124,21 +132,39 @@ public struct CatalogsView: View {
             .navigationDestination(for: FeedRoute.self) { route in
                 FeedView(route: route, downloads: downloads, libraryTitles: libraryTitles)
             }
+            .navigationDestination(for: RuleSourceRoute.self) { route in
+                RuleSourceView(route: route)
+            }
+            .navigationDestination(for: RuleSeriesRoute.self) { route in
+                RuleSeriesView(route: route, downloads: downloads)
+            }
             .sheet(item: $editing) { target in
                 CatalogEditor(target: target, store: catalogStore) { saved in
                     editing = nil
                     Task { await reload(opening: saved) }
                 }
             }
+            .sheet(item: $ruleEditing) { target in
+                RuleSourceEditor(target: target, store: ruleStore) {
+                    ruleEditing = nil
+                    ruleReload += 1
+                }
+            }
             .safeAreaInset(edge: .bottom) {
                 if downloads.activeCount > 0 {
-                    Label("Загружается: \(downloads.activeCount)", systemImage: "arrow.down.circle")
-                        .font(.footnote.weight(.medium))
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
-                        .background(.regularMaterial, in: Capsule())
-                        .padding(.bottom, 8)
+                    Button { showsDownloads = true } label: {
+                        Label("Загружается: \(downloads.activeCount)", systemImage: "arrow.down.circle")
+                            .font(.footnote.weight(.medium))
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
+                            .background(.regularMaterial, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.bottom, 8)
                 }
+            }
+            .sheet(isPresented: $showsDownloads) {
+                DownloadsListView(downloads: downloads)
             }
         }
         .task { await reload(opening: nil) }
@@ -199,14 +225,14 @@ public struct CatalogsView: View {
         guard let catalog = catalogs.first(where: { $0.id == subscription.catalogID }) else { return }
         let credentials = await catalogStore.credentials(for: catalog)
         let session = CatalogSession(catalog: catalog, client: OPDSClient(credentials: credentials))
-        path = [FeedRoute(session: session, url: subscription.url, title: subscription.title)]
+        path = NavigationPath([FeedRoute(session: session, url: subscription.url, title: subscription.title)])
     }
 
     private func open(_ catalog: OPDSCatalog) async {
         let credentials = await catalogStore.credentials(for: catalog)
         await catalogStore.touch(catalog)
         let session = CatalogSession(catalog: catalog, client: OPDSClient(credentials: credentials))
-        path = [FeedRoute(session: session, url: catalog.url, title: catalog.title)]
+        path = NavigationPath([FeedRoute(session: session, url: catalog.url, title: catalog.title)])
     }
 }
 

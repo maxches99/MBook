@@ -1,0 +1,43 @@
+{
+  "id": "my-source",
+  "title": "Мой источник",
+  "baseURL": "https://example.com/",
+  "encoding": "utf-8",
+  "requestDelay": 1,
+  "cookies": {},
+  "headers": {},
+
+  "latest": {
+    "url": "/page/{page}/",
+    "item": "div.item",
+    "title": "a.title",
+    "link": "a.title@href",
+    "cover": { "css": "img", "attr": "data-src|data-original|src" },
+    "next": "a.next@href"
+  },
+
+  "search": {
+    "url": "/search?q={query}&page={page}",
+    "item": "div.item",
+    "title": "a.title",
+    "link": "a.title@href",
+    "cover": { "css": "img", "attr": "data-src|src" }
+  },
+
+  "series": {
+    "title": "h1",
+    "cover": "div.poster img@src",
+    "description": "div.description",
+    "authors": "a.author",
+    "chapters": {
+      "item": "ul.chapters li",
+      "title": "a",
+      "link": "a@href",
+      "reverse": true
+    }
+  },
+
+  "chapter": {
+    "pages": { "css": "div.reader img", "attr": "data-src|src" }
+  }
+}

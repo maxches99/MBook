@@ -55,9 +55,36 @@ public final class DownloadCenter {
             Task { @MainActor in self?.handle(event) }
         }
         Task { await restore() }
+        #if os(iOS)
+        // Вернулись в приложение — продолжаем главы, прерванные в фоне.
+        NotificationCenter.default.addObserver(
+            forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.chaptersSuspended = false
+                self?.startChapters()
+            }
+        }
+        #endif
     }
 
-    public var activeCount: Int { states.values.filter(\.isActive).count }
+    public var activeCount: Int {
+        states.values.filter(\.isActive).count + chapterStates.values.filter(\.isActive).count
+    }
+
+    /// Книги из каталогов для списка загрузок: что качается и что не вышло.
+    var bookJobs: [(url: URL, title: String, state: State)] {
+        jobs.compactMap { url, job in
+            guard let state = states[url], state.isActive || isFailed(state) else { return nil }
+            return (url, job.title, state)
+        }
+        .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+    }
+
+    private func isFailed(_ state: State) -> Bool {
+        if case .failed = state { return true }
+        return false
+    }
 
     func state(for url: URL) -> State? { states[url] }
 
@@ -108,6 +135,15 @@ public final class DownloadCenter {
         }
     }
 
+    /// Файл, собранный на месте (глава источника комиксов в CBZ), — на полку.
+    /// Папка файла удаляется.
+    func importLocal(_ file: URL) async throws -> LibraryStore.ImportResult {
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        let result = try await store.importBook(from: file)
+        importedCount += 1
+        return result
+    }
+
     /// Импорт скачанного. Приложение могли разбудить в фоне ради одной этой книги:
     /// просим у системы время, чтобы успеть положить её на полку.
     private func importFile(_ file: URL, for url: URL?) async {
@@ -155,6 +191,133 @@ public final class DownloadCenter {
                 continue
             }
             await importFile(file, for: nil)
+        }
+    }
+
+    // MARK: - Главы источников комиксов
+
+    /// Глава источника по правилам: собирается в CBZ на месте, запросами клиента
+    /// источника (его cookies, Referer, пауза), — системе фоновой загрузки её не
+    /// отдать. Поэтому очередь своя: по одной главе, пока приложение открыто, а
+    /// свернули — дочитываем текущую, сколько даст система, и продолжаем по возвращении.
+    struct ChapterJob {
+        let chapter: RuleSourceChapter
+        let number: Int
+        let series: RuleSourceSeries
+        let client: RuleSourceClient
+    }
+
+    private(set) var chapterStates: [URL: State] = [:]
+    /// Главы в порядке добавления — для списка загрузок.
+    private(set) var chapterOrder: [URL] = []
+    private(set) var chapterJobs: [URL: ChapterJob] = [:]
+    private var chapterQueue: [URL] = []
+    private var chapterTask: Task<Void, Never>?
+    private var currentChapter: URL?
+    /// Система забрала фоновое время: текущая глава вернулась в очередь.
+    private var chaptersSuspended = false
+
+    func chapterState(for url: URL) -> State? { chapterStates[url] }
+
+    /// Главы — в очередь; уже скачанные и стоящие в очереди пропускаются.
+    func enqueueChapters(_ chapters: [(chapter: RuleSourceChapter, number: Int)], series: RuleSourceSeries, client: RuleSourceClient) {
+        for (chapter, number) in chapters {
+            let url = chapter.url
+            if let state = chapterStates[url], state.isActive { continue }
+            if case .done? = chapterStates[url] { continue }
+            chapterJobs[url] = ChapterJob(chapter: chapter, number: number, series: series, client: client)
+            if !chapterOrder.contains(url) { chapterOrder.append(url) }
+            chapterStates[url] = .queued
+            chapterQueue.append(url)
+        }
+        startChapters()
+    }
+
+    func retryChapter(_ url: URL) {
+        guard let job = chapterJobs[url] else { return }
+        chapterStates[url] = nil
+        enqueueChapters([(job.chapter, job.number)], series: job.series, client: job.client)
+    }
+
+    func cancelChapter(_ url: URL) {
+        chapterQueue.removeAll { $0 == url }
+        forget(url)
+        if currentChapter == url { chapterTask?.cancel() }
+    }
+
+    /// Остановить главы — все или одной серии.
+    func cancelChapters(series: URL? = nil) {
+        let urls = chapterOrder.filter { url in
+            chapterStates[url]?.isActive == true && (series == nil || chapterJobs[url]?.series.url == series)
+        }
+        for url in urls { cancelChapter(url) }
+    }
+
+    /// Убрать из списка скачанные и неудавшиеся.
+    func clearFinishedChapters() {
+        for url in chapterOrder where chapterStates[url]?.isActive != true { forget(url) }
+    }
+
+    private func forget(_ url: URL) {
+        chapterStates[url] = nil
+        chapterJobs[url] = nil
+        chapterOrder.removeAll { $0 == url }
+    }
+
+    private func startChapters() {
+        guard chapterTask == nil, !chaptersSuspended, !chapterQueue.isEmpty else { return }
+        chapterTask = Task { [weak self] in
+            #if os(iOS)
+            // Свернули приложение — система даёт немного времени дочитать главу.
+            let background = UIApplication.shared.beginBackgroundTask(withName: "Главы комиксов") { [weak self] in
+                Task { @MainActor in self?.suspendChapters() }
+            }
+            defer { UIApplication.shared.endBackgroundTask(background) }
+            #endif
+            while let self, !Task.isCancelled, !self.chaptersSuspended, !self.chapterQueue.isEmpty {
+                let url = self.chapterQueue.removeFirst()
+                await self.downloadChapter(url)
+            }
+            guard let self else { return }
+            self.chapterTask = nil
+            // Задачу отменили ради одной главы — остальные ждут своей очереди.
+            self.startChapters()
+        }
+    }
+
+    private func suspendChapters() {
+        chaptersSuspended = true
+        chapterTask?.cancel()
+    }
+
+    private func downloadChapter(_ url: URL) async {
+        guard let job = chapterJobs[url] else { return }
+        currentChapter = url
+        defer { currentChapter = nil }
+        chapterStates[url] = .downloading(0)
+        do {
+            let file = try await job.client.downloadChapter(job.chapter, series: job.series, number: job.number) { done, total in
+                Task { @MainActor [weak self] in
+                    guard total > 0, case .downloading? = self?.chapterStates[url] else { return }
+                    self?.chapterStates[url] = .downloading(Double(done) / Double(total))
+                }
+            }
+            chapterStates[url] = .importing
+            let result = try await importLocal(file)
+            switch result {
+            case .imported(let record), .duplicate(let record):
+                if chapterJobs[url] != nil { chapterStates[url] = .done(record.id) }
+            }
+        } catch {
+            if chaptersSuspended, chapterJobs[url] != nil {
+                // Прервала система, а не человек: глава — снова первой в очередь.
+                chapterStates[url] = .queued
+                chapterQueue.insert(url, at: 0)
+            } else if error is CancellationError || (error as? URLError)?.code == .cancelled {
+                forget(url)
+            } else if chapterJobs[url] != nil {
+                chapterStates[url] = .failed(error.localizedDescription)
+            }
         }
     }
 }

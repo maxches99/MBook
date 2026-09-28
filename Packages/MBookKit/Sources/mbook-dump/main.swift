@@ -36,6 +36,55 @@ if arguments.first == "--opds", arguments.count >= 2, let url = URL(string: argu
     exit(0)
 }
 
+// mbook-dump --rules правила.json latest [страница] | search запрос | series URL | pages URL [папка]
+// — проверка правил источника комиксов на живом сайте; с папкой — картинки главы на диск.
+if arguments.first == "--rules", arguments.count >= 3 {
+    let rules = try RuleSource.decode(Data(contentsOf: URL(fileURLWithPath: arguments[1])))
+    try rules.validate()
+    let client = RuleSourceClient(rules: rules)
+    func show(_ result: (entries: [RuleSourceEntry], next: URL?)) {
+        print("Серий: \(result.entries.count), дальше: \(result.next?.absoluteString ?? "—")")
+        for entry in result.entries {
+            print("  \(entry.title)\n    \(entry.url.absoluteString)\(entry.cover.map { "\n    обложка: \($0.absoluteString)" } ?? "")")
+        }
+    }
+    let argument = arguments.count >= 4 ? arguments[3] : nil
+    switch arguments[2] {
+    case "latest":
+        show(try await client.latest(page: argument.flatMap(Int.init) ?? 1))
+    case "search":
+        guard let query = argument else { print("нужен запрос"); exit(2) }
+        show(try await client.search(query))
+    case "series":
+        guard let url = argument.flatMap(URL.init(string:)) else { print("нужен адрес серии"); exit(2) }
+        let series = try await client.series(url)
+        print("«\(series.title)»\(series.authors.isEmpty ? "" : " — " + series.authors.joined(separator: ", "))")
+        print("Обложка: \(series.cover?.absoluteString ?? "—")")
+        if let description = series.description { print(description.prefix(300)) }
+        print("Глав: \(series.chapters.count)")
+        for chapter in series.chapters { print("  \(chapter.title) — \(chapter.url.absoluteString)") }
+    case "pages":
+        guard let url = argument.flatMap(URL.init(string:)) else { print("нужен адрес главы"); exit(2) }
+        let images = try await client.pages(of: url)
+        print("Страниц: \(images.count)")
+        for image in images { print("  \(image.absoluteString)") }
+        if arguments.count >= 5 {
+            let folder = URL(fileURLWithPath: arguments[4], isDirectory: true)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            for (index, image) in images.enumerated() {
+                let data = try await client.image(image, chapter: url)
+                let ext = image.pathExtension.isEmpty ? "img" : image.pathExtension
+                try data.write(to: folder.appendingPathComponent(String(format: "%03d.%@", index + 1, ext)))
+                print("  сохранено \(index + 1)/\(images.count): \(data.count) байт")
+            }
+        }
+    default:
+        print("команды: latest [страница], search запрос, series URL, pages URL [папка]")
+        exit(2)
+    }
+    exit(0)
+}
+
 guard let path = arguments.first else {
     print("usage: mbook-dump <book.epub|book.fb2> [--typeset] [--search query] [--chapter N]")
     exit(2)

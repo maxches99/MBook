@@ -31,7 +31,9 @@ public final class SourceBrowserModel: NSObject, WKNavigationDelegate, WKDownloa
     private var downloadPage: URL?
     private var downloadDestination: URL?
 
-    public init(home: URL, fileTypes: Set<String>, folderPrefix: String = "source") {
+    /// `userAgent` — свой User-Agent вместо браузерного: сайт должен видеть тот
+    /// же, что и у запросов приложения к нему.
+    public init(home: URL, fileTypes: Set<String>, folderPrefix: String = "source", userAgent: String? = nil) {
         self.home = home
         self.fileTypes = fileTypes
         self.folderPrefix = folderPrefix
@@ -47,6 +49,7 @@ public final class SourceBrowserModel: NSObject, WKNavigationDelegate, WKDownloa
             injectionTime: .atDocumentEnd, forMainFrameOnly: true
         ))
         webView = WKWebView(frame: .zero, configuration: configuration)
+        webView.customUserAgent = userAgent
         super.init()
         ready.onReady = { [weak self] in
             guard let self else { return }

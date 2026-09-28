@@ -256,7 +256,8 @@ struct FixedLayoutPager: UIViewControllerRepresentable {
 }
 
 @MainActor
-final class FixedLayoutPagerController: UIViewController, UIPageViewControllerDataSource, UIPageViewControllerDelegate {
+final class FixedLayoutPagerController: UIViewController, UIPageViewControllerDataSource, UIPageViewControllerDelegate,
+    UIGestureRecognizerDelegate {
     let pages: FixedPages
     private(set) var rightToLeft: Bool
     var onPageChange: ((Int) -> Void)?
@@ -290,7 +291,13 @@ final class FixedLayoutPagerController: UIViewController, UIPageViewControllerDa
 
         let tap = UITapGestureRecognizer(target: self, action: #selector(handleTap))
         tap.cancelsTouchesInView = false
+        tap.delegate = self
         view.addGestureRecognizer(tap)
+    }
+
+    /// Одиночный тап ждёт, не двойной ли это (двойной увеличивает комикс).
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRequireFailureOf other: UIGestureRecognizer) -> Bool {
+        (other as? UITapGestureRecognizer)?.numberOfTapsRequired == 2
     }
 
     override func viewDidLayoutSubviews() {
@@ -345,8 +352,12 @@ final class FixedLayoutPagerController: UIViewController, UIPageViewControllerDa
     @objc private func handleTap(_ gesture: UITapGestureRecognizer) {
         let x = gesture.location(in: view).x
         let width = view.bounds.width
+        // Увеличенную страницу разглядывают: тап у края не листает.
+        let zoomed = (pager.viewControllers?.first as? FixedScreenController)?.isZoomed ?? false
         // Манга: тап слева — вперёд, справа — назад.
-        if x < width * 0.25 {
+        if zoomed {
+            onToggleChrome?()
+        } else if x < width * 0.25 {
             turn(forward: rightToLeft)
         } else if x > width * 0.75 {
             turn(forward: !rightToLeft)
@@ -394,13 +405,23 @@ final class FixedLayoutPagerController: UIViewController, UIPageViewControllerDa
 }
 
 /// Экран: одна страница или разворот из двух, вписанный в размер экрана.
-/// У манги первая страница разворота — правая.
+/// У манги первая страница разворота — правая. Комикс увеличивается щипком и
+/// двойным тапом; у края увеличенной страницы жест переходит к листанию.
 @MainActor
-final class FixedScreenController: UIViewController {
+final class FixedScreenController: UIViewController, UIScrollViewDelegate {
     let pages: [Int]
     private let source: FixedPages
     private let rightToLeft: Bool
     private var pageViews: [FixedPageContent] = []
+    /// Прокрутка с увеличением — у комикса; макеты EPUB — без неё.
+    private var zoomView: UIScrollView?
+    private let content = UIView()
+    private var laidOutSize: CGSize = .zero
+
+    static let maxZoom: CGFloat = 5
+    static let doubleTapZoom: CGFloat = 2.5
+
+    var isZoomed: Bool { (zoomView?.zoomScale ?? 1) > 1.01 }
 
     init(pages: [Int], source: FixedPages, rightToLeft: Bool) {
         self.pages = pages
@@ -415,19 +436,64 @@ final class FixedScreenController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .black
+        var container: UIView = view
+        if source.isComic {
+            let scroll = UIScrollView(frame: view.bounds)
+            scroll.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            scroll.delegate = self
+            scroll.minimumZoomScale = 1
+            scroll.maximumZoomScale = Self.maxZoom
+            scroll.bouncesZoom = true
+            scroll.showsHorizontalScrollIndicator = false
+            scroll.showsVerticalScrollIndicator = false
+            scroll.contentInsetAdjustmentBehavior = .never
+            scroll.decelerationRate = .fast
+            scroll.addSubview(content)
+            view.addSubview(scroll)
+            zoomView = scroll
+            container = content
+
+            let doubleTap = UITapGestureRecognizer(target: self, action: #selector(handleDoubleTap))
+            doubleTap.numberOfTapsRequired = 2
+            scroll.addGestureRecognizer(doubleTap)
+        }
         for index in pages {
             let pageView = source.makeView(index)
             pageView.isAccessibilityElement = false
-            view.addSubview(pageView)
+            container.addSubview(pageView)
             pageViews.append(pageView)
+        }
+    }
+
+    func viewForZooming(in scrollView: UIScrollView) -> UIView? { content }
+
+    /// Двойной тап: увеличить к точке или вернуть страницу целиком.
+    @objc private func handleDoubleTap(_ gesture: UITapGestureRecognizer) {
+        guard let scroll = zoomView else { return }
+        if isZoomed {
+            scroll.setZoomScale(1, animated: true)
+        } else {
+            let point = gesture.location(in: content)
+            let size = CGSize(width: scroll.bounds.width / Self.doubleTapZoom, height: scroll.bounds.height / Self.doubleTapZoom)
+            scroll.zoom(to: CGRect(x: point.x - size.width / 2, y: point.y - size.height / 2,
+                                   width: size.width, height: size.height), animated: true)
         }
     }
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
+        if let scroll = zoomView {
+            // Экран повернули — страница заново целиком: старое увеличение к новому
+            // размеру не подходит.
+            guard view.bounds.size != laidOutSize else { return }
+            laidOutSize = view.bounds.size
+            scroll.zoomScale = 1
+            content.frame = CGRect(origin: .zero, size: view.bounds.size)
+            scroll.contentSize = view.bounds.size
+        }
         // Комикс — на весь экран: у картинки свои поля, а безопасная зона съела бы
         // заметную часть страницы. Макету EPUB — безопасная зона, как раньше.
-        let bounds = source.isComic ? view.bounds : view.bounds.inset(by: view.safeAreaInsets)
+        let bounds = source.isComic ? CGRect(origin: .zero, size: view.bounds.size) : view.bounds.inset(by: view.safeAreaInsets)
         guard !pageViews.isEmpty, bounds.width > 0, bounds.height > 0 else { return }
         let ordered: [FixedPageContent] = rightToLeft ? pageViews.reversed() : pageViews
         // Общий масштаб разворота: страницы приводятся к одной высоте, вместе — в экран.
