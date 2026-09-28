@@ -293,6 +293,11 @@ public final class ReaderPageController: UIViewController {
             open(link)
             return
         }
+        // Значок «⋯» на месте скрытого перевода — показать перевод снова.
+        if let source = page.collapsedTranslation(at: gesture.location(in: page)) {
+            showTranslation(source)
+            return
+        }
         // Тап по цитате — её меню: цвет, заметка, удалить.
         if let index = page.stringIndex(at: gesture.location(in: page)),
            let hit = model.highlight(atTypesetIndex: index),

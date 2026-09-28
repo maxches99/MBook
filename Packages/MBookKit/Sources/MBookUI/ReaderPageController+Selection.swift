@@ -214,6 +214,7 @@ extension ReaderPageController: UIGestureRecognizerDelegate, @preconcurrency UIE
     }
 
     private func selectionMenu() -> UIMenu {
+        if let selection, model.isTranslation(selection) { return translationMenu(selection) }
         let color = model.lastHighlightColor
         let quote = UIAction(title: String(localized: "Цитата"), image: color.swatchImage) { [weak self] _ in
             self?.saveSelection(color: color)
@@ -236,6 +237,33 @@ extension ReaderPageController: UIGestureRecognizerDelegate, @preconcurrency UIE
     }
 
     var selectedText: String? { selection.flatMap(model.selectedText) }
+
+    /// Выделение во вставленном переводе (ADR-050): только скопировать или скрыть
+    /// перевод — цитаты, словарик и поиск живут в оригинале.
+    private func translationMenu(_ selection: NSRange) -> UIMenu {
+        let copy = UIAction(title: String(localized: "Копировать"), image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in
+            guard let self, let text = self.selectedText else { return }
+            UIPasteboard.general.string = text
+            self.clearSelection()
+        }
+        let hide = UIAction(title: String(localized: "Скрыть перевод"), image: UIImage(systemName: "eye.slash")) { [weak self] _ in
+            guard let self else { return }
+            self.clearSelection()
+            Task {
+                await self.model.toggleTranslation(atTypesetIndex: selection.location)
+                self.refresh()
+            }
+        }
+        return UIMenu(children: [copy, hide])
+    }
+
+    /// Тап по «⋯» — показать скрытый перевод.
+    func showTranslation(_ source: String) {
+        Task {
+            await model.interlinear.toggleHidden(source, spine: model.position.spineIndex)
+            refresh()
+        }
+    }
 
     /// Словарь, перевод и поиск по книге — для выделения и для цитаты.
     /// Словарь — только для слова или короткого оборота: фразу он не найдёт.

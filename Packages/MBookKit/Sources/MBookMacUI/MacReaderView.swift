@@ -22,6 +22,7 @@ public struct MacReaderView: View {
     @State private var cardText: String?
     @State private var showsParallel = false
     @State private var parallel: ParallelReader?
+    @State private var showsInterlinear = false
     /// Текст в системном листе перевода, пока он открыт.
     @State private var translating: String?
     @State private var recap: RecapController
@@ -90,6 +91,7 @@ public struct MacReaderView: View {
         .onChange(of: IntentRouter.shared.highlight) { if model.chapter != nil { takeRouterTarget() } }
         .onChange(of: IntentRouter.shared.word) { if model.chapter != nil { takeRouterTarget() } }
         .modifier(SystemTranslation(text: $translating))
+        .modifier(InterlinearTranslationHost(controller: model.interlinear))
         .onChange(of: model.position) { _, position in
             readAloud.positionChanged(to: position)
             if showsParallel { followParallel() }
@@ -346,6 +348,9 @@ public struct MacReaderView: View {
             guard let highlight = model.chapterHighlights.first(where: { $0.range == range })?.highlight else { return }
             guard let page = view as? MacPageView else { return }
             showQuoteBar(highlight, rect: rect, in: page)
+        case .translation(let source):
+            let spine = model.position.spineIndex
+            Task { await model.interlinear.toggleHidden(source, spine: spine) }
         case .none: break
         }
     }
@@ -357,6 +362,15 @@ public struct MacReaderView: View {
         guard let text = model.selectedText(range) else { return }
         let popover = NSPopover()
         popover.behavior = .transient
+        if model.isTranslation(range) {
+            popover.contentViewController = NSHostingController(rootView: MacQuoteBar(
+                selectedColor: nil, onColor: { _ in },
+                actions: translationActions(range: range, text: text, in: view, close: { popover.close() }),
+                showsColors: false
+            ))
+            popover.show(relativeTo: rect.insetBy(dx: -2, dy: -2), of: view, preferredEdge: .maxY)
+            return
+        }
         popover.contentViewController = NSHostingController(rootView: MacQuoteBar(
             selectedColor: nil,
             onColor: { color in
@@ -400,6 +414,21 @@ public struct MacReaderView: View {
                 cardText = text
             },
         ] + lookupActions(text, range: range, rect: rect, in: view, close: close)
+    }
+
+    /// Выделение во вставленном переводе (ADR-050): только скопировать или скрыть перевод.
+    private func translationActions(range: NSRange, text: String, in view: MacPageView, close: @escaping () -> Void) -> [MacQuoteBar.Action] {
+        [
+            .init(title: String(localized: "Копировать"), symbol: "doc.on.doc") {
+                close()
+                copy(text)
+            },
+            .init(title: String(localized: "Скрыть перевод"), symbol: "eye.slash") {
+                close()
+                view.clearSelection()
+                Task { await model.toggleTranslation(atTypesetIndex: range.location) }
+            },
+        ]
     }
 
     private func quoteActions(_ highlight: Highlight, rect: CGRect, in view: MacPageView, close: @escaping () -> Void) -> [MacQuoteBar.Action] {
@@ -508,7 +537,9 @@ public struct MacReaderView: View {
     private func contextMenu(selection: NSRange?, at point: CGPoint, in view: MacPageView) -> NSMenu? {
         let menu = NSMenu()
         let actions: [MacQuoteBar.Action]
-        if let selection, let text = model.selectedText(selection) {
+        if let selection, let text = model.selectedText(selection), model.isTranslation(selection) {
+            actions = translationActions(range: selection, text: text, in: view, close: {})
+        } else if let selection, let text = model.selectedText(selection) {
             let rect = view.selectionRect(selection)
             for color in HighlightColor.allCases {
                 menu.addItem(ClosureMenuItem(title: String(localized: "Цитата: \(color.title.lowercased())"), image: color.menuImage) {
@@ -773,6 +804,16 @@ public struct MacReaderView: View {
                 Image(systemName: readAloud.isActive ? "speaker.slash" : "speaker.wave.2")
             }
             .help(readAloud.isActive ? String(localized: "Остановить чтение вслух") : String(localized: "Читать вслух"))
+            if InterlinearController.isSupported {
+                Button { showsInterlinear.toggle() } label: {
+                    Image(systemName: "text.insert")
+                }
+                .help("Перевод под абзацами")
+                .popover(isPresented: $showsInterlinear, arrowEdge: .bottom) {
+                    InterlinearSettingsView(controller: model.interlinear)
+                        .frame(width: 400, height: 460)
+                }
+            }
             if model.record.pairedBookID != nil {
                 Button { showsParallel.toggle() } label: { Image(systemName: "rectangle.split.2x1") }
                     .help("Параллельно с переводом")
@@ -838,18 +879,23 @@ struct MacQuoteBar: View {
     let onColor: (HighlightColor) -> Void
     let actions: [Action]
 
+    /// Без кружков цветов — для выделения в переводе: цитатой он стать не может.
+    var showsColors = true
+
     var body: some View {
         HStack(spacing: 10) {
-            ForEach(HighlightColor.allCases, id: \.self) { color in
-                Button { onColor(color) } label: {
-                    Circle().fill(color.swatchColor).frame(width: 18, height: 18)
-                        .overlay(Circle().strokeBorder(Color.primary.opacity(color == selectedColor ? 0.8 : 0), lineWidth: 2).padding(-3))
+            if showsColors {
+                ForEach(HighlightColor.allCases, id: \.self) { color in
+                    Button { onColor(color) } label: {
+                        Circle().fill(color.swatchColor).frame(width: 18, height: 18)
+                            .overlay(Circle().strokeBorder(Color.primary.opacity(color == selectedColor ? 0.8 : 0), lineWidth: 2).padding(-3))
+                    }
+                    .buttonStyle(.plain)
+                    .help(color.title)
+                    .accessibilityLabel(color.title)
                 }
-                .buttonStyle(.plain)
-                .help(color.title)
-                .accessibilityLabel(color.title)
+                Divider().frame(height: 18)
             }
-            Divider().frame(height: 18)
             ForEach(Array(actions.enumerated()), id: \.offset) { _, action in
                 Button(action: action.run) { Image(systemName: action.symbol) }
                     .buttonStyle(.borderless)

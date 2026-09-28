@@ -32,7 +32,11 @@ public enum SentenceSplitter {
             let range = NSRange(location: from, length: end - from)
             // Длинное «предложение» без точек (стихи, списки) режем по строкам:
             // иначе подсветка стоит на полстраницы, а страница не листается вовремя.
-            for piece in splitDialogue(range, in: string).flatMap({ split($0, in: string) }) {
+            // Вставленный перевод (ADR-050) вслух не читаем: только оригинал.
+            let original = chapter.translationRanges.isEmpty
+                ? [range]
+                : (chapter.isTranslation(range) ? [] : chapter.originalPieces(of: range))
+            for piece in original.flatMap({ splitDialogue($0, in: string) }).flatMap({ split($0, in: string) }) {
                 let text = speakable(string.substring(with: piece))
                 if !text.isEmpty { result.append(SpokenSentence(range: piece, text: text)) }
             }

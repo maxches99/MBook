@@ -223,6 +223,12 @@ final class PageView: UIView {
         return layouts[column].link(at: columnPoint(point, column: column), in: content.chapter)
     }
 
+    /// Значок скрытого перевода под пальцем — исходный кусок (ADR-050).
+    func collapsedTranslation(at point: CGPoint) -> String? {
+        guard let content, let column = columnIndex(at: point) else { return nil }
+        return layouts[column].collapsedTranslation(at: columnPoint(point, column: column), in: content.chapter)
+    }
+
     // MARK: - Выделение
 
     /// Позиция между символами под точкой вьюхи.

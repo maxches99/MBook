@@ -154,6 +154,8 @@ public final class ReaderViewModel {
     private var saveTask: Task<Void, Never>?
     private var searchTask: Task<Void, Never>?
     let search: BookSearchService
+    /// Перевод под абзацем (ADR-050).
+    public let interlinear: InterlinearController
     /// Интервал «Первая страница»: от создания читалки до первой отрисовки.
     private var openInterval: OSSignpostIntervalState?
 
@@ -173,6 +175,12 @@ public final class ReaderViewModel {
             diskCache: PaginationCache()
         )
         search = BookSearchService(document: document, settings: settings)
+        interlinear = InterlinearController(
+            bookID: record.id,
+            bookKey: record.contentHash,
+            sourceLanguage: record.language ?? document.metadata.language,
+            service: service
+        )
         toc = document.toc
         savedPosition = record.locator.map { ($0.spineIndex, $0.characterOffset) }
 
@@ -182,6 +190,17 @@ public final class ReaderViewModel {
             return running
         }
         totalCharacters = max(running, 1)
+
+        interlinear.onChapterUpdated = { [weak self] spine in
+            // Пришёл перевод главы на экране: перевёрстка держится за якорь чтения.
+            guard let self, !self.isClosed, self.chapter != nil, spine == self.position.spineIndex else { return }
+            await self.relayout()
+        }
+        interlinear.onLayoutChanged = { [weak self] in
+            guard let self, !self.isClosed, self.chapter != nil else { return }
+            await self.relayout()
+            self.startIndexing()
+        }
     }
 
     public var title: String { record.title }
@@ -308,6 +327,7 @@ public final class ReaderViewModel {
     /// Книгу закрыли: фоновая работа больше не нужна.
     public func close() {
         isClosed = true
+        interlinear.stop()
         if let syncObserver { NotificationCenter.default.removeObserver(syncObserver) }
         syncObserver = nil
         indexTask?.cancel()
@@ -456,6 +476,7 @@ public final class ReaderViewModel {
             let locator = record.locator ?? .start
             await store.markOpened(bookID: record.id)
             observeSync()
+            await interlinear.prepare(spine: locator.spineIndex)
             await load(spineIndex: locator.spineIndex, restoring: locator)
             startIndexing()
             await startTracking()
@@ -505,6 +526,7 @@ public final class ReaderViewModel {
                 position.pageIndex = pageFromEnd ? max(0, loaded.pages.count - 1) : 0
             }
             updateProgress()
+            interlinear.chapterShown(spineIndex)
         } catch is CancellationError {
             // Макет сменился, пока главу верстали (например, окно iPad тянут за
             // угол): эту главу уже загружает следующий вызов, ошибки тут нет.
@@ -608,7 +630,8 @@ public final class ReaderViewModel {
 
         await load(spineIndex: spineIndex, restoring: nil)
         guard let chapter, !chapter.pages.isEmpty else { return }
-        let offset = Int(Double(chapter.typeset.length) * fraction)
+        // Доля — от текста оригинала: вставленный перевод её не сдвигает.
+        let offset = chapter.typeset.index(forPlainOffset: Int(Double(chapter.typeset.plainLength) * fraction))
         position.pageIndex = max(0, Paginator.pageIndex(for: offset, in: chapter.pages))
         updateProgress()
     }
@@ -823,7 +846,8 @@ public final class ReaderViewModel {
         let fraction = min(max((target - Double(characterTotals[spine])) / weight, 0), 1)
         await load(spineIndex: spine, restoring: nil)
         guard let chapter, !chapter.pages.isEmpty else { return }
-        let offset = Int(Double(chapter.typeset.length) * fraction)
+        // Доля — от текста оригинала: вставленный перевод её не сдвигает.
+        let offset = chapter.typeset.index(forPlainOffset: Int(Double(chapter.typeset.plainLength) * fraction))
         position.pageIndex = max(0, Paginator.pageIndex(for: offset, in: chapter.pages))
         updateProgress()
     }
@@ -921,7 +945,7 @@ public final class ReaderViewModel {
     /// вокруг, местом в книге и языком книги. Уже есть в этой книге — вернёт его.
     @discardableResult
     public func addWord(range: NSRange, at date: Date = Date()) -> VocabularyWord? {
-        guard let chapter, range.length > 0 else { return nil }
+        guard let chapter, range.length > 0, !chapter.typeset.isTranslation(range) else { return nil }
         let typeset = chapter.typeset
         let string = typeset.attributed.string as NSString
         let safe = NSIntersectionRange(range, NSRange(location: 0, length: string.length))
@@ -1056,10 +1080,27 @@ public final class ReaderViewModel {
     /// с обычными переводами строк.
     public func selectedText(_ range: NSRange) -> String? {
         guard let chapter else { return nil }
-        let text = chapter.typeset.plainText(in: range)
+        // Выделение в переводе копируется как нарисовано; в остальном — только оригинал.
+        let text = (chapter.typeset.isTranslation(range)
+            ? chapter.typeset.displayText(in: range)
+            : chapter.typeset.plainText(in: range))
             .replacingOccurrences(of: "\u{2028}", with: "\n")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         return text.isEmpty ? nil : text
+    }
+
+    // MARK: - Перевод под абзацем
+
+    /// Выделение целиком во вставленном переводе (ADR-050): его можно только
+    /// скопировать — цитаты, словарик и поиск работают по оригиналу.
+    public func isTranslation(_ range: NSRange) -> Bool {
+        chapter?.typeset.isTranslation(range) ?? false
+    }
+
+    /// Скрыть перевод под позицией строки вёрстки или показать скрытый (значок «⋯»).
+    public func toggleTranslation(atTypesetIndex index: Int) async {
+        guard let chapter, let source = chapter.typeset.translationSource(at: index) else { return }
+        await interlinear.toggleHidden(source, spine: position.spineIndex)
     }
 
     // MARK: - Цитаты

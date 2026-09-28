@@ -33,6 +33,17 @@ public enum ReaderTheme: String, Sendable, Codable, CaseIterable {
         }
     }
 
+    /// Вставленный перевод (ADR-050): тише основного текста, но читается — контраст
+    /// к фону не ниже 4.5:1.
+    public var translation: CGColor {
+        switch self {
+        case .light: CGColor(red: 0.36, green: 0.37, blue: 0.40, alpha: 1)
+        case .sepia: CGColor(red: 0.42, green: 0.35, blue: 0.26, alpha: 1)
+        case .dark: CGColor(red: 0.62, green: 0.63, blue: 0.66, alpha: 1)
+        case .black: CGColor(red: 0.56, green: 0.57, blue: 0.60, alpha: 1)
+        }
+    }
+
     /// Подсветка найденного: заметная, но не перекрывающая буквы.
     public var searchHighlight: CGColor {
         switch self {

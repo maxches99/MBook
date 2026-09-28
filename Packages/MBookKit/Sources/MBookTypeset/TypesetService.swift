@@ -35,8 +35,13 @@ public actor TypesetService {
     private var cache: [Int: Chapter] = [:]
     private var order: [Int] = []
     private let cacheLimit = 4
-    private var inFlight: [Int: Task<Chapter, Error>] = [:]
+    private var inFlight: [Int: (task: Task<Chapter, Error>, revision: Int)] = [:]
     private var pageCounts: [Int: Int] = [:]
+    /// Перевод под абзацем (ADR-050): как вставлять и что уже переведено по главам.
+    private var interlinear: InterlinearLayout?
+    private var translations: [Int: (units: [String: String], hidden: Set<String>)] = [:]
+    /// Растёт у главы, когда пришёл её перевод: сверстанное раньше — устарело.
+    private var revisions: [Int: Int] = [:]
 
     public init(
         document: any BookDocument,
@@ -59,20 +64,84 @@ public actor TypesetService {
         self.settings = settings
         guard relayout else { return false }
         self.columnSize = columnSize
+        resetLayout()
+        return true
+    }
+
+    /// Режим перевода включили, выключили или сменили язык, место вставки, вид:
+    /// макет другой, сверстанное выбрасывается. Переводы глав остаются, если
+    /// сменился только вид, — ключи те же.
+    @discardableResult
+    public func update(interlinear: InterlinearLayout?) -> Bool {
+        guard interlinear != self.interlinear else { return false }
+        if interlinear?.targetLanguage != self.interlinear?.targetLanguage
+            || interlinear?.granularity != self.interlinear?.granularity {
+            translations.removeAll()
+        }
+        self.interlinear = interlinear
+        resetLayout()
+        return true
+    }
+
+    /// Пришёл перевод главы (или читатель скрыл/показал абзац): глава
+    /// перевёрстывается при следующем запросе. Место чтения держится за
+    /// смещение в оригинале, которое от вставок не зависит.
+    public func setTranslations(_ units: [String: String], hidden: Set<String>, forChapter index: Int) {
+        translations[index] = (units, hidden)
+        revisions[index, default: 0] += 1
+        cache.removeValue(forKey: index)
+        order.removeAll { $0 == index }
+        pageCounts[index] = nil
+    }
+
+    private func resetLayout() {
         generation += 1
         cache.removeAll()
         order.removeAll()
-        for task in inFlight.values { task.cancel() }
+        for running in inFlight.values { running.task.cancel() }
         inFlight.removeAll()
         pageCounts.removeAll()
-        return true
     }
 
     public var currentColumnSize: CGSize { columnSize }
 
     private var cacheKey: PaginationCache.Key? {
         guard let bookKey else { return nil }
-        return PaginationCache.Key(book: bookKey, signature: settings.layoutSignature(columnSize: columnSize))
+        var signature = settings.layoutSignature(columnSize: columnSize)
+        if let interlinear { signature += "|" + interlinear.signature }
+        return PaginationCache.Key(book: bookKey, signature: signature)
+    }
+
+    private func insert(for index: Int) -> InterlinearInsert? {
+        interlinear.map { layout in
+            InterlinearInsert(
+                layout: layout,
+                translations: translations[index]?.units ?? [:],
+                hidden: translations[index]?.hidden ?? []
+            )
+        }
+    }
+
+    /// Куски главы для перевода — те же, по которым вёрстка будет искать перевод.
+    public func translationUnits(at index: Int, granularity: TranslationGranularity) async throws -> [String] {
+        guard document.spine.indices.contains(index) else { return [] }
+        return try await Self.units(
+            index: index, document: document, settings: settings, columnSize: columnSize, granularity: granularity
+        )
+    }
+
+    private nonisolated static func units(
+        index: Int, document: any BookDocument, settings: ReaderSettings, columnSize: CGSize,
+        granularity: TranslationGranularity
+    ) async throws -> [String] {
+        let node = try await document.content(of: document.spine[index])
+        return AttributedBuilder(settings: settings).translationUnits(AttributedBuilder.Input(
+            node: node,
+            spineIndex: index,
+            columnWidth: columnSize.width,
+            columnHeight: columnSize.height,
+            bookLanguage: document.metadata.language
+        ), granularity: granularity)
     }
 
     // MARK: - Главы
@@ -85,23 +154,34 @@ public actor TypesetService {
         guard document.spine.indices.contains(index) else {
             throw BookError.corrupted("нет главы \(index)")
         }
+        let revision = revisions[index, default: 0]
         // Одну главу могут попросить одновременно страница и предзагрузка.
-        if let running = inFlight[index] { return try await running.value }
+        if let running = inFlight[index], running.revision == revision {
+            let chapter = try await running.task.value
+            // Пока ждали, пришёл перевод: верстаем заново.
+            return revisions[index, default: 0] == revision ? chapter : try await self.chapter(at: index)
+        }
 
-        let task = Task { [document, settings, columnSize, cacheKey, diskCache] in
+        let task = Task { [document, settings, columnSize, cacheKey, diskCache, insert = insert(for: index)] in
             try await Self.compose(
                 index: index, document: document, settings: settings,
-                columnSize: columnSize, cacheKey: cacheKey, diskCache: diskCache
+                columnSize: columnSize, cacheKey: cacheKey, diskCache: diskCache, interlinear: insert
             )
         }
         let started = generation
-        inFlight[index] = task
-        defer { if generation == started { inFlight[index] = nil } }
+        inFlight[index] = (task, revision)
+        defer {
+            if generation == started, inFlight[index]?.revision == revision { inFlight[index] = nil }
+        }
 
         let chapter = try await task.value
         guard generation == started else {
             // Пока верстали, макет сменился: эта глава уже никому не нужна.
             throw CancellationError()
+        }
+        guard revisions[index, default: 0] == revision else {
+            // Пока верстали, пришёл перевод главы — сверстанное без него не нужно.
+            return try await self.chapter(at: index)
         }
         cache[index] = chapter
         pageCounts[index] = chapter.pages.count
@@ -144,11 +224,11 @@ public actor TypesetService {
 
         for index in 0..<total where pageCounts[index] == nil {
             guard !Task.isCancelled, generation == started else { return }
-            let snapshot = (settings, columnSize, cacheKey)
+            let snapshot = (settings, columnSize, cacheKey, insert(for: index))
             let composed = try? await Self.compose(
                 index: index, document: document, settings: snapshot.0,
                 columnSize: snapshot.1, cacheKey: snapshot.2, diskCache: diskCache,
-                loadImages: true
+                interlinear: snapshot.3, loadImages: true
             )
             guard let composed, generation == started else { return }
             pageCounts[index] = composed.pages.count
@@ -166,6 +246,7 @@ public actor TypesetService {
         columnSize: CGSize,
         cacheKey: PaginationCache.Key?,
         diskCache: PaginationCache?,
+        interlinear: InterlinearInsert? = nil,
         loadImages: Bool = true
     ) async throws -> Chapter {
         let signposter = Trace.signposter
@@ -189,13 +270,15 @@ public actor TypesetService {
             columnWidth: columnSize.width,
             columnHeight: columnSize.height,
             imageSizes: sizes,
-            bookLanguage: document.metadata.language
+            bookLanguage: document.metadata.language,
+            interlinear: interlinear
         ))
         signposter.endInterval("Сборка строки", step, "\(typeset.length) символов")
         try Task.checkCancellation()
 
         if let cacheKey, let diskCache,
-           let pages = diskCache.pages(for: cacheKey, spineIndex: index, chapterLength: typeset.length) {
+           let pages = diskCache.pages(for: cacheKey, spineIndex: index, chapterLength: typeset.length,
+                                       fingerprint: typeset.interlinearFingerprint) {
             outcome = "\(pages.count) стр. из кэша"
             return Chapter(typeset: typeset, pages: pages, images: images, pagesFromCache: true)
         }
@@ -203,7 +286,8 @@ public actor TypesetService {
         let pages = Paginator().paginate(typeset, columnSize: columnSize)
         signposter.endInterval("Пагинация", step, "\(pages.count) стр.")
         if let cacheKey, let diskCache, !pages.isEmpty {
-            diskCache.store(pages, for: cacheKey, spineIndex: index, chapterLength: typeset.length)
+            diskCache.store(pages, for: cacheKey, spineIndex: index, chapterLength: typeset.length,
+                            fingerprint: typeset.interlinearFingerprint)
         }
         outcome = "\(pages.count) стр."
         return Chapter(typeset: typeset, pages: pages, images: images, pagesFromCache: false)
