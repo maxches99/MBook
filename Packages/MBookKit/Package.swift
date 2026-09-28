@@ -8,7 +8,7 @@ let package = Package(
         .library(name: "MBookKit", targets: [
             "MBookDomain", "MBookFormatEPUB", "MBookFormatFB2",
             "MBookTypeset", "MBookLibrary", "MBookOPDS", "MBookSpeech", "MBookReader", "MBookSync", "MBookUpdates", "MBookExport", "MBookFormats", "MBookSharedUI", "MBookUI", "MBookMacUI",
-            "MBookAudio", "MBookSearch",
+            "MBookAudio", "MBookSearch", "MBookTransfer",
         ]),
     ],
     targets: [
@@ -28,6 +28,8 @@ let package = Package(
         .target(name: "MBookAudio", dependencies: ["MBookDomain"]),
         .target(name: "MBookLibrary", dependencies: ["MBookDomain", "MBookFormatEPUB", "MBookFormatFB2", "MBookFormats", "MBookAudio"]),
         .target(name: "MBookOPDS", dependencies: ["MBookDomain", "MBookXML", "MBookFormatEPUB"]),
+        // Передача книг по Wi-Fi: свой HTTP-сервер на Network.framework (ADR-057).
+        .target(name: "MBookTransfer", dependencies: ["MBookDomain", "MBookLibrary"]),
         // Поиск по всей библиотеке: индекс SQLite FTS5 (системный libsqlite3), цитаты и заметки.
         .target(name: "MBookSearch", dependencies: ["MBookDomain", "MBookTypeset", "MBookLibrary", "MBookFormats"]),
         // Чтение вслух: предложения главы и синтез речи, без UIKit — пригодится и на macOS.
@@ -52,7 +54,7 @@ let package = Package(
         ]),
         .target(name: "MBookUI", dependencies: [
             "MBookDomain", "MBookTypeset", "MBookLibrary", "MBookOPDS", "MBookSpeech", "MBookFormatEPUB", "MBookReader",
-            "MBookSharedUI", "MBookAudio", "MBookSearch",
+            "MBookSharedUI", "MBookAudio", "MBookSearch", "MBookTransfer",
         ]),
         // Приложение для Mac: AppKit и SwiftUI поверх того же движка.
         .target(name: "MBookMacUI", dependencies: [
@@ -66,7 +68,7 @@ let package = Package(
         .testTarget(name: "MBookKitTests", dependencies: [
             "MBookDomain", "MBookXML", "MBookFormatEPUB", "MBookFormatFB2", "MBookTypeset", "MBookLibrary",
             "MBookOPDS", "MBookCheck", "MBookSpeech", "MBookMacUI", "MBookSync", "MBookReader", "MBookUpdates", "MBookSharedUI", "MBookExport", "MBookFormats",
-            "CLibArchive", "MBookAudio", "MBookDjVu", "MBookSearch",
+            "CLibArchive", "MBookAudio", "MBookDjVu", "MBookSearch", "MBookTransfer",
         ], resources: [.copy("Fixtures")]),
     ],
     swiftLanguageModes: [.v6]

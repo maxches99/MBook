@@ -55,7 +55,12 @@
     <key>NSSpeechRecognitionUsageDescription</key>
     <string>Чтобы сопоставить аудиокнигу с текстом: речь распознаётся на устройстве и никуда не отправляется.</string>
     <key>NSLocalNetworkUsageDescription</key>
-    <string>Чтобы открывать каталоги книг в домашней сети, например сервер Calibre.</string>
+    <string>Чтобы открывать каталоги книг в домашней сети, например сервер Calibre, и принимать книги с компьютера по Wi-Fi.</string>
+    <!-- Передача по Wi-Fi объявляет свою страницу в Bonjour (ADR-057). -->
+    <key>NSBonjourServices</key>
+    <array>
+        <string>_http._tcp</string>
+    </array>
     <key>UILaunchScreen</key>
     <dict/>
     <key>UIFileSharingEnabled</key>
