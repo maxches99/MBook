@@ -88,7 +88,7 @@ public struct BookEndView: View {
             }
             .font(.caption.weight(.medium))
             .foregroundStyle(.secondary)
-            BookHeatmapPanel(heatmap: heatmap, barHeight: 14)
+            BookHeatmapPanel(heatmap: heatmap, barHeight: 14, showsLegend: false)
             if let slowest = heatmap.slowestChapters(limit: 1).first, let relative = slowest.relativePace, relative < 0.92 {
                 Text("Медленнее всего — «\(slowest.title)», на \(Int(((1 - relative) * 100).rounded())) %")
                     .font(.caption)

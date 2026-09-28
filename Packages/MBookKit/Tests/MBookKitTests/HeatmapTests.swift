@@ -105,6 +105,15 @@ struct HeatmapTests {
         #expect(map.cells[10].relativePace == 0.5)
         #expect(map.cells[20].relativePace == 1)
         #expect(map.cells[30].pace == nil)
+        // Для цвета — вместе с соседями: у одиночного участка с соседями без чтения — свой темп.
+        #expect(map.cells[10].smoothedRelativePace == 0.5)
+        let noisy = ReadingSession(bookID: Self.book, startedAt: Self.start, activeSeconds: 90, endProgression: 0.6, spans: [
+            ReadingSpan(bin: 50, seconds: 30, characters: 900), ReadingSpan(bin: 51, seconds: 30, characters: 300),
+            ReadingSpan(bin: 52, seconds: 30, characters: 600),
+        ])
+        let smooth = BookHeatmap.build(sessions: [noisy], outline: nil, usualPace: 20)
+        #expect(smooth.cells[51].relativePace == 0.5)
+        #expect(smooth.cells[51].smoothedRelativePace == 1)
         #expect(map.cells[30].isRead)
         #expect(map.cells[40].isRead == false)
         #expect(BookHeatmap.paceDescription(0.5) == "медленнее обычного на 50 %")

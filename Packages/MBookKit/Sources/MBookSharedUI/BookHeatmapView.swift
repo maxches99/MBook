@@ -11,15 +11,16 @@ import SwiftUI
 
 /// Цвета карты. Две краски на расхождение от обычного темпа: тёплая — медленнее,
 /// холодная — быстрее; насыщенность — насколько. Около обычного и «мало данных» —
-/// нейтральный серый; непрочитанное — едва заметный. Системные цвета сами
-/// подстраиваются под тёмную тему.
+/// нейтральный серый; непрочитанное — едва заметный. Цвет — по темпу, сглаженному
+/// с соседними участками; подпись выбранного участка — его собственный темп.
+/// Системные цвета сами подстраиваются под тёмную тему.
 enum HeatmapPalette {
     static let slower = Color.orange
     static let faster = Color.teal
 
     static func color(for cell: BookHeatmap.Cell) -> Color {
         guard cell.isRead else { return Color.secondary.opacity(0.12) }
-        guard let relative = cell.relativePace, relative > 0 else { return Color.secondary.opacity(0.32) }
+        guard let relative = cell.smoothedRelativePace ?? cell.relativePace, relative > 0 else { return Color.secondary.opacity(0.32) }
         // Вдвое медленнее или быстрее — полная краска.
         let shift = min(max(log2(relative), -1), 1)
         if abs(shift) < 0.11 { return Color.secondary.opacity(0.45) }
@@ -77,13 +78,18 @@ public struct BookHeatmapBar: View {
         let bar = CGRect(x: 0, y: markLane, width: size.width, height: barHeight)
         let step = size.width / CGFloat(count)
 
-        // Участки — внутри скруглённой полосы; соседние заходят друг на друга на
-        // полпикселя, иначе между ними светятся швы.
+        // Участки — внутри скруглённой полосы. Соседние одного цвета — одним
+        // прямоугольником: краски полупрозрачные, и на стыке каждой пары иначе
+        // проступает шов.
         var inside = context
         inside.clip(to: Path(roundedRect: bar, cornerRadius: 5))
-        for cell in heatmap.cells {
-            let rect = CGRect(x: bar.minX + CGFloat(cell.index) * step, y: bar.minY, width: step + 0.5, height: bar.height)
-            inside.fill(Path(rect), with: .color(HeatmapPalette.color(for: cell)))
+        var runStart = 0
+        for index in 1...count {
+            let color = HeatmapPalette.color(for: heatmap.cells[runStart])
+            guard index == count || HeatmapPalette.color(for: heatmap.cells[index]) != color else { continue }
+            let from = bar.minX + CGFloat(runStart) * step, to = bar.minX + CGFloat(index) * step
+            inside.fill(Path(CGRect(x: from, y: bar.minY, width: to - from, height: bar.height)), with: .color(color))
+            runStart = index
         }
         // Границы глав — просветы: фон карточки проступает сквозь полосу.
         inside.blendMode = .destinationOut
@@ -241,12 +247,16 @@ public struct BookHeatmapPanel: View {
     var current: Double?
     var barHeight: CGFloat
     var onGo: ((Double) -> Void)?
+    /// Легенда под полосой; мини-версии в «Конце книги» место дороже.
+    var showsLegend: Bool
     @State private var selection: Int?
 
-    public init(heatmap: BookHeatmap, current: Double? = nil, barHeight: CGFloat = 26, onGo: ((Double) -> Void)? = nil) {
+    public init(heatmap: BookHeatmap, current: Double? = nil, barHeight: CGFloat = 26, showsLegend: Bool = true,
+                onGo: ((Double) -> Void)? = nil) {
         self.heatmap = heatmap
         self.current = current
         self.barHeight = barHeight
+        self.showsLegend = showsLegend
         self.onGo = onGo
     }
 
@@ -255,7 +265,7 @@ public struct BookHeatmapPanel: View {
             BookHeatmapBar(heatmap: heatmap, current: current, selection: $selection, barHeight: barHeight, onGo: onGo)
             if let selection, heatmap.cells.indices.contains(selection) {
                 detail(heatmap.cells[selection])
-            } else {
+            } else if showsLegend {
                 legend
             }
         }

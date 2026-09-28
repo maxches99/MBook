@@ -121,6 +121,9 @@ public struct BookHeatmap: Hashable, Sendable {
         public var pace: Double?
         /// Темп относительно обычного: 1 — как всегда, 0,5 — вдвое медленнее.
         public var relativePace: Double?
+        /// То же, сглаженное с соседними участками, — для цвета полосы: темп одной
+        /// страницы скачет, и без сглаживания полоса рябит.
+        public var smoothedRelativePace: Double?
         public var id: Int { index }
 
         public var isRead: Bool { seconds > 0 }
@@ -221,6 +224,14 @@ public struct BookHeatmap: Hashable, Sendable {
         if let reference {
             for index in cells.indices {
                 cells[index].relativePace = cells[index].pace.map { $0 / reference }
+            }
+            for index in cells.indices where cells[index].isRead {
+                let window = cells[max(index - 1, 0)...min(index + 1, count - 1)].filter(\.isRead)
+                let seconds = window.reduce(0) { $0 + $1.seconds }
+                let characters = window.reduce(0) { $0 + $1.characters }
+                if let pace = pace(characters: characters, seconds: seconds) {
+                    cells[index].smoothedRelativePace = pace / reference
+                }
             }
         }
 
