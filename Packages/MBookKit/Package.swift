@@ -26,7 +26,8 @@ let package = Package(
         .target(name: "MBookFormats", dependencies: ["MBookDomain", "MBookXML", "MBookFormatEPUB", "CLibArchive", "MBookDjVu"]),
         // Аудиокниги: метаданные и главы M4B/MP3 через AVFoundation.
         .target(name: "MBookAudio", dependencies: ["MBookDomain"]),
-        .target(name: "MBookLibrary", dependencies: ["MBookDomain", "MBookFormatEPUB", "MBookFormatFB2", "MBookFormats", "MBookAudio"]),
+        // Вёрстка — ради текста глав: по нему места переносятся в новую нарезку FB2 (ADR-061).
+        .target(name: "MBookLibrary", dependencies: ["MBookDomain", "MBookFormatEPUB", "MBookFormatFB2", "MBookFormats", "MBookAudio", "MBookTypeset"]),
         .target(name: "MBookOPDS", dependencies: ["MBookDomain", "MBookXML", "MBookFormatEPUB"]),
         // Поиск по всей библиотеке: индекс SQLite FTS5 (системный libsqlite3), цитаты и заметки.
         .target(name: "MBookSearch", dependencies: ["MBookDomain", "MBookTypeset", "MBookLibrary", "MBookFormats"]),

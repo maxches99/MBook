@@ -82,6 +82,9 @@ public struct BookSyncState: Codable, Hashable, Sendable {
     public var annotations: BookAnnotations
     /// Нет у копий старых версий — тогда поле пустое.
     public var review: SyncedReview?
+    /// Нарезка на главы, в которой места этой копии (`BookRecord.spineVersion`):
+    /// копии в разных нарезках места друг другу не передают (ADR-061).
+    public var spineVersion: Int?
 
     public init(
         bookHash: String,
@@ -90,7 +93,8 @@ public struct BookSyncState: Codable, Hashable, Sendable {
         deviceName: String,
         progress: SyncedProgress?,
         annotations: BookAnnotations,
-        review: SyncedReview? = nil
+        review: SyncedReview? = nil,
+        spineVersion: Int? = nil
     ) {
         self.bookHash = bookHash
         self.title = title
@@ -99,6 +103,7 @@ public struct BookSyncState: Codable, Hashable, Sendable {
         self.progress = progress
         self.annotations = annotations
         self.review = review
+        self.spineVersion = spineVersion
     }
 }
 

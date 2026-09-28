@@ -13,6 +13,10 @@ public enum Trace {
     /// Сколько памяти процесс занимает сейчас — то же число, что «Memory» в
     /// Xcode и лимит, по которому система выгружает приложение.
     public static func footprintMB() -> Int {
+        footprintBytes() / 1_048_576
+    }
+
+    public static func footprintBytes() -> Int {
         var info = task_vm_info_data_t()
         var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
         let result = withUnsafeMutablePointer(to: &info) {
@@ -21,7 +25,7 @@ public enum Trace {
             }
         }
         guard result == KERN_SUCCESS else { return 0 }
-        return Int(info.phys_footprint / 1_048_576)
+        return Int(info.phys_footprint)
     }
 
     /// Отметка памяти на таймлайне.

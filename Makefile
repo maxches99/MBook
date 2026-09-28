@@ -1,7 +1,7 @@
 SIMULATOR ?= iPhone 17
 SCHEME ?= MBook
 
-.PHONY: project build test run mac mac-run lint strings clean
+.PHONY: project build test run mac mac-run lint strings bench clean
 
 project:
 	xcodegen generate
@@ -28,6 +28,16 @@ mac-run: mac
 
 strings: project
 	./scripts/strings.sh
+
+# Замер бюджетов ARCHITECTURE §4.6 на «Войне и мире» (ADR-061): Release-сборка mbook-dump,
+# книга скачивается в build/bench при первом запуске. BENCH_BOOK — другая книга.
+BENCH_BOOK ?= build/bench/war-and-peace.fb2
+BENCH_RUNS ?= 5
+
+bench:
+	@[ -f "$(BENCH_BOOK)" ] || ./scripts/fetch-benchmark-books.sh
+	cd Packages/MBookKit && swift build -c release --product mbook-dump -q
+	Packages/MBookKit/.build/release/mbook-dump --bench "$(BENCH_BOOK)" --runs $(BENCH_RUNS)
 
 lint:
 	swift format lint --recursive --strict Packages/MBookKit/Sources App || true

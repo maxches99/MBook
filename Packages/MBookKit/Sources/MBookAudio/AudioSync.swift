@@ -102,9 +102,14 @@ public struct AudioSyncMap: Codable, Sendable, Equatable {
     public var coverage: Double
     public var createdAt: Date
     public var sentences: [Sentence]
+    /// Нарезка текста на главы (`BookRecord.spineVersion`), в которой записаны
+    /// `spine` и `offset`: в другой нарезке карта строится заново (ADR-061).
+    public var textSpine: Int?
 
-    public init(textHash: String, audioHash: String, locale: String, coverage: Double, createdAt: Date = Date(), sentences: [Sentence]) {
+    public init(textHash: String, audioHash: String, locale: String, coverage: Double, createdAt: Date = Date(),
+                sentences: [Sentence], textSpine: Int? = nil) {
         version = Self.currentVersion
+        self.textSpine = textSpine
         self.textHash = textHash
         self.audioHash = audioHash
         self.locale = locale

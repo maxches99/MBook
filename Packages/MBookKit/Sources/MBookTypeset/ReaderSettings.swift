@@ -323,7 +323,9 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
 
     /// Версия вёрстки: меняется вместе с парсерами и сборкой строки — всё, что
     /// сдвигает разбивку, должно делать старый кэш пагинации недействительным.
-    public static let engineVersion = 8
+    /// 9 — FB2 режется на главы по вложенным секциям (ADR-061): старые страницы
+    /// лежат под чужими номерами глав.
+    public static let engineVersion = 9
 
     public static let builtInFonts = ["Georgia", "Palatino", "Charter", "Iowan Old Style", "Times New Roman", "Helvetica Neue", "Menlo"]
 

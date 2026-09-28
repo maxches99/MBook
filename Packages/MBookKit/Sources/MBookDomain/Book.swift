@@ -146,6 +146,9 @@ public protocol BookDocument: Sendable {
     func footnote(_ id: String) async -> DocumentNode?
     /// Глава и якорь для цели из `LinkTarget.internalAnchor`; nil — цель вне книги.
     func resolveLink(_ target: String) -> LinkLocation?
+    /// Схема нарезки на главы: растёт, когда тот же файл режется на spine иначе,
+    /// и сохранённые места (глава + смещение) надо переносить (ADR-061). 1 — исходная.
+    var spineVersion: Int { get }
 }
 
 extension BookDocument {
@@ -153,6 +156,7 @@ extension BookDocument {
     public var pageProgression: PageProgression { .leftToRight }
     public func footnote(_ id: String) async -> DocumentNode? { footnotes[id] }
     public func resolveLink(_ target: String) -> LinkLocation? { nil }
+    public var spineVersion: Int { 1 }
 }
 
 /// Позиция чтения: якорь, а не номер страницы (ARCHITECTURE §5).

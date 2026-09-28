@@ -43,8 +43,9 @@ public struct LibraryTextResult: Sendable, Identifiable {
 /// не сворачивает.
 public actor LibraryTextIndex {
     /// Версия извлечения текста: сменилась (другая вёрстка текста, другие куски) —
-    /// книги переиндексируются сами.
-    public static let extractorVersion = 1
+    /// книги переиндексируются сами. 2 — FB2 режется на главы по вложенным
+    /// секциям (ADR-061): номера глав у мест в индексе стали другими.
+    public static let extractorVersion = 2
     /// Версия схемы базы: сменилась — база пересоздаётся целиком.
     static let schemaVersion: Int32 = 1
 
