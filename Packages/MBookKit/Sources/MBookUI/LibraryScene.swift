@@ -175,6 +175,10 @@ public struct LibraryScene: View {
             .onReceive(NotificationCenter.default.publisher(for: .syncDidUpdateBook)) { _ in
                 Task { await model.refresh() }
             }
+            // Из папки «Входящие» пришли книги.
+            .onReceive(NotificationCenter.default.publisher(for: .inboxFolderDidImport)) { _ in
+                Task { await model.refresh() }
+            }
             .sheet(item: $details) { ref in
                 BookDetailView(bookID: ref.id, model: model) { record in open(record) }
             }

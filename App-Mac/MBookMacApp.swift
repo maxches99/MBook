@@ -19,6 +19,8 @@ struct MBookMacApp: App {
     /// Новая версия книги, которая уже на полке: предложить обновить (ADR-048).
     private let versions: BookVersionCenter
     private let export = ExportController()
+    /// Папка «Входящие»: на Mac следим постоянно, пока приложение запущено (ADR-058).
+    private let inboxFolder: InboxFolderController
     /// Поиск по тексту всех книг (⌘⇧F): индекс строится в фоне.
     private let librarySearch: LibrarySearchCenter
     @Environment(\.scenePhase) private var scenePhase
@@ -38,6 +40,8 @@ struct MBookMacApp: App {
         updates = UpdateCenter(store: store, catalogStore: downloads.catalogStore)
         versions = BookVersionCenter(store: store)
         librarySearch = LibrarySearchCenter(store: store)
+        inboxFolder = InboxFolderController(store: store)
+        inboxFolder.activate()
         // Нажатие на уведомление «Подборка дня».
         NotificationRouter.install()
     }
@@ -89,6 +93,11 @@ struct MBookMacApp: App {
                     .frame(width: 460)
                     .padding()
                     .tabItem { Label("Обновления", systemImage: "bell") }
+                Form { InboxFolderSettingsSection(inbox: inboxFolder) }
+                    .formStyle(.grouped)
+                    .frame(width: 480)
+                    .padding()
+                    .tabItem { Label("Входящие", systemImage: "tray.and.arrow.down") }
                 Form { ExportSettingsSection(export: export) }
                     .formStyle(.grouped)
                     .frame(width: 480)
