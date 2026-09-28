@@ -194,8 +194,10 @@ public final class ReaderPageController: UIViewController {
         updateCurlMode()
         pagePan?.isEnabled = model.settings.swipeToTurn && curl == nil
         rulerPan?.isEnabled = model.settings.readingRuler
-        // Пока страницу тянут, её не перерисовываем — иначе под пальцем мигнёт.
-        guard interactive == nil, let content = content() else { return }
+        // Пока страницу тянут или она докручивается, её не перерисовываем: модель
+        // уже на новой странице, и уходящий лист мигнул бы ею. После анимации
+        // перелистывание само зовёт `refresh()`.
+        guard interactive == nil, !isTurning, let content = content() else { return }
         let changed = !(page.content?.draws(like: content) ?? false)
         if let curlCurrent {
             curlCurrent.update(content: content)
@@ -390,7 +392,12 @@ public final class ReaderPageController: UIViewController {
         isTurning = true
         Task {
             let moved = forward ? await model.goToNextPage() : await model.goToPreviousPage()
-            if moved { animate(forward: forward) } else { isTurning = false }
+            if moved {
+                animate(forward: forward)
+            } else {
+                isTurning = false
+                refresh()
+            }
             signposter.endInterval("Смена страницы", interval)
         }
     }
@@ -404,7 +411,7 @@ public final class ReaderPageController: UIViewController {
         // подготовиться — просто показываем новую страницу без анимации.
         if let curlCurrent {
             curlCurrent.update(content: content)
-            finishTurn(swapped: false)
+            finishAnimatedTurn(swapped: false)
             return
         }
         var transition = model.settings.transition
@@ -421,7 +428,7 @@ public final class ReaderPageController: UIViewController {
         switch transition {
         case .none:
             front.content = content
-            finishTurn(swapped: false)
+            finishAnimatedTurn(swapped: false)
 
         case .slide:
             // Новая страница въезжает, старая уезжает следом, чуть медленнее.
@@ -431,7 +438,7 @@ public final class ReaderPageController: UIViewController {
             UIView.animate(withDuration: duration, delay: 0, options: [.curveEaseOut]) {
                 self.back.transform = .identity
                 self.front.transform = CGAffineTransform(translationX: forward ? -width * 0.3 : width * 0.3, y: 0)
-            } completion: { _ in self.finishTurn(swapped: true) }
+            } completion: { _ in self.finishAnimatedTurn(swapped: true) }
 
         case .cover:
             // Как стопка листов: вперёд — новый лист наезжает сверху, назад —
@@ -445,7 +452,7 @@ public final class ReaderPageController: UIViewController {
                     self.back.transform = .identity
                 } completion: { _ in
                     self.setEdgeShadow(on: self.back, visible: false)
-                    self.finishTurn(swapped: true)
+                    self.finishAnimatedTurn(swapped: true)
                 }
             } else {
                 view.insertSubview(back, belowSubview: front)
@@ -454,7 +461,7 @@ public final class ReaderPageController: UIViewController {
                     self.front.transform = CGAffineTransform(translationX: width, y: 0)
                 } completion: { _ in
                     self.setEdgeShadow(on: self.front, visible: false)
-                    self.finishTurn(swapped: true)
+                    self.finishAnimatedTurn(swapped: true)
                 }
             }
 
@@ -465,7 +472,7 @@ public final class ReaderPageController: UIViewController {
                 from: front, to: back,
                 duration: max(duration, 0.35),
                 options: [forward ? .transitionCurlUp : .transitionCurlDown, .showHideTransitionViews]
-            ) { _ in self.finishTurn(swapped: true) }
+            ) { _ in self.finishAnimatedTurn(swapped: true) }
 
         case .fade:
             back.isHidden = false
@@ -473,8 +480,15 @@ public final class ReaderPageController: UIViewController {
             view.bringSubviewToFront(back)
             UIView.animate(withDuration: duration, delay: 0, options: [.curveEaseInOut]) {
                 self.back.alpha = 1
-            } completion: { _ in self.finishTurn(swapped: true) }
+            } completion: { _ in self.finishAnimatedTurn(swapped: true) }
         }
+    }
+
+    /// Конец перелистывания тапом: модель уже на новой странице, перерисовки,
+    /// пропущенные во время анимации, догоняем здесь — соседи, заметки, подсветка.
+    private func finishAnimatedTurn(swapped: Bool) {
+        finishTurn(swapped: swapped)
+        refresh()
     }
 
     func finishTurn(swapped: Bool) {

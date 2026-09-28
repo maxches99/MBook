@@ -55,7 +55,7 @@ struct InteractiveTurnTests {
         return try FB2Document(data: Data(fb2.utf8))
     }
 
-    static func open(transition: PageTransition, size: CGSize) async throws -> Reader {
+    static func open(transition: PageTransition, size: CGSize, duration: Double = 0.05) async throws -> Reader {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("turns-\(UUID().uuidString)")
         let record = BookRecord(title: "Turns", authors: [], language: "en", format: .fb2, fileName: "turns.fb2",
                                 fileSize: 0, contentHash: "turns-\(UUID().uuidString)", hasCover: false,
@@ -63,7 +63,7 @@ struct InteractiveTurnTests {
         var settings = ReaderSettings()
         settings.transition = transition
         settings.swipeToTurn = true
-        settings.transitionDuration = 0.05
+        settings.transitionDuration = duration
         let model = ReaderViewModel(record: record, document: try book(), store: LibraryStore(root: root), settings: settings)
         let controller = ReaderPageController(model: model)
         let window = UIWindow(frame: CGRect(origin: .zero, size: size))
@@ -171,6 +171,39 @@ struct InteractiveTurnTests {
                 #expect(Self.inkedPixels(controller.view) > 500, "страница пустая: \(transition) \(size) \(follow)")
             }
         }
+    }
+    @Test(
+        "Пока лист перелистывается тапом, перерисовка не подменяет уходящую страницу",
+        arguments: [PageTransition.slide, .cover, .fade], [true, false]
+    )
+    func refreshDuringTapTurn(transition: PageTransition, forward: Bool) async throws {
+        let reader = try await Self.open(transition: transition, size: CGSize(width: 390, height: 844), duration: 0.6)
+        defer {
+            reader.model.close()
+            try? FileManager.default.removeItem(at: reader.root)
+        }
+        let controller = reader.controller
+        if !forward {
+            reader.model.settings.transitionDuration = 0.05
+            controller.turn(forward: true)
+            try await Self.settle(reader)
+            reader.model.settings.transitionDuration = 0.6
+        }
+        let outgoing = try #require(controller.front.content?.pages.first?.range.location)
+        let before = reader.model.spreadStart
+        controller.turn(forward: forward)
+        // Модель сдвинулась до анимации — SwiftUI тут же зовёт перерисовку.
+        try await Self.wait { reader.model.spreadStart != before }
+        controller.refresh()
+        #expect(controller.isTurning, "лист уже докрутился — проверка ничего не значит")
+        #expect(controller.front.content?.pages.first?.range.location == outgoing, "\(transition) \(forward)")
+
+        // После анимации на экране новая страница и соседи от неё — без помощи хоста.
+        try await Self.wait { !controller.isTurning }
+        try await Self.wait { controller.neighbours[!forward]?.pages.first?.range.location == outgoing }
+        #expect(controller.front.content?.pages.first?.range.location == reader.model.currentPage?.range.location)
+        #expect(controller.front.frame == controller.view.bounds)
+        #expect(Self.inkedPixels(controller.view) > 500)
     }
 }
 #endif
