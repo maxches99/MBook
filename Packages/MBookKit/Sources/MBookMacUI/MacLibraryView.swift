@@ -159,8 +159,16 @@ public struct MacLibraryView: View {
         var collection: SmartCollection?
     }
     @Environment(\.openWindow) private var openWindow
+    @Environment(BookVersionCenter.self) private var versions: BookVersionCenter?
     private let sampleBookURL: URL?
     private let downloads: DownloadCenter?
+
+    /// В окне полки уже открыт лист или вопрос.
+    private var isPresentingOther: Bool {
+        isImporterPresented || newCollection != nil || showsLinkImport || editing != nil || showsDuplicates
+            || showsCalibre || showsFicbook || showsComics || showsBubble || showsDigest || editingSmart != nil
+            || model.errorMessage != nil || model.isImporting
+    }
 
     public init(store: LibraryStore, downloads: DownloadCenter? = nil, sampleBookURL: URL? = nil) {
         _model = State(wrappedValue: MacLibraryModel(store: store))
@@ -356,6 +364,9 @@ public struct MacLibraryView: View {
         .sheet(isPresented: $showsLinkImport) {
             LinkImportView(store: model.store) { Task { await model.refresh() } }
         }
+        // Добавили книгу, которая уже есть на полке в другой версии (ADR-048).
+        .bookVersionOffers(versions, suspended: isPresentingOther)
+        .onChange(of: versions?.revision) { _, _ in Task { await model.refresh() } }
         .task {
             await model.refresh()
             await SpotlightIndexer.reindex(model.store)

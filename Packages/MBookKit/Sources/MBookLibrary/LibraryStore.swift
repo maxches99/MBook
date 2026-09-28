@@ -53,7 +53,9 @@ public actor LibraryStore {
     /// «Поделиться» отдаёт читаемый файл, а синхронизация — тот же файл с тем же хешем.
     /// `unpack: false` — взять файл как есть: так приходят книги с других устройств,
     /// где записи из архивов старых версий хранятся архивом.
-    public func importBook(from url: URL, unpack: Bool = true) async throws -> ImportResult {
+    /// `announce: false` — не искать прежнюю версию той же книги (ADR-048): так
+    /// приходят книги с других устройств — там уже решили, что их две.
+    public func importBook(from url: URL, unpack: Bool = true, announce: Bool = true) async throws -> ImportResult {
         let interval = Trace.signposter.beginInterval("Импорт книги", id: Trace.signposter.makeSignpostID())
         defer { Trace.signposter.endInterval("Импорт книги", interval) }
         await load()
@@ -112,6 +114,7 @@ public actor LibraryStore {
         if document.pageProgression == .rightToLeft { record.rightToLeft = true }
         records.append(record)
         try save()
+        if announce { notifyImported(id) }
         return .imported(record)
     }
 
@@ -221,8 +224,9 @@ public actor LibraryStore {
     /// Новая версия той же книги: файл, хеш и метаданные — новые, а id, место
     /// чтения, цитаты, коллекции и отзыв — прежние. Смещения цитат и места
     /// считаются по главам, поэтому глава, дописанная в конец, их не сдвигает.
+    /// `reopen: false` — текст не прибавился (другая редакция): «прочитано» остаётся.
     @discardableResult
-    public func replaceFile(bookID: UUID, with url: URL) async throws -> BookRecord? {
+    public func replaceFile(bookID: UUID, with url: URL, reopen: Bool = true) async throws -> BookRecord? {
         await load()
         guard let index = records.firstIndex(where: { $0.id == bookID }) else { return nil }
         let (data, name) = try BookOpener.unpacked(Data(contentsOf: url), name: url.lastPathComponent)
@@ -245,8 +249,10 @@ public actor LibraryStore {
         records[index].annotation = document.metadata.annotation ?? old.annotation
         records[index].sourceCheckedAt = Date()
         // Дописали — значит, уже не «прочитана»: новые главы ждут.
-        records[index].finishedAt = nil
-        records[index].progression = min(records[index].progression, 0.96)
+        if reopen {
+            records[index].finishedAt = nil
+            records[index].progression = min(records[index].progression, 0.96)
+        }
         try save()
         return records[index]
     }
@@ -286,6 +292,13 @@ public actor LibraryStore {
         records[index].progressUpdatedAt = date
         records[index].syncedFrom = device
         try? save()
+    }
+
+    /// Книга из файла легла на полку — пора поискать её прежнюю версию.
+    nonisolated func notifyImported(_ bookID: UUID) {
+        Task { @MainActor in
+            NotificationCenter.default.post(name: .libraryBookImported, object: nil, userInfo: ["bookID": bookID])
+        }
     }
 
     /// Состояние книги изменилось — синхронизации пора отправить его.

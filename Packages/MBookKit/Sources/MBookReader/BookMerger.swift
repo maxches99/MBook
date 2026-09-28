@@ -29,17 +29,14 @@ public struct BookMerger: Sendable {
         var result = Result()
 
         func mapped(_ spine: Int, _ offset: Int) -> (spine: Int, offset: Int) {
-            let size = max(removeSizes.indices.contains(spine) ? removeSizes[spine] : 1, 1)
-            let target = ParallelMapping.map(spine: spine, fraction: Double(offset) / Double(size), source: removeSizes, target: keepSizes)
-            let targetSize = keepSizes.indices.contains(target.spine) ? keepSizes[target.spine] : 0
-            return (target.spine, Int(Double(targetSize) * target.fraction))
+            ParallelMapping.map(spine: spine, offset: offset, source: removeSizes, target: keepSizes)
         }
 
         var kept = await store.annotations(for: keepID)
         let incoming = await store.annotations(for: removeID)
         for highlight in incoming.highlights {
-            guard let found = await locate(highlight, near: mapped(highlight.spineIndex, highlight.startOffset).spine,
-                                           in: search, chapters: keepSizes.count) else {
+            guard let found = await Self.locate(highlight, near: mapped(highlight.spineIndex, highlight.startOffset).spine,
+                                                in: search, chapters: keepSizes.count) else {
                 result.lostHighlights += 1
                 continue
             }
@@ -81,18 +78,40 @@ public struct BookMerger: Sendable {
     }
 
     /// Цитата в другой книге: сначала в ожидаемой главе и соседних, потом везде.
-    private func locate(_ highlight: Highlight, near spine: Int, in search: BookSearchService, chapters: Int)
+    static func locate(_ highlight: Highlight, near spine: Int, in search: BookSearchService, chapters: Int)
         async -> (spine: Int, start: Int, end: Int)? {
-        let needle = String(highlight.text.prefix(200))
+        guard let hit = await locate(text: highlight.text, near: spine, in: search, chapters: chapters) else { return nil }
+        let length = (highlight.text as NSString).length
+        return (hit.spine, hit.offset, hit.offset + max(length, hit.length))
+    }
+
+    /// Кусок текста в книге — ближайший к ожидаемой главе. Ищется по первым
+    /// 200 символам: длинная цитата с поправленным хвостом всё равно найдётся.
+    static func locate(text: String, near spine: Int, in search: BookSearchService, chapters: Int)
+        async -> (spine: Int, offset: Int, length: Int)? {
+        let head = String(text.prefix(200))
+        let needle = head.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !needle.isEmpty else { return nil }
+        // Пробелы в начале поиск отбрасывает — место начинается раньше найденного.
+        let lead = head.prefix { $0.isWhitespace || $0.isNewline }.utf16.count
         let order = ([spine, spine - 1, spine + 1] + Array(0..<chapters)).filter { (0..<chapters).contains($0) }
         var seen = Set<Int>()
         for index in order where seen.insert(index).inserted {
-            let text = await search.chapterText(at: index)
-            if let hit = BookSearch.hits(in: text, query: needle, spineIndex: index, limit: 1).first {
-                let length = (highlight.text as NSString).length
-                return (index, hit.characterOffset, hit.characterOffset + max(length, hit.length))
+            let chapter = await search.chapterText(at: index)
+            if let hit = BookSearch.hits(in: chapter, query: needle, spineIndex: index, limit: 1).first {
+                return (index, max(hit.characterOffset - lead, 0), hit.length + lead)
             }
         }
         return nil
+    }
+}
+
+extension ParallelMapping {
+    /// Смещение в главе одной книги — в смещение другой по доле текста.
+    static func map(spine: Int, offset: Int, source: [Int], target: [Int]) -> (spine: Int, offset: Int) {
+        let size = max(source.indices.contains(spine) ? source[spine] : 1, 1)
+        let mapped = map(spine: spine, fraction: Double(offset) / Double(size), source: source, target: target)
+        let targetSize = target.indices.contains(mapped.spine) ? target[mapped.spine] : 0
+        return (mapped.spine, Int(Double(targetSize) * mapped.fraction))
     }
 }

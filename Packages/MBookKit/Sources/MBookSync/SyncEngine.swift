@@ -64,7 +64,7 @@ public actor SyncEngine {
         for hash in try await transport.bookHashes() where !local.contains(hash) {
             guard let file = await transport.bookFile(for: hash) else { continue }
             // Как есть, без распаковки: хеш должен совпасть с тем, под которым файл лежит в папке.
-            if case .imported = try await store.importBook(from: file, unpack: false) { added += 1 }
+            if case .imported = try await store.importBook(from: file, unpack: false, announce: false) { added += 1 }
         }
         return added
     }

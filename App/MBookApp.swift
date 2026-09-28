@@ -19,6 +19,8 @@ struct MBookApp: App {
     /// Место чтения с KOReader (Kindle, Kobo) через его сервер синхронизации.
     private let kosync: KOSyncController
     private let updates: UpdateCenter
+    /// Новая версия книги, которая уже на полке: предложить обновить (ADR-048).
+    private let versions: BookVersionCenter
     private let export = ExportController()
     @Environment(\.scenePhase) private var scenePhase
 
@@ -35,6 +37,7 @@ struct MBookApp: App {
         sync = SyncController(store: store)
         kosync = KOSyncController(store: store)
         updates = UpdateCenter(store: store, catalogStore: downloads.catalogStore)
+        versions = BookVersionCenter(store: store)
         AppDelegate.updates = updates
     }
 
@@ -48,6 +51,7 @@ struct MBookApp: App {
                 sampleBookURL: Bundle.main.url(forResource: "sample", withExtension: "fb2")
             )
             .environment(updates)
+            .environment(versions)
             .environment(export)
             .environment(kosync)
         }

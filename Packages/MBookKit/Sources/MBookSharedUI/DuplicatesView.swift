@@ -3,10 +3,15 @@ import MBookReader
 import SwiftUI
 
 /// «Дубликаты»: похожие книги группами — оставить одну, остальные слить в неё.
+/// Новая версия (дописанные главы) помечена «новая версия, +N глав»: «Оставить
+/// эту» у неё обновляет прежнюю книгу её файлом (ADR-048) — место чтения и
+/// статистика остаются у прежней.
 public struct DuplicatesView: View {
     let store: LibraryStore
     let onChange: () -> Void
     @State private var groups: [[BookRecord]]?
+    /// Новая версия → прежняя, из которой она выросла.
+    @State private var versions: [UUID: VersionOffer] = [:]
     @State private var merging: UUID?
     @State private var message: String?
     @Environment(\.dismiss) private var dismiss
@@ -73,6 +78,11 @@ public struct DuplicatesView: View {
 
     private func details(_ book: BookRecord) -> String {
         var parts = [book.format.rawValue.uppercased(), ByteCountFormatter.string(fromByteCount: Int64(book.fileSize), countStyle: .file)]
+        if let offer = versions[book.id] {
+            parts.insert(String(localized: "новая версия, \(offer.relation.summary)"), at: 0)
+        } else if versions.values.contains(where: { $0.existing.id == book.id }) {
+            parts.insert(String(localized: "прежняя версия"), at: 0)
+        }
         if book.progression > 0.001 { parts.append(String(localized: "прочитано \(Int(book.progression * 100))%")) }
         if book.sourceURL != nil { parts.append(String(localized: "по ссылке")) }
         parts.append(String(localized: "добавлена \(book.addedAt.formatted(date: .abbreviated, time: .omitted))"))
@@ -84,9 +94,19 @@ public struct DuplicatesView: View {
         defer { merging = nil }
         var moved = 0
         var lost = 0
-        for other in group where other.id != book.id {
+        // Новая версия: её файл — прежней книге, остальные сливаются уже в неё.
+        var survivor = book.id
+        if let offer = versions[book.id] {
             do {
-                let result = try await BookMerger(store: store).merge(keep: book.id, remove: other.id)
+                lost += try await BookVersionUpdater(store: store).update(offer.existing.id, with: book.id).lostHighlights
+                survivor = offer.existing.id
+            } catch {
+                message = "«\(book.title)»: \(error.localizedDescription)"
+            }
+        }
+        for other in group where other.id != book.id && other.id != survivor {
+            do {
+                let result = try await BookMerger(store: store).merge(keep: survivor, remove: other.id)
                 moved += result.movedHighlights
                 lost += result.lostHighlights
             } catch {
@@ -99,6 +119,12 @@ public struct DuplicatesView: View {
     }
 
     private func reload() async {
-        groups = Duplicates.groups(await store.books())
+        let found = Duplicates.groups(await store.books())
+        groups = found
+        var pairs: [UUID: VersionOffer] = [:]
+        for group in found {
+            pairs.merge(await BookVersions.relations(in: group, store: store)) { first, _ in first }
+        }
+        versions = pairs
     }
 }
