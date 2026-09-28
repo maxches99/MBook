@@ -11,7 +11,11 @@ final class ShareViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        let host = UIHostingController(rootView: ShareCard(status: status) { [weak self] in self?.finish() })
+        let host = UIHostingController(rootView: ShareCard(
+            status: status,
+            onChoose: { [weak self] wish in self?.store(wish: wish) },
+            onClose: { [weak self] in self?.finish() }
+        ))
         addChild(host)
         host.view.frame = view.bounds
         host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -32,16 +36,47 @@ final class ShareViewController: UIViewController {
             do {
                 if try await addFile(from: provider) {
                     added += 1
-                } else if try await addLink(from: provider) {
-                    added += 1
+                } else if let url = try await link(from: provider) {
+                    if url.isFileURL {
+                        try SharedInbox.add(file: url)
+                        added += 1
+                    } else {
+                        links.append(url)
+                    }
                 }
             } catch {
                 status.state = .failed(error.localizedDescription)
                 return
             }
         }
-        status.state = added > 0 ? .added(added) : .failed(String(localized: "Здесь нет ни ссылки, ни файла книги."))
+        // Ссылка: скачать на полку или только запомнить — спрашиваем.
+        if !links.isEmpty {
+            filesAdded = added
+            status.state = .choose
+            return
+        }
+        status.state = added > 0 ? .added(added, wish: false) : .failed(String(localized: "Здесь нет ни ссылки, ни файла книги."))
         if added > 0 {
+            try? await Task.sleep(for: .seconds(1.4))
+            finish()
+        }
+    }
+
+    private var links: [URL] = []
+    private var filesAdded = 0
+
+    /// Выбор на карточке: на полку (как раньше) или в «Хочу прочитать».
+    private func store(wish: Bool) {
+        do {
+            for url in links {
+                if wish { try SharedInbox.add(wish: url) } else { try SharedInbox.add(link: url) }
+            }
+        } catch {
+            status.state = .failed(error.localizedDescription)
+            return
+        }
+        status.state = .added(filesAdded + links.count, wish: wish)
+        Task {
             try? await Task.sleep(for: .seconds(1.4))
             finish()
         }
@@ -69,16 +104,10 @@ final class ShareViewController: UIViewController {
     }
 
     /// Ссылка: страница книги или прямая ссылка на файл — разберётся приложение.
-    private func addLink(from provider: NSItemProvider) async throws -> Bool {
-        guard provider.hasItemConformingToTypeIdentifier(UTType.url.identifier) else { return false }
+    private func link(from provider: NSItemProvider) async throws -> URL? {
+        guard provider.hasItemConformingToTypeIdentifier(UTType.url.identifier) else { return nil }
         let item = try await provider.loadItem(forTypeIdentifier: UTType.url.identifier)
-        guard let url = item as? URL ?? (item as? Data).flatMap({ URL(dataRepresentation: $0, relativeTo: nil) }) else { return false }
-        if url.isFileURL {
-            try SharedInbox.add(file: url)
-        } else {
-            try SharedInbox.add(link: url)
-        }
-        return true
+        return item as? URL ?? (item as? Data).flatMap({ URL(dataRepresentation: $0, relativeTo: nil) })
     }
 
     private func finish() {
@@ -91,7 +120,9 @@ final class ShareViewController: UIViewController {
 final class ShareStatus {
     enum State: Equatable {
         case working
-        case added(Int)
+        /// Пришла ссылка: скачать на полку или в «Хочу прочитать».
+        case choose
+        case added(Int, wish: Bool)
         case failed(String)
     }
 
@@ -100,6 +131,7 @@ final class ShareStatus {
 
 struct ShareCard: View {
     let status: ShareStatus
+    let onChoose: (_ wish: Bool) -> Void
     let onClose: () -> Void
 
     var body: some View {
@@ -108,10 +140,26 @@ struct ShareCard: View {
             case .working:
                 ProgressView()
                 Text("Добавляю в MBook…")
-            case .added(let count):
+            case .choose:
+                Image(systemName: "link").font(.system(size: 34)).foregroundStyle(Color.accentColor)
+                Text("Что сделать со ссылкой?").font(.headline)
+                Button { onChoose(false) } label: {
+                    Label("На полку", systemImage: "books.vertical").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                Button { onChoose(true) } label: {
+                    Label("Хочу прочитать", systemImage: "bookmark").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                Text("«На полку» — скачать книгу или сохранить статью. «Хочу прочитать» — только запомнить: название и автор возьмутся со страницы.")
+                    .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                Button("Отмена", role: .cancel, action: onClose).font(.footnote)
+            case .added(let count, let wish):
                 Image(systemName: "checkmark.circle.fill").font(.system(size: 40)).foregroundStyle(.green)
                 Text(count == 1 ? String(localized: "Добавлено в MBook") : String(localized: "Добавлено в MBook: \(count)")).font(.headline)
-                Text("Книга или статья появится на полке, когда вы откроете приложение.")
+                Text(wish
+                     ? String(localized: "Книга появится в «Хочу прочитать», когда вы откроете приложение.")
+                     : String(localized: "Книга или статья появится на полке, когда вы откроете приложение."))
                     .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
             case .failed(let message):
                 Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 36)).foregroundStyle(.orange)

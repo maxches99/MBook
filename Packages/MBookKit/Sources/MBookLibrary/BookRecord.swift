@@ -56,6 +56,9 @@ public struct BookRecord: Sendable, Codable, Identifiable, Hashable {
     /// Аудиокнига: чтец и длительность, секунды.
     public var narrator: String?
     public var audioDuration: Double?
+    /// ISBN из метаданных файла (EPUB `dc:identifier`, FB2 `publish-info/isbn`):
+    /// по нему книга узнаётся в «Хочу прочитать» и в импорте истории чтения.
+    public var isbn: String?
 
     public init(
         id: UUID = UUID(),

@@ -39,12 +39,33 @@ public struct SyncedCollection: Codable, Hashable, Sendable {
     public var bookHashes: [String]
 }
 
-/// Общее для всей библиотеки: коллекции и удалённые коллекции.
+/// Общее для всей библиотеки: коллекции, «Хочу прочитать» и история чтения без
+/// файлов — у каждого списка свои метки удаления. У копий старых версий новых
+/// списков нет — поля пустые.
 public struct LibrarySyncState: Codable, Hashable, Sendable {
     public var deviceID: String
     public var deviceName: String
     public var collections: [SyncedCollection]
     public var deleted: [UUID: Date]
+    public var wishlist: [WishlistItem]?
+    public var wishlistDeleted: [UUID: Date]?
+    public var history: [ReadingHistoryEntry]?
+    public var historyDeleted: [UUID: Date]?
+
+    public init(
+        deviceID: String, deviceName: String, collections: [SyncedCollection], deleted: [UUID: Date],
+        wishlist: [WishlistItem]? = nil, wishlistDeleted: [UUID: Date]? = nil,
+        history: [ReadingHistoryEntry]? = nil, historyDeleted: [UUID: Date]? = nil
+    ) {
+        self.deviceID = deviceID
+        self.deviceName = deviceName
+        self.collections = collections
+        self.deleted = deleted
+        self.wishlist = wishlist
+        self.wishlistDeleted = wishlistDeleted
+        self.history = history
+        self.historyDeleted = historyDeleted
+    }
 }
 
 /// Всё, что одно устройство знает о книге. Каждое устройство пишет только свою
@@ -126,6 +147,16 @@ public enum SyncMerge {
         let alive = byID.values.filter { collection in deleted[collection.id].map { $0 < collection.updatedAt } ?? true }
             .sorted { ($0.createdAt, $0.id.uuidString) < ($1.createdAt, $1.id.uuidString) }
         return (alive, deleted)
+    }
+
+    /// «Хочу прочитать» всех устройств: по id, свежая правка побеждает.
+    public static func wishlist(_ states: [LibrarySyncState]) -> (items: [WishlistItem], deleted: [UUID: Date]) {
+        ListMerge.merged(states.map { $0.wishlist ?? [] }, deleted: states.map { $0.wishlistDeleted ?? [:] }, updatedAt: \.updatedAt)
+    }
+
+    /// История чтения без файлов всех устройств.
+    public static func history(_ states: [LibrarySyncState]) -> (items: [ReadingHistoryEntry], deleted: [UUID: Date]) {
+        ListMerge.merged(states.map { $0.history ?? [] }, deleted: states.map { $0.historyDeleted ?? [:] }, updatedAt: \.updatedAt)
     }
 
     public static func annotations(_ states: [BookSyncState], local: BookAnnotations) -> BookAnnotations {

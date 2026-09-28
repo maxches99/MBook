@@ -48,6 +48,9 @@ public enum Shelf {
         case collection(UUID)
         case series(String)
         case smart(UUID)
+        /// «Хочу прочитать» — не книги полки, а список записей без файлов: на iPhone
+        /// это отбор полки, на iPad и Mac — раздел боковой панели.
+        case wishlist
     }
 
     /// Прочитанной считаем книгу, дочитанную почти до конца: последние страницы —
@@ -116,7 +119,7 @@ public enum Shelf {
         case .unread: book.progression <= 0.001
         case .collection(let id): collections.first { $0.id == id }?.bookIDs.contains(book.id) ?? false
         case .series(let name): book.series?.trimmingCharacters(in: .whitespaces) == name
-        case .smart: false
+        case .smart, .wishlist: false
         }
     }
 

@@ -1,3 +1,4 @@
+import MBookLibrary
 import MBookOPDS
 import SwiftUI
 import ImageIO
@@ -301,6 +302,8 @@ struct EntryDetail: View {
     let isInLibrary: Bool
 
     @State private var isReadingOnline = false
+    /// Запись «Хочу прочитать», созданная из этой карточки.
+    @State private var wished: WishlistItem?
 
     var body: some View {
         ScrollView {
@@ -331,6 +334,9 @@ struct EntryDetail: View {
                             }
                             DownloadButton(entry: entry, catalog: session.catalog, downloads: downloads, isInLibrary: isInLibrary)
                         }
+                        if !isInLibrary {
+                            wishButton
+                        }
                     }
                 }
                 if let acquisition = entry.preferredAcquisition,
@@ -350,11 +356,49 @@ struct EntryDetail: View {
             }
             .padding(20)
         }
+        .task { wished = await existingWish() }
         .comicReader(isPresented: $isReadingOnline) {
             if let stream = entry.pageStream {
                 PageStreamReader(entry: entry, stream: stream, session: session, downloads: downloads, isInLibrary: isInLibrary)
             }
         }
+    }
+}
+
+extension EntryDetail {
+    /// «Хочу прочитать» вместо скачивания: запись с названием, авторами,
+    /// каталогом и обложкой — найти и скачать можно потом.
+    @ViewBuilder
+    var wishButton: some View {
+        if let wished {
+            Label(wished.isShelved ? String(localized: "Уже на полке") : String(localized: "В «Хочу прочитать»"),
+                  systemImage: "bookmark.fill")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        } else {
+            Button { Task { await addToWishlist() } } label: {
+                Label("Хочу прочитать", systemImage: "bookmark")
+            }
+            .buttonStyle(.bordered)
+            .help("Запомнить книгу, не скачивая")
+        }
+    }
+
+    private func existingWish() async -> WishlistItem? {
+        let key = BookMatching.Key(title: entry.title, authors: entry.authors)
+        return await downloads.store.wishlist().first { BookMatching.matches(key, $0.matchKey) }
+    }
+
+    private func addToWishlist() async {
+        let item = WishlistItem(
+            title: entry.title, authors: entry.authors,
+            recommendedBy: session.catalog.title, coverURL: entry.imageURL ?? entry.thumbnailURL
+        )
+        // Обложку берём тем же клиентом, что и фид: у закрытого каталога она за паролем.
+        if let url = item.coverURL, let data = try? await session.client.data(at: url) {
+            await downloads.store.setWishlistCover(item.id, data: data)
+        }
+        wished = try? await downloads.store.saveWishlistItem(item)
     }
 }
 

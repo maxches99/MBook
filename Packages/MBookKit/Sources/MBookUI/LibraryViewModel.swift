@@ -14,6 +14,8 @@ public final class LibraryViewModel {
     public private(set) var covers: [UUID: UIImage] = [:]
     public private(set) var collections: [BookCollection] = []
     public private(set) var smartCollections: [SmartCollection] = []
+    /// Сколько книг ждёт в «Хочу прочитать» — для боковой панели.
+    public private(set) var wishlistCount = 0
     public private(set) var isBusy = false
     public var errorMessage: String?
 
@@ -50,6 +52,7 @@ public final class LibraryViewModel {
         case .collection(let id): collections.first { $0.id == id }?.name ?? String(localized: "Коллекция")
         case .series(let name): name
         case .smart(let id): smartCollections.first { $0.id == id }?.name ?? String(localized: "Умная коллекция")
+        case .wishlist: String(localized: "Хочу прочитать")
         }
     }
 
@@ -57,6 +60,7 @@ public final class LibraryViewModel {
         books = await store.books()
         collections = await store.collections()
         smartCollections = await store.smartCollections()
+        wishlistCount = Wishlist.pending(await store.wishlist()).count
         // Отбор по удалённой коллекции или исчезнувшей серии — обратно ко всей полке.
         switch filter {
         case .collection(let id) where !collections.contains(where: { $0.id == id }): filter = .all

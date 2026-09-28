@@ -23,6 +23,8 @@ public final class MacLibraryModel {
     public private(set) var covers: [UUID: NSImage] = [:]
     public private(set) var collections: [BookCollection] = []
     public private(set) var smartCollections: [SmartCollection] = []
+    /// Сколько книг ждёт в «Хочу прочитать».
+    public private(set) var wishlistCount = 0
     public var sort: Shelf.Sort = Shelf.Sort(rawValue: UserDefaults.standard.string(forKey: "library.sort") ?? "") ?? .recent {
         didSet { UserDefaults.standard.set(sort.rawValue, forKey: "library.sort") }
     }
@@ -58,6 +60,7 @@ public final class MacLibraryModel {
         books = await store.books()
         collections = await store.collections()
         smartCollections = await store.smartCollections()
+        wishlistCount = Wishlist.pending(await store.wishlist()).count
         for record in books where covers[record.id] == nil && record.hasCover {
             if let data = await store.coverData(for: record), let image = NSImage(data: data) { covers[record.id] = image }
         }
@@ -139,6 +142,7 @@ public struct MacLibraryView: View {
         case catalogs
         case stats
         case digest, vocabulary
+        case wishlist
     }
 
     @State private var model: MacLibraryModel
@@ -154,6 +158,7 @@ public struct MacLibraryView: View {
     @State private var showsComics = false
     @State private var showsBubble = false
     @State private var showsDigest = false
+    @State private var showsReadingImport = false
     @State private var editingSmart: SmartEdit?
 
     struct SmartEdit: Identifiable {
@@ -193,6 +198,9 @@ public struct MacLibraryView: View {
                     Label("Читаю", systemImage: "book").tag(Pane.shelf(.reading))
                     Label("Не начатые", systemImage: "book.closed").tag(Pane.shelf(.unread))
                     Label("Прочитанные", systemImage: "checkmark.circle").tag(Pane.shelf(.finished))
+                    Label("Хочу прочитать", systemImage: "bookmark")
+                        .badge(model.wishlistCount)
+                        .tag(Pane.wishlist)
                 }
                 Section("Коллекции") {
                     ForEach(model.collections) { collection in
@@ -266,6 +274,12 @@ public struct MacLibraryView: View {
                     IntentRouter.shared.word = entry.id
                     openWindow(value: entry.book.id)
                 }
+            case .wishlist:
+                NavigationStack {
+                    WishlistView(store: model.store, downloads: downloads) { hash in
+                        if let record = model.books.first(where: { $0.contentHash == hash }) { openWindow(value: record.id) }
+                    }
+                }
             }
             }
             .id(paneIdentity)
@@ -305,6 +319,10 @@ public struct MacLibraryView: View {
             ToolbarItem {
                 Button { showsCalibre = true } label: { Label("Из Calibre", systemImage: "books.vertical") }
                     .help("Добавить книги из библиотеки Calibre")
+            }
+            ToolbarItem {
+                Button { showsReadingImport = true } label: { Label("История чтения", systemImage: "clock.arrow.circlepath") }
+                    .help("История из других сервисов: Goodreads, StoryGraph, LiveLib")
             }
             ToolbarItem {
                 Button { showsDuplicates = true } label: { Label("Дубликаты", systemImage: "square.on.square") }
@@ -374,6 +392,12 @@ public struct MacLibraryView: View {
         }
         .sheet(isPresented: $showsCalibre) {
             CalibreImportView(store: model.store) { Task { await model.refresh() } }
+        }
+        .sheet(isPresented: $showsReadingImport) {
+            ReadingImportView(store: model.store) { Task { await model.refresh() } }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .wishlistChanged)) { _ in
+            Task { await model.refresh() }
         }
         .sheet(isPresented: $showsDuplicates) {
             DuplicatesView(store: model.store) { Task { await model.refresh() } }

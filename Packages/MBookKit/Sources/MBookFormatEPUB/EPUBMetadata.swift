@@ -65,8 +65,28 @@ enum EPUBMetadata {
             seriesIndex: seriesIndex,
             language: element?.firstChild(named: "language")?.text.trimmed,
             annotation: (annotation?.isEmpty ?? true) ? nil : annotation,
-            isDRMProtected: isDRMProtected
+            isDRMProtected: isDRMProtected,
+            isbn: isbn(element)
         )
+    }
+
+    /// ISBN среди `dc:identifier`: со схемой ISBN, `urn:isbn:…` или просто
+    /// 13 цифр с 978/979. UUID и адреса издательств пропускаются.
+    static func isbn(_ element: MarkupElement?) -> String? {
+        for identifier in element?.children(named: "identifier") ?? [] {
+            let value = identifier.text.trimmed
+            let scheme = (identifier["opf:scheme"] ?? identifier["scheme"] ?? "").lowercased()
+            let lower = value.lowercased()
+            if scheme == "isbn" || lower.hasPrefix("urn:isbn:") || lower.hasPrefix("isbn:") || lower.hasPrefix("isbn ") {
+                let digits = value.filter { $0.isNumber || $0 == "X" || $0 == "x" }
+                if digits.count == 10 || digits.count == 13 { return digits.uppercased() }
+            }
+            let digits = value.filter { $0 != "-" && $0 != " " }
+            if digits.count == 13, digits.allSatisfy(\.isNumber), digits.hasPrefix("978") || digits.hasPrefix("979") {
+                return digits
+            }
+        }
+        return nil
     }
 
     static func coverHref(

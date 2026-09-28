@@ -53,6 +53,8 @@ public struct BookMetadata: Sendable, Codable, Equatable {
     public var language: String?
     public var annotation: String?
     public var isDRMProtected: Bool
+    /// ISBN издания, если книга его называет, — для «Хочу прочитать» и импорта истории.
+    public var isbn: String?
 
     public init(
         title: String,
@@ -61,7 +63,8 @@ public struct BookMetadata: Sendable, Codable, Equatable {
         seriesIndex: Double? = nil,
         language: String? = nil,
         annotation: String? = nil,
-        isDRMProtected: Bool = false
+        isDRMProtected: Bool = false,
+        isbn: String? = nil
     ) {
         self.title = title
         self.authors = authors
@@ -70,6 +73,7 @@ public struct BookMetadata: Sendable, Codable, Equatable {
         self.language = language
         self.annotation = annotation
         self.isDRMProtected = isDRMProtected
+        self.isbn = isbn
     }
 }
 

@@ -9,6 +9,8 @@ public enum SharedInbox {
     public enum Item: Sendable, Equatable {
         case file(URL)
         case link(URL)
+        /// Ссылка на книгу «в „Хочу прочитать“»: не скачивать, а записать.
+        case wish(URL)
     }
 
     public static var directory: URL? {
@@ -21,6 +23,13 @@ public enum SharedInbox {
         guard let root else { return }
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         try Data(link.absoluteString.utf8).write(to: root.appendingPathComponent("\(UUID().uuidString).url"))
+    }
+
+    /// Ссылка для «Хочу прочитать» — файлом `<id>.wish`.
+    public static func add(wish: URL, in root: URL? = directory) throws {
+        guard let root else { return }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try Data(wish.absoluteString.utf8).write(to: root.appendingPathComponent("\(UUID().uuidString).wish"))
     }
 
     /// Файл — копией в свою папку: имя сохраняем, по нему определяется формат.
@@ -42,9 +51,9 @@ public enum SharedInbox {
             return a < b
         }
         return sorted.compactMap { entry in
-            if entry.pathExtension == "url" {
+            if entry.pathExtension == "url" || entry.pathExtension == "wish" {
                 guard let text = try? String(contentsOf: entry, encoding: .utf8), let url = URL(string: text) else { return nil }
-                return .link(url)
+                return entry.pathExtension == "wish" ? .wish(url) : .link(url)
             }
             if (try? entry.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true,
                let file = try? FileManager.default.contentsOfDirectory(at: entry, includingPropertiesForKeys: nil).first {
@@ -59,9 +68,10 @@ public enum SharedInbox {
         switch item {
         case .file(let url):
             try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
-        case .link(let url):
+        case .link(let url), .wish(let url):
+            let ext = if case .wish = item { "wish" } else { "url" }
             let entries = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
-            for entry in entries where entry.pathExtension == "url" {
+            for entry in entries where entry.pathExtension == ext {
                 if (try? String(contentsOf: entry, encoding: .utf8)) == url.absoluteString {
                     try? FileManager.default.removeItem(at: entry)
                 }
