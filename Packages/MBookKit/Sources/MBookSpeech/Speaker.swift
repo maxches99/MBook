@@ -39,13 +39,16 @@ public final class Speaker: NSObject {
         synthesizer.delegate = self
     }
 
-    /// Голос по языку книги: лучший из установленных (расширенный, если скачан).
+    /// Голос по языку книги: выбранный читателем для этого языка (и «Мой голос»),
+    /// иначе лучший из установленных (расширенный, если скачан).
     nonisolated public static func voice(for language: String?) -> AVSpeechSynthesisVoice? {
         let code = (language?.isEmpty == false ? language! : Locale.current.language.languageCode?.identifier ?? "ru")
             .replacingOccurrences(of: "_", with: "-")
-        let prefix = String(code.prefix(2)).lowercased()
-        let voices = AVSpeechSynthesisVoice.speechVoices().filter { $0.language.lowercased().hasPrefix(prefix) }
-        return voices.max { $0.quality.rawValue < $1.quality.rawValue } ?? AVSpeechSynthesisVoice(language: code)
+        let chosen = SpeechVoices.pick(
+            preferred: SpeechVoices.preferredIdentifier(for: language),
+            from: SpeechVoices.installed(), language: language
+        )
+        return chosen.flatMap { AVSpeechSynthesisVoice(identifier: $0.id) } ?? AVSpeechSynthesisVoice(language: code)
     }
 
     public func speak(_ sentences: [SpokenSentence], language: String?) {
@@ -91,6 +94,12 @@ public final class Speaker: NSObject {
         guard queue.indices.contains(target) else { return false }
         restart(at: target)
         return true
+    }
+
+    /// Выбрали другой голос: текущее предложение переговаривается уже им.
+    public func reloadVoice(language: String?) {
+        voice = Self.voice(for: language)
+        applyRate()
     }
 
     /// Скорость меняется со следующего предложения — текущее переговаривается.

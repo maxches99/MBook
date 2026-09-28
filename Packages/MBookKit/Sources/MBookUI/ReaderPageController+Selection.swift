@@ -61,6 +61,7 @@ extension ReaderPageController: UIGestureRecognizerDelegate, @preconcurrency UIE
         switch gesture.state {
         case .began:
             editMenu?.dismissMenu()
+            autoPage?.pause()
             guard let word = page.wordRange(at: point) else { return }
             selectionAnchor = word
             menuHighlight = nil
