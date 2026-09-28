@@ -413,9 +413,8 @@ public final class ReaderPageController: UIViewController {
         let duration = model.settings.transitionDuration
         let width = view.bounds.width
 
-        back.frame = view.bounds
+        place(back)
         back.content = content
-        back.transform = .identity
         back.alpha = 1
         front.transform = .identity
 
@@ -492,6 +491,14 @@ public final class ReaderPageController: UIViewController {
         updateFootnoteActions()
         ink?.scheduleSync()
         onPageChange?()
+    }
+
+    /// Лист — ровно на экран, без сдвига. Сначала снимаем сдвиг, потом ставим
+    /// рамку: при сдвинутом `transform` рамка задаёт, где лист окажется вместе
+    /// со сдвигом, и после его снятия лист уезжает за край — страница пустая.
+    func place(_ page: PageView) {
+        page.transform = .identity
+        page.frame = view.bounds
     }
 
     func setEdgeShadow(on page: UIView, visible: Bool) {
