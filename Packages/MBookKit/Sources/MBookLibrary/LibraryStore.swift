@@ -112,6 +112,7 @@ public actor LibraryStore {
         )
         record.originalFileName = url.lastPathComponent
         record.isbn = document.metadata.isbn.flatMap(BookMatching.normalizedISBN)
+        record.spineVersion = Self.spineVersion(of: document)
         if document.pageProgression == .rightToLeft { record.rightToLeft = true }
         records.append(record)
         try save()
@@ -126,12 +127,57 @@ public actor LibraryStore {
         SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 
+    /// Места книги, сохранённые в прежней нарезке на главы, переносятся здесь же,
+    /// до того как их кто-то прочтёт: запись и аннотации после `open` — в нарезке
+    /// открытого документа (ADR-061).
     public func open(_ record: BookRecord) async throws -> any BookDocument {
         if record.format == .audio { return try await openAudiobook(record) }
         let url = bookDirectory(record.id).appendingPathComponent(record.fileName)
         let data = try Data(contentsOf: url)
         let (document, _) = try await BookOpener.open(data: data, format: record.format)
+        await upgradeSpine(bookID: record.id, document: document, data: data)
         return document
+    }
+
+    static func spineVersion(of document: any BookDocument) -> Int? {
+        document.spineVersion == 1 ? nil : document.spineVersion
+    }
+
+    private var spineUpgrades: [UUID: Task<Void, Never>] = [:]
+
+    /// Один перенос на книгу: второе окно с той же книгой ждёт первого, а не
+    /// переносит уже перенесённое ещё раз.
+    private func upgradeSpine(bookID: UUID, document: any BookDocument, data: Data) async {
+        await load()
+        if let running = spineUpgrades[bookID] { return await running.value }
+        guard let record = records.first(where: { $0.id == bookID }),
+              record.spineVersion != Self.spineVersion(of: document) else { return }
+        let task = Task { await self.performSpineUpgrade(bookID: bookID, document: document, data: data) }
+        spineUpgrades[bookID] = task
+        await task.value
+        spineUpgrades[bookID] = nil
+    }
+
+    private func performSpineUpgrade(bookID: UUID, document: any BookDocument, data: Data) async {
+        guard let record = records.first(where: { $0.id == bookID }) else { return }
+        // Перенос есть только из исходной нарезки FB2 в новую; прочее — просто отметка.
+        if record.spineVersion == nil, let current = document as? FB2Document,
+           case let chapters = SpineUpgrade.chapters(in: annotations(for: bookID), locator: record.locator),
+           !chapters.isEmpty, let legacy = try? FB2Document(data: data, legacySpine: true) {
+            let upgrade = await SpineUpgrade.build(legacy: legacy, current: current, chapters: chapters)
+            let moved = upgrade.apply(to: annotations(for: bookID), legacyChapters: current.legacyChapters)
+            try? save(moved, for: bookID, notify: false)
+            if let index = records.firstIndex(where: { $0.id == bookID }), let locator = records[index].locator {
+                let place = upgrade.map(spine: locator.spineIndex, offset: locator.characterOffset,
+                                        legacyChapters: current.legacyChapters)
+                records[index].locator = ReadingLocator(spineIndex: place.spine, characterOffset: place.offset,
+                                                        elementID: locator.elementID, progression: locator.progression,
+                                                        normalizerVersion: locator.normalizerVersion)
+            }
+        }
+        guard let index = records.firstIndex(where: { $0.id == bookID }) else { return }
+        records[index].spineVersion = Self.spineVersion(of: document)
+        try? save()
     }
 
     public func coverData(for record: BookRecord) -> Data? {
@@ -251,6 +297,8 @@ public actor LibraryStore {
         records[index].hasCover = cover != nil || old.hasCover
         records[index].annotation = document.metadata.annotation ?? old.annotation
         records[index].sourceCheckedAt = Date()
+        // Места уже в нарезке новой версии: их переносили по тексту, открыв обе.
+        records[index].spineVersion = Self.spineVersion(of: document)
         // Дописали — значит, уже не «прочитана»: новые главы ждут.
         if reopen {
             records[index].finishedAt = nil

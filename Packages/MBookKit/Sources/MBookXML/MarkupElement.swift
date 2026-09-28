@@ -60,9 +60,23 @@ public struct MarkupElement: Sendable {
     public var textLength: Int {
         children.reduce(0) { total, content in
             switch content {
-            case .text(let string): total + string.utf16.count
+            case .text(let string): total + Self.utf16Count(string)
             case .element(let element): total + element.textLength
             }
+        }
+    }
+
+    /// Длина в UTF-16 по байтам UTF-8: `utf16.count` у не-ASCII строки строит
+    /// «хлебные крошки» индексов — на тексте толстой книги это десятки мс (ADR-061).
+    /// Код UTF-16 на каждый скаляр, два — на скаляр вне BMP (ведущий байт 0xF0…).
+    public static func utf16Count(_ string: String) -> Int {
+        var copy = string
+        return copy.withUTF8 { bytes in
+            var count = 0
+            for byte in bytes where byte & 0xC0 != 0x80 {
+                count += byte >= 0xF0 ? 2 : 1
+            }
+            return count
         }
     }
 

@@ -16,7 +16,9 @@ public final class ReaderViewModel {
         public var pageIndex: Int
     }
 
-    public let record: BookRecord
+    /// Запись, с которой открыли книгу; место в ней обновляется из библиотеки перед
+    /// первой страницей — `LibraryStore.open` мог перенести его в новую нарезку (ADR-061).
+    public private(set) var record: BookRecord
     public private(set) var chapter: TypesetService.Chapter?
     public private(set) var position = Position(spineIndex: 0, pageIndex: 0)
     public private(set) var isLoading = true
@@ -473,6 +475,10 @@ public final class ReaderViewModel {
             annotations = await store.annotations(for: record.id)
         }
         if chapter == nil {
+            if let fresh = await store.book(id: record.id), fresh.locator != record.locator {
+                record = fresh
+                savedPosition = fresh.locator.map { ($0.spineIndex, $0.characterOffset) }
+            }
             let locator = record.locator ?? .start
             await store.markOpened(bookID: record.id)
             observeSync()
@@ -710,8 +716,13 @@ public final class ReaderViewModel {
         await document.footnote(id)
     }
 
+    /// Пункт оглавления главы — самый первый, что в неё ведёт (у толстой FB2 это
+    /// глава, а не том, ADR-061); у главы без пункта — ближайший перед ней.
     public func title(forSpineIndex index: Int) -> String {
-        toc.last { $0.spineIndex <= index }?.title ?? record.title
+        func flatten(_ entries: [TOCEntry]) -> [TOCEntry] { entries.flatMap { [$0] + flatten($0.children) } }
+        let entries = flatten(toc)
+        if let own = entries.first(where: { $0.spineIndex == index }) { return own.title }
+        return entries.last { $0.spineIndex < index }?.title ?? record.title
     }
 
     // MARK: - Прогресс

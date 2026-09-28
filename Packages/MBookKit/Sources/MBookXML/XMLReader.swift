@@ -11,14 +11,14 @@ public enum XMLReader {
     ]
 
     public static func parse(_ source: String) -> MarkupElement {
-        var scanner = Scanner(source: Array(source.utf8))
+        var scanner = Scanner(text: source)
         var stack: [MarkupElement] = [MarkupElement(name: "#document")]
 
         while let token = scanner.nextToken() {
             switch token {
-            case .text(let raw):
+            case .text(let raw, let entities):
                 guard !raw.isEmpty else { break }
-                stack[stack.count - 1].children.append(.text(Entities.decode(raw)))
+                stack[stack.count - 1].children.append(.text(entities ? Entities.decode(raw) : raw))
 
             case .open(let name, let attributes, let selfClosing):
                 closeOpenParagraph(before: name, in: &stack)
@@ -77,7 +77,9 @@ public enum XMLReader {
     enum Token {
         case open(name: String, attributes: [String: String], selfClosing: Bool)
         case close(name: String)
-        case text(String)
+        /// `entities` — в тексте есть «&»: сканер это видит по пути, и
+        /// `Entities.decode` не проходит по тексту книги второй раз.
+        case text(String, entities: Bool)
     }
 
     /// Сканер по байтам UTF-8. Вся разметка XML — ASCII, а байты многобайтных
@@ -86,9 +88,18 @@ public enum XMLReader {
     /// меньше памяти и в разы быстрее посимвольной сборки строк.
     struct Scanner {
         let source: [UInt8]
+        /// Исходная строка — срезы текста берутся из неё: она уже проверена как
+        /// UTF-8, а `String(decoding:)` из байтов проверял бы каждый кусок заново
+        /// (треть разбора FB2, ADR-061). Строка непрерывная — индекс по смещению O(1).
+        private let text: String
         var index: Int = 0
 
-        init(source: [UInt8]) { self.source = source }
+        init(text: String) {
+            var text = text
+            text.makeContiguousUTF8()
+            self.text = text
+            source = Array(text.utf8)
+        }
 
         var isAtEnd: Bool { index >= source.count }
 
@@ -96,9 +107,19 @@ public enum XMLReader {
         private static let greaterThan = UInt8(ascii: ">")
         private static let slash = UInt8(ascii: "/")
         private static let equals = UInt8(ascii: "=")
+        private static let ampersand = UInt8(ascii: "&")
 
+        /// Границы срезов — у ASCII-разметки, то есть на границе скаляра; если в
+        /// битом файле это не так — старый путь с проверкой байтов.
         private func string(_ range: Range<Int>) -> String {
-            String(decoding: source[range], as: UTF8.self)
+            func isContinuation(_ offset: Int) -> Bool { offset < source.count && source[offset] & 0xC0 == 0x80 }
+            guard !isContinuation(range.lowerBound), !isContinuation(range.upperBound) else {
+                return String(decoding: source[range], as: UTF8.self)
+            }
+            let utf8 = text.utf8
+            let start = utf8.index(utf8.startIndex, offsetBy: range.lowerBound)
+            let end = utf8.index(start, offsetBy: range.count)
+            return String(Substring(utf8[start..<end]))
         }
 
         mutating func nextToken() -> Token? {
@@ -108,21 +129,28 @@ public enum XMLReader {
                 return nextToken()
             }
             let start = index
-            while !isAtEnd, source[index] != Self.lessThan { index += 1 }
-            return .text(string(start..<index))
+            var entities = false
+            while !isAtEnd {
+                let byte = source[index]
+                if byte == Self.lessThan { break }
+                if byte == Self.ampersand { entities = true }
+                index += 1
+            }
+            return .text(string(start..<index), entities: entities)
         }
 
         /// Возвращает nil для комментариев, деклараций и прочего, что нас не интересует.
         private mutating func readTag() -> Token? {
             let start = index
             index += 1  // '<'
-            guard !isAtEnd else { return .text("<") }
+            guard !isAtEnd else { return .text("<", entities: false) }
 
             if source[index] == UInt8(ascii: "!") {
                 if matches("!--") { skip(past: "-->"); return nil }
                 if matches("![CDATA[") {
                     index += 8
-                    return .text(string(readUntil("]]>")))
+                    let range = readUntil("]]>")
+                    return .text(string(range), entities: source[range].contains(Self.ampersand))
                 }
                 skipDeclaration()
                 return nil
@@ -135,7 +163,7 @@ public enum XMLReader {
             let name = readName()
             guard !name.isEmpty else {
                 index = start + 1
-                return .text("<")
+                return .text("<", entities: false)
             }
             if closing {
                 skip(past: ">")

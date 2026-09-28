@@ -64,13 +64,16 @@ public final class AudioSyncCenter {
     /// Готовая карта для аудиокниги и связанного с ней текста — или nil.
     public func map(audiobookID: UUID, store: LibraryStore) async -> AudioSyncMap? {
         guard let text = await store.textBook(forAudiobook: audiobookID) else { return nil }
-        if let cached = maps[audiobookID], cached.textHash == text.contentHash { return cached.map }
+        if let cached = maps[audiobookID], cached.textHash == text.contentHash, cached.map.textSpine == text.spineVersion {
+            return cached.map
+        }
         let url = await store.audiobookFolder(audiobookID).appendingPathComponent(Self.mapName(textHash: text.contentHash))
         let map = await Task.detached(priority: .utility) { () -> AudioSyncMap? in
             guard let data = try? Data(contentsOf: url) else { return nil }
             return try? JSONDecoder().decode(AudioSyncMap.self, from: data)
         }.value
-        guard let map, map.version == AudioSyncMap.currentVersion, map.textHash == text.contentHash else { return nil }
+        guard let map, map.version == AudioSyncMap.currentVersion, map.textHash == text.contentHash,
+              map.textSpine == text.spineVersion else { return nil }
         maps[audiobookID] = (text.contentHash, map)
         return map
     }
@@ -193,7 +196,8 @@ public final class AudioSyncCenter {
             }.value
             let map = AudioSyncMap(
                 textHash: text.contentHash, audioHash: audio.contentHash, locale: localeID,
-                coverage: result.coverage, sentences: result.sentences
+                coverage: result.coverage, sentences: result.sentences,
+                textSpine: textDocument.spineVersion == 1 ? nil : textDocument.spineVersion
             )
             let mapURL = folder.appendingPathComponent(Self.mapName(textHash: text.contentHash))
             try await Self.save(map, to: mapURL)

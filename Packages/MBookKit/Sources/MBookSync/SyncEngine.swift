@@ -135,7 +135,11 @@ public actor SyncEngine {
     /// Одна книга. Возвращает, пришло ли что-то новое.
     @discardableResult
     public func sync(_ record: BookRecord) async throws -> Bool {
-        let remote = try await transport.states(for: record.contentHash).filter { $0.deviceID != device.id }
+        let states = try await transport.states(for: record.contentHash).filter { $0.deviceID != device.id }
+        // Места копии в другой нарезке на главы (ещё не открытая после обновления
+        // книга, старая версия приложения) здесь указывали бы не туда — их не берём.
+        // Оценка и «прочитано» от нарезки не зависят.
+        let remote = states.filter { $0.spineVersion == record.spineVersion }
         let local = await store.annotations(for: record.id)
         let merged = SyncMerge.annotations(remote, local: local)
         var changed = false
@@ -160,7 +164,7 @@ public actor SyncEngine {
         var review = record.reviewUpdatedAt.map {
             SyncedReview(finishedAt: record.finishedAt, rating: record.rating, review: record.review, updatedAt: $0)
         }
-        if let newest = SyncMerge.newestReview(remote), newest.updatedAt > (review?.updatedAt ?? .distantPast) {
+        if let newest = SyncMerge.newestReview(states), newest.updatedAt > (review?.updatedAt ?? .distantPast) {
             await store.applySyncedReview(bookID: record.id, finishedAt: newest.finishedAt, rating: newest.rating,
                                           review: newest.review, at: newest.updatedAt)
             review = newest
@@ -171,7 +175,8 @@ public actor SyncEngine {
         // включали, получит всё сразу, даже если другие уже убрали свои файлы.
         try await transport.push(BookSyncState(
             bookHash: record.contentHash, title: record.title, deviceID: device.id,
-            deviceName: device.name, progress: progress, annotations: merged, review: review
+            deviceName: device.name, progress: progress, annotations: merged, review: review,
+            spineVersion: record.spineVersion
         ))
         if changed {
             let id = record.id
