@@ -70,10 +70,9 @@ extension ReaderPageController {
         ink?.suspend()
         isTurning = true
         interactive = InteractiveTurn(forward: forward, style: model.settings.transition, live: true)
-        back.frame = view.bounds
+        place(back)
         back.content = next
         back.alpha = 1
-        back.transform = .identity
         back.isHidden = false
         front.transform = .identity
 
@@ -139,7 +138,10 @@ extension ReaderPageController {
             self.setEdgeShadow(on: self.front, visible: false)
             self.setEdgeShadow(on: self.back, visible: false)
             guard commit else {
+                // Сдвиг снимаем с обоих листов: спрятанный лист со сдвигом встал бы
+                // мимо экрана при следующем перелистывании.
                 self.front.transform = .identity
+                self.back.transform = .identity
                 self.back.isHidden = true
                 self.isTurning = false
                 // Лист вернулся на место — заметки снова на холст.
