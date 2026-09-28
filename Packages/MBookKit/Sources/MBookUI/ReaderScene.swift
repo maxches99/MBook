@@ -10,6 +10,7 @@ import SwiftUI
 public struct ReaderScene: View {
     @State private var model: ReaderViewModel
     @State private var readAloud: ReadAloudController
+    @State private var autoPage: AutoPageController
     @State private var showsChrome = false
     @State private var showsTOC = false
     @State private var showsTypography = false
@@ -52,7 +53,9 @@ public struct ReaderScene: View {
         self.onOpenBook = onOpenBook
         let model = ReaderViewModel(record: record, document: document, store: store, settings: settingsStore.effective)
         _model = State(wrappedValue: model)
-        _readAloud = State(wrappedValue: ReadAloudController(model: model))
+        let readAloud = ReadAloudController(model: model)
+        _readAloud = State(wrappedValue: readAloud)
+        _autoPage = State(wrappedValue: AutoPageController(model: model, readAloud: readAloud))
         _recap = State(wrappedValue: RecapController(reader: model))
     }
 
@@ -70,7 +73,9 @@ public struct ReaderScene: View {
                     let seed = RecapController.question(about: text)
                     question = QuestionSeed(text: seed.text, send: seed.send)
                 } : nil,
-                onClose: close
+                onClose: close,
+                autoPage: autoPage,
+                onAutoPage: toggleAutoPage
             )
             .ignoresSafeArea()
 
@@ -99,13 +104,24 @@ public struct ReaderScene: View {
                     .frame(height: ReaderLayout.headerHeight)
                 Spacer(minLength: 0)
                 footer
+                    .frame(maxWidth: .infinity)
                     .frame(height: ReaderLayout.footerHeight)
+                    // Автолистание: тонкая полоска по краю текста — сколько странице осталось.
+                    .overlay(alignment: .top) {
+                        if autoPage.isActive, !showsChrome {
+                            AutoPageProgress(autoPage: autoPage, color: foreground)
+                                .padding(.horizontal, max(model.settings.horizontalMargin - 12, 0))
+                        }
+                    }
             }
             .padding(.horizontal, 12)
             // Шапка и подвал живут в полях страницы фиксированной высоты: крупный
             // шрифт системы уважаем, но до размера, который ещё помещается в поле.
             // Листы (оглавление, поиск, настройки) растут без ограничений.
             .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+            // Листы, панели, конец книги — автолистание ждёт, пока читатель вернётся к странице.
+            .onChange(of: coversPage) { _, covered in if covered { autoPage.pause() } }
+            .onChange(of: autoPage.holdsScreenOn) { _, hold in UIApplication.shared.isIdleTimerDisabled = hold }
         }
         // На iPad у статус-бара нет выреза под ним: скрытый статус-бар отдаёт
         // безопасную зону странице, и каждый тап по центру пересобирал бы книгу
@@ -242,8 +258,10 @@ public struct ReaderScene: View {
                 // Пункт управления, входящий звонок: чтение на паузе, а вёрстка
                 // идёт дальше — приложение видно.
                 model.pauseTracking()
+                autoPage.pause()
             case .background:
                 model.pauseTracking()
+                autoPage.pause()
                 model.suspendIndexing()
                 pushKOReader()
             @unknown default: break
@@ -253,9 +271,14 @@ public struct ReaderScene: View {
             if !isDraggingSlider { sliderValue = new }
         }
         .task { sliderValue = model.progression }
-        .onChange(of: model.position) { _, position in readAloud.positionChanged(to: position) }
+        .onChange(of: model.position) { _, position in
+            readAloud.positionChanged(to: position)
+            autoPage.positionChanged()
+        }
         .onDisappear {
             readAloud.stop()
+            autoPage.stop()
+            UIApplication.shared.isIdleTimerDisabled = false
             recap.stop()
             model.close()
             if let export { Task { await export.autoExport(await model.notesDocument()) } }
@@ -270,6 +293,22 @@ public struct ReaderScene: View {
     /// Системный перевод появился в iOS 17.4; на более ранних пункта в меню нет.
     static var canTranslate: Bool {
         if #available(iOS 17.4, *) { true } else { false }
+    }
+
+    /// Что-то закрыло страницу: лист, панели, меню, «Конец книги».
+    private var coversPage: Bool {
+        showsChrome || showsTOC || showsSearch || showsTypography || showsRecap || showsParallel
+            || translation != nil || question != nil || model.reachedEnd
+    }
+
+    /// Автолистание из меню или ⌘⇧A: панели прячем — страница должна быть видна.
+    private func toggleAutoPage() {
+        if autoPage.isActive {
+            autoPage.stop()
+            return
+        }
+        withAnimation(.easeOut(duration: 0.18)) { showsChrome = false }
+        autoPage.start()
     }
 
     private func close() {
@@ -392,6 +431,7 @@ public struct ReaderScene: View {
                 Label("Читать вслух", systemImage: "headphones")
             }
             .disabled(readAloud.isActive)
+            autoPageMenu
             if recap.isVisible {
                 Button {
                     recapAutoStart = false
@@ -426,6 +466,24 @@ public struct ReaderScene: View {
                 .background(.thinMaterial, in: Circle())
         }
         .accessibilityLabel("Меню читалки")
+    }
+
+    /// Автолистание в темпе читателя и его настройки.
+    private var autoPageMenu: some View {
+        Menu {
+            Button(action: toggleAutoPage) {
+                Label(autoPage.isActive ? String(localized: "Выключить автолистание") : String(localized: "Начать автолистание"),
+                      systemImage: autoPage.isActive ? "stop" : "play")
+            }
+            Toggle("Остановиться в конце главы", isOn: Binding(
+                get: { autoPage.stopsAtChapterEnd }, set: { autoPage.stopsAtChapterEnd = $0 }
+            ))
+            Toggle("Не гасить экран", isOn: Binding(
+                get: { autoPage.keepsScreenOn }, set: { autoPage.keepsScreenOn = $0 }
+            ))
+        } label: {
+            Label("Автолистание", systemImage: "book.pages")
+        }
     }
 
     private func circleButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
@@ -486,13 +544,14 @@ public struct ReaderScene: View {
     // MARK: - Плашки
 
     private enum OverlayCapsule {
-        case speech, search, back(ReaderViewModel.BackEntry), remote(device: String, progression: Double), recap
+        case speech, autoPage, search, back(ReaderViewModel.BackEntry), remote(device: String, progression: Double), recap
     }
 
     /// Одновременно — одна плашка: поиск важнее возврата. После закрытия поиска
     /// возврат снова на месте.
     private var activeCapsule: OverlayCapsule? {
         if readAloud.isActive { return .speech }
+        if autoPage.isActive { return .autoPage }
         if model.currentHitIndex != nil, !model.searchHits.isEmpty { return .search }
         if let remote = model.remoteProgress {
             return .remote(device: remote.device, progression: remote.locator.progression)
@@ -506,6 +565,7 @@ public struct ReaderScene: View {
     private func capsuleView(_ capsule: OverlayCapsule) -> some View {
         switch capsule {
         case .speech: speechCapsule
+        case .autoPage: autoPageCapsule
         case .search: searchCapsule
         case .back(let entry): backCapsule(entry)
         case .remote(let device, let progression): remoteCapsule(device: device, progression: progression)
@@ -539,6 +599,36 @@ public struct ReaderScene: View {
 
             Button { readAloud.stop() } label: { Image(systemName: "xmark") }
                 .accessibilityLabel("Остановить чтение вслух")
+        }
+        .font(.footnote.weight(.medium))
+        .padding(.horizontal, 16)
+        .padding(.vertical, 7)
+        .background(.regularMaterial, in: Capsule())
+        .transition(.opacity)
+    }
+
+    /// Автолистание: медленнее, пауза, быстрее, стоп.
+    private var autoPageCapsule: some View {
+        HStack(spacing: 16) {
+            Button { autoPage.adjustSpeed(faster: false) } label: { Image(systemName: "tortoise") }
+                .accessibilityLabel("Медленнее")
+            Button { autoPage.togglePause() } label: {
+                Image(systemName: autoPage.state == .running ? "pause.fill" : "play.fill")
+                    .frame(width: 18)
+            }
+            .accessibilityLabel(autoPage.state == .running ? String(localized: "Пауза") : String(localized: "Продолжить"))
+            Button { autoPage.adjustSpeed(faster: true) } label: { Image(systemName: "hare") }
+                .accessibilityLabel("Быстрее")
+            Text(autoPage.speed.formatted(.percent.precision(.fractionLength(0))))
+                .monospacedDigit()
+                .frame(minWidth: 40)
+                .accessibilityLabel("Темп автолистания")
+                .accessibilityValue(String(localized: "\(Int((autoPage.speed * 100).rounded())) процентов от вашего"))
+
+            Divider().frame(height: 14)
+
+            Button { autoPage.stop() } label: { Image(systemName: "xmark") }
+                .accessibilityLabel("Выключить автолистание")
         }
         .font(.footnote.weight(.medium))
         .padding(.horizontal, 16)
@@ -671,9 +761,15 @@ struct PageHostView: UIViewControllerRepresentable {
     let onTranslate: ((String) -> Void)?
     let onAsk: ((String) -> Void)?
     let onClose: () -> Void
+    let autoPage: AutoPageController
+    let onAutoPage: () -> Void
 
     func makeUIViewController(context: Context) -> ReaderPageController {
         let controller = ReaderPageController(model: model)
+        controller.autoPage = autoPage
+        controller.onAutoPage = onAutoPage
+        // Автолистание листает так же, как тап: с анимацией из настроек.
+        autoPage.turnPage = { [weak controller] in controller?.turn(forward: true) }
         controller.onToggleChrome = onToggleChrome
         controller.onFind = onFind
         controller.onContents = onContents

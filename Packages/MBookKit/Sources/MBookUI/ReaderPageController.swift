@@ -61,6 +61,10 @@ public final class ReaderPageController: UIViewController {
     public var onClose: (() -> Void)?
     /// Страница сменилась (после анимации) — SwiftUI обновляет подвал.
     public var onPageChange: (() -> Void)?
+    /// ⌘⇧A — включить или выключить автолистание.
+    public var onAutoPage: (() -> Void)?
+    /// Автолистание: касание страницы его приостанавливает, тап по центру — продолжает.
+    public weak var autoPage: AutoPageController?
 
     public init(model: ReaderViewModel) {
         self.model = model
@@ -284,6 +288,11 @@ public final class ReaderPageController: UIViewController {
             clearSelection()
             return
         }
+        // Автолистание: первое касание — пауза, и больше ничего.
+        if let autoPage, autoPage.state == .running {
+            autoPage.pause()
+            return
+        }
         // Сноска важнее зон листания: маркер часто стоит у края строки.
         if let hit = page.footnote(at: gesture.location(in: page)) {
             showFootnote(hit)
@@ -303,6 +312,11 @@ public final class ReaderPageController: UIViewController {
         let x = gesture.location(in: view).x
         let isLeft = x < view.bounds.width * 0.3
         let isRight = x > view.bounds.width * 0.7
+        // Автолистание на паузе: тап по центру продолжает его, а не открывает панели.
+        if !isLeft, !isRight, let autoPage, autoPage.state == .paused {
+            autoPage.resume()
+            return
+        }
         switch model.settings.tapZones {
         case _ where !isLeft && !isRight:
             onToggleChrome?()
@@ -569,6 +583,7 @@ public final class ReaderPageController: UIViewController {
             UIKeyCommand(input: "[", modifierFlags: .command, action: #selector(keyBackLink), discoverabilityTitle: String(localized: "Назад")),
             UIKeyCommand(input: "d", modifierFlags: .command, action: #selector(keyBookmark), discoverabilityTitle: String(localized: "Закладка")),
             UIKeyCommand(input: "t", modifierFlags: .command, action: #selector(keyContents), discoverabilityTitle: String(localized: "Оглавление")),
+            UIKeyCommand(input: "a", modifierFlags: [.command, .shift], action: #selector(keyAutoPage), discoverabilityTitle: String(localized: "Автолистание")),
             UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(keyClose), discoverabilityTitle: String(localized: "Закрыть книгу")),
         ]
     }
@@ -589,6 +604,7 @@ public final class ReaderPageController: UIViewController {
         refresh()
     }
     @objc private func keyBackLink() { Task { await model.goBack() } }
+    @objc private func keyAutoPage() { onAutoPage?() }
 
     /// VoiceOver листает страницы свайпом тремя пальцами.
     public override func accessibilityScroll(_ direction: UIAccessibilityScrollDirection) -> Bool {

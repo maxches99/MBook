@@ -52,6 +52,8 @@ public final class ReadAloudController {
     @ObservationIgnored private var turning = false
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
     @ObservationIgnored private var remoteTargets: [(MPRemoteCommand, Any)] = []
+    /// Перед стартом: страницы листает или голос, или автолистание (ADR-052).
+    @ObservationIgnored public var onWillStart: (() -> Void)?
 
     public init(model: ReaderViewModel) {
         self.model = model
@@ -68,6 +70,7 @@ public final class ReadAloudController {
 
     public func start() {
         guard let model, model.visibleRange != nil else { return }
+        onWillStart?()
         activateAudio()
         registerRemoteCommands()
         speakFromVisible()

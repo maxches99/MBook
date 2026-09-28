@@ -208,6 +208,8 @@ extension ReaderPageController: @preconcurrency UIPageViewControllerDataSource,
     ) {
         clearSelection()
         editMenu?.dismissMenu()
+        // Лист тянут пальцем — это касание, автолистание ждёт.
+        autoPage?.pause()
     }
 
     public func pageViewController(

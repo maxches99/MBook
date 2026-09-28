@@ -12,6 +12,7 @@ import SwiftUI
 public struct MacReaderView: View {
     @State private var model: ReaderViewModel
     @State private var readAloud: ReadAloudController
+    @State private var autoPage: AutoPageController
     @State private var sidebar = NavigationSplitViewVisibility.detailOnly
     @State private var sidebarTab = SidebarTab.contents
     @State private var query = ""
@@ -41,7 +42,9 @@ public struct MacReaderView: View {
     public init(record: BookRecord, document: any BookDocument, store: LibraryStore, settingsStore: ReaderSettingsStore) {
         let model = ReaderViewModel(record: record, document: document, store: store, settings: settingsStore.effective)
         _model = State(wrappedValue: model)
-        _readAloud = State(wrappedValue: ReadAloudController(model: model))
+        let readAloud = ReadAloudController(model: model)
+        _readAloud = State(wrappedValue: readAloud)
+        _autoPage = State(wrappedValue: AutoPageController(model: model, readAloud: readAloud))
         _recap = State(wrappedValue: RecapController(reader: model))
         self.settingsStore = settingsStore
     }
@@ -82,7 +85,9 @@ public struct MacReaderView: View {
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .active: if model.chapter != nil { pullKOReader() }
-            case .background, .inactive: pushKOReader()
+            case .background, .inactive:
+                autoPage.pause()
+                pushKOReader()
             @unknown default: break
             }
         }
@@ -92,6 +97,7 @@ public struct MacReaderView: View {
         .modifier(SystemTranslation(text: $translating))
         .onChange(of: model.position) { _, position in
             readAloud.positionChanged(to: position)
+            autoPage.positionChanged()
             if showsParallel { followParallel() }
         }
         .onChange(of: model.position.spineIndex) { old, new in recap.chapterChanged(from: old, to: new) }
@@ -131,12 +137,18 @@ public struct MacReaderView: View {
         }
         .onDisappear {
             readAloud.stop()
+            autoPage.stop()
             recap.stop()
             model.close()
             if let export { Task { await export.autoExport(await model.notesDocument()) } }
             pushKOReader()
             Task { await model.saveNow() }
         }
+    }
+
+    /// Лист поверх страницы: заметка, карточка, «Что было раньше», конец книги.
+    private var coversPage: Bool {
+        noteTarget != nil || cardText != nil || showsRecap || question != nil || translating != nil || model.reachedEnd
     }
 
     // MARK: - KOReader и Handoff
@@ -210,13 +222,24 @@ public struct MacReaderView: View {
                 ContentUnavailableView("Не открывается", systemImage: "exclamationmark.triangle", description: Text(message))
             }
         }
+        // Ушли в другое приложение — автолистание ждёт, вернуться к нему — кликом.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
+            autoPage.pause()
+        }
+        .onChange(of: coversPage) { _, covered in if covered { autoPage.pause() } }
     }
 
     private func pageView(_ size: CGSize) -> some View {
                 MacPageRepresentable(
                     content: content(for: size), onClick: handle, onTurn: turn,
-                    onSelect: { range, rect, view in showSelectionBar(range: range, rect: rect, in: view) },
-                    onMenu: { range, point, view in contextMenu(selection: range, at: point, in: view) },
+                    onSelect: { range, rect, view in
+                        autoPage.pause()
+                        showSelectionBar(range: range, rect: rect, in: view)
+                    },
+                    onMenu: { range, point, view in
+                        autoPage.pause()
+                        return contextMenu(selection: range, at: point, in: view)
+                    },
                     normalizeSelection: { [model] range in model.normalizedSelection(range, within: nil) },
                     onRuler: { forward, view in
                         let count = view.lineCount
@@ -228,6 +251,7 @@ public struct MacReaderView: View {
     private var footer: some View {
         HStack {
             if readAloud.isActive { readAloudControls }
+            if autoPage.isActive { autoPageControls }
             if let remote = model.remoteProgress {
                 HStack(spacing: 8) {
                     Button("\(remote.device): \(remote.locator.progression.formatted(.percent.precision(.fractionLength(0)))) · Перейти",
@@ -261,6 +285,46 @@ public struct MacReaderView: View {
         }
         .padding(.horizontal, 16)
         .frame(height: Self.footerHeight)
+        // Автолистание: тонкая полоска над подвалом — сколько странице осталось.
+        .overlay(alignment: .top) {
+            if autoPage.isActive {
+                AutoPageProgress(autoPage: autoPage, color: Color(cgColor: model.settings.theme.foreground))
+                    .padding(.horizontal, 16)
+            }
+        }
+    }
+
+    /// Автолистание: медленнее, пауза, быстрее, настройки, стоп.
+    private var autoPageControls: some View {
+        HStack(spacing: 12) {
+            Button { autoPage.adjustSpeed(faster: false) } label: { Image(systemName: "tortoise") }
+                .help("Медленнее")
+            Button { autoPage.togglePause() } label: {
+                Image(systemName: autoPage.state == .running ? "pause.fill" : "play.fill")
+            }
+            .help(autoPage.state == .running ? String(localized: "Пауза") : String(localized: "Продолжить"))
+            Button { autoPage.adjustSpeed(faster: true) } label: { Image(systemName: "hare") }
+                .help("Быстрее")
+            Text(autoPage.speed.formatted(.percent.precision(.fractionLength(0))))
+                .monospacedDigit()
+                .help("Темп автолистания")
+            Menu {
+                Toggle("Остановиться в конце главы", isOn: Binding(
+                    get: { autoPage.stopsAtChapterEnd }, set: { autoPage.stopsAtChapterEnd = $0 }
+                ))
+                Toggle("Не гасить экран", isOn: Binding(
+                    get: { autoPage.keepsScreenOn }, set: { autoPage.keepsScreenOn = $0 }
+                ))
+            } label: {
+                Image(systemName: "gearshape")
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            Button { autoPage.stop() } label: { Image(systemName: "xmark") }
+                .help("Выключить автолистание")
+        }
+        .buttonStyle(.borderless)
+        .font(.caption)
     }
 
     private var readAloudControls: some View {
@@ -330,6 +394,15 @@ public struct MacReaderView: View {
 
     private func handle(_ click: MacPageView.Click, in view: NSView) {
         model.noteActivity()
+        // Автолистание: клик по странице — пауза; на паузе клик по середине — дальше.
+        if autoPage.state == .running {
+            autoPage.pause()
+            return
+        }
+        if autoPage.state == .paused, case .none = click {
+            autoPage.resume()
+            return
+        }
         switch click {
         case .turn(let forward): turn(forward)
         case .link(let link):
@@ -773,6 +846,11 @@ public struct MacReaderView: View {
                 Image(systemName: readAloud.isActive ? "speaker.slash" : "speaker.wave.2")
             }
             .help(readAloud.isActive ? String(localized: "Остановить чтение вслух") : String(localized: "Читать вслух"))
+            Button { autoPage.toggle() } label: {
+                Image(systemName: autoPage.isActive ? "stop.circle" : "book.pages")
+            }
+            .help(autoPage.isActive ? String(localized: "Выключить автолистание") : String(localized: "Автолистание"))
+            .keyboardShortcut("a", modifiers: [.command, .shift])
             if model.record.pairedBookID != nil {
                 Button { showsParallel.toggle() } label: { Image(systemName: "rectangle.split.2x1") }
                     .help("Параллельно с переводом")

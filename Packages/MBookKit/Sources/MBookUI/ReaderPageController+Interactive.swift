@@ -27,6 +27,7 @@ extension ReaderPageController {
         switch gesture.state {
         case .began:
             clearSelection()
+            autoPage?.pause()
 
         case .changed:
             if interactive == nil {
