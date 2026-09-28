@@ -61,7 +61,12 @@ public final class FB2Document: BookDocument {
 
         let description = book.firstChild(named: "description")
         let titleInfo = description?.firstChild(named: "title-info")
-        metadata = FB2Metadata.parse(titleInfo: titleInfo)
+        var parsed = FB2Metadata.parse(titleInfo: titleInfo)
+        if let isbn = description?.firstChild(named: "publish-info")?.firstChild(named: "isbn")?.text
+            .filter({ $0.isNumber || $0 == "X" || $0 == "x" }), isbn.count == 10 || isbn.count == 13 {
+            parsed.isbn = isbn.uppercased()
+        }
+        metadata = parsed
         coverData = FB2Metadata.coverReference(in: titleInfo).flatMap { binaryTable[$0] }
 
         var notes: [String: DocumentNode] = [:]

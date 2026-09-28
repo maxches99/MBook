@@ -27,6 +27,8 @@ public struct LibraryScene: View {
     @State private var showsComics = false
     @State private var showsBubble = false
     @State private var showsArticleDigest = false
+    /// «Хочу прочитать» из «Поделиться»: черновик карточки со сведениями со страницы.
+    @State private var wishDraft: WishlistItem?
     /// Умная коллекция в редакторе: новая (nil внутри) или существующая.
     @State private var editingSmart: SmartEdit?
 
@@ -94,10 +96,11 @@ public struct LibraryScene: View {
     enum Section: Hashable {
         case shelf, catalogs, stats, settings
         case digest, vocabulary
+        case wishlist
         case collection(UUID)
         case smart(UUID)
 
-        static let main: [Section] = [.shelf, .catalogs, .stats, .digest, .vocabulary, .settings]
+        static let main: [Section] = [.shelf, .wishlist, .catalogs, .stats, .digest, .vocabulary, .settings]
 
         var title: String {
             switch self {
@@ -107,6 +110,7 @@ public struct LibraryScene: View {
             case .settings: String(localized: "Настройки")
             case .digest: String(localized: "Подборка дня")
             case .vocabulary: String(localized: "Словарик")
+            case .wishlist: String(localized: "Хочу прочитать")
             case .collection, .smart: ""
             }
         }
@@ -119,6 +123,7 @@ public struct LibraryScene: View {
             case .settings: "gearshape"
             case .digest: "quote.bubble"
             case .vocabulary: "character.book.closed"
+            case .wishlist: "bookmark"
             case .collection: "rectangle.stack"
             case .smart: "gearshape.2"
             }
@@ -178,6 +183,19 @@ public struct LibraryScene: View {
         }
         .sheet(isPresented: $showsArticleDigest) {
             ArticleDigestView(store: model.store) { Task { await model.refresh() } }
+        }
+        .sheet(item: $wishDraft) { draft in
+            WishlistItemEditor(item: draft, isNew: true) { item in
+                Task {
+                    await WishlistLink.save(item, to: model.store)
+                    await model.refresh()
+                    showWishlist()
+                }
+            }
+        }
+        // Список «Хочу прочитать» изменился — число в боковой панели тоже.
+        .onReceive(NotificationCenter.default.publisher(for: .wishlistChanged)) { _ in
+            Task { await model.refresh() }
         }
         .sheet(isPresented: $showsDuplicates) {
             DuplicatesView(store: model.store) { Task { await model.refresh() } }
@@ -307,7 +325,7 @@ public struct LibraryScene: View {
             case .smart(let id): model.filter = .smart(id)
             case .shelf:
                 switch model.filter {
-                case .collection, .smart: model.filter = .all
+                case .collection, .smart, .wishlist: model.filter = .all
                 default: break
                 }
             default: break
@@ -403,6 +421,8 @@ public struct LibraryScene: View {
                 QuoteDigestView(store: model.store, isEmbedded: true) { item in openInBook(item.book.id, highlight: item.id) }
             case .vocabulary:
                 VocabularyScreen(store: model.store, isEmbedded: true) { entry in openInBook(entry.book.id, word: entry.id) }
+            case .wishlist:
+                NavigationStack { wishlist(query: "") }
             case .settings:
                 AppSettingsView(sync: sync, updates: updates, isEmbedded: true)
             }
@@ -424,6 +444,7 @@ public struct LibraryScene: View {
         switch section {
         case .shelf: model.books.count
         case .catalogs: downloads.activeCount
+        case .wishlist: model.wishlistCount
         case .stats, .settings, .digest, .vocabulary, .collection, .smart: 0
         }
     }
@@ -443,7 +464,10 @@ public struct LibraryScene: View {
 
     private var shelf: some View {
         Group {
-            if model.books.isEmpty {
+            if model.filter == .wishlist {
+                // iPhone: «Хочу прочитать» — отбор полки, поиск — по списку.
+                wishlist(query: model.query)
+            } else if model.books.isEmpty {
                 emptyState
             } else if model.visibleBooks.isEmpty {
                 if model.query.isEmpty {
@@ -511,6 +535,9 @@ public struct LibraryScene: View {
                 Text("Читаю").tag(Shelf.Filter.reading)
                 Text("Не начатые").tag(Shelf.Filter.unread)
                 Text("Прочитанные").tag(Shelf.Filter.finished)
+                if sizeClass != .regular {
+                    Label("Хочу прочитать", systemImage: "bookmark").tag(Shelf.Filter.wishlist)
+                }
             }
             if !model.collections.isEmpty {
                 Picker("Коллекции", selection: $model.filter) {
@@ -650,6 +677,13 @@ public struct LibraryScene: View {
             await model.importBooks(at: files)
             for item in items { if case .file = item { SharedInbox.remove(item) } }
         }
+        // «Хочу прочитать» из «Поделиться»: сведения со страницы — в карточку на проверку.
+        for item in items {
+            guard case .wish(let url) = item else { continue }
+            SharedInbox.remove(item)
+            wishDraft = await WishlistLink.draft(for: url)
+            return
+        }
         for item in items {
             guard case .link(let url) = item else { continue }
             SharedInbox.remove(item)
@@ -687,6 +721,18 @@ public struct LibraryScene: View {
             libraryTitles: Set(model.books.map { $0.title.lowercased() }),
             isEmbedded: embedded
         )
+    }
+
+    /// «Хочу прочитать»: книга из «Уже на полке» открывается по хешу файла.
+    private func wishlist(query: String) -> some View {
+        WishlistView(store: model.store, downloads: downloads, query: query) { hash in
+            guard let record = model.books.first(where: { $0.contentHash == hash }) else { return }
+            open(record)
+        }
+    }
+
+    private func showWishlist() {
+        if sizeClass == .regular { section = .wishlist } else { model.filter = .wishlist }
     }
 
     static var importTypes: [UTType] { BookFileTypes.importTypes }

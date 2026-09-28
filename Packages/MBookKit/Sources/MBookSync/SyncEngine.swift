@@ -79,6 +79,8 @@ public actor SyncEngine {
         let idByHash = Dictionary(books.map { ($0.contentHash, $0.id) }, uniquingKeysWith: { first, _ in first })
         let local = await store.collections()
         let localDeleted = await store.deletedCollections()
+        let localWishlist = await store.wishlist()
+        let localWishlistDeleted = await store.deletedWishlist()
         let own = LibrarySyncState(
             deviceID: device.id, deviceName: device.name,
             collections: local.map { collection in
@@ -88,10 +90,12 @@ public actor SyncEngine {
                     bookHashes: collection.bookIDs.compactMap { hashByID[$0] } + (collection.pendingHashes ?? [])
                 )
             },
-            deleted: localDeleted
+            deleted: localDeleted,
+            wishlist: localWishlist, wishlistDeleted: localWishlistDeleted
         )
         let remote = try await transport.libraryStates().filter { $0.deviceID != device.id }
         let merged = SyncMerge.collections([own] + remote)
+        let wishlist = SyncMerge.wishlist([own] + remote)
 
         let result = merged.collections.map { synced -> BookCollection in
             var collection = BookCollection(
@@ -103,11 +107,18 @@ public actor SyncEngine {
             collection.pendingHashes = pending.isEmpty ? nil : pending
             return collection
         }
-        let changed = result != local || merged.deleted != localDeleted
+        var changed = result != local || merged.deleted != localDeleted
         if changed { try await store.replaceCollections(result, deleted: merged.deleted) }
+        if Set(wishlist.items) != Set(localWishlist) || wishlist.deleted != localWishlistDeleted {
+            try await store.replaceWishlist(wishlist.items, deleted: wishlist.deleted)
+            changed = true
+        }
+        // Своя копия — со списком после сверки с полкой: книга, что появилась здесь,
+        // уходит из «Хочу прочитать» и на других устройствах.
         try await transport.push(LibrarySyncState(
             deviceID: device.id, deviceName: device.name,
-            collections: merged.collections, deleted: merged.deleted
+            collections: merged.collections, deleted: merged.deleted,
+            wishlist: await store.wishlist(), wishlistDeleted: wishlist.deleted
         ))
         return changed
     }

@@ -20,7 +20,7 @@ public actor LibraryStore {
         case duplicate(BookRecord)
     }
 
-    private let root: URL
+    let root: URL
     private let indexURL: URL
     var records: [BookRecord] = []
     private var loaded = false
@@ -109,9 +109,12 @@ public actor LibraryStore {
             annotation: document.metadata.annotation
         )
         record.originalFileName = url.lastPathComponent
+        record.isbn = document.metadata.isbn.flatMap(BookMatching.normalizedISBN)
         if document.pageProgression == .rightToLeft { record.rightToLeft = true }
         records.append(record)
         try save()
+        // Книга из «Хочу прочитать» появилась на полке — запись уходит из списка.
+        reconcileWishlist()
         return .imported(record)
     }
 
@@ -376,6 +379,8 @@ public actor LibraryStore {
         records[index].language = record.language
         records[index].rightToLeft = record.rightToLeft
         try save()
+        // Исправили название или автора — теперь книга может совпасть с записью «Хочу прочитать».
+        reconcileWishlist()
     }
 
     /// Направление листания книги-макета, выбранное вручную (nil — как в файле).

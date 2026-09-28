@@ -19,6 +19,9 @@ public final class LinkImportModel {
 
     public var text = ""
     public private(set) var state = State.idle
+    /// Карточка «Хочу прочитать» по этой ссылке — ждёт проверки читателем.
+    public var wishDraft: WishlistItem?
+    public private(set) var isReadingPage = false
     /// Работа AO3 закрыта для незарегистрированных — предложить войти.
     public private(set) var needsAO3Login = false
     private let store: LibraryStore
@@ -56,6 +59,28 @@ public final class LinkImportModel {
             return
         }
         fetch(url)
+    }
+
+    /// Не скачивать, а записать в «Хочу прочитать»: название и автора — со страницы.
+    public func wish() {
+        guard let url = LinkImporter.normalize(text) else {
+            state = .failed(String(localized: "Это не похоже на адрес страницы."))
+            return
+        }
+        isReadingPage = true
+        Task {
+            wishDraft = await WishlistLink.draft(for: url)
+            isReadingPage = false
+        }
+    }
+
+    public func saveWish(_ item: WishlistItem) {
+        Task {
+            guard let saved = await WishlistLink.save(item, to: store) else { return }
+            state = .done(saved.isShelved
+                ? String(localized: "«\(saved.title)» уже на полке.")
+                : String(localized: "«\(saved.title)» — в «Хочу прочитать»."))
+        }
     }
 
     public func pick(_ candidate: LinkImporter.Candidate) {
@@ -194,6 +219,19 @@ public struct LinkImportView: View {
                 case .failed(let message):
                     Section { Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
                 }
+                Section {
+                    Button {
+                        model.wish()
+                    } label: {
+                        HStack {
+                            Label("В «Хочу прочитать»", systemImage: "bookmark")
+                            if model.isReadingPage { Spacer(); ProgressView() }
+                        }
+                    }
+                    .disabled(!model.canStart || model.isReadingPage)
+                } footer: {
+                    Text("Не скачивать, а запомнить книгу: название и автор возьмутся со страницы.")
+                }
                 if model.needsAO3Login {
                     Section {
                         Button("Войти на AO3…", systemImage: "person.crop.circle") { showsAO3Login = true }
@@ -216,6 +254,9 @@ public struct LinkImportView: View {
             .task { if autoStart, model.canStart { model.start() } }
             .sheet(isPresented: $showsAO3Login) {
                 AO3LoginView { model.retry() }
+            }
+            .sheet(item: $model.wishDraft) { draft in
+                WishlistItemEditor(item: draft, isNew: true) { model.saveWish($0) }
             }
         }
         #if os(macOS)

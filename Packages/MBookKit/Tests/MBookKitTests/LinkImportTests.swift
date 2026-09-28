@@ -54,10 +54,13 @@ struct LinkImportTests {
         try Data("<FictionBook/>".utf8).write(to: file)
         defer { try? FileManager.default.removeItem(at: file) }
         try SharedInbox.add(file: file, in: root)
+        let wish = URL(string: "https://example.org/wish")!
+        try SharedInbox.add(wish: wish, in: root)
 
         let items = SharedInbox.pending(in: root)
-        #expect(items.count == 2)
+        #expect(items.count == 3)
         #expect(items.contains(.link(link)))
+        #expect(items.contains(.wish(wish)), "«Хочу прочитать» — отдельно от ссылок на скачивание")
         let stored = items.compactMap { if case .file(let url) = $0 { url } else { nil } }.first
         #expect(stored?.lastPathComponent == file.lastPathComponent)
 
