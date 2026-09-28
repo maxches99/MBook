@@ -1,7 +1,9 @@
 #if os(macOS)
 import AppKit
 import MBookDomain
+import MBookLibrary
 import MBookReader
+import MBookSharedUI
 import MBookTypeset
 import SwiftUI
 
@@ -22,6 +24,8 @@ final class MacPageView: NSView {
         var quotes: [NSRange] = []
         /// Линейка: строка экрана сквозь колонки (-1 — последняя); nil — нет линейки.
         var focusLine: Int?
+        /// Рукописные заметки главы (iPad, ADR-054): на Mac — только показать.
+        var inks: [InkNote] = []
     }
 
     enum Click {
@@ -66,6 +70,7 @@ final class MacPageView: NSView {
     private var didDrag = false
 
     private let renderer = PageRenderer()
+    private let inkImages = InkImageCache()
     private var layouts: [PageLayout] = []
     private var scrollAccumulator: CGFloat = 0
 
@@ -111,6 +116,25 @@ final class MacPageView: NSView {
                           images: content.images, highlights: highlights,
                           focusLine: focus.map { $0.column == index ? $0.line : -2 })
             context.restoreGState()
+        }
+        drawInks(content, in: context)
+    }
+
+    /// Рукописные заметки — поверх текста, у своих строк. Система координат
+    /// вьюхи та же, что у колонки (ось Y вверх), — остаётся сдвинуть на колонку.
+    private func drawInks(_ content: Content, in context: CGContext) {
+        let placed = InkPlacer.place(content.inks, on: layouts, chapter: content.chapter)
+        guard !placed.isEmpty else { return }
+        let scale = window?.backingScaleFactor ?? 2
+        for ink in placed {
+            let rect = InkPlacer.clamp(
+                ink.frame.rect.offsetBy(dx: columnOriginX(ink.column), dy: content.insets.bottom),
+                within: bounds.width
+            )
+            guard let image = inkImages.image(for: ink.note, scale: ink.frame.scale * scale, dark: content.theme.isDarkContent) else {
+                continue
+            }
+            context.draw(image, in: rect)
         }
     }
 
@@ -372,7 +396,7 @@ struct MacPageRepresentable: NSViewRepresentable {
         return a.chapter === b.chapter && a.pages == b.pages && a.theme == b.theme && a.columns == b.columns
             && a.insets.left == b.insets.left && a.insets.top == b.insets.top && a.highlights.map(\.range) == b.highlights.map(\.range)
             && a.highlights.map(\.color) == b.highlights.map(\.color) && a.quotes == b.quotes && a.focusLine == b.focusLine
-            && a.images.count == b.images.count
+            && a.images.count == b.images.count && a.inks == b.inks
     }
 }
 #endif

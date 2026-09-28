@@ -106,18 +106,27 @@ public struct BookAnnotations: Codable, Hashable, Sendable {
     public var highlights: [Highlight] = []
     /// Словарик: слова, которые смотрели в словаре или переводе.
     public var words: [VocabularyWord] = []
+    /// Рукописные заметки Apple Pencil, привязанные к тексту (ADR-054).
+    public var inks: [InkNote] = []
     /// Удалённые закладки и цитаты: id → когда удалили. Без этих меток удалённое
     /// на iPhone вернулось бы с Mac при следующей синхронизации.
     public var deleted: [UUID: Date] = [:]
 
-    public init(bookmarks: [Bookmark] = [], highlights: [Highlight] = [], words: [VocabularyWord] = [], deleted: [UUID: Date] = [:]) {
+    public init(
+        bookmarks: [Bookmark] = [],
+        highlights: [Highlight] = [],
+        words: [VocabularyWord] = [],
+        inks: [InkNote] = [],
+        deleted: [UUID: Date] = [:]
+    ) {
         self.bookmarks = bookmarks
         self.highlights = highlights
         self.words = words
+        self.inks = inks
         self.deleted = deleted
     }
 
-    private enum CodingKeys: String, CodingKey { case bookmarks, highlights, words, deleted }
+    private enum CodingKeys: String, CodingKey { case bookmarks, highlights, words, inks, deleted }
 
     // Старые файлы без меток удаления читаются как есть.
     public init(from decoder: Decoder) throws {
@@ -125,10 +134,13 @@ public struct BookAnnotations: Codable, Hashable, Sendable {
         bookmarks = try c.decodeIfPresent([Bookmark].self, forKey: .bookmarks) ?? []
         highlights = try c.decodeIfPresent([Highlight].self, forKey: .highlights) ?? []
         words = try c.decodeIfPresent([VocabularyWord].self, forKey: .words) ?? []
+        inks = try c.decodeIfPresent([InkNote].self, forKey: .inks) ?? []
         deleted = try c.decodeIfPresent([UUID: Date].self, forKey: .deleted) ?? [:]
     }
 
-    public var isEmpty: Bool { bookmarks.isEmpty && highlights.isEmpty && words.isEmpty && deleted.isEmpty }
+    public var isEmpty: Bool {
+        bookmarks.isEmpty && highlights.isEmpty && words.isEmpty && inks.isEmpty && deleted.isEmpty
+    }
 
     public mutating func removeBookmarks(_ ids: Set<UUID>, at date: Date = Date()) {
         bookmarks.removeAll { ids.contains($0.id) }
@@ -169,7 +181,12 @@ public struct BookAnnotations: Codable, Hashable, Sendable {
             ($0.card.lastReviewedAt ?? .distantPast, $0.translation ?? "") > ($1.card.lastReviewedAt ?? .distantPast, $1.translation ?? "")
         }
         .sorted { ($0.createdAt, $0.id.uuidString) < ($1.createdAt, $1.id.uuidString) }
-        return BookAnnotations(bookmarks: bookmarks, highlights: highlights, words: words, deleted: deleted)
+        // Рисунки: при равной дате правки — больший (в нём больше штрихов), потом по байтам.
+        let inks = pick(a.inks, b.inks, updated: \.updatedAt) {
+            ($0.drawing.count, $0.drawing.base64EncodedString()) > ($1.drawing.count, $1.drawing.base64EncodedString())
+        }
+        .sorted { ($0.createdAt, $0.id.uuidString) < ($1.createdAt, $1.id.uuidString) }
+        return BookAnnotations(bookmarks: bookmarks, highlights: highlights, words: words, inks: inks, deleted: deleted)
     }
 
     /// Порядок чтения: глава, затем место в ней.
@@ -226,6 +243,17 @@ public enum AnnotationExporter {
                 var line = "- **\(chapterTitle(bookmark.spineIndex))** — \(bookmark.preview)"
                 if let note = bookmark.note, !note.trimmed.isEmpty { line += " _(\(note.trimmed))_" }
                 lines.append(line)
+            }
+        }
+
+        // Рисунок в Markdown не перенести — остаётся место и текст, к которому он привязан.
+        let inks = annotations.sortedInks
+        if !inks.isEmpty {
+            lines.append("")
+            lines.append(String(localized: "## Рукописные заметки"))
+            lines.append("")
+            for ink in inks {
+                lines.append("- **\(chapterTitle(ink.spineIndex))** — «\(ink.text)»")
             }
         }
         return lines.joined(separator: "\n") + "\n"

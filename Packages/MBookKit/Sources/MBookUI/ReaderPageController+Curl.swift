@@ -144,6 +144,7 @@ extension ReaderPageController: @preconcurrency UIPageViewControllerDataSource,
     /// Возвращает false, если соседняя страница ещё не готова.
     func curlTurn(forward: Bool) -> Bool {
         guard let curl, let next = neighbours[forward] else { return false }
+        ink?.suspend()
         isTurning = true
         let target = traced(CurlPageController(content: next))
         // Анимированный загиб двустороннего листа требует пару: лицо новой
@@ -210,6 +211,7 @@ extension ReaderPageController: @preconcurrency UIPageViewControllerDataSource,
         editMenu?.dismissMenu()
         // Лист тянут пальцем — это касание, автолистание ждёт.
         autoPage?.pause()
+        ink?.suspend()
     }
 
     public func pageViewController(

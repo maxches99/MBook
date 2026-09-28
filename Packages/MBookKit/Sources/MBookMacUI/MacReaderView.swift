@@ -424,7 +424,8 @@ public struct MacReaderView: View {
         return MacPageView.Content(
             chapter: chapter.typeset, pages: model.currentPages, images: chapter.images, theme: theme,
             insets: layout.insets, gutter: layout.gutter, columns: model.columns, highlights: highlights, quotes: quotes,
-            focusLine: model.settings.readingRuler ? model.currentRulerLine : nil
+            focusLine: model.settings.readingRuler ? model.currentRulerLine : nil,
+            inks: model.inks(inSpine: chapter.typeset.spineIndex)
         )
     }
 
@@ -812,7 +813,7 @@ public struct MacReaderView: View {
 
     private var bookmarks: some View {
         List {
-            if model.annotations.bookmarks.isEmpty && model.annotations.highlights.isEmpty {
+            if model.annotations.bookmarks.isEmpty && model.annotations.highlights.isEmpty && model.annotations.inks.isEmpty {
                 Text("Закладок и цитат пока нет. Закладка — ⌘D, цитата — выделите текст мышью.").foregroundStyle(.secondary)
             }
             if !model.annotations.bookmarks.isEmpty {
@@ -850,6 +851,24 @@ public struct MacReaderView: View {
                             Divider()
                             Button("Удалить", role: .destructive) { model.deleteHighlight(highlight.id) }
                         }
+                    }
+                }
+            }
+            // Рисуют на iPad; здесь — посмотреть и перейти к месту.
+            if !model.annotations.inks.isEmpty {
+                Section("Рукописные заметки") {
+                    ForEach(model.annotations.sortedInks) { ink in
+                        Button { Task { await model.go(to: ink) } } label: {
+                            HStack(spacing: 8) {
+                                InkThumbnail(note: ink)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(model.title(forSpineIndex: ink.spineIndex)).font(.caption).foregroundStyle(.secondary)
+                                    Text("«\(ink.text)»").lineLimit(2)
+                                }
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .contextMenu { Button("Удалить", role: .destructive) { model.deleteInks([ink.id]) } }
                     }
                 }
             }

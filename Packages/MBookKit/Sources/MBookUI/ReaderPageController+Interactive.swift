@@ -67,6 +67,7 @@ extension ReaderPageController {
     }
 
     private func beginLiveTurn(forward: Bool, next: PageView.Content) {
+        ink?.suspend()
         isTurning = true
         interactive = InteractiveTurn(forward: forward, style: model.settings.transition, live: true)
         back.frame = view.bounds
@@ -141,6 +142,8 @@ extension ReaderPageController {
                 self.front.transform = .identity
                 self.back.isHidden = true
                 self.isTurning = false
+                // Лист вернулся на место — заметки снова на холст.
+                if self.ink != nil { self.refresh() }
                 return
             }
             // Сначала подменяем страницу на экране, потом двигаем позицию: соседняя

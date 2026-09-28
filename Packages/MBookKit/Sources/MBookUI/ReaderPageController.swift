@@ -42,6 +42,8 @@ public final class ReaderPageController: UIViewController {
     var neighbours: [Bool: PageView.Content] = [:]
     var neighboursKey: String?
     var neighboursTask: Task<Void, Never>?
+    /// Холст Apple Pencil (iPad, ADR-054).
+    var ink: InkCanvasController?
     private var benchmarkStarted = false
     /// Для каких размеров колонки уже готовили вёрстку: проход раскладки без
     /// смены размера ничего не пересобирает и не перерисовывает.
@@ -200,6 +202,7 @@ public final class ReaderPageController: UIViewController {
         } else {
             front.content = content
         }
+        updateInk()
         prepareNeighbours()
         view.backgroundColor = UIColor(cgColor: content.theme.background)
         if changed { updateFootnoteActions() }
@@ -257,6 +260,9 @@ public final class ReaderPageController: UIViewController {
         if isCurrent, let selection {
             highlights.append(PageHighlight(range: selection, color: UIColor.tintColor.withAlphaComponent(0.28).cgColor))
         }
+        // Рукописные заметки главы; те, что сейчас на холсте, рисует холст.
+        let onCanvas = isCurrent ? inksOnCanvas : []
+        let inks = model.inks(inSpine: chapter.typeset.spineIndex).filter { !onCanvas.contains($0.id) }
         return PageView.Content(
             chapter: chapter.typeset,
             pages: pages,
@@ -266,7 +272,8 @@ public final class ReaderPageController: UIViewController {
             gutter: gutter,
             highlights: highlights,
             columns: model.columns,
-            focusLine: model.settings.readingRuler ? (isCurrent ? model.currentRulerLine : 0) : nil
+            focusLine: model.settings.readingRuler ? (isCurrent ? model.currentRulerLine : 0) : nil,
+            inks: inks
         )
     }
 
@@ -371,6 +378,7 @@ public final class ReaderPageController: UIViewController {
     public func turn(forward: Bool) {
         guard !isTurning else { return }
         clearSelection()
+        ink?.suspend()
         // Работа до начала анимации: сдвинуть позицию и собрать новую страницу.
         // Бюджет — 16 мс (ARCHITECTURE §4.6); отрисовка меряется отдельно.
         let signposter = Trace.signposter
@@ -482,6 +490,7 @@ public final class ReaderPageController: UIViewController {
         isTurning = false
         layoutSelectionHandles()
         updateFootnoteActions()
+        ink?.scheduleSync()
         onPageChange?()
     }
 

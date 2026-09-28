@@ -1,6 +1,9 @@
 #if canImport(UIKit)
 import CoreGraphics
 import MBookDomain
+import MBookLibrary
+import MBookReader
+import MBookSharedUI
 import MBookTypeset
 import UIKit
 
@@ -25,6 +28,9 @@ final class PageView: UIView {
         /// Линейка: строка экрана, которую не приглушаем (сквозь колонки; -1 —
         /// последняя). nil — линейки нет.
         var focusLine: Int?
+        /// Рукописные заметки главы (ADR-054). Те, что сейчас на холсте рисования,
+        /// сюда не попадают — иначе заметка была бы нарисована дважды.
+        var inks: [InkNote] = []
 
         var page: PageBox { pages[0] }
 
@@ -34,11 +40,12 @@ final class PageView: UIView {
             chapter === other.chapter && pages == other.pages && theme == other.theme
                 && insets == other.insets && gutter == other.gutter && columns == other.columns
                 && highlights == other.highlights && images.count == other.images.count
-                && focusLine == other.focusLine
+                && focusLine == other.focusLine && inks == other.inks
         }
     }
 
     private let renderer = PageRenderer()
+    private let inkImages = InkImageCache()
     /// Страница нарисована — для замера открытия книги.
     var onDraw: (() -> Void)?
 
@@ -115,6 +122,17 @@ final class PageView: UIView {
                 focusLine: focus.map { $0.column == index ? $0.line : -2 }
             )
             context.restoreGState()
+        }
+        drawInks(content)
+    }
+
+    /// Рукописные заметки — поверх текста, у своих строк.
+    private func drawInks(_ content: Content) {
+        let dark = content.theme.isDarkContent
+        let scale = window?.screen.scale ?? traitCollection.displayScale
+        for ink in placedInks(content.inks) {
+            guard let image = inkImages.image(for: ink.note, scale: ink.scale * scale, dark: dark) else { continue }
+            UIImage(cgImage: image).draw(in: ink.rect)
         }
     }
 
@@ -253,6 +271,50 @@ final class PageView: UIView {
         layouts.enumerated().flatMap { index, layout in
             layout.rects(for: range).map { viewRect($0, column: index) }
         }
+    }
+
+    // MARK: - Рукописные заметки
+
+    /// Раскладки под текущее содержимое — когда их спрашивают до отрисовки.
+    private func ensureLayouts() -> [PageLayout] {
+        guard let content else { return [] }
+        let column = columnSize
+        guard column.width > 1, column.height > 1 else { return [] }
+        return currentLayouts(for: content, column: column)
+    }
+
+    /// Заметки, чей якорь на этом экране, — в координатах вьюхи (ось Y вниз).
+    func placedInks(_ notes: [InkNote]) -> [(note: InkNote, rect: CGRect, scale: CGFloat)] {
+        guard let content else { return [] }
+        let layouts = ensureLayouts()
+        return InkPlacer.place(notes, on: layouts, chapter: content.chapter).map { ink in
+            (ink.note, InkPlacer.clamp(viewRect(ink.frame.rect, column: ink.column), within: bounds.width), ink.frame.scale)
+        }
+    }
+
+    /// Привязка нарисованного к тексту экрана: рамка рисунка — в координатах вьюхи.
+    /// Колонка — та, над которой середина рисунка (в развороте поле между колонками
+    /// принадлежит ближайшей).
+    func inkAnchor(for rect: CGRect) -> (chapter: TypesetChapter, anchor: InkAnchor)? {
+        guard let content else { return nil }
+        let layouts = ensureLayouts()
+        guard !layouts.isEmpty, let column = columnIndex(at: CGPoint(x: rect.midX, y: rect.midY)) else { return nil }
+        let bottom = content.insets.bottom
+        let local = CGRect(
+            x: rect.minX - columnOriginX(column), y: bounds.height - bottom - rect.maxY,
+            width: rect.width, height: rect.height
+        )
+        return layouts[column].inkAnchor(for: local, in: content.chapter).map { (content.chapter, $0) }
+    }
+
+    /// Штрих — подчёркивание или обводка текста? Диапазон строки вёрстки или nil.
+    func inkMarkRange(points: [CGPoint]) -> NSRange? {
+        guard let content, let first = points.first else { return nil }
+        let layouts = ensureLayouts()
+        let center = points.dropFirst().reduce(first) { CGPoint(x: $0.x + $1.x, y: $0.y + $1.y) }
+        let count = CGFloat(points.count)
+        guard !layouts.isEmpty, let column = columnIndex(at: CGPoint(x: center.x / count, y: center.y / count)) else { return nil }
+        return layouts[column].inkMarkRange(points: points.map { columnPoint($0, column: column) }, in: content.chapter)
     }
 
     // MARK: - Доступность

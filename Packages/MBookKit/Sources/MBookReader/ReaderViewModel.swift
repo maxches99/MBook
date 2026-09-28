@@ -793,7 +793,9 @@ public final class ReaderViewModel {
     /// С другого устройства пришли цитаты или место: цитаты — сразу на страницу,
     /// место — предложением перейти, а не прыжком из-под пальца.
     func applySync() async {
-        annotations = BookAnnotations.merged(annotations, await store.annotations(for: record.id))
+        let merged = BookAnnotations.merged(annotations, await store.annotations(for: record.id))
+        if merged.inks != annotations.inks { inksRevision += 1 }
+        annotations = merged
         recomputeChapterHighlights()
         guard let fresh = await store.book(id: record.id), let device = fresh.syncedFrom,
               let locator = fresh.locator, isMoved(locator) else { return }
@@ -1240,6 +1242,37 @@ public final class ReaderViewModel {
             guard end > start else { return nil }
             return (highlight, NSRange(location: start, length: end - start))
         }
+    }
+
+    // MARK: - Рукописные заметки
+
+    /// Идёт рисование Apple Pencil (iPad, ADR-054): шапка показывает «Готово».
+    public var isInking = false
+    /// Растёт, когда заметки поменялись не на этом холсте — пришли с другого
+    /// устройства: холст берёт их заново.
+    public private(set) var inksRevision = 0
+
+    /// Заметки главы — для её страниц.
+    public func inks(inSpine index: Int) -> [InkNote] {
+        annotations.inks.filter { $0.spineIndex == index }
+    }
+
+    /// Новая заметка или правка старой: дорисовали, стёрли часть, привязали заново.
+    public func saveInk(_ note: InkNote) {
+        annotations.upsertInk(note)
+        persistAnnotations()
+    }
+
+    /// Стёрли заметку целиком — метка удаления, чтобы она не вернулась с другого устройства.
+    public func deleteInks(_ ids: Set<UUID>) {
+        guard !ids.isEmpty else { return }
+        annotations.removeInks(ids)
+        persistAnnotations()
+    }
+
+    public func go(to ink: InkNote) async {
+        rememberPosition()
+        await load(spineIndex: ink.spineIndex, restoring: ink.locator)
     }
 
     /// Записи идут цепочкой: иначе старый снимок, записанный позже нового,
