@@ -348,7 +348,29 @@ public final class ReaderViewModel {
         let sessions = await store.readingSessions()
         allSessions = sessions
         bookSessions = sessions.filter { $0.bookID == record.id }
-        tracker = ReadingTracker(bookID: record.id, progression: progression, now: Date())
+        // Самое дальнее место прошлых сессий: время позади него — перечитывание (ADR-060).
+        let furthest = bookSessions.map { max($0.startProgression, $0.endProgression) }.max()
+        tracker = ReadingTracker(bookID: record.id, progression: progression, furthest: furthest, now: Date())
+        await store.saveOutline(outline, for: record.id)
+    }
+
+    /// Главы в долях книги — для тепловой карты; карточка книги берёт их с диска.
+    public var outline: BookOutline {
+        BookOutline(spineCharacters: document.spine.map(\.characterCount), toc: toc)
+    }
+
+    /// Тепловая карта книги с текущей сессией и цитатами, какие они сейчас (ADR-060).
+    public func heatmap() async -> BookHeatmap {
+        let stored = await store.readingSessions()
+        var sessions = stored.filter { $0.bookID == record.id }
+        if let current = tracker?.session, current.isMeaningful {
+            sessions.removeAll { $0.id == current.id }
+            sessions.append(current)
+        }
+        return BookHeatmap.build(
+            sessions: sessions, outline: outline, annotations: annotations,
+            usualPace: ReadingStats.charactersPerSecond(stored)
+        )
     }
 
     private func notePageTurn(forward: Bool, characters: Int) {
@@ -727,6 +749,9 @@ public final class ReaderViewModel {
 
         // Пересборка не двигает место чтения — ни якорь, ни сохранённую позицию.
         guard relayoutDepth == 0 else { return }
+        // Время до сдвига — прежнему месту: переходы по оглавлению и цитатам не
+        // листание, а участок книги у времени должен быть свой (ADR-060).
+        tracker?.moved(to: progression, at: Date())
         // Якорь остаётся, пока он на видимой странице: так переход к закладке или
         // цитате держится за саму цель, а листание переносит якорь на новую страницу.
         let screenEnd = visibleRange.map { $0.location + $0.length } ?? (page.range.location + page.range.length)

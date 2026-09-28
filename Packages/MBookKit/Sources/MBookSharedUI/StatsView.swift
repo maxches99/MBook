@@ -1,4 +1,5 @@
 import Charts
+import MBookDomain
 import MBookLibrary
 import SwiftUI
 
@@ -8,11 +9,15 @@ public struct StatsView: View {
     let books: [BookRecord]
     /// Встроен в боковую панель iPad, а не открыт листом: закрывать нечего.
     var isEmbedded = false
+    /// Открыть книгу на месте из её тепловой карты; nil — без переходов.
+    var onOpen: ((UUID, ReadingLocator) -> Void)?
 
-    public init(store: LibraryStore, books: [BookRecord], isEmbedded: Bool = false) {
+    public init(store: LibraryStore, books: [BookRecord], isEmbedded: Bool = false,
+                onOpen: ((UUID, ReadingLocator) -> Void)? = nil) {
         self.store = store
         self.books = books
         self.isEmbedded = isEmbedded
+        self.onOpen = onOpen
     }
 
     @State private var sessions: [ReadingSession] = []
@@ -106,7 +111,13 @@ public struct StatsView: View {
             }
             Section("Книги") {
                 ForEach(ReadingStats.books(sessions)) { summary in
-                    bookRow(summary)
+                    // Статистика одной книги с тепловой картой (ADR-060).
+                    NavigationLink {
+                        BookStatsView(store: store, record: books.first { $0.id == summary.bookID }, summary: summary,
+                                      onOpen: onOpen)
+                    } label: {
+                        bookRow(summary)
+                    }
                 }
                 if !history.isEmpty {
                     NavigationLink {

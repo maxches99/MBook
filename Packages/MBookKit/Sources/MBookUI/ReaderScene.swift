@@ -29,6 +29,8 @@ public struct ReaderScene: View {
     private let onClose: (() -> Void)?
     private let onOpenBook: ((BookRecord) -> Void)?
     @State private var nextInSeries: BookRecord?
+    /// Мини-карта для «Конца книги».
+    @State private var endHeatmap: BookHeatmap?
     @Environment(ExportController.self) private var export: ExportController?
     @Environment(KOSyncController.self) private var kosync: KOSyncController?
     /// Доля книги, которую KOReader уже знает: отправляем, только если сдвинулись.
@@ -240,11 +242,15 @@ public struct ReaderScene: View {
                         open(next)
                     }
                 } },
-                onClose: { model.dismissEnd() }
+                onClose: { model.dismissEnd() },
+                heatmap: endHeatmap
             )
             .presentationDetents([.medium, .large])
             .preferredColorScheme(model.settings.theme.isDarkContent ? .dark : .light)
-            .task { nextInSeries = await model.nextInSeries() }
+            .task {
+                nextInSeries = await model.nextInSeries()
+                endHeatmap = await model.heatmap()
+            }
         }
         .onChange(of: settingsStore.effective) { _, new in model.settings = new }
         .onAppear { settingsStore.startClock() }
