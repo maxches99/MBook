@@ -22,6 +22,8 @@ struct MBookApp: App {
     private let updates: UpdateCenter
     /// Новая версия книги, которая уже на полке: предложить обновить (ADR-048).
     private let versions: BookVersionCenter
+    /// Присланная книга с заметками: спросить, что с ней делать (ADR-063).
+    private let sharedNotes: SharedNotesCenter
     private let export = ExportController()
     /// Папка «Входящие»: новые книги из выбранной папки — на полку (ADR-058).
     private let inboxFolder: InboxFolderController
@@ -43,6 +45,7 @@ struct MBookApp: App {
         kosync = KOSyncController(store: store)
         updates = UpdateCenter(store: store, catalogStore: downloads.catalogStore)
         versions = BookVersionCenter(store: store)
+        sharedNotes = SharedNotesCenter(store: store)
         AppDelegate.updates = updates
         let librarySearch = LibrarySearchCenter(store: store)
         self.librarySearch = librarySearch
@@ -63,6 +66,7 @@ struct MBookApp: App {
             )
             .environment(updates)
             .environment(versions)
+            .environment(sharedNotes)
             .environment(export)
             .environment(kosync)
             .environment(librarySearch)

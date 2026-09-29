@@ -60,38 +60,50 @@ public struct BookVersionUpdater: Sendable {
             return chapter.substring(with: NSRange(location: offset, length: length)) == text
         }
 
-        var annotations = await store.annotations(for: existingID)
         let now = Date()
-        for (index, highlight) in annotations.highlights.enumerated() {
-            if await unchanged(highlight.text, spine: highlight.spineIndex, offset: highlight.startOffset) { continue }
-            guard let found = await BookMerger.locate(highlight, near: mapped(highlight.spineIndex, highlight.startOffset).spine,
-                                                      in: newSearch, chapters: chapters) else {
-                result.lostHighlights += 1
-                continue
+        /// Цитаты и закладки на новых местах; `count: false` — слои чужих заметок, в отчёт не идут.
+        func relocate(_ annotations: inout BookAnnotations, count: Bool) async {
+            for (index, highlight) in annotations.highlights.enumerated() {
+                if await unchanged(highlight.text, spine: highlight.spineIndex, offset: highlight.startOffset) { continue }
+                guard let found = await BookMerger.locate(highlight, near: mapped(highlight.spineIndex, highlight.startOffset).spine,
+                                                          in: newSearch, chapters: chapters) else {
+                    if count { result.lostHighlights += 1 }
+                    continue
+                }
+                // Тот же id: синхронизация видит ту же цитату, свежая правка побеждает.
+                var moved = Highlight(id: highlight.id, spineIndex: found.spine, startOffset: found.start, endOffset: found.end,
+                                      text: highlight.text, color: highlight.color, note: highlight.note, createdAt: highlight.createdAt)
+                moved.modifiedAt = now
+                annotations.highlights[index] = moved
+                if count { result.movedHighlights += 1 }
             }
-            // Тот же id: синхронизация видит ту же цитату, свежая правка побеждает.
-            var moved = Highlight(id: highlight.id, spineIndex: found.spine, startOffset: found.start, endOffset: found.end,
-                                  text: highlight.text, color: highlight.color, note: highlight.note, createdAt: highlight.createdAt)
-            moved.modifiedAt = now
-            annotations.highlights[index] = moved
-            result.movedHighlights += 1
-        }
-        for (index, bookmark) in annotations.bookmarks.enumerated() {
-            let snippet = await Self.snippet(in: oldSearch, spine: bookmark.spineIndex, offset: bookmark.characterOffset)
-            if await unchanged(snippet, spine: bookmark.spineIndex, offset: bookmark.characterOffset) { continue }
-            let target: (spine: Int, offset: Int)
-            if let hit = await BookMerger.locate(text: snippet, near: mapped(bookmark.spineIndex, bookmark.characterOffset).spine,
-                                                 in: newSearch, chapters: chapters) {
-                target = (hit.spine, hit.offset)
-            } else {
-                target = mapped(bookmark.spineIndex, bookmark.characterOffset)
+            for (index, bookmark) in annotations.bookmarks.enumerated() {
+                let snippet = await Self.snippet(in: oldSearch, spine: bookmark.spineIndex, offset: bookmark.characterOffset)
+                if await unchanged(snippet, spine: bookmark.spineIndex, offset: bookmark.characterOffset) { continue }
+                let target: (spine: Int, offset: Int)
+                if let hit = await BookMerger.locate(text: snippet, near: mapped(bookmark.spineIndex, bookmark.characterOffset).spine,
+                                                     in: newSearch, chapters: chapters) {
+                    target = (hit.spine, hit.offset)
+                } else {
+                    target = mapped(bookmark.spineIndex, bookmark.characterOffset)
+                }
+                var moved = Bookmark(id: bookmark.id, spineIndex: target.spine, characterOffset: target.offset,
+                                     preview: bookmark.preview, note: bookmark.note, createdAt: bookmark.createdAt)
+                moved.modifiedAt = now
+                annotations.bookmarks[index] = moved
+                if count { result.movedBookmarks += 1 }
             }
-            var moved = Bookmark(id: bookmark.id, spineIndex: target.spine, characterOffset: target.offset,
-                                 preview: bookmark.preview, note: bookmark.note, createdAt: bookmark.createdAt)
-            moved.modifiedAt = now
-            annotations.bookmarks[index] = moved
-            result.movedBookmarks += 1
         }
+        var annotations = await store.annotations(for: existingID)
+        await relocate(&annotations, count: true)
+        // Слои чужих заметок (ADR-063) — те же места, тот же поиск по тексту.
+        var layers = await store.layers(for: existingID)
+        for index in layers.indices {
+            var notes = layers[index].annotations
+            await relocate(&notes, count: false)
+            layers[index].annotations = notes
+        }
+        if !layers.isEmpty { try await store.saveLayers(layers, for: existingID) }
         // Слова словарика — по своему предложению: карточки и повторения при них.
         var movedWords = 0
         for (index, word) in annotations.words.enumerated() {

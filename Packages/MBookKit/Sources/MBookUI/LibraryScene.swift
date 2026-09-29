@@ -51,6 +51,8 @@ public struct LibraryScene: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(UpdateCenter.self) private var updates: UpdateCenter?
     @Environment(BookVersionCenter.self) private var versions: BookVersionCenter?
+    /// Пришла книга с заметками (ADR-063): спросить, что с ней делать.
+    @Environment(SharedNotesCenter.self) private var sharedNotes: SharedNotesCenter?
     /// Поиск по тексту всех книг (ADR-051) — общий на приложение.
     @Environment(LibrarySearchCenter.self) private var librarySearch: LibrarySearchCenter?
     /// Что ищет поле полки: названия или текст книг.
@@ -155,9 +157,7 @@ public struct LibraryScene: View {
 
     public var body: some View {
         // Тело разбито на части: одной цепочкой компилятор не успевает вывести тип.
-        presentedSheets(content)
-            .bookVersionOffers(versions, suspended: isPresentingOther)
-            .onChange(of: versions?.revision) { Task { await model.refresh() } }
+        offers(presentedSheets(content))
             .sheet(item: $linkImport) { request in
                 LinkImportView(store: model.store, text: request.text, autoStart: request.autoStart) {
                     Task { await model.refresh() }
@@ -391,6 +391,15 @@ public struct LibraryScene: View {
         .sheet(isPresented: $showsSettings) { AppSettingsView(sync: sync, updates: updates) }
         // Добавили книгу, которая уже есть на полке в другой версии, — спросить,
         // когда читатель вернётся на полку (лист поверх листа не показать).
+    }
+
+    /// Вопросы после импорта: новая версия книги (ADR-048) и присланная книга с заметками (ADR-063).
+    private func offers(_ view: some View) -> some View {
+        view
+            .bookVersionOffers(versions, suspended: isPresentingOther)
+            .onChange(of: versions?.revision) { Task { await model.refresh() } }
+            .sharedNotesOffer(sharedNotes, suspended: isPresentingOther || (versions?.isPresenting ?? false))
+            .onChange(of: sharedNotes?.revision) { Task { await model.refresh() } }
     }
 
     /// На экране уже что-то поверх полки.

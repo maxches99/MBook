@@ -221,7 +221,7 @@ public enum BookVersions {
         return result
     }
 
-    private static func rank(_ relation: VersionRelation) -> Int {
+    static func rank(_ relation: VersionRelation) -> Int {
         switch relation {
         case .continuation: 3
         case .same: 2

@@ -129,6 +129,11 @@ public final class LibraryViewModel {
         var failures: [String] = []
         for (index, url) in urls.enumerated() {
             if Task.isCancelled { break }
+            // Книга с заметками (ADR-063): не на полку, а в окно с вопросом.
+            if SharePackage.isPackage(url) {
+                NotificationCenter.default.post(name: .sharePackageReceived, object: nil, userInfo: ["url": url])
+                continue
+            }
             do {
                 _ = try await store.importBook(from: url)
             } catch {

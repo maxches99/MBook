@@ -14,6 +14,8 @@ struct BookDetailView: View {
     @State private var showsAnnotation = false
     @State private var editing = false
     @State private var findsMetadata = false
+    /// Слои чужих заметок: сколько их — для строки в карточке (ADR-063).
+    @State private var layerCount = 0
     @State private var confirmsDelete = false
     @State private var newCollection: String?
     @State private var checkingSource = false
@@ -80,6 +82,7 @@ struct BookDetailView: View {
                 if let record { fileURL = await model.fileURL(for: record) }
                 heatmap = await model.store.heatmap(for: bookID)
                 outline = await model.store.outline(for: bookID)
+                layerCount = await model.store.layers(for: bookID).count
             }
         }
     }
@@ -244,6 +247,23 @@ struct BookDetailView: View {
                 }
                 if let opened = record.openedAt {
                     LabeledContent("Последнее чтение", value: opened.formatted(.relative(presentation: .named)))
+                }
+            }
+
+            if !record.format.isAudio {
+                Section {
+                    ShareWithNotesMenu(record: record, store: model.store)
+                    NavigationLink {
+                        NotesLayersView(record: record, store: model.store) {
+                            Task { layerCount = await model.store.layers(for: bookID).count }
+                        }
+                    } label: {
+                        LabeledContent("Заметки других", value: layerCount > 0 ? "\(layerCount)" : "")
+                    }
+                } header: {
+                    Text("Книга с заметками")
+                } footer: {
+                    Text("Файл .mbookshare: книга и ваши цитаты, закладки и рукописные заметки. Получатель увидит их отдельным слоем — не вперемешку со своими.")
                 }
             }
 

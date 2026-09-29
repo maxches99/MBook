@@ -261,7 +261,8 @@ struct NavigatorView: View {
     private var quotes: some View {
         let items = (model.annotations.highlights.map(NoteEntry.quote) + model.annotations.inks.map(NoteEntry.ink))
             .sorted { ($0.spineIndex, $0.offset) < ($1.spineIndex, $1.offset) }
-        if items.isEmpty {
+        let layers = model.visibleLayers
+        if items.isEmpty && layers.isEmpty {
             ContentUnavailableView(
                 String(localized: "Цитат нет"),
                 systemImage: "highlighter",
@@ -279,6 +280,77 @@ struct NavigatorView: View {
                         }
                     }
                 }
+                // Чужие заметки (ADR-063) — отдельными разделами, не вперемешку со своими.
+                ForEach(layers) { layer in layerSection(layer) }
+            }
+        }
+    }
+
+    /// Слой чужих заметок: цитаты, закладки и рукописные заметки — только читать и переходить.
+    private func layerSection(_ layer: NotesLayer) -> some View {
+        Section {
+            ForEach(layer.sortedHighlights) { highlight in
+                Button {
+                    onClose()
+                    Task { await model.go(to: highlight) }
+                } label: {
+                    HStack(alignment: .top, spacing: 10) {
+                        RoundedRectangle(cornerRadius: 2).fill(.purple).frame(width: 4)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(model.title(forSpineIndex: highlight.spineIndex)).font(.caption).foregroundStyle(.secondary)
+                            Text(highlight.text).font(.subheadline).foregroundStyle(.primary).lineLimit(6)
+                            if let note = highlight.note {
+                                Label(note, systemImage: "square.and.pencil").font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityElement(children: .combine)
+                .accessibilityHint("Открыть место цитаты")
+            }
+            ForEach(layer.sortedBookmarks) { bookmark in
+                Button {
+                    onClose()
+                    Task { await model.go(to: bookmark) }
+                } label: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(model.title(forSpineIndex: bookmark.spineIndex)).font(.caption).foregroundStyle(.secondary)
+                        Label(bookmark.preview, systemImage: "bookmark").font(.subheadline).foregroundStyle(.primary).lineLimit(3)
+                        if let note = bookmark.note {
+                            Label(note, systemImage: "square.and.pencil").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Открыть место закладки")
+            }
+            ForEach(layer.sortedInks) { ink in
+                Button {
+                    onClose()
+                    Task { await model.go(to: ink) }
+                } label: {
+                    HStack(alignment: .top, spacing: 10) {
+                        InkThumbnail(note: ink)
+                        Text("«\(ink.text)»").font(.subheadline).foregroundStyle(.primary).lineLimit(3)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Открыть место заметки")
+            }
+        } header: {
+            HStack {
+                Text(layer.title)
+                Spacer()
+                Button("Скрыть") { model.setLayer(layer.id, hidden: true) }
+                    .font(.caption)
+                    .textCase(nil)
             }
         }
     }

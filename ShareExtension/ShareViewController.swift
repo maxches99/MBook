@@ -84,10 +84,12 @@ final class ShareViewController: UIViewController {
 
     /// Файл книги: копируем, пока система держит его для нас.
     private func addFile(from provider: NSItemProvider) async throws -> Bool {
-        let bookTypes = ["org.idpf.epub-container", "ru.gribuser.fictionbook2", UTType.zip.identifier, UTType.xml.identifier]
+        // Книга с заметками (.mbookshare, ADR-063) — тоже файл для приложения.
+        let bookTypes = ["org.idpf.epub-container", "ru.gribuser.fictionbook2", SharePackage.typeIdentifier,
+                         UTType.zip.identifier, UTType.xml.identifier]
         guard let type = provider.registeredTypeIdentifiers.first(where: { id in
             bookTypes.contains(id) || (UTType(id)?.conforms(to: .data) == true && !(UTType(id)?.conforms(to: .url) ?? false)
-                && ["epub", "fb2", "fbz", "zip"].contains(UTType(id)?.preferredFilenameExtension ?? ""))
+                && ["epub", "fb2", "fbz", "zip", SharePackage.fileExtension].contains(UTType(id)?.preferredFilenameExtension ?? ""))
         }) else { return false }
         return try await withCheckedThrowingContinuation { continuation in
             _ = provider.loadFileRepresentation(forTypeIdentifier: type) { url, error in
