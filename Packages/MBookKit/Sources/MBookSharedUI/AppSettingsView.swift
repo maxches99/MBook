@@ -24,6 +24,7 @@ public struct AppSettingsView: View {
         NavigationStack {
             Form {
                 ReadingGoalSection()
+                SharingSettingsSection()
                 Section("Подборка дня") { QuoteDigestSettingsSection(store: LibraryStore()) }
                 if let sync { SyncSettingsSection(sync: sync) }
                 if let kosync { KOSyncSettingsSection(kosync: kosync) }

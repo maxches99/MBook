@@ -425,6 +425,9 @@ public struct MacReaderView: View {
         var highlights = model.chapterHighlights
             .filter { NSIntersectionRange($0.range, visible).length > 0 }
             .map { PageHighlight(range: $0.range, color: $0.highlight.color.fill(in: theme)) }
+        highlights += model.layerRanges
+            .filter { NSIntersectionRange($0, visible).length > 0 }
+            .map { PageHighlight(range: $0, color: NotesLayer.underline(in: theme), style: .underline) }
         if let speech = model.speechRange, speech.spineIndex == chapter.typeset.spineIndex {
             highlights.append(PageHighlight(range: speech.range, color: theme.link.copy(alpha: 0.16) ?? theme.link))
         }

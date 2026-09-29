@@ -71,6 +71,11 @@ public final class MacLibraryModel {
         defer { isImporting = false }
         var failures: [String] = []
         for url in urls {
+            // Книга с заметками (ADR-063): не на полку, а в окно с вопросом.
+            if SharePackage.isPackage(url) {
+                NotificationCenter.default.post(name: .sharePackageReceived, object: nil, userInfo: ["url": url])
+                continue
+            }
             do { _ = try await store.importBook(from: url) } catch {
                 failures.append("\(url.lastPathComponent): \(error.localizedDescription)")
             }
@@ -169,6 +174,8 @@ public struct MacLibraryView: View {
     /// «Дополнить сведения» и «Найти сведения» (ADR-059).
     @State private var metadataBatch: MetadataBatch?
     @State private var lookingUp: BookRecord?
+    /// Слои чужих заметок книги (ADR-063).
+    @State private var layersFor: BookRecord?
 
     struct MetadataBatch: Identifiable {
         let id = UUID()
@@ -181,6 +188,8 @@ public struct MacLibraryView: View {
     }
     @Environment(\.openWindow) private var openWindow
     @Environment(BookVersionCenter.self) private var versions: BookVersionCenter?
+    /// Пришла книга с заметками (ADR-063): спросить, что с ней делать.
+    @Environment(SharedNotesCenter.self) private var sharedNotes: SharedNotesCenter?
     @Environment(LibrarySearchCenter.self) private var librarySearch: LibrarySearchCenter?
     private let sampleBookURL: URL?
     private let downloads: DownloadCenter?
@@ -206,6 +215,8 @@ public struct MacLibraryView: View {
         presentedSheets(content)
             .bookVersionOffers(versions, suspended: isPresentingOther)
             .onChange(of: versions?.revision) { _, _ in Task { await model.refresh() } }
+            .sharedNotesOffer(sharedNotes, suspended: isPresentingOther || (versions?.isPresenting ?? false))
+            .onChange(of: sharedNotes?.revision) { _, _ in Task { await model.refresh() } }
             .task {
                 await model.refresh()
                 await SpotlightIndexer.reindex(model.store)
@@ -458,6 +469,13 @@ public struct MacLibraryView: View {
                 Task { await model.metadataChanged(ids) }
             }
         }
+        .sheet(item: $layersFor) { record in
+            NavigationStack {
+                NotesLayersView(record: record, store: model.store)
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Готово") { layersFor = nil } } }
+            }
+            .frame(minWidth: 480, minHeight: 420)
+        }
         .sheet(item: $lookingUp) { record in
             MetadataLookupView(record: record, store: model.store, currentCover: cgImage(model.covers[record.id])) { id in
                 Task { await model.metadataChanged([id]) }
@@ -566,6 +584,10 @@ public struct MacLibraryView: View {
         }
         audioLinkMenu(record)
         Button("Показать в Finder") { Task { await model.reveal(record) } }
+        if !record.format.isAudio {
+            Menu("Поделиться") { ShareWithNotesMenu(record: record, store: model.store) }
+            Button("Заметки других…") { layersFor = record }
+        }
         Menu("Коллекции") {
             ForEach(model.collections) { collection in
                 Toggle(collection.name, isOn: Binding(

@@ -250,6 +250,9 @@ public final class ReaderPageController: UIViewController {
             highlights = model.chapterHighlights
                 .filter { NSIntersectionRange($0.range, range).length > 0 }
                 .map { PageHighlight(range: $0.range, color: $0.highlight.color.fill(in: theme)) }
+            highlights += model.layerRanges
+                .filter { NSIntersectionRange($0, range).length > 0 }
+                .map { PageHighlight(range: $0, color: NotesLayer.underline(in: theme), style: .underline) }
         }
         // Читаемое вслух предложение — мягкой подложкой цвета ссылок.
         if let speech = model.speechRange, speech.spineIndex == chapter.typeset.spineIndex,

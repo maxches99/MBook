@@ -18,6 +18,8 @@ struct MBookMacApp: App {
     private let updates: UpdateCenter
     /// Новая версия книги, которая уже на полке: предложить обновить (ADR-048).
     private let versions: BookVersionCenter
+    /// Присланная книга с заметками: спросить, что с ней делать (ADR-063).
+    private let sharedNotes: SharedNotesCenter
     private let export = ExportController()
     /// Папка «Входящие»: на Mac следим постоянно, пока приложение запущено (ADR-058).
     private let inboxFolder: InboxFolderController
@@ -39,6 +41,7 @@ struct MBookMacApp: App {
         kosync = KOSyncController(store: store)
         updates = UpdateCenter(store: store, catalogStore: downloads.catalogStore)
         versions = BookVersionCenter(store: store)
+        sharedNotes = SharedNotesCenter(store: store)
         librarySearch = LibrarySearchCenter(store: store)
         inboxFolder = InboxFolderController(store: store)
         inboxFolder.activate()
@@ -52,6 +55,7 @@ struct MBookMacApp: App {
                 .frame(minWidth: 640, minHeight: 440)
                 .environment(updates)
                 .environment(versions)
+                .environment(sharedNotes)
                 .environment(export)
                 .environment(kosync)
                 .environment(librarySearch)
@@ -88,6 +92,11 @@ struct MBookMacApp: App {
                     .frame(width: 460)
                     .padding()
                     .tabItem { Label("Синхронизация", systemImage: "arrow.triangle.2.circlepath") }
+                Form { SharingSettingsSection() }
+                    .formStyle(.grouped)
+                    .frame(width: 460)
+                    .padding()
+                    .tabItem { Label("Заметки", systemImage: "quote.bubble") }
                 Form { UpdatesSettingsSection(updates: updates) }
                     .formStyle(.grouped)
                     .frame(width: 460)

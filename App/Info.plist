@@ -194,6 +194,28 @@
     <array>
         <dict>
             <key>UTTypeIdentifier</key>
+            <string>com.maxchesnikov.mbook.share</string>
+            <key>UTTypeDescription</key>
+            <string>Книга с заметками MBook</string>
+            <key>UTTypeConformsTo</key>
+            <array>
+                <string>public.data</string>
+                <string>public.archive</string>
+            </array>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key>
+                <array>
+                    <string>mbookshare</string>
+                </array>
+                <key>public.mime-type</key>
+                <array>
+                    <string>application/x-mbookshare</string>
+                </array>
+            </dict>
+        </dict>
+        <dict>
+            <key>UTTypeIdentifier</key>
             <string>ru.gribuser.fictionbook2</string>
             <key>UTTypeDescription</key>
             <string>Книга FictionBook 2</string>
@@ -216,6 +238,18 @@
     </array>
     <key>CFBundleDocumentTypes</key>
     <array>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>Книга с заметками MBook</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Owner</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>com.maxchesnikov.mbook.share</string>
+            </array>
+        </dict>
         <dict>
             <key>CFBundleTypeName</key>
             <string>Книга</string>
