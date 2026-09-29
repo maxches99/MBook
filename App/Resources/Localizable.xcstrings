@@ -117,6 +117,16 @@
         }
       }
     },
+    "%@ · %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · %lld"
+          }
+        }
+      }
+    },
     "%@ · %lld из %lld мин" : {
       "localizations" : {
         "en" : {
@@ -201,6 +211,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ characters per minute"
+          }
+        }
+      }
+    },
+    "%@ — заметки" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ — Notes"
+          }
+        }
+      }
+    },
+    "%@ — с заметками" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ — with Notes"
           }
         }
       }
@@ -1264,6 +1294,16 @@
         }
       }
     },
+    "Аудиокнигу с заметками пока передать нельзя — только текстовую книгу." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audiobooks can’t be shared with notes yet — text books only."
+          }
+        }
+      }
+    },
     "Без анимации" : {
       "localizations" : {
         "en" : {
@@ -1484,6 +1524,16 @@
         }
       }
     },
+    "В ваши заметки добавлено: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Added to your notes: %lld"
+          }
+        }
+      }
+    },
     "В звуке найдено %@ слов текста." : {
       "localizations" : {
         "en" : {
@@ -1670,6 +1720,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Your voice was recorded in %@ — it reads only books in that language."
+          }
+        }
+      }
+    },
+    "Ваше имя" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your Name"
+          }
+        }
+      }
+    },
+    "Ваши собственные заметки не тронутся." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your own notes won’t be touched."
           }
         }
       }
@@ -1962,6 +2032,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Everything is filled in"
+          }
+        }
+      }
+    },
+    "Всё это у вас уже есть" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You already have all of this"
           }
         }
       }
@@ -2592,6 +2672,16 @@
         }
       }
     },
+    "Добавить ещё и как отдельную книгу" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Also Add as a Separate Book"
+          }
+        }
+      }
+    },
     "Добавить закладку" : {
       "localizations" : {
         "en" : {
@@ -2652,6 +2742,16 @@
         }
       }
     },
+    "Добавить книгу и заметки" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add Book and Notes"
+          }
+        }
+      }
+    },
     "Добавить на полку" : {
       "localizations" : {
         "en" : {
@@ -2698,6 +2798,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Add rule"
+          }
+        }
+      }
+    },
+    "Добавить только заметки" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add Notes Only"
           }
         }
       }
@@ -3424,6 +3534,66 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Note: %@"
+          }
+        }
+      }
+    },
+    "Заметки" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notes"
+          }
+        }
+      }
+    },
+    "Заметки (%@) в отдельном слое: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notes (%@) in a separate layer: %lld"
+          }
+        }
+      }
+    },
+    "Заметки других" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notes from Others"
+          }
+        }
+      }
+    },
+    "Заметки других…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notes from Others…"
+          }
+        }
+      }
+    },
+    "Заметки лягут отдельным слоем: их можно скрыть, удалить или перенести в свои — ваши цитаты и закладки при этом не меняются." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notes go into a separate layer: you can hide or delete it, or move it into your own notes — your quotes and bookmarks stay untouched."
+          }
+        }
+      }
+    },
+    "Заметки от %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notes from %@"
           }
         }
       }
@@ -4170,6 +4340,16 @@
         }
       }
     },
+    "Книга «%@» добавлена на полку" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Book “%@” added to the shelf"
+          }
+        }
+      }
+    },
     "Книга ещё не открылась." : {
       "localizations" : {
         "en" : {
@@ -4267,6 +4447,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The book will appear on the shelf when you open the app."
+          }
+        }
+      }
+    },
+    "Книга с заметками" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Book with Notes"
           }
         }
       }
@@ -4371,6 +4561,16 @@
         }
       }
     },
+    "Книги нет ни в файле, ни на полке — добавьте её и откройте файл ещё раз." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The book is neither in the file nor on your shelf — add it and open the file again."
+          }
+        }
+      }
+    },
     "Книги с тем же названием и автором появились на полке. Если это не та книга — «Вернуть в список»." : {
       "localizations" : {
         "en" : {
@@ -4413,6 +4613,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The bookmark button in the top bar marks the current page."
+          }
+        }
+      }
+    },
+    "Когда вам пришлёт книгу с заметками, они появятся здесь отдельным слоем." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When someone sends you a book with notes, they’ll appear here as a separate layer."
           }
         }
       }
@@ -5103,6 +5313,16 @@
         }
       }
     },
+    "На полке уже есть «%@» — файл другой (%@). Заметки ищутся по тексту; что не найдётся, будет в отчёте." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” is already on your shelf — a different file (%@). Notes are matched by text; anything not found will be in the report."
+          }
+        }
+      }
+    },
     "На полке уже есть «%@». В новой версии %@. Место чтения, закладки, цитаты, заметки, статистика, коллекции и отзыв останутся." : {
       "localizations" : {
         "en" : {
@@ -5115,6 +5335,16 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "На полке уже есть «%1$@». В новой версии %2$@. Место чтения, закладки, цитаты, заметки, статистика, коллекции и отзыв останутся."
+          }
+        }
+      }
+    },
+    "На полке уже есть «%@». Заметки ищутся по тексту вашей копии." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” is already on your shelf. Notes are matched by the text of your copy."
           }
         }
       }
@@ -5723,6 +5953,16 @@
         }
       }
     },
+    "Не добавлять" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Don’t Add"
+          }
+        }
+      }
+    },
     "Не дочитано" : {
       "localizations" : {
         "en" : {
@@ -5819,6 +6059,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nothing Found"
+          }
+        }
+      }
+    },
+    "Не нашлось места в тексте вашей копии: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t find a place in your copy’s text: %lld"
           }
         }
       }
@@ -6045,6 +6295,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Insecure connection"
+          }
+        }
+      }
+    },
+    "Необязательно. Когда вы делитесь книгой с заметками, получатель увидит ваши цитаты и закладки отдельным слоем «от вашего имени»." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Optional. When you share a book with notes, the recipient sees your quotes and bookmarks in a separate layer under your name."
           }
         }
       }
@@ -6395,6 +6655,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cover from %@"
+          }
+        }
+      }
+    },
+    "Обмен заметками" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sharing Notes"
           }
         }
       }
@@ -6917,6 +7187,16 @@
         }
       }
     },
+    "Открыть место закладки" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Go to Bookmark"
+          }
+        }
+      }
+    },
     "Открыть место заметки" : {
       "localizations" : {
         "en" : {
@@ -7397,6 +7677,16 @@
         }
       }
     },
+    "Перенести в мои заметки" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move to My Notes"
+          }
+        }
+      }
+    },
     "Переносить файлы книг" : {
       "localizations" : {
         "en" : {
@@ -7667,6 +7957,26 @@
         }
       }
     },
+    "Поделиться книгой с заметками" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share Book with Notes"
+          }
+        }
+      }
+    },
+    "Поделиться только заметками" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share Notes Only"
+          }
+        }
+      }
+    },
     "Поделиться файлом книги" : {
       "localizations" : {
         "en" : {
@@ -7883,6 +8193,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Show as a table"
+          }
+        }
+      }
+    },
+    "Показывать в книге" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show in Book"
           }
         }
       }
@@ -9406,6 +9726,16 @@
         }
       }
     },
+    "Скрыть" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide"
+          }
+        }
+      }
+    },
     "Скрыть перевод" : {
       "localizations" : {
         "en" : {
@@ -10436,6 +10766,16 @@
         }
       }
     },
+    "Только книга, без заметок" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Book Only, No Notes"
+          }
+        }
+      }
+    },
     "Только по прочитанному — до этой страницы. Отвечает модель Apple Intelligence на устройстве; она может ошибаться." : {
       "localizations" : {
         "en" : {
@@ -10666,6 +11006,26 @@
         }
       }
     },
+    "Удалить слой" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete Layer"
+          }
+        }
+      }
+    },
+    "Удалить слой?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete this layer?"
+          }
+        }
+      }
+    },
     "Удалить токен" : {
       "localizations" : {
         "en" : {
@@ -10846,6 +11206,16 @@
         }
       }
     },
+    "Файл .mbookshare: книга и ваши цитаты, закладки и рукописные заметки. Получатель увидит их отдельным слоем — не вперемешку со своими." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A .mbookshare file: the book plus your quotes, bookmarks and handwritten notes. The recipient sees them as a separate layer, not mixed with their own."
+          }
+        }
+      }
+    },
     "Файл для Anki: слово, предложение с выделенным словом, перевод, книга. В Anki — «Файл → Импорт»." : {
       "localizations" : {
         "en" : {
@@ -10882,6 +11252,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The file is damaged: %@"
+          }
+        }
+      }
+    },
+    "Файл сделан более новой версией MBook. Обновите приложение, чтобы открыть его." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This file was made by a newer version of MBook. Update the app to open it."
           }
         }
       }
@@ -11498,6 +11878,26 @@
         }
       }
     },
+    "Чужие заметки" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notes from Others"
+          }
+        }
+      }
+    },
+    "Чужих заметок нет" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Notes from Others"
+          }
+        }
+      }
+    },
     "Чёрная" : {
       "localizations" : {
         "en" : {
@@ -11618,6 +12018,16 @@
         }
       }
     },
+    "Эта книга уже есть на полке — копия не нужна, можно добавить только заметки." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This book is already on your shelf — no copy needed, you can add just the notes."
+          }
+        }
+      }
+    },
     "Эта работа на AO3 открыта только для вошедших. Войдите на сайт во встроенном браузере — и попробуйте ещё раз." : {
       "localizations" : {
         "en" : {
@@ -11674,6 +12084,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "This doesn't look like a Goodreads, StoryGraph or LiveLib export: there are no title and author columns."
+          }
+        }
+      }
+    },
+    "Это не файл «книга с заметками»." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This isn’t a book-with-notes file."
           }
         }
       }
@@ -11878,6 +12298,16 @@
         }
       }
     },
+    "без заметок" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "no notes"
+          }
+        }
+      }
+    },
     "битый локальный заголовок для %@" : {
       "localizations" : {
         "en" : {
@@ -12064,6 +12494,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "the Word document is password-protected"
+          }
+        }
+      }
+    },
+    "закладок: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "bookmarks: %lld"
           }
         }
       }
@@ -12424,6 +12864,16 @@
         }
       }
     },
+    "от %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "from %@"
+          }
+        }
+      }
+    },
     "папка Obsidian" : {
       "localizations" : {
         "en" : {
@@ -12574,6 +13024,16 @@
         }
       }
     },
+    "рукописных: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "handwritten: %lld"
+          }
+        }
+      }
+    },
     "словарик" : {
       "localizations" : {
         "en" : {
@@ -12666,6 +13126,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "reading, %lld %%"
+          }
+        }
+      }
+    },
+    "чужие" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "others’"
           }
         }
       }
