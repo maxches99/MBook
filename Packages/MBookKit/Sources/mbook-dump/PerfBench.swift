@@ -279,6 +279,17 @@ enum PerfBench {
         let peak = Peak()
         for record in books { _ = await cache.image(for: record, store: store) }
         print("обложки как теперь, прокрутка через все \(books.count): \(lap()), память +\(mb(Trace.footprintBytes() - base)), пик +\(mb(peak.stop() - base))")
+        // Тело полки: `visibleBooks` пересчитывается при каждом обращении к `body`.
+        func arrangeCPU(_ label: String, sort: Shelf.Sort, query: String = "") {
+            let start = clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID)
+            var count = 0
+            for _ in 0..<5 { count = Shelf.arrange(books, sort: sort, query: query).count }
+            print(String(format: "  Shelf.arrange(%@): %.1f мс ЦП (%d книг)", label, Double(clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID) - start) / 5e6, count))
+        }
+        arrangeCPU("недавние", sort: .recent)
+        arrangeCPU("по названию", sort: .title)
+        arrangeCPU("по автору", sort: .author)
+        arrangeCPU("недавние, поиск «книга 12»", sort: .recent, query: "книга 12")
         // Запуск и уход в фон: Spotlight читал обложку каждой книги, сжимал её в 400 пикселей
         // и заново кодировал в JPEG, плюс файл цитат каждой книги.
         _ = lap()
