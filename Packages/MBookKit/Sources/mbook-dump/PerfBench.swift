@@ -93,7 +93,7 @@ enum PerfBench {
         case "pdf":
             var box = CGRect(x: 0, y: 0, width: 595, height: 842)
             let context = CGContext(url as CFURL, mediaBox: &box, nil)!
-            let pictures = (0..<4).compactMap { seed in
+            let pictures = (0..<min(pages, 60)).compactMap { seed in
                 CGImageSourceCreateWithData(noisyJPEG(CGSize(width: 1400, height: 2000), seed: 9 + seed) as CFData, nil)
                     .flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) }
             }
@@ -103,6 +103,16 @@ enum PerfBench {
                 context.endPDFPage()
             }
             context.closePDF()
+        case "epub":
+            // Иллюстрированная книга: текст и картинки на десятки мегабайт.
+            var writer = EPUBWriter(identifier: "perf-epub", title: "Иллюстрированная")
+            let variants = (0..<3).map { noisyJPEG(size, seed: 50 + $0) }
+            for index in 0..<40 {
+                let paragraphs = (0..<30).map { "<p>Глава \(index), абзац \($0). Дождь не прекращался ни на день, никто не знал, куда ушли лодки.</p>" }
+                writer.chapters.append(.init(title: "Глава \(index + 1)", body: paragraphs.joined() + "<img src=\"../images/\(index).jpg\" alt=\"\"/>"))
+                writer.resources.append(.init(path: "images/\(index).jpg", data: variants[index % 3], mediaType: "image/jpeg"))
+            }
+            try writer.data().write(to: url)
         case "shelf":
             try makeShelf(root: url, count: count, cover: size)
         default:
@@ -221,6 +231,13 @@ enum PerfBench {
         let base = Trace.footprintBytes()
         let books = await store.books()
         print("книг \(books.count): загрузка списка \(lap()), память +\(mb(Trace.footprintBytes() - base))")
+        // Запуск: `refresh` ждал, пока прочитаются обложки всех книг (UIImage(data:) раскодирует позже,
+        // при отрисовке), и только потом читалка получала управление: открыть книгу, разобрать входящие.
+        _ = lap()
+        var held: [Data] = []
+        for record in books { if let data = await store.coverData(for: record) { held.append(data) } }
+        print("refresh как раньше: чтение всех обложек до возврата управления \(lap()), в памяти \(mb(held.reduce(0) { $0 + $1.count }))")
+        held.removeAll()
         // Как полка: обложки всех книг подряд, полным раскодированием.
         var kept: [CGImage] = []
         var bytes = 0
