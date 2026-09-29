@@ -188,6 +188,11 @@ public actor LibraryStore {
         return try? Data(contentsOf: bookDirectory(record.id).appendingPathComponent("cover.dat"))
     }
 
+    /// Файл обложки — без обращения к актору: полка читает его сама, вне главного потока.
+    public nonisolated func coverURL(for record: BookRecord) -> URL {
+        root.appendingPathComponent("Books/\(record.id.uuidString)/cover.dat")
+    }
+
     public func fileURL(for record: BookRecord) -> URL {
         bookDirectory(record.id).appendingPathComponent(record.fileName)
     }

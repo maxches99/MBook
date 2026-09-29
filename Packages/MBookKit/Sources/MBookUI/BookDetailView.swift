@@ -46,14 +46,14 @@ struct BookDetailView: View {
             }
             .sheet(isPresented: $editing) {
                 if let record {
-                    BookMetadataEditor(record: record, currentCover: model.covers[record.id]?.cgImage) { edit in
+                    BookMetadataEditor(record: record, currentCover: model.covers.cached(record.id)) { edit in
                         Task { await model.apply(edit) }
                     }
                 }
             }
             .sheet(isPresented: $findsMetadata) {
                 if let record {
-                    MetadataLookupView(record: record, store: model.store, currentCover: model.covers[record.id]?.cgImage) { id in
+                    MetadataLookupView(record: record, store: model.store, currentCover: model.covers.cached(record.id)) { id in
                         Task { await model.metadataChanged([id]) }
                     }
                 }
@@ -258,7 +258,7 @@ struct BookDetailView: View {
 
     private func header(_ record: BookRecord) -> some View {
         HStack(alignment: .top, spacing: 16) {
-            BookCoverView.Cover(record: record, image: model.covers[record.id])
+            DetailCover(record: record, model: model)
                 .frame(width: 110, height: 165)
                 .clipShape(RoundedRectangle(cornerRadius: 6))
                 .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.quaternary))
@@ -365,6 +365,18 @@ struct BookDetailView: View {
 
     private func size(_ bytes: Int) -> String {
         ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
+    }
+}
+
+/// Обложка в карточке книги: из кэша полки или с диска.
+private struct DetailCover: View {
+    let record: BookRecord
+    let model: LibraryViewModel
+    @State private var loaded: UIImage?
+
+    var body: some View {
+        BookCoverView.Cover(record: record, image: loaded ?? model.coverImage(record.id))
+            .task(id: model.coverRevision) { loaded = await model.loadCover(record) }
     }
 }
 
