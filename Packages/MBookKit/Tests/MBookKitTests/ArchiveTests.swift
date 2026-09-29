@@ -194,6 +194,25 @@ struct ArchiveTests {
         }
     }
 
+    @Test("Большой архив: сверх бюджета файлы уходят на диск, читаются оттуда тем же и убираются за собой")
+    func spillsToDisk() throws {
+        let files = (0..<6).map { ("page-\($0).png", Data((0..<300_000).map { UInt8(($0 &+ $0 / 7 &* 13) & 0xFF) })) }
+        let data = ArchiveSamples.tar(files)
+        let spool = FileManager.default.temporaryDirectory.appendingPathComponent("mbook-archives")
+        func folders() -> Int { (try? FileManager.default.contentsOfDirectory(atPath: spool.path))?.count ?? 0 }
+        let before = folders()
+        do {
+            let archive = try PackedArchive(data: data, extracting: { _ in true }, memoryBudget: 700_000)
+            // Два файла помещаются в бюджет, остальные четыре — на диске.
+            #expect(archive.spilledCount == 4)
+            #expect(folders() == before + 1)
+            for (name, content) in files { #expect(try archive.data(for: name) == content) }
+            // Без ограничения — всё в памяти, как раньше.
+            #expect(try PackedArchive(data: data, extracting: { _ in true }).spilledCount == 0)
+        }
+        #expect(folders() == before, "временная папка архива удаляется вместе с ним")
+    }
+
     @Test("Комикс узнаётся по содержимому и под чужим расширением")
     func comicBySignature() async throws {
         let (format, _) = try await FormatsTests.open(ArchiveSamples.tar(pages), name: "comic.tar")

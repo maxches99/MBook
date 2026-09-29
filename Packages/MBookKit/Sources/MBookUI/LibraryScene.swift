@@ -248,8 +248,6 @@ public struct LibraryScene: View {
                 await takeInbox()
                 takeIntent()
                 takeShowDigest()
-                await WidgetPublisher.publish(model.store)
-                await SpotlightIndexer.reindex(model.store)
                 if let query = Benchmark.bookQuery,
                    let record = model.books.first(where: { $0.title.localizedCaseInsensitiveContains(query) }) {
                     open(record)
@@ -257,11 +255,15 @@ public struct LibraryScene: View {
                    let record = model.books.first(where: { $0.id == id }) {
                     open(record)
                 }
+                // Виджеты и Spotlight — после того, как книга уже открывается: раньше читатель
+                // ждал их, а у большой полки это секунды (ADR-068).
+                await WidgetPublisher.publish(model.store)
+                await SpotlightIndexer.reindex(model.store)
             }
             // Книга из каталога легла на полку — в любом окне, даже скачанная в фоне.
             .onChange(of: downloads.importedCount) { Task { await model.refresh() } }
             // Книги добавили, удалили или заменили файл — индекс поиска по тексту догоняет.
-            .onChange(of: model.books.map { "\($0.id)\($0.contentHash)" }) { librarySearch?.libraryChanged() }
+            .onChange(of: model.contentRevision) { librarySearch?.libraryChanged() }
             .onOpenURL(perform: handleURL)
             // Найденное в Spotlight: книга или цитата.
             .onContinueUserActivity(CSSearchableItemActionType) { activity in
@@ -377,12 +379,12 @@ public struct LibraryScene: View {
             DuplicatesView(store: model.store) { Task { await model.refresh() } }
         }
         .sheet(item: $metadataBatch) { batch in
-            MetadataBatchView(store: model.store, books: batch.books, covers: { model.covers[$0]?.cgImage }) { ids in
+            MetadataBatchView(store: model.store, books: batch.books, covers: { model.covers.cached($0) }) { ids in
                 Task { await model.metadataChanged(ids) }
             }
         }
         .sheet(item: $lookingUp) { record in
-            MetadataLookupView(record: record, store: model.store, currentCover: model.covers[record.id]?.cgImage) { id in
+            MetadataLookupView(record: record, store: model.store, currentCover: model.covers.cached(record.id)) { id in
                 Task { await model.metadataChanged([id]) }
             }
         }
@@ -844,7 +846,7 @@ public struct LibraryScene: View {
             LazyVGrid(columns: Self.columns, spacing: 22) {
                 ForEach(model.visibleBooks) { record in
                     Button { open(record) } label: {
-                        BookCoverView(record: record, image: model.covers[record.id])
+                        ShelfBookCover(record: record, model: model)
                     }
                     .buttonStyle(.plain)
                     .contextMenu { bookActions(record) }
@@ -902,6 +904,27 @@ public struct LibraryScene: View {
             opening = OpenedBook(record: record, document: document)
             openBookID = record.id.uuidString
         }
+    }
+}
+
+/// Обложка в ячейке полки: грузится, когда ячейка попала на экран, и только из-за неё;
+/// тысяча книг на полке не держит тысячу картинок (ADR-068).
+struct ShelfBookCover: View {
+    let record: BookRecord
+    let model: LibraryViewModel
+    @State private var loaded: UIImage?
+
+    private struct Key: Equatable {
+        let id: UUID
+        let hasCover: Bool
+        let revision: Int
+    }
+
+    var body: some View {
+        BookCoverView(record: record, image: loaded ?? model.coverImage(record.id))
+            .task(id: Key(id: record.id, hasCover: record.hasCover, revision: model.coverRevision)) {
+                loaded = await model.loadCover(record)
+            }
     }
 }
 

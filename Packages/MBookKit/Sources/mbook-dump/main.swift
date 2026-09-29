@@ -114,6 +114,12 @@ if arguments.first == "--rules", arguments.count >= 3 {
     exit(0)
 }
 
+if arguments.first?.hasPrefix("--perf-") == true {
+    // Память и время на синтетических комиксах, PDF и полке (ADR-068).
+    try await PerfBench.run(arguments)
+    exit(0)
+}
+
 if arguments.first == "--bench", arguments.count >= 2 {
     // mbook-dump --bench книга [--runs N] [--query слово]… — таблица против бюджетов §4.6 (ADR-061).
     var runs = 3

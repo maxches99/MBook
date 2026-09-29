@@ -20,7 +20,10 @@ import UniformTypeIdentifiers
 @Observable
 public final class MacLibraryModel {
     public private(set) var books: [BookRecord] = []
-    public private(set) var covers: [UUID: NSImage] = [:]
+    /// Обложки полки: читаются, когда ячейка попала на экран, лежат в кэше с потолком (ADR-068).
+    @ObservationIgnored public let covers = CoverCache()
+    /// Растёт, когда обложки изменились: ячейки перечитывают их.
+    public private(set) var coverRevision = 0
     public private(set) var collections: [BookCollection] = []
     public private(set) var smartCollections: [SmartCollection] = []
     /// Сколько книг ждёт в «Хочу прочитать».
@@ -39,9 +42,17 @@ public final class MacLibraryModel {
         self.store = store
     }
 
+    /// Считается один раз на изменение данных, а не на каждое обращение к `body` (ADR-068).
     var visibleBooks: [BookRecord] {
-        Shelf.arrange(books, sort: sort, filter: filter, query: query, collections: collections, smart: smartCollections)
+        arrangement.books(books, revision: dataRevision, sort: sort, filter: filter, query: query,
+                          collections: collections, smart: smartCollections)
     }
+
+    @ObservationIgnored private var arrangement = Shelf.Arrangement()
+    private var dataRevision = 0
+    /// Растёт, когда на полке появилась, исчезла или сменила файл книга: индекс поиска по тексту догоняет.
+    public private(set) var contentRevision = 0
+    @ObservationIgnored private var contentKeys: [String] = []
 
     func save(_ smart: SmartCollection) async {
         var list = smartCollections.filter { $0.id != smart.id }
@@ -60,10 +71,28 @@ public final class MacLibraryModel {
         books = await store.books()
         collections = await store.collections()
         smartCollections = await store.smartCollections()
-        wishlistCount = Wishlist.pending(await store.wishlist()).count
-        for record in books where covers[record.id] == nil && record.hasCover {
-            if let data = await store.coverData(for: record), let image = NSImage(data: data) { covers[record.id] = image }
+        dataRevision += 1
+        let keys = books.map { "\($0.id)\($0.contentHash)" }
+        if keys != contentKeys {
+            contentKeys = keys
+            contentRevision += 1
         }
+        wishlistCount = Wishlist.pending(await store.wishlist()).count
+    }
+
+    /// Обложка книги для `body`: только из кэша, без чтения с диска.
+    func coverImage(_ id: UUID) -> NSImage? {
+        covers.cached(id).map { NSImage(cgImage: $0, size: .zero) }
+    }
+
+    /// Обложка книги: из кэша или с диска, вне главного потока.
+    func loadCover(_ record: BookRecord) async -> NSImage? {
+        await covers.image(for: record, store: store).map { NSImage(cgImage: $0, size: .zero) }
+    }
+
+    private func coversChanged(_ ids: [UUID]) {
+        for id in ids { covers.remove(id) }
+        coverRevision += 1
     }
 
     func importBooks(_ urls: [URL]) async {
@@ -82,7 +111,7 @@ public final class MacLibraryModel {
     func delete(_ record: BookRecord) async {
         await store.delete(record)
         PaginationCache().removeAll(book: record.contentHash)
-        covers[record.id] = nil
+        coversChanged([record.id])
         await refresh()
     }
 
@@ -111,7 +140,7 @@ public final class MacLibraryModel {
             try await store.update(edit.record)
             if let cover = edit.cover {
                 try await store.setCover(bookID: edit.record.id, data: cover)
-                covers[edit.record.id] = nil
+                coversChanged([edit.record.id])
             }
         } catch {
             errorMessage = error.localizedDescription
@@ -121,7 +150,7 @@ public final class MacLibraryModel {
 
     /// Сведения из FantLab или Open Library легли в книги (ADR-059): обложки перечитать.
     func metadataChanged(_ ids: [UUID]) async {
-        for id in ids { covers[id] = nil }
+        coversChanged(ids)
         await refresh()
     }
 
@@ -208,11 +237,11 @@ public struct MacLibraryView: View {
             .onChange(of: versions?.revision) { _, _ in Task { await model.refresh() } }
             .task {
                 await model.refresh()
-                await SpotlightIndexer.reindex(model.store)
                 if IntentRouter.shared.takeShowDigest() { pane = .digest }
                 if IntentRouter.shared.takeShowTextSearch() { pane = .textSearch }
                 // Подборка дня на неделю вперёд и уведомления о ней.
                 await WidgetPublisher.publish(model.store)
+                await SpotlightIndexer.reindex(model.store)
             }
             // Нажали на уведомление «Подборка дня».
             .onChange(of: IntentRouter.shared.showDigest) { _, show in
@@ -365,7 +394,7 @@ public struct MacLibraryView: View {
             if show, IntentRouter.shared.takeShowTextSearch() { pane = .textSearch }
         }
         // Книги добавили, удалили или заменили файл — индекс поиска по тексту догоняет.
-        .onChange(of: model.books.map { "\($0.id)\($0.contentHash)" }) { librarySearch?.libraryChanged() }
+        .onChange(of: model.contentRevision) { librarySearch?.libraryChanged() }
         .toolbar {
             ToolbarItem {
                 Picker("Порядок", selection: $model.sort) {
@@ -449,17 +478,17 @@ public struct MacLibraryView: View {
     private func presentedSheets(_ view: some View) -> some View {
         view
         .sheet(item: $editing) { record in
-            BookMetadataEditor(record: record, currentCover: model.covers[record.id]?.cgImage(forProposedRect: nil, context: nil, hints: nil)) { edit in
+            BookMetadataEditor(record: record, currentCover: model.covers.cached(record.id)) { edit in
                 Task { await model.apply(edit) }
             }
         }
         .sheet(item: $metadataBatch) { batch in
-            MetadataBatchView(store: model.store, books: batch.books, covers: { cgImage(model.covers[$0]) }) { ids in
+            MetadataBatchView(store: model.store, books: batch.books, covers: { model.covers.cached($0) }) { ids in
                 Task { await model.metadataChanged(ids) }
             }
         }
         .sheet(item: $lookingUp) { record in
-            MetadataLookupView(record: record, store: model.store, currentCover: cgImage(model.covers[record.id])) { id in
+            MetadataLookupView(record: record, store: model.store, currentCover: model.covers.cached(record.id)) { id in
                 Task { await model.metadataChanged([id]) }
             }
         }
@@ -500,10 +529,6 @@ public struct MacLibraryView: View {
         // Добавили книгу, которая уже есть на полке в другой версии (ADR-048).
     }
 
-    private func cgImage(_ image: NSImage?) -> CGImage? {
-        image?.cgImage(forProposedRect: nil, context: nil, hints: nil)
-    }
-
     @ViewBuilder
     private var shelf: some View {
         if model.books.isEmpty {
@@ -526,7 +551,7 @@ public struct MacLibraryView: View {
                     .padding(.top, 12)
                 LazyVGrid(columns: Self.columns, spacing: 26) {
                     ForEach(model.visibleBooks) { record in
-                        MacCoverView(record: record, image: model.covers[record.id], selected: selection.contains(record.id))
+                        MacShelfCover(record: record, model: model, selected: selection.contains(record.id))
                             .onTapGesture(count: 2) { openWindow(value: record.id) }
                             // ⌘-щелчок — добавить к выбору: «Дополнить сведения» для нескольких книг.
                             .gesture(TapGesture().modifiers(.command).onEnded {
@@ -616,6 +641,27 @@ public struct MacLibraryView: View {
     static var importTypes: [UTType] { BookFileTypes.importTypes }
 
     static func isBookFile(_ url: URL) -> Bool { BookFileTypes.isBookFile(url) }
+}
+
+/// Обложка в ячейке полки Mac: грузится, когда ячейка попала на экран (ADR-068).
+struct MacShelfCover: View {
+    let record: BookRecord
+    let model: MacLibraryModel
+    let selected: Bool
+    @State private var loaded: NSImage?
+
+    private struct Key: Equatable {
+        let id: UUID
+        let hasCover: Bool
+        let revision: Int
+    }
+
+    var body: some View {
+        MacCoverView(record: record, image: loaded ?? model.coverImage(record.id), selected: selected)
+            .task(id: Key(id: record.id, hasCover: record.hasCover, revision: model.coverRevision)) {
+                loaded = await model.loadCover(record)
+            }
+    }
 }
 
 struct MacCoverView: View {

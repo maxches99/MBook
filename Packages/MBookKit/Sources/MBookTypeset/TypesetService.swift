@@ -42,6 +42,8 @@ public actor TypesetService {
     private var translations: [Int: (units: [String: String], hidden: Set<String>)] = [:]
     /// Растёт у главы, когда пришёл её перевод: сверстанное раньше — устарело.
     private var revisions: [Int: Int] = [:]
+    /// Подписка на нехватку памяти: соседние главы можно сверстать заново, а вот держать их нельзя.
+    private var pressure: MemoryPressure.Token?
 
     public init(
         document: any BookDocument,
@@ -56,6 +58,25 @@ public actor TypesetService {
         self.bookKey = bookKey
         self.diskCache = diskCache
     }
+
+    /// Подписка ставится при первой сверстанной главе: из синхронного `init` актора до себя не дотянуться.
+    private func observePressure() {
+        guard pressure == nil else { return }
+        pressure = MemoryPressure.shared.observe { [weak self] _ in
+            guard let self else { return }
+            Task { await self.trimCache() }
+        }
+    }
+
+    /// Оставить только последнюю запрошенную главу — ту, что на экране. Остальные (соседи,
+    /// прогретые заранее) вернутся по первому запросу: с диска, из кэша пагинации, за десятки мс.
+    func trimCache() {
+        guard let keep = order.last else { return }
+        cache = cache.filter { $0.key == keep }
+        order = [keep]
+    }
+
+    var cachedChapters: [Int] { order }
 
     /// Новые настройки. Пересборка — только если изменилось то, что влияет на разбивку.
     @discardableResult
@@ -147,6 +168,7 @@ public actor TypesetService {
     // MARK: - Главы
 
     public func chapter(at index: Int) async throws -> Chapter {
+        observePressure()
         if let cached = cache[index] {
             touch(index)
             return cached

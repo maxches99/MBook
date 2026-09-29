@@ -1179,16 +1179,32 @@ enum Hyphenation {
 
     /// Точки переноса по словам. Словарный запрос дорогой, а слова в книге
     /// повторяются: без кэша переносы съедали ~90% сборки главы.
-    private static let words = LockedBox<[String: [Int]]>([:])
+    ///
+    /// Кэш компактный (ADR-068): ключ — 64-битный хеш локали и слова, значение — маска точек
+    /// в одном слове машины (слово до 62 знаков, бит 63 — «искали»). Пара «строка → массив»
+    /// стоила ~200 байт на слово, и после индексации «Войны и мира» кэш держал ~20 МБ;
+    /// теперь ~24 байта. Столкновение хешей дало бы лишний мягкий перенос в одном слове.
+    private static let words = LockedBox<[UInt64: UInt64]>([:])
     private static let wordLimit = 200_000
+    private static let searched: UInt64 = 1 << 63
+    /// Кэш можно собрать заново: при нехватке памяти он пустеет.
+    private static let pressure = MemoryPressure.shared.observe { event in
+        if case .warning = event { words.mutate { $0.removeAll() } }
+    }
 
     static func points(in word: ArraySlice<UInt16>, locale: CFLocale, localeID: String) -> [Int] {
-        let text = String(decoding: word, as: UTF16.self)
-        let key = localeID + "\u{1}" + text
-        if let cached = words.value[key] { return cached }
+        _ = pressure
+        let length = word.count
+        let cacheable = length <= 62
+        var key: UInt64 = 0xcbf2_9ce4_8422_2325
+        if cacheable {
+            for byte in localeID.utf8 { key = (key ^ UInt64(byte)) &* 0x100_0000_01b3 }
+            key = (key ^ 0xFFFF) &* 0x100_0000_01b3
+            for unit in word { key = (key ^ UInt64(unit)) &* 0x100_0000_01b3 }
+            if let mask = words.read({ $0[key] }) { return decode(mask, length: length) }
+        }
 
-        let source = text as CFString
-        let length = CFStringGetLength(source)
+        let source = String(decoding: word, as: UTF16.self) as CFString
         var points: [Int] = []
         var index = length
         while index > 1 {
@@ -1199,9 +1215,24 @@ enum Hyphenation {
             points.append(location)
             index = location
         }
-        words.mutate { cache in
-            if cache.count >= wordLimit { cache.removeAll(keepingCapacity: true) }
-            cache[key] = points
+        if cacheable {
+            var mask = searched
+            for point in points where point < 63 { mask |= 1 << UInt64(point) }
+            words.mutate { cache in
+                if cache.count >= wordLimit { cache.removeAll(keepingCapacity: true) }
+                cache[key] = mask
+            }
+        }
+        return points
+    }
+
+    /// Точки по убыванию — как их отдаёт словарь.
+    private static func decode(_ mask: UInt64, length: Int) -> [Int] {
+        var points: [Int] = []
+        var point = min(length, 62)
+        while point > 0 {
+            if mask & (1 << UInt64(point)) != 0 { points.append(point) }
+            point -= 1
         }
         return points
     }
@@ -1226,6 +1257,13 @@ final class LockedBox<Value>: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         return storage
+    }
+
+    /// Чтение под замком, без копии значения: мутация в другом потоке не заставит копировать словарь.
+    func read<Result>(_ body: (Value) -> Result) -> Result {
+        lock.lock()
+        defer { lock.unlock() }
+        return body(storage)
     }
 
     func mutate(_ body: (inout Value) -> Void) {

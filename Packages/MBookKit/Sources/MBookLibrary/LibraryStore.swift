@@ -133,7 +133,10 @@ public actor LibraryStore {
     public func open(_ record: BookRecord) async throws -> any BookDocument {
         if record.format == .audio { return try await openAudiobook(record) }
         let url = bookDirectory(record.id).appendingPathComponent(record.fileName)
-        let data = try Data(contentsOf: url)
+        // Отображение в память, а не чтение целиком: у PDF и CBZ на сотни мегабайт это чистые
+        // страницы файла, которые система забирает обратно (ADR-068). Файл при замене
+        // книги пишется атомарно — новый файл, старый отображается дальше.
+        let data = try Data(contentsOf: url, options: .mappedIfSafe)
         let (document, _) = try await BookOpener.open(data: data, format: record.format)
         await upgradeSpine(bookID: record.id, document: document, data: data)
         return document
@@ -183,6 +186,11 @@ public actor LibraryStore {
     public func coverData(for record: BookRecord) -> Data? {
         guard record.hasCover else { return nil }
         return try? Data(contentsOf: bookDirectory(record.id).appendingPathComponent("cover.dat"))
+    }
+
+    /// Файл обложки — без обращения к актору: полка читает его сама, вне главного потока.
+    public nonisolated func coverURL(for record: BookRecord) -> URL {
+        root.appendingPathComponent("Books/\(record.id.uuidString)/cover.dat")
     }
 
     public func fileURL(for record: BookRecord) -> URL {
