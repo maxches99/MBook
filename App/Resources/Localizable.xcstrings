@@ -1880,6 +1880,16 @@
         }
       }
     },
+    "Враги" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enemies"
+          }
+        }
+      }
+    },
     "Время" : {
       "localizations" : {
         "en" : {
@@ -2428,6 +2438,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Done"
+          }
+        }
+      }
+    },
+    "Граф" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Graph"
+          }
+        }
+      }
+    },
+    "Граф пополняется по ходу чтения: персонажи и связи между ними появляются, когда вы их встретили." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The graph grows as you read: characters and the ties between them appear once you have met them."
           }
         }
       }
@@ -3018,6 +3048,26 @@
         }
       }
     },
+    "Другое" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Other"
+          }
+        }
+      }
+    },
+    "Друзья" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Friends"
+          }
+        }
+      }
+    },
     "Дубликатов нет" : {
       "localizations" : {
         "en" : {
@@ -3094,6 +3144,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Not synced yet"
+          }
+        }
+      }
+    },
+    "Ещё раз" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Try again"
           }
         }
       }
@@ -4677,6 +4737,16 @@
         }
       }
     },
+    "Лента пополняется по ходу чтения: ключевые события глав, которые вы уже прочитали." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The timeline grows as you read: key events of the chapters you have already read."
+          }
+        }
+      }
+    },
     "Линейка" : {
       "localizations" : {
         "en" : {
@@ -4783,6 +4853,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Favorites"
+          }
+        }
+      }
+    },
+    "Любовь" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Romance"
           }
         }
       }
@@ -7937,6 +8017,16 @@
         }
       }
     },
+    "Пока ничего не найдено." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing found yet."
+          }
+        }
+      }
+    },
     "Показаны первые %lld — уточните запрос" : {
       "localizations" : {
         "en" : {
@@ -8718,6 +8808,26 @@
         }
       }
     },
+    "Разобрано до вашей страницы." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Analyzed up to your page."
+          }
+        }
+      }
+    },
+    "Разобрать прочитанное" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Analyze what I've read"
+          }
+        }
+      }
+    },
     "Разрешить читать моим голосом" : {
       "localizations" : {
         "en" : {
@@ -9134,6 +9244,36 @@
         }
       }
     },
+    "Связей пока нет" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No relationships yet"
+          }
+        }
+      }
+    },
+    "Связи" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Relationships"
+          }
+        }
+      }
+    },
+    "Связи и события" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Relationships and Events"
+          }
+        }
+      }
+    },
     "Связываюсь с сервером…" : {
       "localizations" : {
         "en" : {
@@ -9196,6 +9336,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nothing is downloading right now."
+          }
+        }
+      }
+    },
+    "Семья" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Family"
           }
         }
       }
@@ -9862,6 +10012,16 @@
         }
       }
     },
+    "Служба" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Employment"
+          }
+        }
+      }
+    },
     "Слушать" : {
       "localizations" : {
         "en" : {
@@ -9938,6 +10098,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Compile Unread Articles into One Book"
+          }
+        }
+      }
+    },
+    "Событий пока нет" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No events yet"
+          }
+        }
+      }
+    },
+    "События" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Events"
           }
         }
       }
@@ -10068,6 +10248,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Save when closing a book"
+          }
+        }
+      }
+    },
+    "Союзники" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allies"
           }
         }
       }
@@ -10754,6 +10944,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Based only on what you've read — up to this page. Answered by the on-device Apple Intelligence model; it can make mistakes."
+          }
+        }
+      }
+    },
+    "Только по прочитанному — до этой страницы. Считает модель Apple Intelligence на устройстве; она может ошибаться." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Based only on what you have read, up to this page. Computed by the on-device Apple Intelligence model; it can make mistakes."
           }
         }
       }
@@ -11766,6 +11966,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Reading the chapter…"
+          }
+        }
+      }
+    },
+    "Читаю книгу и ищу связи…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reading the book and looking for relationships…"
           }
         }
       }

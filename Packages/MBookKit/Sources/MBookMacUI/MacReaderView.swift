@@ -31,6 +31,8 @@ public struct MacReaderView: View {
     @State private var translating: String?
     @State private var recap: RecapController
     @State private var showsRecap = false
+    @State private var relations: RelationsController
+    @State private var showsRelations = false
     @State private var recapAutoStart = false
     @State private var question: MacQuestionSeed?
     /// «Читать и слушать»: аудиокнига играет, предложение подсвечивается (ADR-049).
@@ -59,6 +61,7 @@ public struct MacReaderView: View {
         listen.onWillStart = { [weak autoPage] in autoPage?.stop() }
         _autoPage = State(wrappedValue: autoPage)
         _recap = State(wrappedValue: RecapController(reader: model))
+        _relations = State(wrappedValue: RelationsController(reader: model))
         _listen = State(wrappedValue: listen)
         self.settingsStore = settingsStore
     }
@@ -90,6 +93,7 @@ public struct MacReaderView: View {
             guard !missing else { return }
             takeRouterTarget()
             Task { await recap.refresh() }
+            Task { await relations.refresh() }
             // Handoff пришёл, пока окно открывалось.
             if let jump = IntentRouter.shared.takeHandoff(for: model.record.id) {
                 Task { await model.go(to: jump.locator) }
@@ -127,13 +131,22 @@ public struct MacReaderView: View {
             autoPage.positionChanged()
             if showsParallel { followParallel() }
         }
-        .onChange(of: model.position.spineIndex) { old, new in recap.chapterChanged(from: old, to: new) }
+        .onChange(of: model.position.spineIndex) { old, new in
+            recap.chapterChanged(from: old, to: new)
+            relations.chapterChanged(from: old, to: new)
+        }
         .sheet(item: $noteTarget) { highlight in noteEditor(highlight) }
 
         .sheet(isPresented: $showsRecap) {
             RecapSheet(controller: recap, autoStart: recapAutoStart, onAsk: {
                 showsRecap = false
                 question = MacQuestionSeed(text: "", send: false)
+            })
+        }
+        .sheet(isPresented: $showsRelations) {
+            RelationsSheet(controller: relations, model: model, onClose: { showsRelations = false }, onFind: { query in
+                self.query = query
+                sidebarTab = .search
             })
         }
         .sheet(item: $question) { seed in
@@ -172,6 +185,7 @@ public struct MacReaderView: View {
             listen.stop()
             autoPage.stop()
             recap.stop()
+            relations.stop()
             model.close()
             if let export { Task { await export.autoExport(await model.notesDocument()) } }
             pushKOReader()
@@ -181,7 +195,7 @@ public struct MacReaderView: View {
 
     /// Лист поверх страницы: заметка, карточка, «Что было раньше», конец книги.
     private var coversPage: Bool {
-        noteTarget != nil || cardText != nil || showsRecap || showsVoices || question != nil || translating != nil || model.reachedEnd
+        noteTarget != nil || cardText != nil || showsRecap || showsRelations || showsVoices || question != nil || translating != nil || model.reachedEnd
     }
 
     // MARK: - KOReader и Handoff
@@ -990,6 +1004,8 @@ public struct MacReaderView: View {
                     .help("Что было раньше")
                 Button { question = MacQuestionSeed(text: "", send: false) } label: { Image(systemName: "questionmark.bubble") }
                     .help("Вопрос по книге")
+                Button { showsRelations = true } label: { Image(systemName: "point.3.connected.trianglepath.dotted") }
+                    .help("Связи и события")
             }
             if model.record.audiobookID != nil {
                 Menu {

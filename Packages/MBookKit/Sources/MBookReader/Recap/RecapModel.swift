@@ -18,6 +18,8 @@ public struct RecapRequest: Sendable, Equatable {
         case chapter
         /// Ответ на вопрос.
         case answer
+        /// Связи персонажей и события куска главы.
+        case relations
     }
 
     public let kind: Kind
