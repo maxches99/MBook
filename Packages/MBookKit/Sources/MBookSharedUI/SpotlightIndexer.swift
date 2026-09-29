@@ -15,8 +15,8 @@ public enum SpotlightIndexer {
         public let highlightID: UUID?
     }
 
-    public static func identifier(book: UUID) -> String { "book:\(book.uuidString)" }
-    public static func identifier(book: UUID, highlight: UUID) -> String { "quote:\(book.uuidString):\(highlight.uuidString)" }
+    public static func identifier(book: UUID) -> String { SpotlightPlan.identifier(book: book) }
+    public static func identifier(book: UUID, highlight: UUID) -> String { SpotlightPlan.identifier(book: book, highlight: highlight) }
 
     public static func target(from identifier: String) -> Target? {
         let parts = identifier.split(separator: ":").map(String.init)
@@ -59,20 +59,45 @@ public enum SpotlightIndexer {
         )
     }
 
-    /// Переиндексировать всё: полка небольшая, а так не остаётся призраков
-    /// удалённых книг и цитат.
+    /// Где лежит прошлое состояние индекса. Кэш: система вычистит — индекс просто соберётся заново.
+    static var stateURL: URL {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("spotlight-state.json")
+    }
+
+    /// Привести индекс в соответствие с полкой: только новое и изменившееся, исчезнувшее —
+    /// удалить (ADR-068). Прошлого состояния нет — индекс собирается с нуля, чтобы не
+    /// оставалось призраков удалённых книг и цитат.
     public static func reindex(_ store: LibraryStore) async {
         guard CSSearchableIndex.isIndexingAvailable() else { return }
-        var items: [CSSearchableItem] = []
-        for record in await store.books() {
-            let cover = await store.coverData(for: record).flatMap(WidgetPublisher.thumbnail)
-            items.append(bookItem(record, cover: cover))
-            for highlight in await store.annotations(for: record.id).highlights {
-                items.append(quoteItem(highlight, record: record))
-            }
-        }
+        let items = await SpotlightPlan.items(in: store)
+        let diff = SpotlightPlan.diff(items, saved: SpotlightPlan.loadState(from: stateURL))
+        if diff.isEmpty { return }
+
         let index = CSSearchableIndex.default()
-        try? await index.deleteSearchableItems(withDomainIdentifiers: [booksDomain, quotesDomain])
-        try? await index.indexSearchableItems(items)
+        do {
+            if diff.isFull {
+                try await index.deleteSearchableItems(withDomainIdentifiers: [booksDomain, quotesDomain])
+            } else if !diff.removed.isEmpty {
+                try await index.deleteSearchableItems(withIdentifiers: diff.removed)
+            }
+            // Пачками: миниатюры обложек всей полки разом — сотни мегабайт, пачка — единицы.
+            for start in stride(from: 0, to: diff.changed.count, by: 100) {
+                var batch: [CSSearchableItem] = []
+                for item in diff.changed[start..<min(start + 100, diff.changed.count)] {
+                    if let highlight = item.highlight {
+                        batch.append(quoteItem(highlight, record: item.record))
+                    } else {
+                        // Обложка — уменьшенная копия прямо из файла, не через полное чтение.
+                        let cover = item.record.hasCover ? WidgetPublisher.thumbnail(at: store.coverURL(for: item.record)) : nil
+                        batch.append(bookItem(item.record, cover: cover))
+                    }
+                }
+                try await index.indexSearchableItems(batch)
+            }
+        } catch {
+            // Не вышло — состояние не сохраняем, в следующий раз попробуем снова.
+            return
+        }
+        SpotlightPlan.saveState(SpotlightPlan.state(of: items), to: stateURL)
     }
 }

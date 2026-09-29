@@ -223,11 +223,11 @@ public struct MacLibraryView: View {
             .onChange(of: versions?.revision) { _, _ in Task { await model.refresh() } }
             .task {
                 await model.refresh()
-                await SpotlightIndexer.reindex(model.store)
                 if IntentRouter.shared.takeShowDigest() { pane = .digest }
                 if IntentRouter.shared.takeShowTextSearch() { pane = .textSearch }
                 // Подборка дня на неделю вперёд и уведомления о ней.
                 await WidgetPublisher.publish(model.store)
+                await SpotlightIndexer.reindex(model.store)
             }
             // Нажали на уведомление «Подборка дня».
             .onChange(of: IntentRouter.shared.showDigest) { _, show in

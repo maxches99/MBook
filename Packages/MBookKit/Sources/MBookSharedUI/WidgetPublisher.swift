@@ -50,6 +50,16 @@ public enum WidgetPublisher {
     /// Виджету хватает обложки в 400 точек: больше — лишняя память у расширения.
     nonisolated static func thumbnail(_ data: Data) -> Data? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        return thumbnail(from: source)
+    }
+
+    /// То же прямо из файла: ImageIO читает только нужное, без чтения всей обложки в память.
+    nonisolated static func thumbnail(at url: URL) -> Data? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary) else { return nil }
+        return thumbnail(from: source)
+    }
+
+    private nonisolated static func thumbnail(from source: CGImageSource) -> Data? {
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,

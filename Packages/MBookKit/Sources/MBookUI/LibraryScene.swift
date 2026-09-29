@@ -248,8 +248,6 @@ public struct LibraryScene: View {
                 await takeInbox()
                 takeIntent()
                 takeShowDigest()
-                await WidgetPublisher.publish(model.store)
-                await SpotlightIndexer.reindex(model.store)
                 if let query = Benchmark.bookQuery,
                    let record = model.books.first(where: { $0.title.localizedCaseInsensitiveContains(query) }) {
                     open(record)
@@ -257,6 +255,10 @@ public struct LibraryScene: View {
                    let record = model.books.first(where: { $0.id == id }) {
                     open(record)
                 }
+                // Виджеты и Spotlight — после того, как книга уже открывается: раньше читатель
+                // ждал их, а у большой полки это секунды (ADR-068).
+                await WidgetPublisher.publish(model.store)
+                await SpotlightIndexer.reindex(model.store)
             }
             // Книга из каталога легла на полку — в любом окне, даже скачанная в фоне.
             .onChange(of: downloads.importedCount) { Task { await model.refresh() } }
