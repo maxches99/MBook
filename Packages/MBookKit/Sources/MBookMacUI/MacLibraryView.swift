@@ -42,9 +42,17 @@ public final class MacLibraryModel {
         self.store = store
     }
 
+    /// Считается один раз на изменение данных, а не на каждое обращение к `body` (ADR-068).
     var visibleBooks: [BookRecord] {
-        Shelf.arrange(books, sort: sort, filter: filter, query: query, collections: collections, smart: smartCollections)
+        arrangement.books(books, revision: dataRevision, sort: sort, filter: filter, query: query,
+                          collections: collections, smart: smartCollections)
     }
+
+    @ObservationIgnored private var arrangement = Shelf.Arrangement()
+    private var dataRevision = 0
+    /// Растёт, когда на полке появилась, исчезла или сменила файл книга: индекс поиска по тексту догоняет.
+    public private(set) var contentRevision = 0
+    @ObservationIgnored private var contentKeys: [String] = []
 
     func save(_ smart: SmartCollection) async {
         var list = smartCollections.filter { $0.id != smart.id }
@@ -63,6 +71,12 @@ public final class MacLibraryModel {
         books = await store.books()
         collections = await store.collections()
         smartCollections = await store.smartCollections()
+        dataRevision += 1
+        let keys = books.map { "\($0.id)\($0.contentHash)" }
+        if keys != contentKeys {
+            contentKeys = keys
+            contentRevision += 1
+        }
         wishlistCount = Wishlist.pending(await store.wishlist()).count
     }
 
@@ -380,7 +394,7 @@ public struct MacLibraryView: View {
             if show, IntentRouter.shared.takeShowTextSearch() { pane = .textSearch }
         }
         // Книги добавили, удалили или заменили файл — индекс поиска по тексту догоняет.
-        .onChange(of: model.books.map { "\($0.id)\($0.contentHash)" }) { librarySearch?.libraryChanged() }
+        .onChange(of: model.contentRevision) { librarySearch?.libraryChanged() }
         .toolbar {
             ToolbarItem {
                 Picker("Порядок", selection: $model.sort) {

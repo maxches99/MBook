@@ -263,7 +263,7 @@ public struct LibraryScene: View {
             // Книга из каталога легла на полку — в любом окне, даже скачанная в фоне.
             .onChange(of: downloads.importedCount) { Task { await model.refresh() } }
             // Книги добавили, удалили или заменили файл — индекс поиска по тексту догоняет.
-            .onChange(of: model.books.map { "\($0.id)\($0.contentHash)" }) { librarySearch?.libraryChanged() }
+            .onChange(of: model.contentRevision) { librarySearch?.libraryChanged() }
             .onOpenURL(perform: handleURL)
             // Найденное в Spotlight: книга или цитата.
             .onContinueUserActivity(CSSearchableItemActionType) { activity in

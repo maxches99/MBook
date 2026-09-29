@@ -38,10 +38,19 @@ public final class LibraryViewModel {
         self.store = store
     }
 
-    /// Полка в выбранном порядке, с отбором и поиском.
+    /// Полка в выбранном порядке, с отбором и поиском. Считается один раз на изменение данных,
+    /// а не на каждое обращение к `body` (ADR-068).
     public var visibleBooks: [BookRecord] {
-        Shelf.arrange(books, sort: sort, filter: filter, query: query, collections: collections, smart: smartCollections)
+        arrangement.books(books, revision: dataRevision, sort: sort, filter: filter, query: query,
+                          collections: collections, smart: smartCollections)
     }
+
+    @ObservationIgnored private var arrangement = Shelf.Arrangement()
+    /// Растёт при каждом обновлении книг и коллекций: по нему `visibleBooks` понимает, что пора считать заново.
+    private var dataRevision = 0
+    /// Растёт, когда на полке появилась, исчезла или сменила файл книга: индекс поиска по тексту догоняет.
+    public private(set) var contentRevision = 0
+    @ObservationIgnored private var contentKeys: [String] = []
 
     public var series: [String] { Shelf.series(in: books) }
 
@@ -63,6 +72,12 @@ public final class LibraryViewModel {
         books = await store.books()
         collections = await store.collections()
         smartCollections = await store.smartCollections()
+        dataRevision += 1
+        let keys = books.map { "\($0.id)\($0.contentHash)" }
+        if keys != contentKeys {
+            contentKeys = keys
+            contentRevision += 1
+        }
         wishlistCount = Wishlist.pending(await store.wishlist()).count
         // Отбор по удалённой коллекции или исчезнувшей серии — обратно ко всей полке.
         switch filter {

@@ -20,6 +20,23 @@ struct ShelfTests {
         book("Евгений Онегин", "Александр Сергеевич Пушкин", progress: 0.1, added: 40),
     ]
 
+    @Test("Запомненная полка: пересчёт только при смене данных, порядка, отбора или поиска")
+    func arrangementIsCached() {
+        var arrangement = Shelf.Arrangement()
+        func titles(_ books: [BookRecord], revision: Int, sort: Shelf.Sort = .title, query: String = "") -> [String] {
+            arrangement.books(books, revision: revision, sort: sort, filter: .all, query: query, collections: [], smart: [])
+                .map(\.title)
+        }
+        let first = titles(Self.books, revision: 1)
+        #expect(first == ["Дюна", "Евгений Онегин", "«Мессия Дюны»", "Шинель"])
+        // Та же версия данных — берётся запомненное, даже если передан другой список.
+        #expect(titles([Self.books[0]], revision: 1) == first)
+        // Новая версия данных, другой порядок и поиск — считается заново.
+        #expect(titles([Self.books[0]], revision: 2) == ["«Мессия Дюны»"])
+        #expect(titles(Self.books, revision: 2, sort: .added).first == "Евгений Онегин")
+        #expect(titles(Self.books, revision: 2, sort: .added, query: "шинель") == ["Шинель"])
+    }
+
     @Test("Сортировка: недавние, название без кавычек, автор по фамилии и номеру в серии, прогресс")
     func sorting() {
         let titles = { (sort: Shelf.Sort) in Shelf.arrange(Self.books, sort: sort).map(\.title) }

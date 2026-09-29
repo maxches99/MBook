@@ -52,6 +52,13 @@ struct SpotlightTests {
         #expect(!diff.isFull)
         #expect(diff.changed.map(\.id) == ["b", "d"])
         #expect(diff.removed == ["c"])
+
+        // Состояние переживает перезапуск: файл читается обратно тем же.
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("spotlight-\(UUID().uuidString)/state.json")
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        SpotlightPlan.saveState(saved, to: file)
+        #expect(SpotlightPlan.loadState(from: file) == saved)
+        #expect(SpotlightPlan.loadState(from: file.appendingPathExtension("нет")) == nil)
     }
 
     @Test("Подпись книги стабильна, пока в индекс уходит то же, и меняется с открытием книги")

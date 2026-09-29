@@ -82,6 +82,34 @@ public enum Shelf {
         return result.sorted(by: order(sort))
     }
 
+    /// Полка в выбранном порядке, запомненная до следующего изменения: `body` полки вызывается
+    /// на каждый чих, а сортировка трёх тысяч книг по названию — 35 мс, по автору — 70 (ADR-068).
+    /// Хранится в модели полки; `revision` растёт, когда меняются книги, коллекции или умные коллекции.
+    public struct Arrangement {
+        private var key: Key?
+        private var result: [BookRecord] = []
+
+        private struct Key: Equatable {
+            let revision: Int
+            let sort: Sort
+            let filter: Filter
+            let query: String
+        }
+
+        public init() {}
+
+        public mutating func books(
+            _ books: [BookRecord], revision: Int, sort: Sort, filter: Filter, query: String,
+            collections: [BookCollection], smart: [SmartCollection]
+        ) -> [BookRecord] {
+            let current = Key(revision: revision, sort: sort, filter: filter, query: query)
+            if key == current { return result }
+            result = Shelf.arrange(books, sort: sort, filter: filter, query: query, collections: collections, smart: smart)
+            key = current
+            return result
+        }
+    }
+
     /// Серии полки по алфавиту — для фильтра.
     public static func series(in books: [BookRecord]) -> [String] {
         Set(books.compactMap { $0.series?.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty })
