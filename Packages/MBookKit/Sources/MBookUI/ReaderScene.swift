@@ -39,6 +39,9 @@ public struct ReaderScene: View {
     @State private var showsParallel = false
     @State private var parallel: ParallelReader?
     @State private var showsInterlinear = false
+    @State private var showsWordWise = false
+    /// Карточка слова, на подсказку которого нажали (ADR-065).
+    @State private var wordCard: ReaderViewModel.WordHintCard?
     @State private var recap: RecapController
     @State private var showsRecap = false
     @State private var relations: RelationsController
@@ -107,6 +110,7 @@ public struct ReaderScene: View {
                     question = QuestionSeed(text: seed.text, send: seed.send)
                 } : nil,
                 onTextTap: listen.isActive ? { listen.seek(toTypesetIndex: $0) } : nil,
+                onWordHint: { hint in wordCard = model.wordHintCard(for: hint) },
                 onClose: close,
                 autoPage: autoPage,
                 onAutoPage: toggleAutoPage
@@ -203,6 +207,30 @@ public struct ReaderScene: View {
                     }
             }
             .presentationDetents([.medium, .large])
+            .preferredColorScheme(model.settings.theme.isDarkContent ? .dark : .light)
+        }
+        .sheet(isPresented: $showsWordWise) {
+            NavigationStack {
+                WordWiseSettingsView(controller: model.wordWise)
+                    .navigationTitle("Подсказки над словами")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Готово") { showsWordWise = false }
+                        }
+                    }
+            }
+            .presentationDetents([.medium, .large])
+            .preferredColorScheme(model.settings.theme.isDarkContent ? .dark : .light)
+        }
+        .sheet(item: $wordCard) { card in
+            WordHintCardView(
+                card: card,
+                onAdd: { model.addWord(from: card.hint) },
+                onKnow: { model.wordWise.markKnown(card.hint) },
+                onClose: { wordCard = nil }
+            )
+            .presentationDetents([.height(300), .medium])
             .preferredColorScheme(model.settings.theme.isDarkContent ? .dark : .light)
         }
         .sheet(isPresented: $showsRecap) {
@@ -379,7 +407,7 @@ public struct ReaderScene: View {
     /// Что-то закрыло страницу: лист, панели, меню, «Конец книги».
     private var coversPage: Bool {
         showsChrome || showsTOC || showsSearch || showsTypography || showsRecap || showsRelations || showsParallel || showsVoices
-            || translation != nil || question != nil || model.reachedEnd
+            || translation != nil || question != nil || model.reachedEnd || wordCard != nil || showsWordWise
     }
 
     /// Автолистание из меню или ⌘⇧A: панели прячем — страница должна быть видна.
@@ -562,6 +590,12 @@ public struct ReaderScene: View {
             if InterlinearController.isSupported {
                 Button { showsInterlinear = true } label: {
                     Label("Перевод под абзацами", systemImage: "text.insert")
+                }
+            }
+            // Подсказки над трудными словами, как Word Wise в Kindle.
+            if WordWiseController.isSupported {
+                Button { showsWordWise = true } label: {
+                    Label("Подсказки над словами", systemImage: "character.bubble")
                 }
             }
             if model.record.pairedBookID != nil {
@@ -910,6 +944,7 @@ struct PageHostView: UIViewControllerRepresentable {
     let onTranslate: ((String) -> Void)?
     let onAsk: ((String) -> Void)?
     let onTextTap: ((Int) -> Bool)?
+    let onWordHint: ((WordHint) -> Void)?
     let onClose: () -> Void
     let autoPage: AutoPageController
     let onAutoPage: () -> Void
@@ -925,6 +960,7 @@ struct PageHostView: UIViewControllerRepresentable {
         controller.onContents = onContents
         controller.onTranslate = onTranslate
         controller.onAsk = onAsk
+        controller.onWordHint = onWordHint
         controller.onClose = onClose
         return controller
     }
@@ -937,6 +973,8 @@ struct PageHostView: UIViewControllerRepresentable {
         _ = model.highlight
         _ = model.speechRange.map(\.range)
         _ = model.annotations
+        // Пришли или изменились подсказки над словами — страница перерисуется без перевёрстки.
+        _ = model.wordWise.revision
         _ = model.isInking
         // Пересборка может сменить главу, оставив тот же номер страницы, — перерисовка нужна и тогда.
         _ = model.chapter?.typeset

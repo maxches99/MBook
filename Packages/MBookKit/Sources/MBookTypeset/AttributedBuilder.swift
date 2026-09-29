@@ -268,6 +268,9 @@ public struct AttributedBuilder {
         public var textOnly: Bool
         /// Перевод под абзацем или предложением (ADR-050); nil — только оригинал.
         public var interlinear: InterlinearInsert?
+        /// Место под подсказки над словами (ADR-065): межстрочный интервал
+        /// побольше. Только форма страниц — сами подсказки в строку не входят.
+        public var wordWise: Bool
 
         public init(
             node: DocumentNode,
@@ -277,7 +280,8 @@ public struct AttributedBuilder {
             imageSizes: [String: CGSize] = [:],
             bookLanguage: String? = nil,
             textOnly: Bool = false,
-            interlinear: InterlinearInsert? = nil
+            interlinear: InterlinearInsert? = nil,
+            wordWise: Bool = false
         ) {
             self.node = node
             self.spineIndex = spineIndex
@@ -287,6 +291,7 @@ public struct AttributedBuilder {
             self.bookLanguage = bookLanguage
             self.textOnly = textOnly
             self.interlinear = interlinear
+            self.wordWise = wordWise
         }
     }
 
@@ -730,7 +735,7 @@ public struct AttributedBuilder {
         return attributes
     }
 
-    fileprivate func paragraphStyle(for context: Context, columnWidth: Double) -> CTParagraphStyle {
+    fileprivate func paragraphStyle(for context: Context, columnWidth: Double, wordWise: Bool = false) -> CTParagraphStyle {
         let emSize = settings.fontSize * context.fontScale
         var alignment: CTTextAlignment
         switch context.alignment {
@@ -762,7 +767,9 @@ public struct AttributedBuilder {
         numbers[2] = CGFloat(-context.marginTrailing * emSize)
         numbers[3] = CGFloat(context.spaceBefore * emSize)
         numbers[4] = CGFloat(context.spaceAfter * emSize)
-        numbers[5] = context.tightLines ? 1 : CGFloat(settings.lineHeightMultiple)
+        // Строка с картинкой остаётся плотной и при подсказках: над картинкой слов нет.
+        let lineHeight = wordWise ? WordWiseLayout.lineHeightMultiple(settings.lineHeightMultiple) : settings.lineHeightMultiple
+        numbers[5] = context.tightLines ? 1 : CGFloat(lineHeight)
         let tabs = context.tabStops.map { CTTextTabCreate(.left, Double($0), nil) } as CFArray
         let tabsBuffer = UnsafeMutablePointer<CFArray>.allocate(capacity: 1)
         tabsBuffer.initialize(to: tabs)
@@ -983,7 +990,7 @@ public struct AttributedBuilder {
             if !input.textOnly {
                 paragraph.addAttribute(
                     NSAttributedString.Key(kCTParagraphStyleAttributeName as String),
-                    value: builder.paragraphStyle(for: context, columnWidth: input.columnWidth),
+                    value: builder.paragraphStyle(for: context, columnWidth: input.columnWidth, wordWise: input.wordWise),
                     range: NSRange(location: 0, length: paragraph.length)
                 )
             }

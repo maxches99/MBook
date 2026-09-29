@@ -220,6 +220,15 @@ public final class InterlinearBroker {
         return queue.remove(at: index)
     }
 
+    /// Хост закончил разбирать работы своей пары. Если в очереди остались работы
+    /// другой пары (перевод под абзацами и подсказки над словами — на разные
+    /// языки), сессию перенастраивают под неё, а не оставляют ждать вечно.
+    public func drainFinished() {
+        guard let next = queue.first else { return }
+        pair = next.pair
+        demand += 1
+    }
+
     public func takePreparation() -> Bool {
         defer { wantsPreparation = false }
         return wantsPreparation

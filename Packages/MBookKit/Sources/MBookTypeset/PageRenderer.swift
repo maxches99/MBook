@@ -323,7 +323,8 @@ public struct PageRenderer: Sendable {
         theme: ReaderTheme,
         images: [String: CGImage],
         highlights: [PageHighlight] = [],
-        focusLine: Int? = nil
+        focusLine: Int? = nil,
+        hints: [WordHint] = []
     ) {
         // Подсветка — под текстом; свой контекст, чтобы цвет заливки не утёк в глифы.
         if !highlights.isEmpty {
@@ -346,6 +347,8 @@ public struct PageRenderer: Sendable {
         drawText(layout, context: context, theme: theme)
         drawHyphens(layout, chapter: chapter, context: context, theme: theme)
         drawImages(layout, context: context, images: images)
+        // Подсказки над словами (ADR-065) — до линейки: приглушённая строка глушит и их.
+        drawHints(hints, layout: layout, chapter: chapter, context: context, theme: theme)
         if let focusLine { dimLines(layout, except: focusLine, context: context, theme: theme) }
     }
 

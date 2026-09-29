@@ -64,6 +64,8 @@ public final class ReaderPageController: UIViewController {
     /// «Читать и слушать» (ADR-049): тап по слову в середине страницы — перемотать
     /// аудиокнигу к его предложению. `true` — тап обработан.
     public var onTextTap: ((Int) -> Bool)?
+    /// Тап по подсказке над словом (ADR-065): открыть карточку слова.
+    public var onWordHint: ((WordHint) -> Void)?
     /// Страница сменилась (после анимации) — SwiftUI обновляет подвал.
     public var onPageChange: (() -> Void)?
     /// ⌘⇧A — включить или выключить автолистание.
@@ -278,7 +280,8 @@ public final class ReaderPageController: UIViewController {
             highlights: highlights,
             columns: model.columns,
             focusLine: model.settings.readingRuler ? (isCurrent ? model.currentRulerLine : 0) : nil,
-            inks: inks
+            inks: inks,
+            hints: model.wordHints(in: chapter.typeset, range: range)
         )
     }
 
@@ -306,6 +309,11 @@ public final class ReaderPageController: UIViewController {
         // Автолистание: первое касание — пауза, и больше ничего.
         if let autoPage, autoPage.state == .running {
             autoPage.pause()
+            return
+        }
+        // Подсказка над словом — карточка слова; зона узкая и лежит в зазоре между строками.
+        if let onWordHint, let hint = page.wordHint(at: gesture.location(in: page)) {
+            onWordHint(hint)
             return
         }
         // Сноска важнее зон листания: маркер часто стоит у края строки.

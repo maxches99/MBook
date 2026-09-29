@@ -47,7 +47,12 @@ public final class ReaderViewModel {
     public private(set) var backStack: [BackEntry] = []
 
     /// Закладки и цитаты книги.
-    public private(set) var annotations = BookAnnotations()
+    public private(set) var annotations = BookAnnotations() {
+        didSet {
+            // Подсказки над словами знают словарик: выученное не подсказывают (ADR-065).
+            if annotations.words != oldValue.words { wordWise.setVocabulary(annotations.words) }
+        }
+    }
     /// Цитаты текущей главы с диапазонами в строке вёрстки — для отрисовки и попадания.
     public private(set) var chapterHighlights: [(highlight: Highlight, range: NSRange)] = []
     private var annotationsLoaded = false
@@ -164,6 +169,8 @@ public final class ReaderViewModel {
     let search: BookSearchService
     /// Перевод под абзацем (ADR-050).
     public let interlinear: InterlinearController
+    /// Подсказки над трудными словами (ADR-065).
+    public let wordWise: WordWiseController
     /// Интервал «Первая страница»: от создания читалки до первой отрисовки.
     private var openInterval: OSSignpostIntervalState?
 
@@ -189,6 +196,12 @@ public final class ReaderViewModel {
             sourceLanguage: record.language ?? document.metadata.language,
             service: service
         )
+        wordWise = WordWiseController(
+            bookID: record.id,
+            sourceLanguage: record.language ?? document.metadata.language,
+            service: service,
+            broker: interlinear.broker
+        )
         toc = document.toc
         savedPosition = record.locator.map { ($0.spineIndex, $0.characterOffset) }
 
@@ -205,6 +218,13 @@ public final class ReaderViewModel {
             await self.relayout()
         }
         interlinear.onLayoutChanged = { [weak self] in
+            guard let self, !self.isClosed, self.chapter != nil else { return }
+            await self.relayout()
+            self.startIndexing()
+        }
+        // Режим подсказок включили или выключили: зазор между строками другой — страницы
+        // пересчитываются, место держится якорем чтения.
+        wordWise.onLayoutChanged = { [weak self] in
             guard let self, !self.isClosed, self.chapter != nil else { return }
             await self.relayout()
             self.startIndexing()
@@ -336,6 +356,7 @@ public final class ReaderViewModel {
     public func close() {
         isClosed = true
         interlinear.stop()
+        wordWise.stop()
         if let syncObserver { NotificationCenter.default.removeObserver(syncObserver) }
         syncObserver = nil
         indexTask?.cancel()
@@ -502,6 +523,7 @@ public final class ReaderViewModel {
             annotationsLoaded = true
             annotations = await store.annotations(for: record.id)
             layers = await store.layers(for: record.id)
+            wordWise.setVocabulary(annotations.words)
         }
         if chapter == nil {
             if let fresh = await store.book(id: record.id), fresh.locator != record.locator {
@@ -512,6 +534,7 @@ public final class ReaderViewModel {
             await store.markOpened(bookID: record.id)
             observeSync()
             await interlinear.prepare(spine: locator.spineIndex)
+            await wordWise.prepare(spine: locator.spineIndex)
             await load(spineIndex: locator.spineIndex, restoring: locator)
             startIndexing()
             await startTracking()
@@ -562,6 +585,7 @@ public final class ReaderViewModel {
             }
             updateProgress()
             interlinear.chapterShown(spineIndex)
+            wordWise.chapterShown(spineIndex)
         } catch is CancellationError {
             // Макет сменился, пока главу верстали (например, окно iPad тянут за
             // угол): эту главу уже загружает следующий вызов, ошибки тут нет.
@@ -759,6 +783,7 @@ public final class ReaderViewModel {
     private func updateProgress() {
         guard let chapter, let page = currentPage else { return }
         let inChapter = chapter.typeset.plainOffset(for: page.range.location)
+        wordWise.focus(plainOffset: inChapter)
         let chapterLength = max(chapter.typeset.plainLength, 1)
         let chapterChars = max(document.spine[position.spineIndex].characterCount, 1)
         let consumed = Double(characterTotals[position.spineIndex])
@@ -1151,6 +1176,52 @@ public final class ReaderViewModel {
             .replacingOccurrences(of: "\u{2028}", with: "\n")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         return text.isEmpty ? nil : text
+    }
+
+    // MARK: - Подсказки над словами (ADR-065)
+
+    /// Подсказки экрана: слова, которые начинаются в диапазоне строки вёрстки.
+    public func wordHints(in typeset: TypesetChapter, range: NSRange) -> [WordHint] {
+        wordWise.hints(in: typeset, range: range)
+    }
+
+    /// Что показать в карточке слова, на подсказку которого нажали.
+    public struct WordHintCard: Identifiable, Sendable {
+        public let id = UUID()
+        public let hint: WordHint
+        /// Предложение вокруг слова и место слова в нём (UTF-16).
+        public let context: String
+        public let contextRange: NSRange
+        /// Слово уже в словарике этой книги.
+        public let isInVocabulary: Bool
+    }
+
+    /// Карточка слова под подсказкой: слово, перевод, предложение вокруг.
+    public func wordHintCard(for hint: WordHint) -> WordHintCard? {
+        guard let chapter, hint.range.location + hint.range.length <= chapter.typeset.length else { return nil }
+        let typeset = chapter.typeset
+        let string = typeset.attributed.string as NSString
+        let paragraph = string.paragraphRange(for: hint.range)
+        let paragraphStart = typeset.plainOffset(for: paragraph.location)
+        let start = typeset.plainOffset(for: hint.range.location)
+        let end = typeset.plainOffset(for: hint.range.location + hint.range.length)
+        let context = VocabularyContext.sentence(
+            in: typeset.plainText(in: paragraph),
+            around: NSRange(location: start - paragraphStart, length: end - start)
+        )
+        let key = VocabularyWord.key(hint.surface)
+        return WordHintCard(
+            hint: hint, context: context.text, contextRange: context.termRange,
+            isInVocabulary: annotations.words.contains { $0.key == key }
+        )
+    }
+
+    /// Слово с подсказки — в словарик, с подсказкой как переводом (если своего нет).
+    @discardableResult
+    public func addWord(from hint: WordHint) -> VocabularyWord? {
+        guard let word = addWord(range: hint.range) else { return nil }
+        if word.translation == nil { setTranslation(hint.text, forWord: word.id) }
+        return word
     }
 
     // MARK: - Перевод под абзацем

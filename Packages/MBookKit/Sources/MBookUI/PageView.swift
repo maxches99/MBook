@@ -31,6 +31,8 @@ final class PageView: UIView {
         /// Рукописные заметки главы (ADR-054). Те, что сейчас на холсте рисования,
         /// сюда не попадают — иначе заметка была бы нарисована дважды.
         var inks: [InkNote] = []
+        /// Подсказки над словами (ADR-065): рисуются в зазоре между строками.
+        var hints: [WordHint] = []
 
         var page: PageBox { pages[0] }
 
@@ -40,7 +42,7 @@ final class PageView: UIView {
             chapter === other.chapter && pages == other.pages && theme == other.theme
                 && insets == other.insets && gutter == other.gutter && columns == other.columns
                 && highlights == other.highlights && images.count == other.images.count
-                && focusLine == other.focusLine && inks == other.inks
+                && focusLine == other.focusLine && inks == other.inks && hints == other.hints
         }
     }
 
@@ -119,7 +121,8 @@ final class PageView: UIView {
                 theme: content.theme,
                 images: content.images,
                 highlights: content.highlights,
-                focusLine: focus.map { $0.column == index ? $0.line : -2 }
+                focusLine: focus.map { $0.column == index ? $0.line : -2 },
+                hints: content.hints
             )
             context.restoreGState()
         }
@@ -245,6 +248,12 @@ final class PageView: UIView {
     func collapsedTranslation(at point: CGPoint) -> String? {
         guard let content, let column = columnIndex(at: point) else { return nil }
         return layouts[column].collapsedTranslation(at: columnPoint(point, column: column), in: content.chapter)
+    }
+
+    /// Подсказка над словом под пальцем (ADR-065).
+    func wordHint(at point: CGPoint) -> WordHint? {
+        guard let content, !content.hints.isEmpty, let column = columnIndex(at: point) else { return nil }
+        return layouts[column].hint(at: columnPoint(point, column: column), among: content.hints, in: content.chapter)
     }
 
     // MARK: - Выделение
