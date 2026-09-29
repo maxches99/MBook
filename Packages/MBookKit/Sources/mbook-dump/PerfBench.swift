@@ -2,6 +2,7 @@ import CoreGraphics
 import Foundation
 import ImageIO
 import MBookDomain
+import MBookFormats
 import MBookFormatEPUB
 import MBookLibrary
 import PDFKit
@@ -42,6 +43,7 @@ enum PerfBench {
         case "--perf-import": try await importBook(root: positional[0], file: positional[1])
         case "--perf-open": try await open(root: positional[0], read: readPages)
         case "--perf-shelf": try await shelf(root: positional[0])
+        case "--perf-archive": try archive(path: positional[0])
         default: print("режим не задан")
         }
     }
@@ -201,6 +203,22 @@ enum PerfBench {
               + (read ? "после чтения страниц \(mb(afterRead)) (\(String(format: "%.0f", readMs)) мс), " : "")
               + "пик \(mb(top))")
         withExtendedLifetime(document) {}
+    }
+
+    /// Распаковка архива (RAR, 7z, tar) отдельно от документа: время и память.
+    static func archive(path: String) throws {
+        let data = try Data(contentsOf: URL(fileURLWithPath: path), options: .mappedIfSafe)
+        let base = Trace.footprintBytes()
+        let peak = Peak()
+        let start = DispatchTime.now().uptimeNanoseconds
+        let archive = try PackedArchive(data: data, extracting: { $0.hasSuffix(".jpg") })
+        let unpacked = Double(DispatchTime.now().uptimeNanoseconds - start) / 1e6
+        let afterUnpack = Trace.footprintBytes()
+        var bytes = 0
+        let readStart = DispatchTime.now().uptimeNanoseconds
+        for name in archive.fileNames { bytes += (try? archive.data(for: name).count) ?? 0 }
+        let read = Double(DispatchTime.now().uptimeNanoseconds - readStart) / 1e6
+        print("архив \(archive.fileNames.count) файлов, \(mb(bytes)): распаковка \(String(format: "%.0f", unpacked)) мс, память +\(mb(afterUnpack - base)); чтение всех файлов \(String(format: "%.0f", read)) мс; пик +\(mb(peak.stop() - base))")
     }
 
     // MARK: - Полка
