@@ -1,5 +1,6 @@
 import Foundation
 import MBookLibrary
+import MBookOCR
 import MBookSearch
 import MBookTypeset
 import Observation
@@ -104,8 +105,12 @@ public final class LibrarySearchCenter {
                 try? await index.remove(bookID: id)
             }
             // `books()` — недавно открытые первыми: в них скорее и станут искать.
-            let todo = records.filter { LibraryIndexer.needsWork($0, state: states[$0.id]) }
-            let indexer = LibraryIndexer(index: index)
+            // У сканов в ключе — число распознанных страниц (ADR-062): прибавилось — книга переиндексируется.
+            let ocr = OCRPageStore.shared
+            let todo = records.filter {
+                LibraryIndexer.needsWork($0, state: states[$0.id], ocrStamp: LibraryIndexer.ocrStamp(for: $0, in: ocr))
+            }
+            let indexer = LibraryIndexer(index: index, ocr: ocr)
             for (number, record) in todo.enumerated() {
                 if Task.isCancelled { break }
                 await self?.report(Progress(done: number, total: todo.count, title: record.title))
