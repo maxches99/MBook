@@ -112,6 +112,99 @@ struct TodayReadingIntent: AppIntent {
     }
 }
 
+// MARK: - Режим фокусировки (ADR-066)
+
+/// Полка для фильтра фокуса: своя коллекция или умная.
+struct FocusShelfEntity: AppEntity {
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Полка"
+    static let defaultQuery = FocusShelfQuery()
+
+    let id: String
+    let name: String
+
+    var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(name)") }
+
+    var target: FocusFilter.Target? {
+        let parts = id.split(separator: ":", maxSplits: 1)
+        guard parts.count == 2, let uuid = UUID(uuidString: String(parts[1])) else { return nil }
+        return parts[0] == "c" ? .collection(uuid) : .smart(uuid)
+    }
+
+    static func all() async -> [FocusShelfEntity] {
+        let store = LibraryStore()
+        let collections = await store.collections().map { FocusShelfEntity(id: "c:\($0.id.uuidString)", name: $0.name) }
+        let smart = await store.smartCollections().map { FocusShelfEntity(id: "s:\($0.id.uuidString)", name: $0.name) }
+        return collections + smart
+    }
+}
+
+struct FocusShelfQuery: EntityStringQuery {
+    func entities(for identifiers: [String]) async throws -> [FocusShelfEntity] {
+        await FocusShelfEntity.all().filter { identifiers.contains($0.id) }
+    }
+
+    func entities(matching string: String) async throws -> [FocusShelfEntity] {
+        await FocusShelfEntity.all().filter { $0.name.localizedStandardContains(string) }
+    }
+
+    func suggestedEntities() async throws -> [FocusShelfEntity] { await FocusShelfEntity.all() }
+}
+
+/// Фильтр в настройках Focus («Чтение» и др.): какую полку показать, что скрыть,
+/// какие уведомления приглушить, включить ли тёмную тему и тёплый оттенок. Система
+/// вызывает `perform` при включении и выключении фокуса; приложение читает результат
+/// из общего контейнера ещё и при запуске.
+struct MBookFocusFilter: SetFocusFilterIntent {
+    static let title: LocalizedStringResource = "Полка и уведомления MBook"
+    static let description = IntentDescription("Какие книги показывать и что приглушать, пока включён этот режим фокусировки.")
+
+    @Parameter(title: "Полка", description: "Показывать только эту коллекцию. Пусто — вся библиотека.")
+    var shelf: FocusShelfEntity?
+
+    @Parameter(title: "Скрыть статьи", default: false) var hideArticles: Bool
+    @Parameter(title: "Скрыть фанфики", default: false) var hideFanfics: Bool
+    @Parameter(title: "Скрыть загрузки", default: false) var hideDownloads: Bool
+    @Parameter(title: "Приглушить обновления книг", default: false) var muteUpdates: Bool
+    @Parameter(title: "Приглушить подписки", default: false) var muteSubscriptions: Bool
+    @Parameter(title: "Приглушить «Входящие»", default: false) var muteInbox: Bool
+    @Parameter(title: "Тёмная тема", default: false) var darkTheme: Bool
+    @Parameter(title: "Тёплый оттенок", default: false) var warmTint: Bool
+
+    var displayRepresentation: DisplayRepresentation {
+        DisplayRepresentation(title: "Фильтр MBook", subtitle: shelf.map { "\($0.name)" } ?? "Вся библиотека")
+    }
+
+    var filter: FocusFilter {
+        var muted: Set<FocusFilter.Notice> = []
+        if muteUpdates { muted.insert(.bookUpdates) }
+        if muteSubscriptions { muted.insert(.subscriptions) }
+        if muteInbox { muted.insert(.inbox) }
+        return FocusFilter(
+            shelf: shelf?.target, hideArticles: hideArticles, hideFanfics: hideFanfics, hideDownloads: hideDownloads,
+            mutedNotices: muted, forceDark: darkTheme, warmth: warmTint ? 0.5 : 0
+        )
+    }
+
+    /// При запуске и выходе на передний план: спросить систему, какой фильтр действует
+    /// сейчас; если фокус не включён — вернуть всё как было.
+    @MainActor
+    static func refresh() async {
+        if let active = try? await MBookFocusFilter.current {
+            FocusFilterState.shared.set(active.filter)
+        } else {
+            FocusFilterState.shared.set(nil)
+        }
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        // Выключение фокуса приходит с настройками «по умолчанию» — пустой фильтр,
+        // и он же стирает состояние: полка возвращается как была.
+        FocusFilterState.shared.set(filter)
+        return .result()
+    }
+}
+
 struct MBookShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(

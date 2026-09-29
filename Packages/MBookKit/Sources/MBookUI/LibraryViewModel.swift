@@ -37,7 +37,10 @@ public final class LibraryViewModel {
 
     /// Полка в выбранном порядке, с отбором и поиском.
     public var visibleBooks: [BookRecord] {
-        Shelf.arrange(books, sort: sort, filter: filter, query: query, collections: collections, smart: smartCollections)
+        // Режим фокусировки только меняет представление: книги на месте.
+        (FocusFilterState.shared.filter ?? FocusFilter()).arrange(
+            books, sort: sort, filter: filter, query: query, collections: collections, smart: smartCollections
+        )
     }
 
     public var series: [String] { Shelf.series(in: books) }

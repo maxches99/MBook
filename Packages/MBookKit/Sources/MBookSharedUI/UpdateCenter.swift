@@ -55,6 +55,7 @@ public final class UpdateCenter {
             lastCheck = Date()
         }
         var found: [String] = []
+        var foundFeeds: [String] = []
         // Фанфики проверяются от имени вошедшего в браузере фикбука.
         await Ficbook.shareCookies()
         await AO3Session.shareCookies()
@@ -74,12 +75,15 @@ public final class UpdateCenter {
             guard let feed = try? await OPDSClient(credentials: credentials).feed(at: subscription.url) else { continue }
             let fresh = subscription.absorb(feed.entries)
             try? await feeds.save(subscription)
-            if !fresh.isEmpty { found.append(String(localized: "«\(subscription.title)»: новых книг — \(fresh.count)")) }
+            if !fresh.isEmpty { foundFeeds.append(String(localized: "«\(subscription.title)»: новых книг — \(fresh.count)")) }
         }
         subscriptions = await feeds.all()
 
-        if notify, !found.isEmpty { await Self.notify(found) }
-        return found.count
+        if notify {
+            if !found.isEmpty { await Self.notify(found, kind: .bookUpdates) }
+            if !foundFeeds.isEmpty { await Self.notify(foundFeeds, kind: .subscriptions) }
+        }
+        return found.count + foundFeeds.count
     }
 
     /// Проверить одну книгу — из её карточки.
@@ -135,10 +139,14 @@ public final class UpdateCenter {
         _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .badge])
     }
 
-    static func notify(_ lines: [String]) async {
+    /// В режиме фокусировки уведомления, которые там приглушили, приходят тихо:
+    /// без баннера и звука, но остаются в списке уведомлений (ADR-066).
+    static func notify(_ lines: [String], kind: FocusFilter.Notice) async {
         let content = UNMutableNotificationContent()
         content.title = lines.count == 1 ? String(localized: "Вышло обновление") : String(localized: "Вышли обновления")
         content.body = lines.prefix(4).joined(separator: "\n")
+        content.userInfo = ["kind": kind.rawValue]
+        if FocusFilterStore.load()?.mutes(kind) == true { content.interruptionLevel = .passive }
         let request = UNNotificationRequest(identifier: "updates-\(UUID().uuidString)", content: content, trigger: nil)
         try? await UNUserNotificationCenter.current().add(request)
     }

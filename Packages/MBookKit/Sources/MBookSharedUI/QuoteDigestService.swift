@@ -144,6 +144,9 @@ public final class NotificationRouter: NSObject, UNUserNotificationCenterDelegat
     }
 
     public func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        [.banner, .list]
+        // Фокус приглушил этот вид уведомлений: без баннера и звука, в списке — остаётся.
+        let kind = (notification.request.content.userInfo["kind"] as? String).flatMap(FocusFilter.Notice.init(rawValue:))
+        if let kind, FocusFilterStore.load()?.mutes(kind) == true { return [.list] }
+        return [.banner, .list]
     }
 }
