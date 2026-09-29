@@ -213,7 +213,8 @@ final class FixedPages {
 
     func makeView(_ index: Int) -> FixedPageContent {
         if let comic = document as? ComicDocument {
-            return ComicPageView(data: comic.image(at: index), pageSize: comic.pageSizes[index])
+            // Страница читается из архива уже в фоновой задаче страницы, не на главном потоке.
+            return ComicPageView(load: { comic.image(at: index) }, pageSize: comic.pageSizes[index])
         }
         let fallback: CGSize? = if case .fixed(let size, _) = document.layout { size } else { nil }
         let epub = document as? EPUBDocument
@@ -517,16 +518,15 @@ final class ComicPageView: UIView, FixedPageContent {
     let pageSize: CGSize
     private let imageView = UIImageView()
 
-    init(data: Data?, pageSize: CGSize?) {
+    init(load: @escaping @Sendable () -> Data?, pageSize: CGSize?) {
         self.pageSize = pageSize ?? CGSize(width: 800, height: 1200)
         super.init(frame: .zero)
         imageView.contentMode = .scaleAspectFit
         imageView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         addSubview(imageView)
-        guard let data else { return }
         Task { [weak self] in
             let image = await Task.detached(priority: .userInitiated) {
-                UIImage(data: data)?.preparingForDisplay()
+                load().flatMap { UIImage(data: $0)?.preparingForDisplay() }
             }.value
             self?.imageView.image = image
         }
