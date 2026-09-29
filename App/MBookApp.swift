@@ -1,4 +1,5 @@
 import MBookLibrary
+import MBookOCR
 import MBookOPDS
 import MBookSharedUI
 import MBookTypeset
@@ -43,8 +44,12 @@ struct MBookApp: App {
         updates = UpdateCenter(store: store, catalogStore: downloads.catalogStore)
         versions = BookVersionCenter(store: store)
         AppDelegate.updates = updates
-        librarySearch = LibrarySearchCenter(store: store)
+        let librarySearch = LibrarySearchCenter(store: store)
+        self.librarySearch = librarySearch
         inboxFolder = InboxFolderController(store: store)
+        // Распознавание сканов (ADR-062): распознанное попадает в поиск по библиотеке.
+        OCRCenter.shared.configure(store: store)
+        OCRCenter.shared.onTextChanged = { librarySearch.libraryChanged() }
     }
 
     var body: some Scene {
@@ -70,6 +75,9 @@ struct MBookApp: App {
             if phase == .active { sync.startPeriodic() } else { sync.stopPeriodic() }
             if phase == .active { librarySearch.resume() }
             if phase == .background { librarySearch.suspend() }
+            // Распознавание сканов — тоже только на экране; встало — продолжится с той же страницы.
+            if phase == .active { OCRCenter.shared.resume() }
+            if phase == .background { OCRCenter.shared.suspend() }
             // Папку «Входящие» проверяем, когда приложение на экране; в фоне не следим.
             if phase == .active { inboxFolder.activate() }
             if phase == .background { inboxFolder.deactivate() }

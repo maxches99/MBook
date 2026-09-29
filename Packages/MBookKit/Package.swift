@@ -8,7 +8,7 @@ let package = Package(
         .library(name: "MBookKit", targets: [
             "MBookDomain", "MBookFormatEPUB", "MBookFormatFB2",
             "MBookTypeset", "MBookLibrary", "MBookOPDS", "MBookSpeech", "MBookReader", "MBookSync", "MBookUpdates", "MBookExport", "MBookFormats", "MBookSharedUI", "MBookUI", "MBookMacUI",
-            "MBookAudio", "MBookSearch", "MBookTransfer",
+            "MBookAudio", "MBookSearch", "MBookTransfer", "MBookOCR",
         ]),
     ],
     targets: [
@@ -31,8 +31,10 @@ let package = Package(
         .target(name: "MBookOPDS", dependencies: ["MBookDomain", "MBookXML", "MBookFormatEPUB"]),
         // Передача книг по Wi-Fi: свой HTTP-сервер на Network.framework (ADR-057).
         .target(name: "MBookTransfer", dependencies: ["MBookDomain", "MBookLibrary"]),
+        // Распознавание текста на сканах PDF и DjVu (Vision, на устройстве): очередь, кэш на диске (ADR-062).
+        .target(name: "MBookOCR", dependencies: ["MBookDomain", "MBookLibrary", "MBookFormats", "MBookDjVu"]),
         // Поиск по всей библиотеке: индекс SQLite FTS5 (системный libsqlite3), цитаты и заметки.
-        .target(name: "MBookSearch", dependencies: ["MBookDomain", "MBookTypeset", "MBookLibrary", "MBookFormats"]),
+        .target(name: "MBookSearch", dependencies: ["MBookDomain", "MBookTypeset", "MBookLibrary", "MBookFormats", "MBookOCR"]),
         // Чтение вслух: предложения главы и синтез речи, без UIKit — пригодится и на macOS.
         .target(name: "MBookSpeech", dependencies: ["MBookDomain", "MBookTypeset"]),
         // Проверка книги целиком — для прогона корпуса (mbook-dump --check) и тестов.
@@ -51,7 +53,7 @@ let package = Package(
         .target(name: "MBookExport", dependencies: ["MBookDomain", "MBookLibrary"]),
         .target(name: "MBookSharedUI", dependencies: [
             "MBookDomain", "MBookLibrary", "MBookOPDS", "MBookSync", "MBookTypeset", "MBookUpdates", "MBookExport",
-            "MBookReader", "MBookFormats", "MBookAudio", "MBookDjVu", "MBookFormatEPUB", "MBookSearch", "MBookSpeech",
+            "MBookReader", "MBookFormats", "MBookAudio", "MBookDjVu", "MBookFormatEPUB", "MBookSearch", "MBookSpeech", "MBookOCR",
         ]),
         .target(name: "MBookUI", dependencies: [
             "MBookDomain", "MBookTypeset", "MBookLibrary", "MBookOPDS", "MBookSpeech", "MBookFormatEPUB", "MBookReader",
@@ -69,7 +71,7 @@ let package = Package(
         .testTarget(name: "MBookKitTests", dependencies: [
             "MBookDomain", "MBookXML", "MBookFormatEPUB", "MBookFormatFB2", "MBookTypeset", "MBookLibrary",
             "MBookOPDS", "MBookCheck", "MBookSpeech", "MBookMacUI", "MBookSync", "MBookReader", "MBookUpdates", "MBookSharedUI", "MBookExport", "MBookFormats",
-            "CLibArchive", "MBookAudio", "MBookDjVu", "MBookSearch", "MBookUI", "MBookTransfer",
+            "CLibArchive", "MBookAudio", "MBookDjVu", "MBookSearch", "MBookUI", "MBookTransfer", "MBookOCR",
         ], resources: [.copy("Fixtures")]),
     ],
     swiftLanguageModes: [.v6]

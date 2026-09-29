@@ -590,6 +590,8 @@ public struct MacLibraryView: View {
             }
         }
         audioLinkMenu(record)
+        // Сканы PDF и DjVu: распознавание текста (ADR-062); у остальных книг пункта нет.
+        OCRReaderMenu(record: record)
         Button("Показать в Finder") { Task { await model.reveal(record) } }
         Menu("Коллекции") {
             ForEach(model.collections) { collection in
