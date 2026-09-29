@@ -1,4 +1,5 @@
 import Foundation
+import MBookLibrary
 import MBookTypeset
 import Observation
 #if os(iOS)
@@ -25,7 +26,9 @@ public final class ReaderSettingsStore {
     private var clock: Task<Void, Never>?
 
     /// То, что видит страница: тема по времени суток, тёплый оттенок ночью.
-    public var effective: ReaderSettings { settings.resolved(systemIsDark: systemIsDark, now: now) }
+    public var effective: ReaderSettings {
+        settings.resolved(systemIsDark: systemIsDark, now: now).focused(by: FocusFilterState.shared.filter)
+    }
 
     /// Пока открыта книга — сверяемся с системой и часами раз в 15 секунд:
     /// переключение в Пункте управления доезжает до страницы почти сразу.

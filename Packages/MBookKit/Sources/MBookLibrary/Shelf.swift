@@ -94,17 +94,21 @@ public enum Shelf {
             let sort: Sort
             let filter: Filter
             let query: String
+            let focus: FocusFilter?
         }
 
         public init() {}
 
         public mutating func books(
             _ books: [BookRecord], revision: Int, sort: Sort, filter: Filter, query: String,
-            collections: [BookCollection], smart: [SmartCollection]
+            collections: [BookCollection], smart: [SmartCollection], focus: FocusFilter? = nil
         ) -> [BookRecord] {
-            let current = Key(revision: revision, sort: sort, filter: filter, query: query)
+            let current = Key(revision: revision, sort: sort, filter: filter, query: query, focus: focus)
             if key == current { return result }
-            result = Shelf.arrange(books, sort: sort, filter: filter, query: query, collections: collections, smart: smart)
+            // Режим фокусировки только меняет представление: книги на месте.
+            result = (focus ?? FocusFilter()).arrange(
+                books, sort: sort, filter: filter, query: query, collections: collections, smart: smart
+            )
             key = current
             return result
         }

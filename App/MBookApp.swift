@@ -67,11 +67,14 @@ struct MBookApp: App {
             .environment(kosync)
             .environment(librarySearch)
             .environment(inboxFolder)
+            // Фокус с тёмной темой: полка тоже тёмная, пока он включён (ADR-066).
+            .preferredColorScheme(FocusFilterState.shared.filter?.forceDark == true ? .dark : nil)
         }
         // Пока приложение на экране — синхронизация раз в минуту; свернули — хватит.
         // Индексация поиска по книгам — тоже только на экране: в фоне она встаёт
         // и потом продолжается с той же главы.
         .onChange(of: scenePhase, initial: true) { _, phase in
+            if phase == .active { Task { await MBookFocusFilter.refresh() } }
             if phase == .active { sync.startPeriodic() } else { sync.stopPeriodic() }
             if phase == .active { librarySearch.resume() }
             if phase == .background { librarySearch.suspend() }

@@ -42,7 +42,8 @@ public final class LibraryViewModel {
     /// а не на каждое обращение к `body` (ADR-068).
     public var visibleBooks: [BookRecord] {
         arrangement.books(books, revision: dataRevision, sort: sort, filter: filter, query: query,
-                          collections: collections, smart: smartCollections)
+                          collections: collections, smart: smartCollections,
+                          focus: FocusFilterState.shared.filter)
     }
 
     @ObservationIgnored private var arrangement = Shelf.Arrangement()

@@ -13111,6 +13111,146 @@
           }
         }
       }
+    },
+    "Обновления книг" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Book updates"
+          }
+        }
+      }
+    },
+    "Подписки на каталоги" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Catalog subscriptions"
+          }
+        }
+      }
+    },
+    "Полка и уведомления MBook" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MBook shelf and notifications"
+          }
+        }
+      }
+    },
+    "Какие книги показывать и что приглушать, пока включён этот режим фокусировки." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Which books to show and what to quiet while this Focus is on."
+          }
+        }
+      }
+    },
+    "Показывать только эту коллекцию. Пусто — вся библиотека." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show only this collection. Empty — the whole library."
+          }
+        }
+      }
+    },
+    "Скрыть статьи" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide articles"
+          }
+        }
+      }
+    },
+    "Скрыть фанфики" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide fan fiction"
+          }
+        }
+      }
+    },
+    "Скрыть загрузки" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide downloads"
+          }
+        }
+      }
+    },
+    "Приглушить обновления книг" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quiet book updates"
+          }
+        }
+      }
+    },
+    "Приглушить подписки" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quiet subscriptions"
+          }
+        }
+      }
+    },
+    "Приглушить «Входящие»" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quiet Inbox"
+          }
+        }
+      }
+    },
+    "Тёмная тема" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dark theme"
+          }
+        }
+      }
+    },
+    "Фильтр MBook" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MBook filter"
+          }
+        }
+      }
+    },
+    "Вся библиотека" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Whole library"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
