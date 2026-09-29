@@ -195,6 +195,21 @@ enum PerfBench {
 
     // MARK: - Полка
 
+    /// То же, что `WidgetPublisher.thumbnail`: обложка Spotlight и виджета.
+    static func spotlightThumbnail(_ data: Data) -> Data? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: 400,
+        ]
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        let output = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(output, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.8] as CFDictionary)
+        return CGImageDestinationFinalize(destination) ? output as Data : nil
+    }
+
     static func shelf(root: String) async throws {
         let store = LibraryStore(root: URL(fileURLWithPath: root))
         var clock = DispatchTime.now().uptimeNanoseconds
@@ -219,10 +234,58 @@ enum PerfBench {
         }
         print("обложки как сейчас (все раскодированы и держатся): \(kept.count) шт. \(lap()), сжатых \(mb(bytes)), память +\(mb(Trace.footprintBytes() - base))")
         kept.removeAll()
+        // Как теперь: обложка читается, когда ячейка на экране, и раскодируется сразу в размер ячейки;
+        // «прокрутка» — все книги подряд, кэш с потолком по стоимости.
+        let cache = CoverCache()
+        let visible = books.prefix(24)
+        _ = lap()
+        for record in visible { _ = await cache.image(for: record, store: store) }
+        print("обложки как теперь, первый экран (24): \(lap()), память +\(mb(Trace.footprintBytes() - base))")
+        let peak = Peak()
+        for record in books { _ = await cache.image(for: record, store: store) }
+        print("обложки как теперь, прокрутка через все \(books.count): \(lap()), память +\(mb(Trace.footprintBytes() - base)), пик +\(mb(peak.stop() - base))")
+        // Запуск и уход в фон: Spotlight читал обложку каждой книги, сжимал её в 400 пикселей
+        // и заново кодировал в JPEG, плюс файл цитат каждой книги.
+        _ = lap()
+        let startCPU = clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID)
+        var thumbs = 0
+        for record in books {
+            if let data = await store.coverData(for: record), let jpeg = spotlightThumbnail(data) { thumbs += jpeg.count }
+            _ = await store.annotations(for: record.id).highlights
+        }
+        print(String(format: "Spotlight, как раньше (обложка → JPEG 400 px + цитаты, все %d книг): %@, ЦП %.0f мс, миниатюр %@",
+                     books.count, lap(), Double(clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID) - startCPU) / 1e6, mb(thumbs)))
+        // Как теперь: подписи элементов и разница с прошлым состоянием.
+        let planCPU = clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID)
+        _ = lap()
+        let items = await SpotlightPlan.items(in: store)
+        let saved = SpotlightPlan.state(of: items)
+        let planMs = Double(clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID) - planCPU) / 1e6
+        let planWall = lap()
+        let same = SpotlightPlan.diff(items, saved: saved)
+        var touched = saved
+        for item in items.prefix(5) { touched[item.id] = "старая" }
+        let five = SpotlightPlan.diff(items, saved: touched)
+        print(String(format: "Spotlight, как теперь (подписи %d элементов): %@, ЦП %.0f мс; без изменений — к индексации %d, изменились 5 — %d",
+                     items.count, planWall, planMs, same.changed.count, five.changed.count))
         // Сохранение списка: сериализация целиком — то, что делает каждый сдвиг места.
         for _ in 0..<5 {
             await store.updateProgress(bookID: books[0].id, locator: ReadingLocator(spineIndex: 1, characterOffset: 5, progression: 0.3))
         }
         print("сохранение списка после сдвига места, 5 раз: \(lap())")
+        // Только сериализация, по времени процессора (не стены — машина занята).
+        func cpu(_ label: String, _ configure: (JSONEncoder) -> Void) {
+            let encoder = JSONEncoder()
+            encoder.dateEncodingStrategy = .iso8601
+            configure(encoder)
+            let start = clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID)
+            var size = 0
+            for _ in 0..<5 { size = (try? encoder.encode(books).count) ?? 0 }
+            let ms = Double(clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID) - start) / 5e6
+            print(String(format: "  %@: %.1f мс ЦП, %.1f МБ", label, ms, Double(size) / 1_048_576))
+        }
+        cpu("prettyPrinted + sortedKeys") { $0.outputFormatting = [.prettyPrinted, .sortedKeys] }
+        cpu("sortedKeys") { $0.outputFormatting = [.sortedKeys] }
+        cpu("компактно") { _ in }
     }
 }
