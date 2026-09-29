@@ -27,6 +27,7 @@ public struct LibraryScene: View {
     @State private var showsComics = false
     @State private var showsBubble = false
     @State private var showsArticleDigest = false
+    @State private var showsArticleFeeds = false
     @State private var showsReadingImport = false
     /// Передача по Wi-Fi: книги с компьютера через браузер (ADR-057).
     @State private var showsWiFiTransfer = false
@@ -356,6 +357,7 @@ public struct LibraryScene: View {
         .sheet(isPresented: $showsArticleDigest) {
             ArticleDigestView(store: model.store) { Task { await model.refresh() } }
         }
+        .articleFeedsSheet(isPresented: $showsArticleFeeds, updates: updates) { Task { await model.refresh() } }
         .sheet(isPresented: $showsReadingImport) {
             ReadingImportView(store: model.store) { Task { await model.refresh() } }
         }
@@ -406,7 +408,7 @@ public struct LibraryScene: View {
     private var isPresentingOther: Bool {
         isImporterPresented || opening != nil || showsStats || showsDigest || showsVocabulary || showsCatalogs
             || showsSettings || linkImport != nil || showsDuplicates || showsCalibre || showsFicbook || showsComics
-            || showsBubble || showsArticleDigest || showsWiFiTransfer || editingSmart != nil || details != nil || deleting != nil
+            || showsBubble || showsArticleDigest || showsArticleFeeds || showsWiFiTransfer || editingSmart != nil || details != nil || deleting != nil
             || newCollection != nil || renaming != nil || model.errorMessage != nil || model.isBusy
     }
 
@@ -682,6 +684,9 @@ public struct LibraryScene: View {
             Button("Комиксы из общественного достояния…", systemImage: "books.vertical.circle") { showsComics = true }
             Button("Мои комиксы Bubble…", systemImage: "bubble.left.and.bubble.right") { showsBubble = true }
             Button("Сборник статей…", systemImage: "newspaper") { showsArticleDigest = true }
+            if updates != nil {
+                Button("Ленты статей…", systemImage: "dot.radiowaves.up.forward") { showsArticleFeeds = true }
+            }
             Button("История из других сервисов…", systemImage: "clock.arrow.circlepath") { showsReadingImport = true }
         } label: {
             Image(systemName: "plus")

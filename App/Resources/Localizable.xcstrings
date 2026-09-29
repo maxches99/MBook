@@ -13931,6 +13931,566 @@
           }
         }
       }
+    },
+    "%lld МБ" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld MB"
+          }
+        }
+      }
+    },
+    "Адрес сайта или ленты" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Site or feed address"
+          }
+        }
+      }
+    },
+    "В файле не нашлось лент." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No feeds found in the file."
+          }
+        }
+      }
+    },
+    "Всегда со страницы" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Always from the page"
+          }
+        }
+      }
+    },
+    "Выпуск раз в неделю" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weekly digest"
+          }
+        }
+      }
+    },
+    "Выпуск — на полке." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The digest is on your shelf."
+          }
+        }
+      }
+    },
+    "Готово." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Done."
+          }
+        }
+      }
+    },
+    "День выпуска" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digest day"
+          }
+        }
+      }
+    },
+    "Дней" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Days"
+          }
+        }
+      }
+    },
+    "Добавить ленту" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add Feed"
+          }
+        }
+      }
+    },
+    "Добавить ленту…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add Feed…"
+          }
+        }
+      }
+    },
+    "Добавлено лент: %lld, уже были: %lld." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Feeds added: %1$lld, already subscribed: %2$lld."
+          }
+        }
+      }
+    },
+    "Записей в ленте: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Items in the feed: %lld"
+          }
+        }
+      }
+    },
+    "Из ленты, а если коротко — со страницы" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "From the feed, or from the page if it's short"
+          }
+        }
+      }
+    },
+    "Импорт OPML…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import OPML…"
+          }
+        }
+      }
+    },
+    "Каждая статья — книга" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Each article is a book"
+          }
+        }
+      }
+    },
+    "Как собирать" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How to collect"
+          }
+        }
+      }
+    },
+    "Ленты в режиме «Выпуск» раз в неделю, в выбранный день, собираются в одну книгу с главами. Потолок — общий размер статей из лент: сверх него уходят самые старые, сначала прочитанные." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Feeds in Digest mode are gathered once a week, on the chosen day, into a single book with chapters. The cap is the total size of feed articles: beyond it the oldest go first, read ones before unread."
+          }
+        }
+      }
+    },
+    "Ленты статей" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Article Feeds"
+          }
+        }
+      }
+    },
+    "Ленты статей…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Article Feeds…"
+          }
+        }
+      }
+    },
+    "Ленты: новых статей и выпусков — %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Feeds: new articles and digests — %lld"
+          }
+        }
+      }
+    },
+    "Например, example.com или адрес ленты RSS/Atom. Ленту на странице сайта MBook найдёт сам." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For example, example.com or an RSS/Atom feed address. MBook finds the feed on a site's page by itself."
+          }
+        }
+      }
+    },
+    "Не похоже на адрес сайта или ленты." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That doesn't look like a site or feed address."
+          }
+        }
+      }
+    },
+    "Нет ответа" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No response"
+          }
+        }
+      }
+    },
+    "Новая лента" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Feed"
+          }
+        }
+      }
+    },
+    "Новые записи становятся отдельными книгами. Сначала добавятся три последние." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New items become separate books. The three latest are added first."
+          }
+        }
+      }
+    },
+    "Ответ не похож на ленту" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The response doesn't look like a feed"
+          }
+        }
+      }
+    },
+    "Ответ слишком большой" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The response is too large"
+          }
+        }
+      }
+    },
+    "Отметить всё прочитанным" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mark All as Read"
+          }
+        }
+      }
+    },
+    "Отписаться" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unsubscribe"
+          }
+        }
+      }
+    },
+    "Отписка не удаляет уже добавленные статьи." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unsubscribing doesn't remove articles that were already added."
+          }
+        }
+      }
+    },
+    "По этому адресу не нашлось ленты RSS или Atom." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No RSS or Atom feed was found at this address."
+          }
+        }
+      }
+    },
+    "Подписаться" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Subscribe"
+          }
+        }
+      }
+    },
+    "Подписки на RSS и Atom: новые записи сайтов — статьями на полке" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RSS and Atom subscriptions: new items from sites become articles on your shelf"
+          }
+        }
+      }
+    },
+    "Подпишитесь на блог, новостной сайт или рассылку: новые записи станут статьями на полке. Вставьте адрес сайта — MBook сам найдёт ленту." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Subscribe to a blog, news site or newsletter: new items become articles on your shelf. Paste a site address and MBook will find the feed."
+          }
+        }
+      }
+    },
+    "Пока нечего собирать." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing to collect yet."
+          }
+        }
+      }
+    },
+    "Полный текст" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Full text"
+          }
+        }
+      }
+    },
+    "Последние статьи" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Latest articles"
+          }
+        }
+      }
+    },
+    "Последних статей" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Latest articles"
+          }
+        }
+      }
+    },
+    "Последняя ошибка" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Last error"
+          }
+        }
+      }
+    },
+    "Потолок размера" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Size cap"
+          }
+        }
+      }
+    },
+    "Приостановить" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pause"
+          }
+        }
+      }
+    },
+    "Приостановлена" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paused"
+          }
+        }
+      }
+    },
+    "Сайт ответил ошибкой %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The site responded with error %lld"
+          }
+        }
+      }
+    },
+    "Собрать выпуск сейчас" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Build Digest Now"
+          }
+        }
+      }
+    },
+    "Статьи за последние дни" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Articles from the last days"
+          }
+        }
+      }
+    },
+    "Статьи из лент попадают в коллекцию «Статьи». Устаревшие непрочитанные и прочитанные статьи чистятся по лимиту ленты; книги с цитатами, закладками, оценкой, начатые и лежащие в ваших коллекциях не удаляются." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Feed articles go to the Articles collection. Outdated read and unread articles are cleaned up by the feed's limit; books with highlights, bookmarks, a rating, books you've started and books in your collections are never deleted."
+          }
+        }
+      }
+    },
+    "Статьи ленты за неделю соберутся в одну книгу с главами в день выпуска." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The feed's articles for the week will be gathered into one book with chapters on the digest day."
+          }
+        }
+      }
+    },
+    "Только из ленты" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "From the feed only"
+          }
+        }
+      }
+    },
+    "Устаревшее" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Outdated"
+          }
+        }
+      }
+    },
+    "Хранить" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep"
+          }
+        }
+      }
+    },
+    "Что не влезло в лимит, удаляется при обновлении. Статьи с цитатами и закладками, с оценкой, начатые и лежащие в ваших коллекциях остаются." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Whatever doesn't fit the limit is deleted on refresh. Articles with highlights and bookmarks, with a rating, started ones and ones in your collections stay."
+          }
+        }
+      }
+    },
+    "Экспорт OPML…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Export OPML…"
+          }
+        }
+      }
+    },
+    "выпуск раз в неделю" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "weekly digest"
+          }
+        }
+      }
+    },
+    "ждут выпуска: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "waiting for the digest: %lld"
+          }
+        }
+      }
+    },
+    "каждая статья — книга" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "each article is a book"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

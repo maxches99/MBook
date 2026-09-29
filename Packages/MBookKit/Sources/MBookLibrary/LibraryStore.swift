@@ -286,6 +286,14 @@ public actor LibraryStore {
         try? save()
     }
 
+    /// Статья пришла из ленты RSS/Atom.
+    public func setFeed(bookID: UUID, feedID: UUID?) async {
+        await load()
+        guard let index = records.firstIndex(where: { $0.id == bookID }) else { return }
+        records[index].feedID = feedID
+        try? save()
+    }
+
     public func markSourceChecked(bookID: UUID, at date: Date = Date()) async {
         await load()
         guard let index = records.firstIndex(where: { $0.id == bookID }) else { return }

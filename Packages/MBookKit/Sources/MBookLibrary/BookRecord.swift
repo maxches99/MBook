@@ -42,6 +42,9 @@ public struct BookRecord: Sendable, Codable, Identifiable, Hashable {
     /// Статья с сайта, сохранённая «прочитать позже»: источник — страница, но
     /// обновлений у неё не ищем.
     public var isArticle: Bool?
+    /// Лента RSS/Atom, из которой пришла статья или выпуск (ADR-067): по ней чистится
+    /// устаревшее и считаются непрочитанные. nil — не из ленты.
+    public var feedID: UUID?
     /// Та же книга на другом языке — для параллельного чтения.
     public var pairedBookID: UUID?
     /// Имя файла, с которым книгу добавили: KOReader может опознавать книги по
