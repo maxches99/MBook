@@ -97,10 +97,10 @@ public struct ArticleImporter: Sendable {
 
     /// Умная коллекция «Статьи» — сама, с первой статьёй, и только один раз:
     /// удалили — значит, не нужна.
-    static func ensureCollection(in store: LibraryStore) async {
+    static func ensureCollection(in store: LibraryStore, defaults: UserDefaults = .standard) async {
         let key = "articles.smartCollectionCreated"
-        guard !UserDefaults.standard.bool(forKey: key) else { return }
-        UserDefaults.standard.set(true, forKey: key)
+        guard !defaults.bool(forKey: key) else { return }
+        defaults.set(true, forKey: key)
         var list = await store.smartCollections()
         guard !list.contains(where: { $0.rules.contains(.article) }) else { return }
         list.append(SmartCollection(name: SmartCollection.articles.name, rules: [.article]))
