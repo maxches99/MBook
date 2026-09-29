@@ -40,6 +40,9 @@ public actor TypesetService {
     /// Перевод под абзацем (ADR-050): как вставлять и что уже переведено по главам.
     private var interlinear: InterlinearLayout?
     private var translations: [Int: (units: [String: String], hidden: Set<String>)] = [:]
+    /// Подсказки над словами (ADR-065): включён ли режим. Подсказки — не часть вёрстки,
+    /// вёрстке важно одно: оставлять ли под них место между строками.
+    private var wordWise = false
     /// Растёт у главы, когда пришёл её перевод: сверстанное раньше — устарело.
     private var revisions: [Int: Int] = [:]
 
@@ -83,6 +86,17 @@ public actor TypesetService {
         return true
     }
 
+    /// Режим подсказок включили или выключили: межстрочный интервал другой, значит и
+    /// страницы другие — сверстанное выбрасывается, кэш на диске берётся из другого
+    /// макета (сигнатура получает `|ww`). Смена самих подсказок сюда не приходит.
+    @discardableResult
+    public func update(wordWise: Bool) -> Bool {
+        guard wordWise != self.wordWise else { return false }
+        self.wordWise = wordWise
+        resetLayout()
+        return true
+    }
+
     /// Пришёл перевод главы (или читатель скрыл/показал абзац): глава
     /// перевёрстывается при следующем запросе. Место чтения держится за
     /// смещение в оригинале, которое от вставок не зависит.
@@ -109,6 +123,7 @@ public actor TypesetService {
         guard let bookKey else { return nil }
         var signature = settings.layoutSignature(columnSize: columnSize)
         if let interlinear { signature += "|" + interlinear.signature }
+        if wordWise { signature += "|ww\(WordWiseLayout.signatureVersion)" }
         return PaginationCache.Key(book: bookKey, signature: signature)
     }
 
@@ -162,10 +177,11 @@ public actor TypesetService {
             return revisions[index, default: 0] == revision ? chapter : try await self.chapter(at: index)
         }
 
-        let task = Task { [document, settings, columnSize, cacheKey, diskCache, insert = insert(for: index)] in
+        let task = Task { [document, settings, columnSize, cacheKey, diskCache, insert = insert(for: index), wordWise] in
             try await Self.compose(
                 index: index, document: document, settings: settings,
-                columnSize: columnSize, cacheKey: cacheKey, diskCache: diskCache, interlinear: insert
+                columnSize: columnSize, cacheKey: cacheKey, diskCache: diskCache, interlinear: insert,
+                wordWise: wordWise
             )
         }
         let started = generation
@@ -225,10 +241,11 @@ public actor TypesetService {
         for index in 0..<total where pageCounts[index] == nil {
             guard !Task.isCancelled, generation == started else { return }
             let snapshot = (settings, columnSize, cacheKey, insert(for: index))
+            let wordWise = wordWise
             let composed = try? await Self.compose(
                 index: index, document: document, settings: snapshot.0,
                 columnSize: snapshot.1, cacheKey: snapshot.2, diskCache: diskCache,
-                interlinear: snapshot.3, loadImages: true
+                interlinear: snapshot.3, wordWise: wordWise, loadImages: true
             )
             guard let composed, generation == started else { return }
             pageCounts[index] = composed.pages.count
@@ -247,6 +264,7 @@ public actor TypesetService {
         cacheKey: PaginationCache.Key?,
         diskCache: PaginationCache?,
         interlinear: InterlinearInsert? = nil,
+        wordWise: Bool = false,
         loadImages: Bool = true
     ) async throws -> Chapter {
         let signposter = Trace.signposter
@@ -271,7 +289,8 @@ public actor TypesetService {
             columnHeight: columnSize.height,
             imageSizes: sizes,
             bookLanguage: document.metadata.language,
-            interlinear: interlinear
+            interlinear: interlinear,
+            wordWise: wordWise
         ))
         signposter.endInterval("Сборка строки", step, "\(typeset.length) символов")
         try Task.checkCancellation()
