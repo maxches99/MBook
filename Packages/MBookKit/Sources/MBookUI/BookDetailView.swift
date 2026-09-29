@@ -118,6 +118,9 @@ struct BookDetailView: View {
                 )
             }
 
+            // Сканы PDF и DjVu: распознавание текста (ADR-062) — блок виден только у них.
+            OCRBookSection(record: record)
+
             if record.rating != nil || record.review != nil {
                 Section("Мой отзыв") {
                     if let rating = record.rating {

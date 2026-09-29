@@ -1,5 +1,6 @@
 import MBookLibrary
 import MBookMacUI
+import MBookOCR
 import MBookOPDS
 import MBookReader
 import MBookSharedUI
@@ -39,9 +40,13 @@ struct MBookMacApp: App {
         kosync = KOSyncController(store: store)
         updates = UpdateCenter(store: store, catalogStore: downloads.catalogStore)
         versions = BookVersionCenter(store: store)
-        librarySearch = LibrarySearchCenter(store: store)
+        let librarySearch = LibrarySearchCenter(store: store)
+        self.librarySearch = librarySearch
         inboxFolder = InboxFolderController(store: store)
         inboxFolder.activate()
+        // Распознавание сканов (ADR-062): распознанное попадает в поиск по библиотеке.
+        OCRCenter.shared.configure(store: store)
+        OCRCenter.shared.onTextChanged = { librarySearch.libraryChanged() }
         // Нажатие на уведомление «Подборка дня».
         NotificationRouter.install()
     }
@@ -63,6 +68,7 @@ struct MBookMacApp: App {
                 sync.startPeriodic()
                 updates.checkIfDue()
                 librarySearch.resume()
+                OCRCenter.shared.resume()
             } else {
                 sync.stopPeriodic()
             }
@@ -98,6 +104,11 @@ struct MBookMacApp: App {
                     .frame(width: 480)
                     .padding()
                     .tabItem { Label("Входящие", systemImage: "tray.and.arrow.down") }
+                Form { OCRSettingsSection() }
+                    .formStyle(.grouped)
+                    .frame(width: 480)
+                    .padding()
+                    .tabItem { Label("Сканы", systemImage: "text.viewfinder") }
                 Form { ExportSettingsSection(export: export) }
                     .formStyle(.grouped)
                     .frame(width: 480)

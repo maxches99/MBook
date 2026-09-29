@@ -29,6 +29,7 @@ public struct AppSettingsView: View {
                 if let kosync { KOSyncSettingsSection(kosync: kosync) }
                 if let updates { UpdatesSettingsSection(updates: updates) }
                 if let inboxFolder { InboxFolderSettingsSection(inbox: inboxFolder) }
+                OCRSettingsSection()
                 if let export { ExportSettingsSection(export: export) }
             }
             .formStyle(.grouped)
