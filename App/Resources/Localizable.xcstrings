@@ -1634,6 +1634,16 @@
         }
       }
     },
+    "В файле нет текста на страницах: %lld. Распознавание идёт на устройстве, пока приложение открыто, и открывает поиск, цитаты, словарь и чтение вслух." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld pages have no text in the file. Recognition runs on the device while the app is open and unlocks search, quotes, dictionary and read aloud."
+          }
+        }
+      }
+    },
     "В этой папке нет metadata.db — выберите корневую папку библиотеки Calibre." : {
       "localizations" : {
         "en" : {
@@ -5231,6 +5241,16 @@
         }
       }
     },
+    "На странице нет текста" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No text on this page"
+          }
+        }
+      }
+    },
     "На странице работы нет ссылки на EPUB — возможно, работа скрыта или ещё не открыта автором." : {
       "localizations" : {
         "en" : {
@@ -5879,6 +5899,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Forgot"
+          }
+        }
+      }
+    },
+    "Не распознались страниц: %lld." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pages that failed to recognize: %lld."
           }
         }
       }
@@ -6665,6 +6695,26 @@
         }
       }
     },
+    "Остановить распознавание" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop recognition"
+          }
+        }
+      }
+    },
+    "Остановить чтение" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop reading"
+          }
+        }
+      }
+    },
     "Остановить чтение вслух" : {
       "localizations" : {
         "en" : {
@@ -6701,12 +6751,32 @@
         }
       }
     },
+    "Остановлено, пока приложение было свёрнуто." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stopped while the app was in the background."
+          }
+        }
+      }
+    },
     "Остановлено." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Stopped."
+          }
+        }
+      }
+    },
+    "Остановлено. Распознанное сохранено — «Продолжить» начнёт с того же места." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stopped. What was recognized is saved; Continue picks up from the same place."
           }
         }
       }
@@ -6723,6 +6793,16 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Остановлено: обработано %1$lld из %2$lld."
+          }
+        }
+      }
+    },
+    "Остановлено: устройству не хватило памяти или оно нагрелось. Продолжится само, когда полегчает." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stopped: the device ran low on memory or got warm. It will resume on its own when things ease."
           }
         }
       }
@@ -7607,6 +7687,36 @@
         }
       }
     },
+    "Повторить для %lld стр." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retry %lld pages"
+          }
+        }
+      }
+    },
+    "Повторить для страниц без текста" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retry pages without text"
+          }
+        }
+      }
+    },
+    "Повторить распознавание" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retry recognition"
+          }
+        }
+      }
+    },
     "Повторить слова" : {
       "localizations" : {
         "en" : {
@@ -8177,6 +8287,16 @@
         }
       }
     },
+    "Предыдущая" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Previous"
+          }
+        }
+      }
+    },
     "Предыдущая глава" : {
       "localizations" : {
         "en" : {
@@ -8373,6 +8493,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Continue"
+          }
+        }
+      }
+    },
+    "Продолжить распознавание" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continue recognition"
           }
         }
       }
@@ -8608,6 +8738,26 @@
         }
       }
     },
+    "Распознавание сканов" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scan recognition"
+          }
+        }
+      }
+    },
+    "Распознавание сюда ещё не дошло или на странице только картинка." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recognition has not reached this page yet, or it is only a picture."
+          }
+        }
+      }
+    },
     "Распознавание этого языка на устройстве недоступно" : {
       "localizations" : {
         "en" : {
@@ -8618,12 +8768,58 @@
         }
       }
     },
+    "Распознавать сканы сами" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recognize scans automatically"
+          }
+        }
+      }
+    },
+    "Распознанный текст на диске" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recognized text on disk"
+          }
+        }
+      }
+    },
     "Распознано %@ аудиокниги." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ of the audiobook recognized."
+          }
+        }
+      }
+    },
+    "Распознано %lld из %lld страниц" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Распознано %1$lld из %2$lld страниц"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recognized %1$lld of %2$lld pages"
+          }
+        }
+      }
+    },
+    "Распознать текст" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recognize text"
           }
         }
       }
@@ -9266,6 +9462,26 @@
         }
       }
     },
+    "Сканы" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scans"
+          }
+        }
+      }
+    },
+    "Сканы PDF и DjVu без текстового слоя распознаются на устройстве (Vision) — только пока приложение открыто. Работа тяжёлая для батареи, поэтому по умолчанию запускается кнопкой в карточке книги." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PDF and DjVu scans without a text layer are recognized on the device (Vision), only while the app is open. It is heavy on the battery, so by default it starts from a button on the book card."
+          }
+        }
+      }
+    },
     "Скачать" : {
       "localizations" : {
         "en" : {
@@ -9446,6 +9662,16 @@
         }
       }
     },
+    "Следующая" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next"
+          }
+        }
+      }
+    },
     "Следующая в серии" : {
       "localizations" : {
         "en" : {
@@ -9602,6 +9828,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Word"
+          }
+        }
+      }
+    },
+    "Слово в словарике" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Word added to vocabulary"
           }
         }
       }
@@ -10036,6 +10272,16 @@
         }
       }
     },
+    "Стереть распознанный текст" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erase recognized text"
+          }
+        }
+      }
+    },
     "Стиль" : {
       "localizations" : {
         "en" : {
@@ -10276,6 +10522,16 @@
         }
       }
     },
+    "Текст" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text"
+          }
+        }
+      }
+    },
     "Текст всех книг, цитаты и заметки (⌘⇧F)" : {
       "localizations" : {
         "en" : {
@@ -10346,6 +10602,26 @@
         }
       }
     },
+    "Текст на страницах" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text on pages"
+          }
+        }
+      }
+    },
+    "Текст распознан: %lld стр." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text recognized: %lld pages"
+          }
+        }
+      }
+    },
     "Текст сноски в книге не найден." : {
       "localizations" : {
         "en" : {
@@ -10356,12 +10632,48 @@
         }
       }
     },
+    "Текст страницы" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Page text"
+          }
+        }
+      }
+    },
     "Текст тот же, что у «%@» на полке, — другой файл или формат." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Same text as “%@” on the shelf — a different file or format."
+          }
+        }
+      }
+    },
+    "Текст: %lld из %lld" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Текст: %1$lld из %2$lld"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text: %1$lld of %2$lld"
+          }
+        }
+      }
+    },
+    "Текст: в очереди" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text: queued"
           }
         }
       }
@@ -10746,6 +11058,16 @@
         }
       }
     },
+    "Уже распознанное ищется и читается сразу. Свернули приложение — распознавание встанет и продолжится, когда вернётесь." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What is already recognized can be searched and read right away. If you leave the app, recognition pauses and resumes when you return."
+          }
+        }
+      }
+    },
     "Узнаю ваш темп чтения…" : {
       "localizations" : {
         "en" : {
@@ -10862,6 +11184,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The book file will be deleted from this device. This can't be undone."
+          }
+        }
+      }
+    },
+    "Файл не открылся" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The file did not open"
           }
         }
       }
@@ -11166,6 +11498,16 @@
         }
       }
     },
+    "Цитата сохранена" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quote saved"
+          }
+        }
+      }
+    },
     "Цитата — %@.png" : {
       "localizations" : {
         "en" : {
@@ -11332,6 +11674,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Read Online"
+          }
+        }
+      }
+    },
+    "Читать отсюда" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read from here"
           }
         }
       }
@@ -11648,6 +12000,16 @@
         }
       }
     },
+    "Это место уже в цитатах" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This passage is already quoted"
+          }
+        }
+      }
+    },
     "Это не OPDS-каталог. Сервер ответил:\n%@" : {
       "localizations" : {
         "en" : {
@@ -11674,6 +12036,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "This doesn't look like a Goodreads, StoryGraph or LiveLib export: there are no title and author columns."
+          }
+        }
+      }
+    },
+    "Это слово уже в словарике" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This word is already in the vocabulary"
           }
         }
       }
