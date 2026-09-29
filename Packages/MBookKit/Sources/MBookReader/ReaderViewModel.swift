@@ -53,6 +53,12 @@ public final class ReaderViewModel {
     private var annotationsLoaded = false
     private let backStackLimit = 20
 
+    /// Слои чужих заметок (ADR-063): лежат отдельно от ваших, в тексте — подчёркиванием.
+    public private(set) var layers: [NotesLayer] = []
+    /// Диапазоны цитат видимых слоёв в текущей главе, в строке вёрстки.
+    public private(set) var layerRanges: [NSRange] = []
+    public var visibleLayers: [NotesLayer] { layers.filter { !$0.isHidden } }
+
     /// Дочитали: листнули дальше последней страницы — пора показать «Конец книги».
     public private(set) var reachedEnd = false
 
@@ -495,6 +501,7 @@ public final class ReaderViewModel {
         if !annotationsLoaded {
             annotationsLoaded = true
             annotations = await store.annotations(for: record.id)
+            layers = await store.layers(for: record.id)
         }
         if chapter == nil {
             if let fresh = await store.book(id: record.id), fresh.locator != record.locator {
@@ -1264,10 +1271,32 @@ public final class ReaderViewModel {
         )
     }
 
+    /// Слои изменились (скрыли, удалили, пришли новые): перечитать и перерисовать.
+    public func reloadLayers() async {
+        layers = await store.layers(for: record.id)
+        recomputeChapterHighlights()
+    }
+
+    /// Скрыть или показать слой прямо из читалки.
+    public func setLayer(_ id: UUID, hidden: Bool) {
+        guard let index = layers.firstIndex(where: { $0.id == id }) else { return }
+        layers[index].isHidden = hidden
+        recomputeChapterHighlights()
+        let store = store, book = record.id
+        Task { try? await store.setLayer(id, hidden: hidden, for: book) }
+    }
+
     private func recomputeChapterHighlights() {
         guard let chapter else {
             chapterHighlights = []
+            layerRanges = []
             return
+        }
+        let foreign = visibleLayers.flatMap(\.highlights).filter { $0.spineIndex == position.spineIndex }
+        let foreignIndices = chapter.typeset.indices(forPlainOffsets: foreign.flatMap { [$0.startOffset, $0.endOffset] })
+        layerRanges = foreign.indices.compactMap { number in
+            let start = foreignIndices[number * 2], end = foreignIndices[number * 2 + 1]
+            return end > start ? NSRange(location: start, length: end - start) : nil
         }
         let own = annotations.highlights.filter { $0.spineIndex == position.spineIndex }
         let offsets = own.flatMap { [$0.startOffset, $0.endOffset] }

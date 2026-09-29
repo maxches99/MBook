@@ -161,12 +161,27 @@ public actor LibraryStore {
     private func performSpineUpgrade(bookID: UUID, document: any BookDocument, data: Data) async {
         guard let record = records.first(where: { $0.id == bookID }) else { return }
         // Перенос есть только из исходной нарезки FB2 в новую; прочее — просто отметка.
+        // Слои чужих заметок (ADR-063) держат те же смещения — переносятся вместе со своими.
+        let shared = layers(for: bookID)
+        var everything = annotations(for: bookID)
+        for layer in shared {
+            everything.bookmarks += layer.bookmarks
+            everything.highlights += layer.highlights
+            everything.inks += layer.inks
+        }
         if record.spineVersion == nil, let current = document as? FB2Document,
-           case let chapters = SpineUpgrade.chapters(in: annotations(for: bookID), locator: record.locator),
+           case let chapters = SpineUpgrade.chapters(in: everything, locator: record.locator),
            !chapters.isEmpty, let legacy = try? FB2Document(data: data, legacySpine: true) {
             let upgrade = await SpineUpgrade.build(legacy: legacy, current: current, chapters: chapters)
             let moved = upgrade.apply(to: annotations(for: bookID), legacyChapters: current.legacyChapters)
             try? save(moved, for: bookID, notify: false)
+            if !shared.isEmpty {
+                var movedLayers = shared
+                for index in movedLayers.indices {
+                    movedLayers[index].annotations = upgrade.apply(to: movedLayers[index].annotations, legacyChapters: current.legacyChapters)
+                }
+                try? saveLayers(movedLayers, for: bookID)
+            }
             if let index = records.firstIndex(where: { $0.id == bookID }), let locator = records[index].locator {
                 let place = upgrade.map(spine: locator.spineIndex, offset: locator.characterOffset,
                                         legacyChapters: current.legacyChapters)
