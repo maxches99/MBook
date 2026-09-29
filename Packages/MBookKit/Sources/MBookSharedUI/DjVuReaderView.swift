@@ -3,6 +3,7 @@ import MBookDjVu
 import MBookDomain
 import MBookFormats
 import MBookLibrary
+import MBookOCR
 import SwiftUI
 
 /// Готовые страницы DjVu: декодирование — в фоне и под ширину на экране,
@@ -45,15 +46,19 @@ public final class DjVuReaderModel {
     public let record: BookRecord
     let document: DjVuBookDocument
     let pages: DjVuPageCache
+    /// Есть ли у страницы свой текстовый слой; у остальных — распознанный текст (ADR-062).
+    let scan: DjVuScanSource
     public var pageIndex: Int
     /// Страница, к которой надо прокрутить (оглавление, поиск).
     var target: Int?
     var query = ""
     private(set) var results: [Int: [[CGRect]]] = [:]
     private(set) var resultPages: [Int] = []
+    /// Страница, текст которой открыт листом «Текст страницы».
+    var textPage: Int?
     private(set) var isSearching = false
     private(set) var searchedQuery = ""
-    private let store: LibraryStore
+    let store: LibraryStore
     private var saveTask: Task<Void, Never>?
     private var searchTask: Task<Void, Never>?
 
@@ -62,6 +67,7 @@ public final class DjVuReaderModel {
         self.document = document
         self.store = store
         pages = DjVuPageCache(document: document.djvu)
+        scan = DjVuScanSource(document: document.djvu)
         pageIndex = min(max(record.locator?.spineIndex ?? 0, 0), document.djvu.pageCount - 1)
         // Открыли из поиска по библиотеке: страница совпадения и то же слово в поиске
         // по страницам — оно и подсветится.
@@ -91,6 +97,10 @@ public final class DjVuReaderModel {
         target = min(max(index, 0), pageCount - 1)
     }
 
+    func showText(page: Int) {
+        textPage = page
+    }
+
     func open() async {
         await store.markOpened(bookID: record.id)
         if !query.isEmpty, searchedQuery.isEmpty { search() }
@@ -109,12 +119,16 @@ public final class DjVuReaderModel {
         }
         isSearching = true
         let djvu = document.djvu
+        let scan = scan
+        let hash = record.contentHash
         let count = pageCount
         searchTask = Task {
             var jumped = false
             for page in 0..<count {
                 guard !Task.isCancelled else { return }
-                let found = await Task.detached(priority: .userInitiated) { djvu.text(ofPage: page)?.rects(matching: needle) ?? [] }.value
+                let found = await Task.detached(priority: .userInitiated) {
+                    Self.matches(djvu: djvu, scan: scan, page: page, needle: needle, hash: hash)
+                }.value
                 guard !Task.isCancelled else { return }
                 if !found.isEmpty {
                     results[page] = found
@@ -138,7 +152,23 @@ public final class DjVuReaderModel {
         go(to: next)
     }
 
-    func pageText(_ index: Int) -> String? { document.djvu.text(ofPage: index)?.text }
+    /// Рамки совпадений на странице: по своему текстовому слою, а если его нет — по распознанному
+    /// (рамки строк; у распознанного они в координатах уже повёрнутой страницы, а `rotate` ждёт до поворота).
+    nonisolated static func matches(djvu: DjVuDocument, scan: DjVuScanSource, page: Int, needle: String, hash: String) -> [[CGRect]] {
+        if scan.hasNativeText(page: page) { return djvu.text(ofPage: page)?.rects(matching: needle) ?? [] }
+        guard let recognized = OCRPageStore.shared.page(hash: hash, index: page) else { return [] }
+        let back = (360 - djvu.info(ofPage: page).rotation % 360) % 360
+        return recognized.rects(matching: needle).map { $0.map { DjVuPageView.rotate($0, by: back) } }
+    }
+
+    /// Текст страницы для просмотра, копирования, цитат и чтения вслух: свой или распознанный.
+    func pageContent(_ index: Int) -> OCRPage? {
+        if scan.hasNativeText(page: index), let text = document.djvu.text(ofPage: index)?.text { return OCRPage(text: text) }
+        guard let page = OCRPageStore.shared.page(hash: record.contentHash, index: index), !page.isEmpty else { return nil }
+        return page
+    }
+
+    func pageText(_ index: Int) -> String? { pageContent(index)?.text }
 
     var outline: [TOCEntry] {
         func flatten(_ entries: [TOCEntry]) -> [TOCEntry] { entries.flatMap { [$0] + flatten($0.children) } }
@@ -189,7 +219,8 @@ struct DjVuPageView: View {
         .frame(width: width, height: height)
         .shadow(color: .black.opacity(0.15), radius: 2, y: 1)
         .contextMenu {
-            if model.document.djvu.hasText(page: index) {
+            if model.pageText(index) != nil {
+                Button("Текст страницы", systemImage: "text.viewfinder") { model.showText(page: index) }
                 Button("Скопировать текст страницы", systemImage: "doc.on.doc") {
                     if let text = model.pageText(index) { Self.copy(text) }
                 }
@@ -298,6 +329,10 @@ public struct DjVuReaderView: View {
                     .disabled(zoom <= 1)
                 Button("Увеличить", systemImage: "plus.magnifyingglass") { zoom = min(4, zoom * 1.25) }
                     .disabled(zoom >= 4)
+                Menu("Текст", systemImage: "text.viewfinder") {
+                    Button("Текст страницы", systemImage: "text.alignleft") { model.showText(page: model.pageIndex) }
+                    OCRReaderMenu(record: model.record)
+                }
                 if !model.outline.isEmpty {
                     Menu("Оглавление", systemImage: "list.bullet") {
                         ForEach(model.outline) { entry in
@@ -308,6 +343,15 @@ public struct DjVuReaderView: View {
             }
         }
         .task { await model.open() }
+        .sheet(isPresented: Binding(get: { model.textPage != nil }, set: { if !$0 { model.textPage = nil } })) {
+            if let page = model.textPage {
+                RecognizedTextView(model: {
+                    let text = RecognizedTextModel(record: model.record, store: model.store, page: page, pageCount: model.pageCount) { model.pageContent($0) }
+                    text.onPage = { model.go(to: $0) }
+                    return text
+                }())
+            }
+        }
     }
 
     private var footer: some View {
@@ -327,6 +371,7 @@ public struct DjVuReaderView: View {
                 }
                 Divider().frame(height: 14)
             }
+            OCRProgressChip(record: model.record)
             Text("\(model.pageIndex + 1) / \(model.pageCount)")
                 .monospacedDigit()
         }
