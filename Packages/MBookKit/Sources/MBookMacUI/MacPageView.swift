@@ -26,10 +26,14 @@ final class MacPageView: NSView {
         var focusLine: Int?
         /// Рукописные заметки главы (iPad, ADR-054): на Mac — только показать.
         var inks: [InkNote] = []
+        /// Подсказки над словами (ADR-065).
+        var hints: [WordHint] = []
     }
 
     enum Click {
         case footnote(FootnoteMark, rect: CGRect)
+        /// Клик по подсказке над словом (ADR-065): подсказка и где она нарисована.
+        case hint(WordHint, rect: CGRect)
         case link(LinkMark)
         /// Клик по цитате: её диапазон и где она нарисована.
         case quote(NSRange, rect: CGRect)
@@ -114,7 +118,7 @@ final class MacPageView: NSView {
             context.translateBy(x: columnOriginX(index), y: content.insets.bottom)
             renderer.draw(layout: layout, chapter: content.chapter, in: context, theme: content.theme,
                           images: content.images, highlights: highlights,
-                          focusLine: focus.map { $0.column == index ? $0.line : -2 })
+                          focusLine: focus.map { $0.column == index ? $0.line : -2 }, hints: content.hints)
             context.restoreGState()
         }
         drawInks(content, in: context)
@@ -271,6 +275,11 @@ final class MacPageView: NSView {
         ensureLayouts()
         if let content, let column = columnIndex(at: point) {
             let local = CGPoint(x: point.x - columnOriginX(column), y: point.y - content.insets.bottom)
+            if !content.hints.isEmpty, let hint = layouts[column].hint(at: local, among: content.hints, in: content.chapter) {
+                let rect = layouts[column].hintPlacements([hint], in: content.chapter).first?.textRect
+                    .offsetBy(dx: columnOriginX(column), dy: content.insets.bottom)
+                return .hint(hint, rect: rect ?? CGRect(x: point.x, y: point.y, width: 1, height: 1))
+            }
             if let mark = layouts[column].footnote(at: local, in: content.chapter) {
                 let rect = mark.rect.offsetBy(dx: columnOriginX(column), dy: content.insets.bottom)
                 return .footnote(mark, rect: rect)
@@ -396,7 +405,7 @@ struct MacPageRepresentable: NSViewRepresentable {
         return a.chapter === b.chapter && a.pages == b.pages && a.theme == b.theme && a.columns == b.columns
             && a.insets.left == b.insets.left && a.insets.top == b.insets.top && a.highlights.map(\.range) == b.highlights.map(\.range)
             && a.highlights.map(\.color) == b.highlights.map(\.color) && a.quotes == b.quotes && a.focusLine == b.focusLine
-            && a.images.count == b.images.count && a.inks == b.inks
+            && a.images.count == b.images.count && a.inks == b.inks && a.hints == b.hints
     }
 }
 #endif

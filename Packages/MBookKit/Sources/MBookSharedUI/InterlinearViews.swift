@@ -59,6 +59,9 @@ private struct SessionHost: ViewModifier {
             current.invalidate()
             configuration = current
         } else {
+            // Другая пара языков, пока сессия занята: перенастроим после неё —
+            // смена конфигурации оборвала бы идущий перевод (`drainFinished`).
+            guard !broker.isDraining else { return }
             configuration = TranslationSession.Configuration(source: source, target: target)
         }
     }
@@ -69,7 +72,10 @@ private struct SessionHost: ViewModifier {
     private func drain(_ session: TranslationSession) async {
         guard let pair = broker.pair else { return }
         broker.isDraining = true
-        defer { broker.isDraining = false }
+        defer {
+            broker.isDraining = false
+            broker.drainFinished()
+        }
         if broker.takePreparation() {
             try? await session.prepareTranslation()
         }

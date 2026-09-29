@@ -27,6 +27,7 @@ public struct MacReaderView: View {
     @State private var showsParallel = false
     @State private var parallel: ParallelReader?
     @State private var showsInterlinear = false
+    @State private var showsWordWise = false
     /// Текст в системном листе перевода, пока он открыт.
     @State private var translating: String?
     @State private var recap: RecapController
@@ -436,7 +437,8 @@ public struct MacReaderView: View {
             chapter: chapter.typeset, pages: model.currentPages, images: chapter.images, theme: theme,
             insets: layout.insets, gutter: layout.gutter, columns: model.columns, highlights: highlights, quotes: quotes,
             focusLine: model.settings.readingRuler ? model.currentRulerLine : nil,
-            inks: model.inks(inSpine: chapter.typeset.spineIndex)
+            inks: model.inks(inSpine: chapter.typeset.spineIndex),
+            hints: { _ = model.wordWise.revision; return model.wordHints(in: chapter.typeset, range: visible) }()
         )
     }
 
@@ -479,8 +481,31 @@ public struct MacReaderView: View {
         case .translation(let source):
             let spine = model.position.spineIndex
             Task { await model.interlinear.toggleHidden(source, spine: spine) }
+        case .hint(let hint, let rect):
+            guard let page = view as? MacPageView, let card = model.wordHintCard(for: hint) else { return }
+            showWordCard(card, rect: rect, in: page)
         case .none: break
         }
+    }
+
+    /// Карточка слова под подсказкой (ADR-065): перевод, предложение, «в словарик» и «знаю».
+    private func showWordCard(_ card: ReaderViewModel.WordHintCard, rect: CGRect, in view: MacPageView) {
+        let popover = NSPopover()
+        popover.behavior = .transient
+        popover.contentViewController = NSHostingController(rootView: WordHintCardView(
+            card: card,
+            onAdd: { model.addWord(from: card.hint) },
+            onKnow: { model.wordWise.markKnown(card.hint) },
+            onDictionary: {
+                popover.close()
+                view.showDefinition(
+                    for: NSAttributedString(string: card.hint.surface, attributes: [.font: NSFont.systemFont(ofSize: 15)]),
+                    at: CGPoint(x: rect.minX, y: rect.minY)
+                )
+            },
+            onClose: { popover.close() }
+        ).frame(width: 340))
+        popover.show(relativeTo: rect.insetBy(dx: -2, dy: -2), of: view, preferredEdge: .maxY)
     }
 
     // MARK: - Выделение и цитаты
@@ -970,6 +995,16 @@ public struct MacReaderView: View {
                 .popover(isPresented: $showsInterlinear, arrowEdge: .bottom) {
                     InterlinearSettingsView(controller: model.interlinear)
                         .frame(width: 400, height: 460)
+                }
+            }
+            if WordWiseController.isSupported {
+                Button { showsWordWise.toggle() } label: {
+                    Image(systemName: "character.bubble")
+                }
+                .help("Подсказки над словами")
+                .popover(isPresented: $showsWordWise, arrowEdge: .bottom) {
+                    WordWiseSettingsView(controller: model.wordWise)
+                        .frame(width: 400, height: 520)
                 }
             }
             Button { autoPage.toggle() } label: {
