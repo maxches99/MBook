@@ -404,8 +404,11 @@ public struct MacLibraryView: View {
                     .help("Найти дубликаты")
             }
             ToolbarItem {
-                Button { showsDigest = true } label: { Label("Сборник статей", systemImage: "newspaper") }
-                    .help("Собрать непрочитанные статьи в одну книгу")
+                HStack(spacing: 0) {
+                    Button { showsDigest = true } label: { Label("Сборник статей", systemImage: "newspaper") }
+                        .help("Собрать непрочитанные статьи в одну книгу")
+                    ArticleFeedsButton { Task { await model.refresh() } }
+                }
             }
             ToolbarItem {
                 Button { showsLinkImport = true } label: { Label("По ссылке", systemImage: "link") }

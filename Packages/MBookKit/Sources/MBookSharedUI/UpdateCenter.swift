@@ -27,12 +27,15 @@ public final class UpdateCenter {
     public let store: LibraryStore
     public let catalogStore: CatalogStore
     private let feeds: FeedSubscriptionStore
+    /// Ленты RSS/Atom (ADR-067): обновляются вместе с остальным — при запуске и в фоне.
+    public let articleFeeds: ArticleFeedCenter
     private let interval: TimeInterval = 6 * 3600
 
     public init(store: LibraryStore, catalogStore: CatalogStore, root: URL = LibraryStore.defaultRoot()) {
         self.store = store
         self.catalogStore = catalogStore
         feeds = FeedSubscriptionStore(root: root)
+        articleFeeds = ArticleFeedCenter(store: store, root: root)
         lastCheck = UserDefaults.standard.object(forKey: "updates.lastCheck") as? Date
         Task { subscriptions = await feeds.all() }
     }
@@ -40,6 +43,8 @@ public final class UpdateCenter {
     public var newInFeeds: Int { subscriptions.reduce(0) { $0 + $1.newEntries.count } }
 
     public func checkIfDue() {
+        // Ленты знают свои сроки сами (не чаще раза в час, откат после ошибок).
+        if isEnabled { articleFeeds.refreshIfDue() }
         guard isEnabled, !isChecking else { return }
         if let lastCheck, Date().timeIntervalSince(lastCheck) < interval { return }
         Task { await check(force: false) }
@@ -77,6 +82,10 @@ public final class UpdateCenter {
             if !fresh.isEmpty { found.append(String(localized: "«\(subscription.title)»: новых книг — \(fresh.count)")) }
         }
         subscriptions = await feeds.all()
+
+        // Ленты: новые статьи и выпуски. В фоне уважаем сроки лент, вручную — обновляем всё.
+        let articles = await articleFeeds.refresh(force: force)
+        if articles > 0 { found.append(String(localized: "Ленты: новых статей и выпусков — \(articles)")) }
 
         if notify, !found.isEmpty { await Self.notify(found) }
         return found.count
