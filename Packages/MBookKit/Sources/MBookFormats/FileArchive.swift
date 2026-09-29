@@ -56,17 +56,23 @@ public enum FileArchives {
 }
 
 /// RAR, 7z и tar через libarchive. Эти форматы читаются только подряд (у «сплошных»
-/// RAR и 7z иначе нельзя), поэтому нужные файлы распаковываются сразу в память —
-/// так же CBZ держал страницы и раньше. Остальные только перечисляются.
+/// RAR и 7z иначе нельзя), поэтому нужные файлы распаковываются сразу. Первые несколько
+/// мегабайт остаются в памяти, остальное уходит во временную папку и читается оттуда
+/// отображением (ADR-068): CBR на 500 МБ не должен занимать 500 МБ оперативной памяти.
+/// Остальные файлы архива только перечисляются.
 public struct PackedArchive: FileArchive {
     public let fileNames: [String]
     private let sizes: [String: Int]
     private let files: [String: Data]
+    private let spool: ArchiveSpool?
+
+    /// Сколько распакованного держать в памяти; дальше — на диск.
+    public static let memoryBudget = 16 << 20
 
     /// Больше — не книга, а архивная бомба или не то, что стоит держать в памяти.
     static let sizeLimit = 1 << 30
 
-    public init(data: Data, extracting wanted: (String) -> Bool = { _ in true }) throws {
+    public init(data: Data, extracting wanted: (String) -> Bool = { _ in true }, memoryBudget: Int = PackedArchive.memoryBudget) throws {
         guard let archive = archive_read_new() else { throw BookError.corrupted(String(localized: "архив не открывается")) }
         defer { archive_read_free(archive) }
         archive_read_support_filter_all(archive)
@@ -78,6 +84,8 @@ public struct PackedArchive: FileArchive {
         var names: [String] = []
         var sizes: [String: Int] = [:]
         var files: [String: Data] = [:]
+        var resident = 0
+        var spool: ArchiveSpool?
         try data.withUnsafeBytes { buffer in
             guard archive_read_open_memory(archive, buffer.baseAddress, buffer.count) == ARCHIVE_OK else {
                 throw Self.failure(archive)
@@ -110,24 +118,91 @@ public struct PackedArchive: FileArchive {
                         throw BookError.corrupted(String(localized: "архив распаковывается больше чем в гигабайт"))
                     }
                 }
-                files[name] = file
+                if resident + file.count <= memoryBudget {
+                    files[name] = file
+                    resident += file.count
+                } else {
+                    let target = spool ?? ArchiveSpool()
+                    spool = target
+                    try target.store(file, as: name)
+                }
             }
         }
         guard !names.isEmpty else { throw BookError.corrupted(String(localized: "в архиве нет файлов")) }
         fileNames = names
         self.sizes = sizes
         self.files = files
+        self.spool = spool
     }
 
     public func size(of name: String) -> Int? { sizes[name] }
 
+    /// Сколько файлов ушло на диск (для проверки).
+    var spilledCount: Int { spool?.count ?? 0 }
+
     public func data(for name: String) throws -> Data {
-        guard let data = files[name] else { throw BookError.resourceMissing(name) }
-        return data
+        if let data = files[name] { return data }
+        if let data = spool?.data(for: name) { return data }
+        throw BookError.resourceMissing(name)
     }
 
     private static func failure(_ archive: OpaquePointer) -> BookError {
         let message = archive_error_string(archive).map { String(cString: $0) } ?? String(localized: "архив не читается")
         return BookError.corrupted(message)
     }
+}
+
+/// Распакованные файлы архива на диске: во временной папке, пока жив архив. Читаются
+/// отображением в память, так что резидентными бывают только открытые страницы.
+final class ArchiveSpool: @unchecked Sendable {
+    private let directory: URL
+    private let lock = NSLock()
+    private var urls: [String: URL] = [:]
+
+    init() {
+        _ = Self.sweep
+        directory = Self.parent.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    }
+
+    deinit {
+        try? FileManager.default.removeItem(at: directory)
+    }
+
+    var count: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return urls.count
+    }
+
+    func store(_ data: Data, as name: String) throws {
+        lock.lock()
+        let url = directory.appendingPathComponent(String(urls.count))
+        lock.unlock()
+        try data.write(to: url)
+        lock.lock()
+        urls[name] = url
+        lock.unlock()
+    }
+
+    func data(for name: String) -> Data? {
+        lock.lock()
+        let url = urls[name]
+        lock.unlock()
+        return url.flatMap { try? Data(contentsOf: $0, options: .alwaysMapped) }
+    }
+
+    /// Одна общая папка во временной: чистить её проще, чем искать свои папки среди чужих файлов.
+    private static let parent = FileManager.default.temporaryDirectory.appendingPathComponent("mbook-archives", isDirectory: true)
+
+    /// Папки, оставшиеся от прошлых запусков, которые закрылись не по-хорошему, — старше суток.
+    /// Один раз за процесс: `static let` инициализируется ровно один раз и потокобезопасно.
+    private static let sweep: Void = {
+        let fm = FileManager.default
+        let entries = (try? fm.contentsOfDirectory(at: parent, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        for url in entries {
+            let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+            if Date().timeIntervalSince(modified) > 24 * 3600 { try? fm.removeItem(at: url) }
+        }
+    }()
 }
