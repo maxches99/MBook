@@ -1034,6 +1034,16 @@
         }
       }
     },
+    "«Знаю» скрывает подсказку для этого слова навсегда, в любой книге." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“Know it” hides the hint for this word for good, in any book."
+          }
+        }
+      }
+    },
     "«На полку» — скачать книгу или сохранить статью. «Хочу прочитать» — только запомнить: название и автор возьмутся со страницы." : {
       "localizations" : {
         "en" : {
@@ -1614,6 +1624,16 @@
         }
       }
     },
+    "В словарике" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In vocabulary"
+          }
+        }
+      }
+    },
     "В списке «Хочу прочитать»" : {
       "localizations" : {
         "en" : {
@@ -1670,6 +1690,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Your voice was recorded in %@ — it reads only books in that language."
+          }
+        }
+      }
+    },
+    "Ваш уровень" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your level"
           }
         }
       }
@@ -2186,6 +2216,16 @@
         }
       }
     },
+    "Выше среднего: читаю оригиналы со словарём" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Upper intermediate: I read originals with a dictionary"
+          }
+        }
+      }
+    },
     "Вышли обновления" : {
       "localizations" : {
         "en" : {
@@ -2508,6 +2548,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No voices are installed for this language."
+          }
+        }
+      }
+    },
+    "Для этого языка пока нет частотного списка" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "There is no word-frequency list for this language yet"
           }
         }
       }
@@ -3198,6 +3248,16 @@
         }
       }
     },
+    "Забыть все «знаю»" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Forget all “know it” words"
+          }
+        }
+      }
+    },
     "Загиб" : {
       "localizations" : {
         "en" : {
@@ -3514,6 +3574,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Green"
+          }
+        }
+      }
+    },
+    "Знаю" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Know it"
           }
         }
       }
@@ -3860,6 +3930,16 @@
         }
       }
     },
+    "Ищу трудные слова…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Looking for hard words…"
+          }
+        }
+      }
+    },
     "Ищу…" : {
       "localizations" : {
         "en" : {
@@ -3886,6 +3966,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Every day — one of your highlights."
+          }
+        }
+      }
+    },
+    "Как Word Wise в Kindle: над трудным словом — его короткий перевод мелким шрифтом. Слова выбираются по частоте в языке и вашему уровню, переводит система на устройстве, по главам, в фоне. Между строками остаётся чуть больше места, пока режим включён." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Like Word Wise on Kindle: a short translation in small type above a hard word. Words are picked by how frequent they are in the language and by your level; the system translates on the device, chapter by chapter, in the background. While this is on, there is a little more space between lines."
           }
         }
       }
@@ -4277,6 +4367,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Book deleted"
+          }
+        }
+      }
+    },
+    "Книга уже на вашем языке" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The book is already in your language"
           }
         }
       }
@@ -5633,6 +5733,16 @@
         }
       }
     },
+    "Начальный: знаю самые частые слова" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beginner: I know the most common words"
+          }
+        }
+      }
+    },
     "Начатые книги появятся здесь." : {
       "localizations" : {
         "en" : {
@@ -5955,6 +6065,16 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Не удалось добавить «%1$@»: %2$@"
+          }
+        }
+      }
+    },
+    "Не удалось определить язык книги" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not detect the book’s language"
           }
         }
       }
@@ -6459,6 +6579,16 @@
         }
       }
     },
+    "Обычно" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Normal"
+          }
+        }
+      }
+    },
     "Оглавление" : {
       "localizations" : {
         "en" : {
@@ -6505,6 +6635,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bionic reading bolds the start of each word so your eye moves faster along the line. The reading ruler dims everything except one line; move it with ↑ and ↓ — at the edge it turns the page."
+          }
+        }
+      }
+    },
+    "Определит приложение" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The app will detect it"
           }
         }
       }
@@ -7037,6 +7177,16 @@
         }
       }
     },
+    "Отмечено «знаю»" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Marked “know it”"
+          }
+        }
+      }
+    },
     "Отписаться от «%@»" : {
       "localizations" : {
         "en" : {
@@ -7297,6 +7447,16 @@
         }
       }
     },
+    "Перевожу слова главы…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Translating the chapter’s words…"
+          }
+        }
+      }
+    },
     "Передача по Wi-Fi" : {
       "localizations" : {
         "en" : {
@@ -7473,6 +7633,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Writing the recap…"
+          }
+        }
+      }
+    },
+    "Плотность" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Density"
           }
         }
       }
@@ -7703,6 +7873,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Detail"
+          }
+        }
+      }
+    },
+    "Подсказки главы готовы" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chapter hints are ready"
+          }
+        }
+      }
+    },
+    "Подсказки над словами" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hints above words"
           }
         }
       }
@@ -8367,6 +8557,16 @@
         }
       }
     },
+    "Продвинутый: не знаю только редкие слова" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Advanced: I only miss rare words"
+          }
+        }
+      }
+    },
     "Продолжить" : {
       "localizations" : {
         "en" : {
@@ -8668,6 +8868,16 @@
         }
       }
     },
+    "Реже" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fewer"
+          }
+        }
+      }
+    },
     "Реже показывать" : {
       "localizations" : {
         "en" : {
@@ -8914,6 +9124,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Light"
+          }
+        }
+      }
+    },
+    "Свободный: подсказки лишь для самых редких слов" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fluent: hints only for the rarest words"
           }
         }
       }
@@ -9886,6 +10106,16 @@
         }
       }
     },
+    "Средний: читаю адаптированные книги" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Intermediate: I read adapted books"
+          }
+        }
+      }
+    },
     "Ссылка" : {
       "localizations" : {
         "en" : {
@@ -10232,6 +10462,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tapping either edge turns forward — handy when holding the phone in one hand."
+          }
+        }
+      }
+    },
+    "Тап по подсказке открывает карточку слова: там его можно добавить в словарик или отметить «знаю» — подсказка исчезнет навсегда. Поиск, цитаты и закладки работают по тексту книги." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tapping a hint opens the word card: add the word to your vocabulary or mark it “know it” and the hint goes away for good. Search, quotes and bookmarks work on the book’s text."
           }
         }
       }
@@ -10836,6 +11076,16 @@
         }
       }
     },
+    "Уровень и плотность общие для всех книг. Слова из словарика подсказываются, пока не выучены; выученные и отмеченные «знаю» — никогда." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Level and density are shared by all books. Vocabulary words get hints until they are learned; learned words and ones marked “know it” never do."
+          }
+        }
+      }
+    },
     "Файл" : {
       "localizations" : {
         "en" : {
@@ -11242,6 +11492,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Part %lld"
+          }
+        }
+      }
+    },
+    "Чаще" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "More"
           }
         }
       }
@@ -11774,6 +12034,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Translation Language"
+          }
+        }
+      }
+    },
+    "Язык подсказок" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hint language"
           }
         }
       }
@@ -12420,6 +12690,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "stops: %lld"
+          }
+        }
+      }
+    },
+    "от «%@»" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "from “%@”"
           }
         }
       }
