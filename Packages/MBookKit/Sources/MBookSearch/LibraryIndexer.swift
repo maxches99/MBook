@@ -54,10 +54,10 @@ final class BookTextSource {
     func text(at index: Int) async -> String {
         if let pdf {
             let native = pdf.page(at: index)?.string ?? ""
-            if !native.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || contentHash.isEmpty { return native }
+            if NativeText.isUsable(native) || contentHash.isEmpty { return native }
             return ocr.text(hash: contentHash, index: index) ?? ""
         }
-        if let djvu = document as? DjVuBookDocument, !djvu.djvu.hasText(page: index) {
+        if let djvu = document as? DjVuBookDocument, !DjVuScanSource(document: djvu.djvu).hasNativeText(page: index) {
             return contentHash.isEmpty ? "" : ocr.text(hash: contentHash, index: index) ?? ""
         }
         guard document.spine.indices.contains(index),

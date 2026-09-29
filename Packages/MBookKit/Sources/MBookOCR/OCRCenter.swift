@@ -214,6 +214,14 @@ public final class OCRCenter {
         }
     }
 
+    /// Стереть распознанный текст всех книг (настройки). Идущая работа продолжится с нуля.
+    public func clearCache() {
+        dependencies.store.prune(keeping: [])
+        for (id, state) in states where !state.isActive { states[id] = .unknown }
+        onTextChanged?()
+        libraryChanged()
+    }
+
     /// Приложение ушло в фон: идущая страница доводится, дальше работа встаёт.
     public func suspend() {
         isForeground = false

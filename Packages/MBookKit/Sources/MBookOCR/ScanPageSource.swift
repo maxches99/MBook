@@ -14,9 +14,16 @@ public protocol ScanPageSource: Sendable {
     func renderPage(_ index: Int, maxSide: Int) -> CGImage?
 }
 
-/// Меньше этого числа значащих знаков — текстового слоя у страницы всё равно что нет
-/// (номер страницы, колонтитул, мусор сканера).
-let nativeTextThreshold = 3
+/// Свой текстовый слой страницы: меньше трёх значащих знаков — всё равно что нет
+/// (номер страницы, колонтитул, мусор сканера), такую страницу распознаём.
+public enum NativeText {
+    public static let threshold = 3
+
+    public static func isUsable(_ text: String?) -> Bool {
+        guard let text else { return false }
+        return text.unicodeScalars.lazy.filter { !CharacterSet.whitespacesAndNewlines.contains($0) }.prefix(threshold).count >= threshold
+    }
+}
 
 /// PDF: страницы — из PDFKit. Одним источником пользуется один поток — `PDFDocument`
 /// не рассчитан на параллельные обращения.
@@ -31,9 +38,7 @@ public final class PDFScanSource: ScanPageSource, @unchecked Sendable {
     public var pageCount: Int { document.pageCount }
 
     public func hasNativeText(page: Int) -> Bool {
-        guard let string = document.page(at: page)?.string else { return false }
-        return string.unicodeScalars.lazy.filter { !CharacterSet.whitespacesAndNewlines.contains($0) }.prefix(nativeTextThreshold).count
-            >= nativeTextThreshold
+        NativeText.isUsable(document.page(at: page)?.string)
     }
 
     public func renderPage(_ index: Int, maxSide: Int) -> CGImage? {
@@ -76,10 +81,8 @@ public final class DjVuScanSource: ScanPageSource, @unchecked Sendable {
     public var pageCount: Int { document.pageCount }
 
     public func hasNativeText(page: Int) -> Bool {
-        guard page >= 0, page < document.pageCount, document.hasText(page: page),
-              let text = document.text(ofPage: page)?.text else { return false }
-        return text.unicodeScalars.lazy.filter { !CharacterSet.whitespacesAndNewlines.contains($0) }.prefix(nativeTextThreshold).count
-            >= nativeTextThreshold
+        guard page >= 0, page < document.pageCount, document.hasText(page: page) else { return false }
+        return NativeText.isUsable(document.text(ofPage: page)?.text)
     }
 
     public func renderPage(_ index: Int, maxSide: Int) -> CGImage? {
