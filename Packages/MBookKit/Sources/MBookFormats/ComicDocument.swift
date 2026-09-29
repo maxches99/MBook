@@ -22,7 +22,9 @@ public final class ComicDocument: BookDocument {
     public let pages: [String]
     /// Размер каждой страницы в пикселях, если картинка читается.
     public let pageSizes: [CGSize?]
-    private let images: [String: Data]
+    /// Страницы читаются из архива по запросу: CBZ на 300 МБ не должен занимать
+    /// 300 МБ памяти, пока его читают (ADR-068). У RAR/7z/tar архив и так распакован.
+    private let archive: any FileArchive
 
     static func isImage(_ name: String) -> Bool {
         imageExtensions.contains((name as NSString).pathExtension.lowercased())
@@ -50,17 +52,19 @@ public final class ComicDocument: BookDocument {
             .filter { !FileArchives.isJunk($0) && Self.isImage($0) }
             .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
         guard !pages.isEmpty else { throw BookError.corrupted(String(localized: "в архиве нет картинок")) }
-        var images: [String: Data] = [:]
+        // Размеры страниц нужны разворотам заранее; страница читается, меряется и
+        // отпускается — ничего не копится.
         var sizes: [CGSize?] = []
-        for page in pages {
+        var cover: Data?
+        for (index, page) in pages.enumerated() {
             let data = try archive.data(for: page)
-            images[page] = data
+            if index == 0 { cover = data }
             sizes.append(Self.size(of: data))
         }
         self.pages = pages
-        self.images = images
+        self.archive = archive
         pageSizes = sizes
-        coverData = images[pages[0]]
+        coverData = cover
         spine = pages.indices.map { SpineItem(id: "page-\($0)", index: $0, characterCount: 1) }
         // Страницы комикса разные по размеру; общий — по первой, разворот допустим всегда.
         layout = .fixed(pageSize: sizes.first ?? nil, spread: true)
@@ -81,13 +85,12 @@ public final class ComicDocument: BookDocument {
     }
 
     public func resource(_ ref: ResourceRef) async throws -> Data {
-        guard let data = images[ref.identifier] else { throw BookError.resourceMissing(ref.identifier) }
-        return data
+        try archive.data(for: ref.identifier)
     }
 
-    /// Картинка страницы — синхронно: всё уже в памяти.
+    /// Картинка страницы — синхронно, прямо из архива.
     public func image(at index: Int) -> Data? {
-        pages.indices.contains(index) ? images[pages[index]] : nil
+        pages.indices.contains(index) ? try? archive.data(for: pages[index]) : nil
     }
 
     static func size(of data: Data) -> CGSize? {

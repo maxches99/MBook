@@ -133,7 +133,10 @@ public actor LibraryStore {
     public func open(_ record: BookRecord) async throws -> any BookDocument {
         if record.format == .audio { return try await openAudiobook(record) }
         let url = bookDirectory(record.id).appendingPathComponent(record.fileName)
-        let data = try Data(contentsOf: url)
+        // Отображение в память, а не чтение целиком: у PDF и CBZ на сотни мегабайт это чистые
+        // страницы файла, которые система забирает обратно (ADR-068). Файл при замене
+        // книги пишется атомарно — новый файл, старый отображается дальше.
+        let data = try Data(contentsOf: url, options: .mappedIfSafe)
         let (document, _) = try await BookOpener.open(data: data, format: record.format)
         await upgradeSpine(bookID: record.id, document: document, data: data)
         return document
