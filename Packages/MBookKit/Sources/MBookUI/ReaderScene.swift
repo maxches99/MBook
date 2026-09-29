@@ -41,6 +41,8 @@ public struct ReaderScene: View {
     @State private var showsInterlinear = false
     @State private var recap: RecapController
     @State private var showsRecap = false
+    @State private var relations: RelationsController
+    @State private var showsRelations = false
     @State private var recapAutoStart = false
     @State private var question: QuestionSeed?
     /// «Читать и слушать»: аудиокнига играет, предложение подсвечивается (ADR-049).
@@ -70,6 +72,7 @@ public struct ReaderScene: View {
         listen.onWillStart = { [weak autoPage] in autoPage?.stop() }
         _autoPage = State(wrappedValue: autoPage)
         _recap = State(wrappedValue: RecapController(reader: model))
+        _relations = State(wrappedValue: RelationsController(reader: model))
         _listen = State(wrappedValue: listen)
     }
 
@@ -213,6 +216,11 @@ public struct ReaderScene: View {
             .presentationDetents([.medium, .large])
             .preferredColorScheme(model.settings.theme.isDarkContent ? .dark : .light)
         }
+        .sheet(isPresented: $showsRelations) {
+            RelationsSheet(controller: relations, model: model, onClose: { showsRelations = false }, onFind: { _ in showsSearch = true })
+                .presentationDetents([.large])
+                .preferredColorScheme(model.settings.theme.isDarkContent ? .dark : .light)
+        }
         .sheet(item: $question) { seed in
             BookQuestionsView(controller: recap, question: seed.text, autoSend: seed.send)
                 .presentationDetents([.medium, .large])
@@ -280,6 +288,7 @@ public struct ReaderScene: View {
             // Модель и язык книги — когда книга открылась: плашка «Напомнить, что было?»
             // и пункты меню зависят от них.
             Task { await recap.refresh() }
+            Task { await relations.refresh() }
             // Handoff пришёл, пока книга открывалась.
             if let jump = IntentRouter.shared.takeHandoff(for: model.record.id) {
                 Task { await model.go(to: jump.locator) }
@@ -301,7 +310,10 @@ public struct ReaderScene: View {
         .userActivity(ReadingHandoff.activityType, element: handoffPayload) { payload, activity in
             ReadingHandoff.update(activity, with: payload)
         }
-        .onChange(of: model.position.spineIndex) { old, new in recap.chapterChanged(from: old, to: new) }
+        .onChange(of: model.position.spineIndex) { old, new in
+            recap.chapterChanged(from: old, to: new)
+            relations.chapterChanged(from: old, to: new)
+        }
         .onChange(of: model.position) {
             activity.update(activityState)
             if showsParallel { followParallel() }
@@ -348,6 +360,7 @@ public struct ReaderScene: View {
             autoPage.stop()
             UIApplication.shared.isIdleTimerDisabled = false
             recap.stop()
+            relations.stop()
             model.close()
             if let export { Task { await export.autoExport(await model.notesDocument()) } }
             activity.end()
@@ -365,7 +378,7 @@ public struct ReaderScene: View {
 
     /// Что-то закрыло страницу: лист, панели, меню, «Конец книги».
     private var coversPage: Bool {
-        showsChrome || showsTOC || showsSearch || showsTypography || showsRecap || showsParallel || showsVoices
+        showsChrome || showsTOC || showsSearch || showsTypography || showsRecap || showsRelations || showsParallel || showsVoices
             || translation != nil || question != nil || model.reachedEnd
     }
 
@@ -540,6 +553,9 @@ public struct ReaderScene: View {
                 }
                 Button { question = QuestionSeed(text: "", send: false) } label: {
                     Label("Вопрос по книге", systemImage: "questionmark.bubble")
+                }
+                Button { showsRelations = true } label: {
+                    Label("Связи и события", systemImage: "point.3.connected.trianglepath.dotted")
                 }
             }
             // Метод Франка: перевод под каждым абзацем — там, где есть системный перевод.
