@@ -73,6 +73,12 @@
    "ссылки"
   ]
  },
+ "epub-mathml.epub": {
+  "chapters": 1,
+  "contains": "\\frac{a+b}{2}",
+  "status": "ok",
+  "warnings": []
+ },
  "epub-mimetype-last.epub": {
   "chapters": 2,
   "status": "ok",

@@ -7,11 +7,12 @@
 в репозиторий не кладём — только такие копии «по мотивам».
 
     scripts/make-corpus-fixtures.py        # пересобрать Tests/.../Fixtures/Corpus
+    scripts/make-corpus-fixtures.py --only epub-mathml.epub   # одну книгу, остальные не трогать
 
 Ожидания для тестов — в `expected.json` рядом: статус проверки и обязательные
 предупреждения. Меняете книгу — меняйте ожидание.
 """
-import base64, json, os, zipfile
+import base64, json, os, sys, zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "Packages/MBookKit/Tests/MBookKitTests/Fixtures/Corpus")
@@ -320,12 +321,57 @@ p{{position:absolute;left:60px;top:620px;width:480px;font-size:28px}}</style></h
     expect("not-an-epub.epub", "error")
 
 
+def make_math():
+    """Формулы MathML (ADR-073): в строке и выключные, префикс m:, TeX в аннотации и
+    alttext, дроби, индексы, пределы, корни, скобки и матрица, незнакомый элемент
+    и битая разметка, которая не должна ронять разбор."""
+    inline = ('<p>Пусть <math><mi>x</mi><mo>+</mo><msup><mi>y</mi><mn>2</mn></msup></math> — сумма, '
+              'а <math alttext="a_i"><msub><mi>a</mi><mi>i</mi></msub></math> — член ряда.</p>')
+    display = ('<p>Дробь выключной формулой:</p>'
+               '<m:math xmlns:m="http://www.w3.org/1998/Math/MathML" display="block"><m:semantics><m:mrow>'
+               '<m:mfrac><m:mrow><m:mi>a</m:mi><m:mo>+</m:mo><m:mi>b</m:mi></m:mrow><m:mn>2</m:mn></m:mfrac>'
+               '<m:mo>≥</m:mo><m:msqrt><m:mi>a</m:mi><m:mi>b</m:mi></m:msqrt></m:mrow>'
+               '<m:annotation encoding="application/x-tex">\\frac{a+b}{2} \\geq \\sqrt{ab}</m:annotation>'
+               '</m:semantics></m:math>'
+               '<p>где <math><mi>a</mi><mo>,</mo><mi>b</mi><mo>&gt;</mo><mn>0</mn></math>.</p>')
+    limits = ('<p><math display="block"><munderover><mo>∑</mo><mrow><mi>i</mi><mo>=</mo><mn>1</mn></mrow><mi>n</mi></munderover>'
+              '<mi>i</mi><mo>=</mo><mfrac><mrow><mi>n</mi><mo>(</mo><mi>n</mi><mo>+</mo><mn>1</mn><mo>)</mo></mrow><mn>2</mn></mfrac></math></p>'
+              '<p><math display="block"><msubsup><mo>∫</mo><mn>0</mn><mn>1</mn></msubsup><msup><mi>x</mi><mn>2</mn></msup>'
+              '<mi>d</mi><mi>x</mi><mo>=</mo><mroot><mn>8</mn><mn>3</mn></mroot><mo>/</mo><mn>6</mn></math></p>'
+              '<p>Предел <math><munder><mo movablelimits="true">lim</mo><mrow><mi>n</mi><mo>→</mo><mi>∞</mi></mrow></munder>'
+              '<mfrac><mn>1</mn><mi>n</mi></mfrac><mo>=</mo><mn>0</mn></math> стоит в строке.</p>')
+    matrix = ('<p><math display="block"><mi>A</mi><mo>=</mo><mfenced open="[" close="]"><mtable>'
+              '<mtr><mtd><mn>1</mn></mtd><mtd><mn>0</mn></mtd></mtr><mtr><mtd><mn>0</mn></mtd><mtd><mn>1</mn></mtd></mtr>'
+              '</mtable></mfenced><mo>,</mo><mrow><mo>(</mo><mfrac linethickness="0"><mi>n</mi><mi>k</mi></mfrac><mo>)</mo></mrow>'
+              '<mo>,</mo><mstyle mathvariant="double-struck"><mi>R</mi></mstyle><mo>,</mo>'
+              '<mover accent="true"><mi>v</mi><mo>→</mo></mover></math></p>')
+    junk = ('<p>Незнакомое: <math><mfoo><mi>q</mi><mn>7</mn></mfoo></math>; битое: '
+            '<math><mfrac><mi>z</mi></mfrac><msup><mi>w</mi></math> и пустое <math></math> — конец.</p>')
+    body = '<h1 id="m1">Формулы</h1>' + inline + display + limits + matrix + junk
+    epub("epub-mathml.epub", {"ch1.xhtml": xhtml(body)}, ["ch1.xhtml"])
+    expect("epub-mathml.epub", chapters=1, contains="\\frac{a+b}{2}")
+
+
+BOOKS = {"epub-mathml.epub": make_math}
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
+    if len(sys.argv) > 2 and sys.argv[1] == "--only":
+        # Одна книга: остальные файлы (и их время в ZIP) не трогаем, ожидания дописываем.
+        path = os.path.join(OUT, "expected.json")
+        with open(path, encoding="utf-8") as f:
+            EXPECTED.update(json.load(f))
+        for name in sys.argv[2:]:
+            BOOKS[name]()
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(EXPECTED, f, ensure_ascii=False, indent=1, sort_keys=True)
+        sys.exit(0)
     for name in os.listdir(OUT):
         os.remove(os.path.join(OUT, name))
     make_fb2()
     make_epub()
+    make_math()
     with open(os.path.join(OUT, "expected.json"), "w", encoding="utf-8") as f:
         json.dump(EXPECTED, f, ensure_ascii=False, indent=1, sort_keys=True)
     total = sum(os.path.getsize(os.path.join(OUT, n)) for n in os.listdir(OUT))
