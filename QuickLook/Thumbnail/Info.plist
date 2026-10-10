@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleLocalizations</key>
+    <array>
+        <string>ru</string>
+        <string>en</string>
+    </array>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>ru</string>
+    <key>CFBundleDisplayName</key>
+    <string>MBook</string>
+    <key>CFBundleExecutable</key>
+    <string>$(EXECUTABLE_NAME)</string>
+    <key>CFBundleIdentifier</key>
+    <string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleName</key>
+    <string>$(PRODUCT_NAME)</string>
+    <key>CFBundlePackageType</key>
+    <string>XPC!</string>
+    <key>CFBundleShortVersionString</key>
+    <string>$(MARKETING_VERSION)</string>
+    <key>CFBundleVersion</key>
+    <string>$(CURRENT_PROJECT_VERSION)</string>
+    <key>NSExtension</key>
+    <dict>
+        <key>NSExtensionPointIdentifier</key>
+        <string>com.apple.quicklook.thumbnail</string>
+        <key>NSExtensionPrincipalClass</key>
+        <string>$(PRODUCT_MODULE_NAME).ThumbnailProvider</string>
+        <key>NSExtensionAttributes</key>
+        <dict>
+            <!-- Типы объявлены в Info.plist приложений (App, App-Mac). PDF и картинки
+                 система рисует сама. public.zip-archive — ради «книга.fb2.zip» и
+                 «книга.epub.zip»: в архиве без книги расширение отказывается, и
+                 остаётся обычный значок архива (ADR-070). -->
+            <key>QLSupportedContentTypes</key>
+            <array>
+                <string>org.idpf.epub-container</string>
+                <string>ru.gribuser.fictionbook2</string>
+                <string>com.amazon.mobi-ebook</string>
+                <string>com.lizardtech.djvu</string>
+                <string>com.maxchesnikov.mbook.cbz</string>
+                <string>com.maxchesnikov.mbook.cbr</string>
+                <string>com.maxchesnikov.mbook.cb7</string>
+                <string>com.maxchesnikov.mbook.cbt</string>
+                <string>org.openxmlformats.wordprocessingml.document</string>
+                <string>org.oasis-open.opendocument.text</string>
+                <string>public.zip-archive</string>
+            </array>
+            <key>QLThumbnailMinimumDimension</key>
+            <integer>0</integer>
+        </dict>
+    </dict>
+</dict>
+</plist>

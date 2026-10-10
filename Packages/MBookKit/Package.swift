@@ -10,6 +10,9 @@ let package = Package(
             "MBookTypeset", "MBookLibrary", "MBookOPDS", "MBookSpeech", "MBookReader", "MBookSync", "MBookUpdates", "MBookExport", "MBookFormats", "MBookSharedUI", "MBookUI", "MBookMacUI",
             "MBookAudio", "MBookSearch", "MBookTransfer", "MBookOCR",
         ]),
+        // Расширения Quick Look (миниатюры и предпросмотр в «Файлах» и Finder) — только
+        // разбор форматов: без вёрстки, библиотеки и UI, у расширений мало памяти (ADR-070).
+        .library(name: "MBookGlance", targets: ["MBookFormats"]),
     ],
     targets: [
         .target(name: "MBookDomain"),
@@ -23,7 +26,10 @@ let package = Package(
         // DjVu: свой декодер (IFF, ZP, BZZ, JB2, IW44) — без внешних библиотек.
         .target(name: "MBookDjVu"),
         // TXT, HTML, Markdown, RTF, DOCX, ODT, MOBI/AZW3, CBZ, PDF, DjVu — в то же дерево документа.
-        .target(name: "MBookFormats", dependencies: ["MBookDomain", "MBookXML", "MBookFormatEPUB", "CLibArchive", "MBookDjVu"]),
+        // И «взгляд» на книгу любого формата — сведения и обложка для Quick Look (ADR-070).
+        .target(name: "MBookFormats", dependencies: [
+            "MBookDomain", "MBookXML", "MBookFormatEPUB", "MBookFormatFB2", "CLibArchive", "MBookDjVu",
+        ]),
         // Аудиокниги: метаданные и главы M4B/MP3 через AVFoundation.
         .target(name: "MBookAudio", dependencies: ["MBookDomain"]),
         // Вёрстка — ради текста глав: по нему места переносятся в новую нарезку FB2 (ADR-061).

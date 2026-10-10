@@ -16,6 +16,7 @@ import UniformTypeIdentifiers
 ///     mbook-dump --perf-import корень файл          книга в библиотеку (корень — папка)
 ///     mbook-dump --perf-open корень [--read]        открыть первую книгу, пик и остаток
 ///     mbook-dump --perf-shelf корень                полка: записи, обложки, сохранение
+///     mbook-dump --perf-glance файл [--full]        «взгляд» Quick Look (ADR-070) или полное открытие
 enum PerfBench {
     static func mb(_ bytes: Int) -> String { String(format: "%.0f МБ", Double(bytes) / 1_048_576) }
 
@@ -27,6 +28,7 @@ enum PerfBench {
         var count = 3000
         var positional: [String] = []
         var readPages = false
+        var full = false
         while let argument = rest.popFirst() {
             switch argument {
             case "--pages": pages = rest.popFirst().flatMap(Int.init) ?? pages
@@ -35,6 +37,7 @@ enum PerfBench {
                 let parts = (rest.popFirst() ?? "").split(separator: "x").compactMap { Double($0) }
                 if parts.count == 2 { size = CGSize(width: parts[0], height: parts[1]) }
             case "--read": readPages = true
+            case "--full": full = true
             default: positional.append(argument)
             }
         }
@@ -44,6 +47,7 @@ enum PerfBench {
         case "--perf-open": try await open(root: positional[0], read: readPages)
         case "--perf-shelf": try await shelf(root: positional[0])
         case "--perf-archive": try archive(path: positional[0])
+        case "--perf-glance": try await glance(path: positional[0], full: full)
         default: print("режим не задан")
         }
     }
@@ -203,6 +207,33 @@ enum PerfBench {
               + (read ? "после чтения страниц \(mb(afterRead)) (\(String(format: "%.0f", readMs)) мс), " : "")
               + "пик \(mb(top))")
         withExtendedLifetime(document) {}
+    }
+
+    /// То, что делает миниатюра Quick Look: сведения, обложка в 512 пикселей, страница
+    /// предпросмотра — против полного открытия книги с той же обложкой (ADR-070).
+    static func glance(path: String, full: Bool) async throws {
+        let url = URL(fileURLWithPath: path)
+        let base = Trace.footprintBytes()
+        let peak = Peak()
+        let start = DispatchTime.now().uptimeNanoseconds
+        var cover: Data?
+        var title = ""
+        if full {
+            let data = try Data(contentsOf: url, options: .mappedIfSafe)
+            let format = try BookFormatDetector.detect(url: url, data: data)
+            let (document, data2) = try await BookOpener.open(data: data, format: format, name: url.lastPathComponent)
+            cover = data2
+            title = document.metadata.title
+        } else {
+            let glance = try BookGlancer.glance(url: url, coverSide: 512)
+            cover = glance.coverData
+            title = glance.metadata.title
+            _ = GlancePage.html(glance, coverName: "cover.jpg")
+        }
+        let image = cover.flatMap { GlanceCover.image($0, maxPixelSize: 512) }
+        let elapsed = Double(DispatchTime.now().uptimeNanoseconds - start) / 1e6
+        print("\(full ? "полное открытие" : "взгляд"): «\(title)», обложка \(image.map { "\($0.width)×\($0.height)" } ?? "нет"), "
+              + "\(String(format: "%.0f", elapsed)) мс, память +\(mb(Trace.footprintBytes() - base)), пик +\(mb(peak.stop() - base))")
     }
 
     /// Распаковка архива (RAR, 7z, tar) отдельно от документа: время и память.

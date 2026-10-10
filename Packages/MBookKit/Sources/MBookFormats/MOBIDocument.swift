@@ -191,7 +191,7 @@ public enum MOBIDocument {
         return (0..<4).reduce(0) { $0 << 8 | UInt32(bytes[offset + $1]) }
     }
 
-    /// EXTH: тип → значения (авторов бывает несколько). Обложка (201) — число.
+    /// EXTH: тип → значения (авторов бывает несколько). Обложка (201) и миниатюра (202) — числа.
     static func exth(_ header: [UInt8], headerLength: Int) -> [UInt32: [String]] {
         guard u32(header, 0x80) & 0x40 != 0 else { return [:] }
         let start = 16 + headerLength
@@ -203,7 +203,7 @@ public enum MOBIDocument {
             let length = Int(u32(header, offset + 4))
             guard length >= 8, offset + length <= header.count else { break }
             let value = Array(header[offset + 8..<offset + length])
-            let text = [201, 121].contains(type) && value.count == 4
+            let text = [201, 202, 121].contains(type) && value.count == 4
                 ? String(u32(value, 0)) : String(decoding: value, as: UTF8.self)
             result[type, default: []].append(text)
             offset += length

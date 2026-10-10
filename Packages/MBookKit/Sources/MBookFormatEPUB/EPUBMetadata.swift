@@ -125,7 +125,8 @@ enum EPUBNavigation {
         manifest: [String: (href: String, type: String, properties: String)],
         spineElement: MarkupElement?,
         hrefs: [String],
-        archive: ZIPArchive
+        archive: ZIPArchive,
+        readsChapters: Bool = true
     ) -> [TOCEntry] {
         let indexByHref = Dictionary(uniqueKeysWithValues: hrefs.enumerated().map { ($1, $0) })
 
@@ -155,7 +156,9 @@ enum EPUBNavigation {
         // первый заголовок главы, иначе «Глава N»: имя файла (`ch1.html`) читателю
         // ничего не говорит.
         return hrefs.enumerated().map { index, href in
-            TOCEntry(title: fallbackTitle(of: href, in: archive) ?? String(localized: "Глава \(index + 1)"), spineIndex: index)
+            // `readsChapters: false` — «взгляд» на книгу: нужно число глав, а не их названия.
+            TOCEntry(title: (readsChapters ? fallbackTitle(of: href, in: archive) : nil) ?? String(localized: "Глава \(index + 1)"),
+                     spineIndex: index)
         }
     }
 

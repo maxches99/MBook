@@ -8,10 +8,14 @@
 
 ```
 MBook.xcodeproj              приложение (App target, ресурсы, Info.plist, entitlements)
+QuickLook/                   расширения Quick Look iOS и Mac: обложки и предпросмотр книг в «Файлах»
+                             и Finder; связаны только с продуктом MBookGlance (ADR-070)
 Packages/MBookKit/           локальный SPM-пакет
   ├── MBookDomain            модель предметной области, без зависимостей
   ├── MBookFormatEPUB        парсер EPUB 2/3  → MBookDomain
   ├── MBookFormatFB2         парсер FB2 / FB2.ZIP → MBookDomain
+  ├── MBookFormats           TXT, HTML, RTF, DOCX, ODT, MOBI, комиксы, PDF, DjVu; «взгляд» на книгу
+  │                          (BookGlancer: сведения и обложка без открытия, ADR-070)
   ├── MBookTypeset           вёрстка: дерево → NSAttributedString → страницы
   ├── MBookLibrary           хранилище: SQLite (GRDB), файлы, импорт
   ├── MBookOPDS              клиент OPDS 1.2 / 2.0
