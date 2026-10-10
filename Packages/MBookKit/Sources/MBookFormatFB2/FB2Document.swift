@@ -202,12 +202,7 @@ public final class FB2Document: BookDocument {
 
         let description = book.firstChild(named: "description")
         let titleInfo = description?.firstChild(named: "title-info")
-        var parsed = FB2Metadata.parse(titleInfo: titleInfo)
-        if let isbn = description?.firstChild(named: "publish-info")?.firstChild(named: "isbn")?.text
-            .filter({ $0.isNumber || $0 == "X" || $0 == "x" }), isbn.count == 10 || isbn.count == 13 {
-            parsed.isbn = isbn.uppercased()
-        }
-        metadata = parsed
+        metadata = FB2Metadata.parse(description: description)
         coverData = FB2Metadata.coverReference(in: titleInfo).flatMap { binaryTable[$0] }.flatMap(Self.decode)
 
         var notes: [String: DocumentNode] = [:]
@@ -258,6 +253,16 @@ public final class FB2Document: BookDocument {
 }
 
 enum FB2Metadata {
+    /// Сведения из `<description>`: `title-info` и ISBN из `publish-info`.
+    static func parse(description: MarkupElement?) -> BookMetadata {
+        var parsed = parse(titleInfo: description?.firstChild(named: "title-info"))
+        if let isbn = description?.firstChild(named: "publish-info")?.firstChild(named: "isbn")?.text
+            .filter({ $0.isNumber || $0 == "X" || $0 == "x" }), isbn.count == 10 || isbn.count == 13 {
+            parsed.isbn = isbn.uppercased()
+        }
+        return parsed
+    }
+
     static func parse(titleInfo: MarkupElement?) -> BookMetadata {
         let title = titleInfo?.firstChild(named: "book-title")?.text.trimmed ?? String(localized: "Без названия")
         let authors = (titleInfo?.children(named: "author") ?? []).map(personName).filter { !$0.isEmpty }

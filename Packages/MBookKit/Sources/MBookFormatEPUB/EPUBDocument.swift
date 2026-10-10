@@ -27,29 +27,9 @@ public final class EPUBDocument: BookDocument {
         let archive = try ZIPArchive(data: data)
         self.archive = archive
 
-        let containerXML = String(decoding: try archive.data(for: "META-INF/container.xml"), as: UTF8.self)
-        let container = XMLReader.parse(containerXML)
-        guard let rootFile = container.firstDescendant(named: "rootfile"),
-              let opfPath = rootFile["full-path"]
-        else { throw BookError.corrupted(String(localized: "container.xml без rootfile")) }
-
-        let opfXML = String(decoding: try archive.data(for: opfPath), as: UTF8.self)
-        let package = XMLReader.parse(opfXML)
-        guard let root = package.firstDescendant(named: "package") else {
-            throw BookError.corrupted(String(localized: "нет элемента <package>"))
-        }
-        let baseDirectory = (opfPath as NSString).deletingLastPathComponent
-
-        // Манифест: id → (href, media-type, properties)
-        var manifest: [String: (href: String, type: String, properties: String)] = [:]
-        for item in root.firstChild(named: "manifest")?.children(named: "item") ?? [] {
-            guard let id = item["id"], let href = item["href"] else { continue }
-            manifest[id] = (
-                href: EPUBPath.resolve(href, relativeTo: baseDirectory),
-                type: item["media-type"] ?? "",
-                properties: item["properties"] ?? ""
-            )
-        }
+        let package = try EPUBPackage(archive: archive)
+        let root = package.root
+        let manifest = package.manifest
 
         let drm = Self.detectDRM(in: archive)
         metadata = EPUBMetadata.parse(root.firstChild(named: "metadata"), isDRMProtected: drm)
@@ -63,17 +43,8 @@ public final class EPUBDocument: BookDocument {
         // Spine: только то, что действительно читается подряд.
         let spineElement = root.firstChild(named: "spine")
         pageProgression = spineElement?["page-progression-direction"]?.lowercased() == "rtl" ? .rightToLeft : .leftToRight
-        var hrefs: [String] = []
-        for itemref in spineElement?.children(named: "itemref") ?? [] {
-            guard let idref = itemref["idref"], let item = manifest[idref] else { continue }
-            guard item.type.contains("html") || item.type.isEmpty else { continue }
-            // Файла нет в архиве — главу пропускаем, а не роняем всю книгу на ней.
-            guard archive.contains(item.href) else { continue }
-            hrefs.append(item.href)
-        }
-        if hrefs.isEmpty {
-            hrefs = manifest.values.filter { $0.type.contains("html") && archive.contains($0.href) }.map(\.href).sorted()
-        }
+        var hrefs = package.spineHrefs(in: archive)
+        if hrefs.isEmpty { hrefs = package.looseChapters(in: archive) }
         guard !hrefs.isEmpty else { throw BookError.corrupted(String(localized: "пустой spine")) }
         hrefBySpineIndex = hrefs
 
@@ -90,11 +61,7 @@ public final class EPUBDocument: BookDocument {
             archive: archive
         )
 
-        coverData = EPUBMetadata.coverHref(
-            metadata: root.firstChild(named: "metadata"),
-            manifest: manifest,
-            baseDirectory: baseDirectory
-        ).flatMap { try? archive.data(for: $0) }
+        coverData = package.coverHref.flatMap { try? archive.data(for: $0) }
 
         if FixedLayout.detect(metadata: root.firstChild(named: "metadata"), archive: archive) {
             // Размер макета — по первой странице: у фиксированной книги он общий.
@@ -197,7 +164,7 @@ public final class EPUBDocument: BookDocument {
     }
 
     /// Шифрование шрифтов по IDPF/Adobe — это обфускация, а не DRM: книга читается.
-    private static func detectDRM(in archive: ZIPArchive) -> Bool {
+    static func detectDRM(in archive: ZIPArchive) -> Bool {
         guard archive.contains("META-INF/encryption.xml"),
               let data = try? archive.data(for: "META-INF/encryption.xml")
         else { return false }
