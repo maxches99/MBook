@@ -46,6 +46,8 @@ targets:
         product: MBookKit
       - target: MBookShare
       - target: MBookWidgets
+      - target: MBookThumbnail
+      - target: MBookPreview
 
   # Виджеты «Продолжить чтение», «Цитата дня» и Live Activity «Читаю».
   MBookWidgets:
@@ -93,6 +95,46 @@ targets:
       - package: MBookKit
         product: MBookKit
 
+  # Обложки книг вместо значков в «Файлах» (ADR-070). Код — общий с Mac.
+  MBookThumbnail:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: QuickLook/Thumbnail
+      # Каталог строк — общий с приложением: код MBookKit ищет переводы в своём бандле.
+      - path: App/Resources/Localizable.xcstrings
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.maxchesnikov.mbook.thumbnail
+        INFOPLIST_FILE: QuickLook/Thumbnail/Info.plist
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GENERATE_INFOPLIST_FILE: NO
+    dependencies:
+      # Только разбор форматов: у расширения мало памяти, вёрстка и UI ему не нужны.
+      - package: MBookKit
+        product: MBookGlance
+      - sdk: QuickLookThumbnailing.framework
+
+  # Предпросмотр книги долгим нажатием в «Файлах»: обложка, сведения, аннотация (ADR-070).
+  MBookPreview:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: QuickLook/Preview
+      - path: App/Resources/Localizable.xcstrings
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.maxchesnikov.mbook.preview
+        INFOPLIST_FILE: QuickLook/Preview/Info.plist
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GENERATE_INFOPLIST_FILE: NO
+    dependencies:
+      - package: MBookKit
+        product: MBookGlance
+      - sdk: QuickLook.framework
+
   MBookMac:
     type: application
     platform: macOS
@@ -114,3 +156,47 @@ targets:
     dependencies:
       - package: MBookKit
         product: MBookKit
+      - target: MBookMacThumbnail
+      - target: MBookMacPreview
+
+  # Те же расширения Quick Look для Finder: миниатюры и предпросмотр по пробелу (ADR-070).
+  # На Mac расширения Quick Look загружаются только из песочницы.
+  MBookMacThumbnail:
+    type: app-extension
+    platform: macOS
+    sources:
+      - path: QuickLook/Thumbnail
+      - path: App/Resources/Localizable.xcstrings
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.maxchesnikov.mbook.mac.thumbnail
+        INFOPLIST_FILE: QuickLook/Thumbnail/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGN_ENTITLEMENTS: QuickLook/QuickLookMac.entitlements
+        ENABLE_HARDENED_RUNTIME: NO
+    dependencies:
+      - package: MBookKit
+        product: MBookGlance
+      - sdk: QuickLookThumbnailing.framework
+
+  MBookMacPreview:
+    type: app-extension
+    platform: macOS
+    sources:
+      - path: QuickLook/Preview
+      - path: App/Resources/Localizable.xcstrings
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.maxchesnikov.mbook.mac.preview
+        INFOPLIST_FILE: QuickLook/Preview/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGN_ENTITLEMENTS: QuickLook/QuickLookMac.entitlements
+        ENABLE_HARDENED_RUNTIME: NO
+    dependencies:
+      - package: MBookKit
+        product: MBookGlance
+      - sdk: Quartz.framework
