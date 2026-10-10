@@ -313,10 +313,7 @@ struct SharedNotesResolver: Sendable {
     }
 
     private func relocated(_ highlight: Highlight, spine: Int, start: Int, end: Int) -> Highlight {
-        var moved = Highlight(id: highlight.id, spineIndex: spine, startOffset: start, endOffset: max(end, start), text: highlight.text,
-                              color: highlight.color, note: highlight.note, createdAt: highlight.createdAt)
-        moved.modifiedAt = highlight.modifiedAt
-        return moved
+        highlight.relocated(spineIndex: spine, startOffset: start, endOffset: max(end, start))
     }
 
     /// Закладка не пропадает: не нашлась по тексту — встаёт по доле книги.

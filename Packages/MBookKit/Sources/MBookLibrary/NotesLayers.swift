@@ -161,8 +161,8 @@ extension LibraryStore {
         var added = 0
         for highlight in layer.sortedHighlights {
             if own.highlights.contains(where: { $0.overlaps(spineIndex: highlight.spineIndex, start: highlight.startOffset, end: highlight.endOffset) }) { continue }
-            var copy = Highlight(spineIndex: highlight.spineIndex, startOffset: highlight.startOffset, endOffset: highlight.endOffset,
-                                 text: highlight.text, color: highlight.color, note: highlight.note, createdAt: highlight.createdAt)
+            var copy = highlight.relocated(id: UUID(), spineIndex: highlight.spineIndex, startOffset: highlight.startOffset,
+                                           endOffset: highlight.endOffset)
             copy.modifiedAt = Date()
             own.highlights.append(copy)
             added += 1

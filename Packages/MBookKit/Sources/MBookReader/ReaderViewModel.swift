@@ -1253,6 +1253,8 @@ public final class ReaderViewModel {
             end = max(end, old.endOffset)
         }
         let notes = overlapping.compactMap(\.note).filter { !$0.trimmed.isEmpty }
+        // Теги перекрытых цитат переходят к новой — как и заметки.
+        let tags = overlapping.flatMap(\.tags)
         let bounds = chapter.typeset.indices(forPlainOffsets: [start, end])
         let text = TextNormalizer.normalize(
             chapter.typeset.plainText(in: NSRange(location: bounds[0], length: bounds[1] - bounds[0]))
@@ -1262,7 +1264,7 @@ public final class ReaderViewModel {
 
         let ids = Set(overlapping.map(\.id))
         annotations.removeHighlights(ids)
-        let highlight = Highlight(
+        var highlight = Highlight(
             spineIndex: position.spineIndex,
             startOffset: start,
             endOffset: end,
@@ -1270,6 +1272,7 @@ public final class ReaderViewModel {
             color: color,
             note: notes.isEmpty ? nil : notes.joined(separator: "\n")
         )
+        if !tags.isEmpty { highlight.setTags(tags) }
         annotations.highlights.append(highlight)
         lastHighlightColor = color
         recomputeChapterHighlights()
@@ -1305,6 +1308,17 @@ public final class ReaderViewModel {
         }
         persistAnnotations()
     }
+
+    /// Теги цитаты (ADR-072): новый набор целиком — так проще и редактору, и слиянию.
+    public func setTags(_ tags: [String], for id: UUID) {
+        guard let index = annotations.highlights.firstIndex(where: { $0.id == id }) else { return }
+        annotations.highlights[index].setTags(tags)
+        recomputeChapterHighlights()
+        persistAnnotations()
+    }
+
+    /// Теги цитат этой книги с числом цитат — для фильтра в списке.
+    public var highlightTagCounts: [HighlightTags.Count] { HighlightTags.counts(annotations.highlights) }
 
     public func deleteHighlight(_ id: UUID) {
         annotations.removeHighlights([id])
