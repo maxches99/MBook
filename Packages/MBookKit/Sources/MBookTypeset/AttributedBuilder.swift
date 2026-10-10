@@ -37,6 +37,9 @@ public final class TypesetChapter: @unchecked Sendable {
     /// Отпечаток вставок: у главы с переводом и без него (или со скрытым абзацем)
     /// страницы разные, даже если длина строки случайно совпала.
     public let interlinearFingerprint: UInt32
+    /// Формулы MathML (ADR-073) по возрастанию: заполнитель и текст формулы.
+    /// Заполнитель и соединители внутри — скрытые знаки, как мягкий перенос.
+    public let formulaRanges: [NSRange]
 
     /// Кусок строки вёрстки, которого нет в тексте читателя: мягкий перенос (один
     /// знак) или вставленный перевод. `before` — сколько скрытых знаков до него.
@@ -60,7 +63,8 @@ public final class TypesetChapter: @unchecked Sendable {
         breaks: [BlockBreak],
         anchors: [String: Int],
         images: [Int: ImagePlacement],
-        translationRanges: [NSRange] = []
+        translationRanges: [NSRange] = [],
+        formulaRanges: [NSRange] = []
     ) {
         self.spineIndex = spineIndex
         self.attributed = attributed
@@ -68,13 +72,16 @@ public final class TypesetChapter: @unchecked Sendable {
         self.anchors = anchors
         self.images = images
         self.translationRanges = translationRanges
+        self.formulaRanges = formulaRanges
         let string = attributed.string as NSString
         var positions: [Int] = []
         var runs: [HiddenRun] = []
         var hidden = 0
         var next = 0
+        var formula = 0
         var index = 0
         while index < string.length {
+            while formula < formulaRanges.count, NSMaxRange(formulaRanges[formula]) <= index { formula += 1 }
             // Перевод скрыт целиком, вместе с переносами внутри него.
             if next < translationRanges.count, translationRanges[next].location == index {
                 let range = translationRanges[next]
@@ -87,8 +94,15 @@ public final class TypesetChapter: @unchecked Sendable {
                 next += 1
                 continue
             }
-            if string.character(at: index) == 0x00AD {
+            let character = string.character(at: index)
+            if character == 0x00AD {
                 positions.append(index)
+                runs.append(HiddenRun(location: index, length: 1, before: hidden))
+                hidden += 1
+            } else if formula < formulaRanges.count, formulaRanges[formula].location <= index,
+                      character == FormulaPlacement.joiner
+                      || (character == FormulaPlacement.placeholder && index == formulaRanges[formula].location) {
+                // Заполнитель формулы и соединители между знаками её текста.
                 runs.append(HiddenRun(location: index, length: 1, before: hidden))
                 hidden += 1
             }
@@ -149,17 +163,34 @@ public final class TypesetChapter: @unchecked Sendable {
     /// вставленного перевода.
     public func plainText(in range: NSRange) -> String {
         let safe = NSIntersectionRange(range, NSRange(location: 0, length: length))
+        guard safe.length > 0 else { return "" }
         let string = attributed.string as NSString
-        var pieces: [NSRange] = []
+        var units = [unichar](repeating: 0, count: safe.length)
+        string.getCharacters(&units, range: safe)
+        // Скрытые куски — мягкие переносы, перевод, заполнители и соединители формул —
+        // вырезаются; первый задевающий диапазон ищем двоичным поиском.
+        var low = 0
+        var high = hiddenRuns.count
+        while low < high {
+            let middle = (low + high) / 2
+            if hiddenRuns[middle].location + hiddenRuns[middle].length <= safe.location { low = middle + 1 } else { high = middle }
+        }
+        guard low < hiddenRuns.count, hiddenRuns[low].location < safe.location + safe.length else {
+            return String(utf16CodeUnits: units, count: units.count)
+        }
+        var result: [unichar] = []
+        result.reserveCapacity(units.count)
         var cursor = safe.location
         let end = safe.location + safe.length
-        for translation in translationRanges(intersecting: safe) {
-            if translation.location > cursor { pieces.append(NSRange(location: cursor, length: translation.location - cursor)) }
-            cursor = max(cursor, translation.location + translation.length)
+        var next = low
+        while next < hiddenRuns.count, hiddenRuns[next].location < end {
+            let run = hiddenRuns[next]
+            if run.location > cursor { result.append(contentsOf: units[(cursor - safe.location)..<(run.location - safe.location)]) }
+            cursor = max(cursor, min(run.location + run.length, end))
+            next += 1
         }
-        if cursor < end { pieces.append(NSRange(location: cursor, length: end - cursor)) }
-        return pieces.map { string.substring(with: $0) }.joined()
-            .replacingOccurrences(of: "\u{00AD}", with: "")
+        if cursor < end { result.append(contentsOf: units[(cursor - safe.location)...]) }
+        return String(utf16CodeUnits: result, count: result.count)
     }
 
     /// Текст диапазона как он нарисован — с переводом, без мягких переносов:
@@ -168,6 +199,35 @@ public final class TypesetChapter: @unchecked Sendable {
         let safe = NSIntersectionRange(range, NSRange(location: 0, length: length))
         return (attributed.string as NSString).substring(with: safe)
             .replacingOccurrences(of: "\u{00AD}", with: "")
+            .replacingOccurrences(of: "\u{2060}", with: "")
+    }
+
+    /// Формула, в которой лежит позиция строки вёрстки.
+    public func formulaRange(containing index: Int) -> NSRange? {
+        guard !formulaRanges.isEmpty else { return nil }
+        var low = 0
+        var high = formulaRanges.count
+        while low < high {
+            let middle = (low + high) / 2
+            if NSMaxRange(formulaRanges[middle]) <= index { low = middle + 1 } else { high = middle }
+        }
+        guard low < formulaRanges.count, NSLocationInRange(index, formulaRanges[low]) else { return nil }
+        return formulaRanges[low]
+    }
+
+    /// Формулы в единицах читателя: их текст — служебный (TeX), подсказкам над
+    /// словами и подобному по нему ходить незачем.
+    public var formulaPlainRanges: [NSRange] {
+        formulaRanges.map { range in
+            let start = plainOffset(for: range.location)
+            return NSRange(location: start, length: plainOffset(for: NSMaxRange(range)) - start)
+        }
+    }
+
+    /// Сверстанная формула, которой принадлежит позиция.
+    public func formula(at index: Int) -> FormulaPlacement? {
+        guard index >= 0, index < length else { return nil }
+        return attributed.attribute(formulaAttributeName, at: index, effectiveRange: nil) as? FormulaPlacement
     }
 
     /// Вставки перевода, задевающие диапазон.
@@ -339,13 +399,23 @@ public struct AttributedBuilder {
         context.lang = input.bookLanguage
         emitBlocks([input.node], context: context, state: &state)
         state.flushParagraph(context: Context(), builder: self)
+        // Диапазоны формул — по готовой строке: перевод мог вклиниться в абзац после них.
+        var formulaRanges: [NSRange] = []
+        if state.hasFormulas, !input.textOnly {
+            state.string.enumerateAttribute(
+                formulaAttributeName, in: NSRange(location: 0, length: state.string.length)
+            ) { value, range, _ in
+                if value != nil { formulaRanges.append(range) }
+            }
+        }
         let chapter = TypesetChapter(
             spineIndex: input.spineIndex,
             attributed: state.string,
             breaks: state.breaks,
             anchors: state.anchors,
             images: state.images,
-            translationRanges: state.translationRanges
+            translationRanges: state.translationRanges,
+            formulaRanges: formulaRanges
         )
         chapter.hangingPunctuation = settings.hangingPunctuation && !input.textOnly
         return chapter
@@ -391,6 +461,9 @@ public struct AttributedBuilder {
 
             case .inline(let kind, let children):
                 emitInline(kind: kind, children: children, context: context, state: &state)
+
+            case .math(let formula):
+                emitMath(formula, context: context, state: &state)
             }
         }
     }
@@ -609,6 +682,8 @@ public struct AttributedBuilder {
             case .text(let raw): state.append(text: raw, context: context, builder: self)
             case .inline(let kind, let grandchildren): emitInline(kind: kind, children: grandchildren, context: context, state: &state)
             case .block(_, _, let inner): emitInlineContent(inner, context: context, state: &state)
+            // В ячейке таблицы формула всегда в строке: абзацем она разорвала бы строку таблицы.
+            case .math(let formula): emitMath(formula, forceInline: true, context: context, state: &state)
             case .image, .rule: break
             }
         }
@@ -626,6 +701,7 @@ public struct AttributedBuilder {
     /// Блок, который целиком становится одним абзацем.
     fileprivate func emitLeaf(_ children: [DocumentNode], attrs: NodeAttributes, context: Context, state: inout State) {
         state.flushParagraph(context: context, builder: self)
+        state.afterDisplayFormula = false
         if let id = attrs.id { state.anchors[id] = state.string.length }
         for child in children {
             switch child {
@@ -634,6 +710,8 @@ public struct AttributedBuilder {
                 emitInline(kind: kind, children: grandchildren, context: context, state: &state)
             case .image(let ref, let alt, _):
                 emitImage(ref, alt: alt, context: context, state: &state)
+            case .math(let formula):
+                emitMath(formula, context: context, state: &state)
             case .block, .rule:
                 emitBlocks([child], context: context, state: &state)
             }
@@ -698,6 +776,65 @@ public struct AttributedBuilder {
             builder: self
         )
         state.flushParagraph(context: imageContext, builder: self)
+    }
+
+    // MARK: - Формулы (ADR-073)
+
+    /// Формула: в строке — как слово, выключная — своим абзацем по центру. Текст
+    /// формулы (TeX или линейная запись) лежит в строке скрытым за заполнителем —
+    /// см. `FormulaPlacement`. Широкая формула ужимается до колонки.
+    fileprivate func emitMath(_ formula: MathFormula, forceInline: Bool = false, context: Context, state: inout State) {
+        let display = formula.display && !forceInline
+        var mathContext = context
+        if display {
+            state.flushParagraph(context: context, builder: self)
+            mathContext.alignment = .center
+            mathContext.firstLineIndent = 0
+            mathContext.atomic = true
+            mathContext.tightLines = true
+            mathContext.keepWithNext = false
+            mathContext.spaceBefore = 0.5
+            mathContext.spaceAfter = 0.5
+            mathContext.baseline = 0
+        }
+        var placement: FormulaPlacement?
+        if !state.input.textOnly {
+            let emSize = settings.fontSize * mathContext.fontScale
+            var laidOut = formula
+            laidOut.display = display
+            let box = MathLayout(fonts: fonts, size: CGFloat(emSize)).layout(laidOut)
+            let available = CGFloat(state.input.columnWidth - (mathContext.marginLeading + mathContext.marginTrailing) * emSize)
+            let maxHeight = CGFloat(state.input.columnHeight) * 0.9
+            var scale: CGFloat = 1
+            if available > 0, box.width > available { scale = available / box.width }
+            let height = box.ascent + box.descent
+            if maxHeight > 0, height * scale > maxHeight { scale = maxHeight / height }
+            placement = FormulaPlacement(box: box, scale: scale, display: display)
+        }
+        state.appendFormula(Self.formulaText(formula.text), placement: placement, context: mathContext, builder: self)
+        if display {
+            state.paragraphIsDisplayFormula = true
+            state.flushParagraph(context: mathContext, builder: self)
+            state.afterDisplayFormula = true
+        }
+    }
+
+    /// Текст формулы в строке: одной строкой, без знаков, которые вёрстка
+    /// понимает по-своему (переводы строк, мягкий перенос, заполнитель, соединитель).
+    static func formulaText(_ raw: String) -> String {
+        var scalars = String.UnicodeScalarView()
+        for scalar in raw.unicodeScalars {
+            switch scalar {
+            case "\u{00AD}", "\u{FFFC}", "\u{2060}", "\u{FEFF}", "\u{200B}":
+                continue
+            case "\n", "\r", "\t", "\u{2028}", "\u{2029}", "\u{0085}", "\u{000B}", "\u{000C}":
+                scalars.append(" ")
+            default:
+                scalars.append(scalar)
+            }
+        }
+        let text = MathNode.collapse(String(scalars))
+        return text.isEmpty ? "□" : text
     }
 
     // MARK: - Атрибуты
@@ -892,6 +1029,12 @@ public struct AttributedBuilder {
         var paragraphStart: Int = 0
         var markerPending: String?
         var paragraphImage: ImagePlacement?
+        /// Формулы (ADR-073): есть ли в главе, в текущем абзаце, абзац — выключная
+        /// формула, предыдущий абзац был выключной формулой (продолжение — без отступа).
+        var hasFormulas = false
+        var paragraphHasFormula = false
+        var paragraphIsDisplayFormula = false
+        var afterDisplayFormula = false
         /// Режим перевода: по каким кускам искать перевод (и собирать ключи).
         var unitGranularity: TranslationGranularity?
         var units: [String] = []
@@ -966,8 +1109,40 @@ public struct AttributedBuilder {
             paragraph.append(NSAttributedString(string: "\u{FFFC}", attributes: attributes))
         }
 
+        mutating func appendFormula(_ text: String, placement: FormulaPlacement?, context: Context, builder: AttributedBuilder) {
+            if paragraph.length == 0, let marker = markerPending {
+                appendLiteral(marker, context: context, builder: builder)
+                markerPending = nil
+            }
+            hasFormulas = true
+            paragraphHasFormula = true
+            guard !input.textOnly, let placement, let delegate = placement.makeDelegate() else {
+                paragraph.append(NSAttributedString(string: text, attributes: input.textOnly ? [:] : builder.attributes(for: context)))
+                return
+            }
+            let delegateKey = NSAttributedString.Key(kCTRunDelegateAttributeName as String)
+            var base = builder.attributes(for: context)
+            base[formulaAttributeName] = placement
+            var head = base
+            head[delegateKey] = delegate
+            head[formulaHeadAttributeName] = true
+            paragraph.append(NSAttributedString(string: "\u{FFFC}", attributes: head))
+            var hidden = base
+            if let zero = FormulaPlacement.hiddenDelegate { hidden[delegateKey] = zero }
+            var joined = String.UnicodeScalarView()
+            for character in text {
+                joined.append("\u{2060}")
+                joined.append(contentsOf: character.unicodeScalars)
+            }
+            paragraph.append(NSAttributedString(string: String(joined), attributes: hidden))
+        }
+
         mutating func flushParagraph(context: Context, builder: AttributedBuilder) {
             guard paragraph.length > 0 else { return }
+            defer {
+                paragraphHasFormula = false
+                paragraphIsDisplayFormula = false
+            }
             let location = string.length
             // Строка перед ручным переводом (<br>) при выключке по формату растягивается
             // на всю ширину — вразрядку. Такой абзац — адрес, письмо, стих: ровняем влево.
@@ -975,6 +1150,11 @@ public struct AttributedBuilder {
             if paragraph.string.contains("\u{2028}"),
                context.alignment == .justified || (context.alignment == .inherited && settings.justified) {
                 context.alignment = .leading
+            }
+            // Продолжение абзаца после выключной формулы («где x — …») — без красной строки.
+            if afterDisplayFormula, !paragraphIsDisplayFormula {
+                if !context.inListItem { context.firstLineIndent = 0 }
+                afterDisplayFormula = false
             }
             let hasImage = paragraphImage != nil
             if let placement = paragraphImage {
@@ -986,7 +1166,7 @@ public struct AttributedBuilder {
             }
             // Перевод после предложений и значки скрытых переводов встают внутрь
             // абзаца — до стиля абзаца, чтобы стиль лёг и на них (ADR-050).
-            let below = hasImage ? nil : interleave(context: context, location: location, builder: builder)
+            let below = hasImage || paragraphIsDisplayFormula ? nil : interleave(context: context, location: location, builder: builder)
             if !input.textOnly {
                 paragraph.addAttribute(
                     NSAttributedString.Key(kCTParagraphStyleAttributeName as String),
@@ -1026,6 +1206,9 @@ public struct AttributedBuilder {
             units.reserveCapacity(raw.length)
             map.reserveCapacity(raw.length + 1)
             for index in 0..<raw.length where raw.character(at: index) != 0x00AD {
+                // Заполнитель и соединители формулы — не текст: ключ должен совпасть с текстовой сборкой.
+                if paragraphHasFormula, raw.character(at: index) == FormulaPlacement.joiner
+                    || raw.character(at: index) == FormulaPlacement.placeholder { continue }
                 units.append(raw.character(at: index))
                 map.append(index)
             }

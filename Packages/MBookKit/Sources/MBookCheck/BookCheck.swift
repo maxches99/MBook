@@ -218,7 +218,7 @@ public enum BookCheck {
             for child in children { collect(child, footnotes: &footnotes, links: &links, images: &images) }
         case .image(let reference, _, _):
             images.insert(reference.identifier)
-        case .text, .rule:
+        case .text, .rule, .math:
             break
         }
     }

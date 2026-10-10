@@ -9,6 +9,8 @@ public indirect enum DocumentNode: Sendable, Equatable {
     case inline(InlineKind, children: [DocumentNode])
     case image(ResourceRef, alt: String?, intrinsicSize: CGSize?)
     case rule
+    /// Формула MathML (ADR-073): в строке или отдельным абзацем — решает `display`.
+    case math(MathFormula)
 }
 
 public enum BlockKind: Sendable, Equatable {
@@ -88,6 +90,8 @@ extension DocumentNode {
             return alt ?? ""
         case .rule:
             return "\n"
+        case .math(let formula):
+            return formula.text
         }
     }
 }
