@@ -16,7 +16,10 @@ public enum ObsidianExporter {
         if let rating = record.rating { lines.append("rating: \(rating)") }
         if let finished = record.finishedAt { lines.append("finished: \(day(finished))") }
         lines.append("progress: \(Int((record.progression * 100).rounded()))")
-        lines.append("tags: [книги, mbook]")
+        // Теги цитат — и тегами заметки книги: так книга находится в Obsidian по тегу.
+        var tags = ["книги", "mbook"]
+        for tag in document.tags.compactMap(obsidianTag) where !tags.contains(tag) { tags.append(tag) }
+        lines.append("tags: [\(tags.joined(separator: ", "))]")
         lines.append("exported: \(day(exportedAt))")
         lines.append("---")
         lines.append("")
@@ -39,6 +42,11 @@ public enum ObsidianExporter {
                 if let note = highlight.note?.trimmingCharacters(in: .whitespacesAndNewlines), !note.isEmpty {
                     lines.append(">")
                     lines.append(String(localized: "> **Заметка:** \(note)"))
+                }
+                let tags = highlight.tags.compactMap(obsidianTag)
+                if !tags.isEmpty {
+                    lines.append(">")
+                    lines.append("> " + tags.map { "#" + $0 }.joined(separator: " "))
                 }
                 lines.append("^mbook-\(highlight.id.uuidString.prefix(8).lowercased())")
             }
@@ -83,6 +91,18 @@ public enum ObsidianExporter {
 
     static func strippingDate(_ text: String) -> String {
         text.split(separator: "\n", omittingEmptySubsequences: false).filter { !$0.hasPrefix("exported: ") }.joined(separator: "\n")
+    }
+
+    /// Тег в синтаксисе Obsidian: без пробелов (они становятся «-»), только буквы, цифры,
+    /// «_», «-» и «/»; из одних цифр тег не бывает — к такому впереди «_».
+    static func obsidianTag(_ tag: String) -> String? {
+        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "_-/"))
+        let words = tag.split(whereSeparator: \.isWhitespace).map { word in
+            String(String.UnicodeScalarView(word.unicodeScalars.filter { allowed.contains($0) }))
+        }
+        let joined = words.filter { !$0.isEmpty }.joined(separator: "-")
+        guard !joined.isEmpty else { return nil }
+        return joined.allSatisfy(\.isNumber) ? "_" + joined : joined
     }
 
     static func yaml(_ value: String) -> String {

@@ -22,21 +22,35 @@ public enum QuoteDigest {
         /// Признака «важно» у цитат нет — это ближайшее.
         public let isMarked: Bool
         public let createdAt: Date
+        /// Ключи тегов цитаты — для подборки только по выбранным тегам (ADR-072).
+        public let tagKeys: Set<String>
 
-        public init(id: UUID, bookID: UUID, isMarked: Bool, createdAt: Date) {
+        public init(id: UUID, bookID: UUID, isMarked: Bool, createdAt: Date, tagKeys: Set<String> = []) {
             self.id = id
             self.bookID = bookID
             self.isMarked = isMarked
             self.createdAt = createdAt
+            self.tagKeys = tagKeys
         }
 
         public init(_ highlight: Highlight, bookID: UUID) {
             self.init(
                 id: highlight.id, bookID: bookID,
-                isMarked: highlight.color != .yellow || !(highlight.note?.trimmed.isEmpty ?? true),
-                createdAt: highlight.createdAt
+                isMarked: highlight.color != .yellow || !(highlight.note?.trimmed.isEmpty ?? true) || !highlight.tags.isEmpty,
+                createdAt: highlight.createdAt,
+                tagKeys: highlight.tagKeys
             )
         }
+    }
+
+    /// Подборка только из цитат с любым из выбранных тегов. Пустой выбор — все цитаты;
+    /// выбранных тегов больше ни у одной цитаты нет (сняли, удалили) — тоже все, чтобы
+    /// подборка не опустела молча.
+    public static func filtered(_ candidates: [Candidate], tags: [String]) -> [Candidate] {
+        let keys = Set(tags.map(HighlightTags.key).filter { !$0.isEmpty })
+        guard !keys.isEmpty else { return candidates }
+        let matching = candidates.filter { !$0.tagKeys.isDisjoint(with: keys) }
+        return matching.isEmpty ? candidates : matching
     }
 
     public struct State: Codable, Hashable, Sendable {

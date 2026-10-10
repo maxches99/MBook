@@ -54,12 +54,21 @@ public enum SpotlightPlan {
             for highlight in await store.annotations(for: record.id).highlights {
                 result.append(Item(
                     id: identifier(book: record.id, highlight: highlight.id),
-                    signature: digest(["quote", String(version), highlight.text, highlight.note ?? "", record.title, record.authorLine]),
+                    // Теги — в конце и только если есть: у цитат без тегов подпись прежняя,
+                    // и переход на версию с тегами не переиндексирует всю полку.
+                    signature: digest(["quote", String(version), highlight.text, highlight.note ?? "", record.title, record.authorLine]
+                        + (highlight.tags.isEmpty ? [] : ["tags", highlight.tags.joined(separator: "\u{1E}")])),
                     record: record, highlight: highlight
                 ))
             }
         }
         return result
+    }
+
+    /// Ключевые слова цитаты в Spotlight: «цитата», название книги и теги — и как
+    /// есть, и с «#», чтобы находилось и «философия», и «#философия» (ADR-072).
+    public static func quoteKeywords(_ highlight: Highlight, record: BookRecord) -> [String] {
+        ["цитата", record.title] + highlight.tags + highlight.tags.map { "#" + $0 }
     }
 
     /// Сравнить с прошлым состоянием (`nil` — его нет).

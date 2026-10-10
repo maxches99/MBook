@@ -30,7 +30,22 @@ public enum QuoteDigestService {
                 items[highlight.id] = Item(highlight: highlight, book: book)
             }
         }
-        return (candidates, items)
+        return (QuoteDigest.filtered(candidates, tags: tags), items)
+    }
+
+    /// Подборка только из цитат с этими тегами (ADR-072); пусто — из всех. Настройка
+    /// устройства, как и время уведомления.
+    public static var tags: [String] {
+        get { UserDefaults.standard.stringArray(forKey: "digest.tags") ?? [] }
+        set {
+            let normalized = HighlightTags.normalized(newValue)
+            guard normalized != tags else { return }
+            UserDefaults.standard.set(normalized, forKey: "digest.tags")
+            // Сегодняшняя подборка собрана из прежнего набора — соберётся заново.
+            var history = QuoteDigest.load(from: historyURL)
+            history.days[QuoteDigest.dayKey(Date())] = nil
+            try? QuoteDigest.save(history, to: historyURL)
+        }
     }
 
     /// Подборка на сегодня; первый вызов за день записывает её в историю.

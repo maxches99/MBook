@@ -53,6 +53,53 @@ public enum AnkiExporter {
         return lines.joined(separator: "\n") + "\n"
     }
 
+    /// Цитата для карточки Anki: лицо — цитата, оборот — заметка и книга; теги цитаты
+    /// становятся тегами карточки (ADR-072).
+    public struct Quote: Sendable {
+        public let highlight: Highlight
+        public let bookTitle: String
+        public let author: String
+
+        public init(highlight: Highlight, bookTitle: String, author: String) {
+            self.highlight = highlight
+            self.bookTitle = bookTitle
+            self.author = author
+        }
+    }
+
+    /// Цитаты: колонки — цитата, заметка, «книга — автор», теги. Последнюю колонку
+    /// заголовок `#tags column:4` отдаёт Anki как теги карточки.
+    public static func quotes(_ quotes: [Quote], separator: Separator = .tab) -> String {
+        var lines = ["#separator:\(separator.header)", "#html:true", "#tags column:4"]
+        for quote in quotes {
+            let source = quote.author.isEmpty ? quote.bookTitle : "\(quote.bookTitle) — \(quote.author)"
+            let fields = [
+                html(quote.highlight.text),
+                html(quote.highlight.note ?? ""),
+                html(source),
+                quote.highlight.tags.map(tag).joined(separator: " "),
+            ]
+            lines.append(fields.map { field($0, separator: separator) }.joined(separator: separator.character))
+        }
+        return lines.joined(separator: "\n") + "\n"
+    }
+
+    /// Тег Anki: теги в поле разделяются пробелами, поэтому пробелы внутри — «_».
+    static func tag(_ tag: String) -> String {
+        tag.split(whereSeparator: \.isWhitespace).joined(separator: "_")
+    }
+
+    /// Файл цитат во временной папке — для «Поделиться».
+    public static func quotesFile(_ quotes: [Quote], name: String, separator: Separator = .tab, date: Date = Date()) throws -> URL {
+        let stamp = date.formatted(.iso8601.year().month().day())
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("Anki", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let cleaned = name.components(separatedBy: CharacterSet(charactersIn: "/\\:*?\"<>|#")).joined(separator: " ")
+        let url = directory.appendingPathComponent("MBook-\(cleaned)-\(stamp).\(separator.fileExtension)")
+        try Self.quotes(quotes, separator: separator).write(to: url, atomically: true, encoding: .utf8)
+        return url
+    }
+
     /// Предложение со словом в `<b>`: остальной текст экранирован, чтобы
     /// «<» из книги не стал тегом.
     static func context(_ word: VocabularyWord) -> String {
