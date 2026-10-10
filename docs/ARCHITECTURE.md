@@ -51,6 +51,7 @@ public indirect enum DocumentNode: Sendable {
     case inline(InlineKind, children: [DocumentNode])
     case image(ResourceRef, alt: String?, intrinsicSize: CGSize?)
     case rule                       // <hr>, <empty-line> как разделитель секций
+    case math(MathFormula)          // MathML: поддерево разметки + TeX/линейный текст (ADR-073)
 }
 
 public enum BlockKind: Sendable {

@@ -64,6 +64,7 @@ public enum SentenceSplitter {
     static func speakable(_ raw: String) -> String {
         raw.replacingOccurrences(of: "\u{00AD}", with: "")
             .replacingOccurrences(of: "\u{FFFC}", with: "")
+            .replacingOccurrences(of: "\u{2060}", with: "")
             .replacingOccurrences(of: "\u{2028}", with: " ")
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }

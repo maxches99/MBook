@@ -116,7 +116,9 @@ enum XHTMLNodeBuilder {
 
     /// Есть ли внутри блочные элементы (кроме ссылок-сносок — их тело разбирается отдельно).
     private static func containsBlocks(_ element: MarkupElement) -> Bool {
-        element.elements.contains { blockTags.contains($0.name) || containsBlocks($0) }
+        // Формула — всегда инлайн, что бы ни лежало в её `annotation-xml`.
+        guard element.name != "math" else { return false }
+        return element.elements.contains { blockTags.contains($0.name) || containsBlocks($0) }
     }
 
     /// Содержимое абзаца, разрезанное по `<br><br>`: так размечают абзацы
@@ -280,6 +282,9 @@ enum XHTMLNodeBuilder {
             let href = element["src"] ?? element["href"] ?? ""
             guard !href.isEmpty else { return [] }
             return [.image(ResourceRef(EPUBPath.resolve(href, relativeTo: baseDirectory)), alt: element["alt"], intrinsicSize: nil)]
+        case "math":
+            // MathML (ADR-073): `display="block"` вёрстка ставит отдельным абзацем.
+            return MathMLBuilder.formula(element).map { [.math($0)] } ?? []
         case "svg":
             guard let image = element.firstDescendant(named: "image"), let href = image["href"] else { return [] }
             return [.image(ResourceRef(EPUBPath.resolve(href, relativeTo: baseDirectory)), alt: nil, intrinsicSize: nil)]
@@ -603,7 +608,7 @@ struct InlineAccumulator {
 
     private static func isContent(_ node: DocumentNode) -> Bool {
         switch node {
-        case .image: true
+        case .image, .math: true
         case .inline(.anchor, _): true
         case .inline(_, let children), .block(_, _, let children): children.contains(where: isContent)
         case .text, .rule: false

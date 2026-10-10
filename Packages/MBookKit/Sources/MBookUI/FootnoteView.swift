@@ -82,6 +82,10 @@ enum FootnoteText {
             if !String(paragraph.characters).trimmed.isEmpty { paragraphs.append(trimLeading(paragraph)) }
         case .image, .rule:
             break
+        case .math(let formula):
+            // В поповере сноски — текст формулы (TeX или линейная запись).
+            let paragraph = AttributedString(formula.text)
+            if !String(paragraph.characters).trimmed.isEmpty { paragraphs.append(paragraph) }
         }
     }
 
@@ -105,6 +109,8 @@ enum FootnoteText {
                 result += inline(children, intent: nested)
             case .block(_, _, let children):
                 result += inline(children, intent: intent)
+            case .math(let formula):
+                result += AttributedString(formula.text)
             case .image, .rule:
                 break
             }

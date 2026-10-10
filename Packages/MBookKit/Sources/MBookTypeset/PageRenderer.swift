@@ -45,6 +45,18 @@ public final class PageLayout: @unchecked Sendable {
     private(set) var lines: [CTLine]
     private(set) var origins: [CGPoint]
 
+    /// Формула на странице (ADR-073): где рисовать и какой прямоугольник занимает.
+    struct FormulaFrame {
+        let range: NSRange
+        let placement: FormulaPlacement
+        /// Начало базовой линии формулы в координатах колонки.
+        let origin: CGPoint
+        let rect: CGRect
+        let isLink: Bool
+    }
+
+    private(set) var formulaFrames: [FormulaFrame] = []
+
     public init(page: PageBox, chapter: TypesetChapter, columnSize: CGSize) {
         let framesetter = CTFramesetterCreateWithAttributedString(chapter.attributed)
         let path = CGPath(rect: CGRect(origin: .zero, size: columnSize), transform: nil)
@@ -60,6 +72,44 @@ public final class PageLayout: @unchecked Sendable {
         CTFrameGetLineOrigins(frame, CFRange(location: 0, length: 0), &origins)
         self.origins = origins
         if chapter.hangingPunctuation { hangPunctuation(in: chapter) }
+        if !chapter.formulaRanges.isEmpty { locateFormulas(in: chapter) }
+    }
+
+    /// Где на странице стоят заполнители формул. Позиция — по глифу прогона, а не
+    /// `CTLineGetOffsetForStringIndex`: в выключенной строке тот отстаёт на добавку
+    /// межбуквенного интервала.
+    private func locateFormulas(in chapter: TypesetChapter) {
+        var frames: [FormulaFrame] = []
+        for (index, line) in lines.enumerated() {
+            guard let runs = CTLineGetGlyphRuns(line) as? [CTRun] else { continue }
+            for run in runs {
+                let attributes = CTRunGetAttributes(run) as NSDictionary
+                guard attributes[formulaHeadAttributeName] != nil,
+                      let placement = attributes[formulaAttributeName] as? FormulaPlacement,
+                      CTRunGetGlyphCount(run) > 0 else { continue }
+                let location = CTRunGetStringRange(run).location
+                guard let range = chapter.formulaRange(containing: location) else { continue }
+                var position = CGPoint.zero
+                CTRunGetPositions(run, CFRange(location: 0, length: 1), &position)
+                let origin = CGPoint(x: origins[index].x + position.x, y: origins[index].y)
+                let isLink = attributes[linkAttributeName] != nil || attributes[externalLinkAttributeName] != nil
+                    || attributes[footnoteAttributeName] != nil
+                frames.append(FormulaFrame(
+                    range: range,
+                    placement: placement,
+                    origin: origin,
+                    rect: CGRect(x: origin.x, y: origin.y - placement.descent,
+                                 width: placement.width, height: placement.ascent + placement.descent),
+                    isLink: isLink
+                ))
+            }
+        }
+        formulaFrames = frames.sorted { $0.range.location < $1.range.location }
+    }
+
+    /// Прямоугольник формулы, в которой лежит позиция строки главы.
+    public func formulaRect(containing index: Int) -> CGRect? {
+        formulaFrames.first { NSLocationInRange(index, $0.range) }?.rect
     }
 
     // MARK: - Висячая пунктуация
@@ -141,7 +191,25 @@ public final class PageLayout: @unchecked Sendable {
     }
 
     /// Прямоугольники, которые занимает диапазон строки главы, — по одному на строку.
+    /// Задетая формула подсвечивается целиком: её текст в строке нулевой ширины.
     public func rects(for range: NSRange) -> [CGRect] {
+        guard range.length > 0 else { return [] }
+        guard !formulaFrames.isEmpty else { return textRects(for: range) }
+        var result: [CGRect] = []
+        var cursor = range.location
+        let end = NSMaxRange(range)
+        for formula in formulaFrames where NSIntersectionRange(formula.range, range).length > 0 {
+            if formula.range.location > cursor {
+                result += textRects(for: NSRange(location: cursor, length: formula.range.location - cursor))
+            }
+            result.append(formula.rect)
+            cursor = max(cursor, NSMaxRange(formula.range))
+        }
+        if cursor < end { result += textRects(for: NSRange(location: cursor, length: end - cursor)) }
+        return result
+    }
+
+    private func textRects(for range: NSRange) -> [CGRect] {
         guard range.length > 0 else { return [] }
         var result: [CGRect] = []
         for (index, line) in lines.enumerated() {
@@ -204,7 +272,12 @@ public final class PageLayout: @unchecked Sendable {
     /// Границы ищем сами, а не токенизатором: `CFStringTokenizer` рвёт слово
     /// на мягком переносе, и из «По­слу­шай» выделялось бы «шай».
     public func wordRange(at point: CGPoint, in chapter: TypesetChapter) -> NSRange? {
+        // Формула выделяется целиком: её текст (TeX) копируется и ищется как есть.
+        if let formula = formulaFrames.first(where: { $0.rect.insetBy(dx: -2, dy: -2).contains(point) }) {
+            return formula.range
+        }
         guard let index = stringIndex(at: point) else { return nil }
+        if let range = chapter.formulaRange(containing: index) { return range }
         let string = chapter.attributed.string as NSString
         guard string.length > 0 else { return nil }
         var probe = min(index, string.length - 1)
@@ -347,6 +420,7 @@ public struct PageRenderer: Sendable {
         drawText(layout, context: context, theme: theme)
         drawHyphens(layout, chapter: chapter, context: context, theme: theme)
         drawImages(layout, context: context, images: images)
+        drawFormulas(layout, context: context, theme: theme)
         // Подсказки над словами (ADR-065) — до линейки: приглушённая строка глушит и их.
         drawHints(hints, layout: layout, chapter: chapter, context: context, theme: theme)
         if let focusLine { dimLines(layout, except: focusLine, context: context, theme: theme) }
@@ -384,6 +458,8 @@ public struct PageRenderer: Sendable {
             guard let runs = CTLineGetGlyphRuns(line) as? [CTRun] else { continue }
             for run in runs {
                 let attributes = CTRunGetAttributes(run) as NSDictionary
+                // Текст формулы в строке — для поиска и копирования; рисуется сама формула.
+                if attributes[formulaAttributeName] != nil { continue }
                 let isLink = attributes[footnoteAttributeName] != nil
                     || attributes[linkAttributeName] != nil
                     || attributes[externalLinkAttributeName] != nil
@@ -426,6 +502,17 @@ public struct PageRenderer: Sendable {
             ))
             context.textPosition = CGPoint(x: layout.origins[index].x + width, y: layout.origins[index].y)
             CTLineDraw(hyphen, context)
+        }
+    }
+
+    /// Формулы (ADR-073) рисуются векторно цветом текста темы: смена темы, в том
+    /// числе ночной, не требует перевёрстки.
+    private func drawFormulas(_ layout: PageLayout, context: CGContext, theme: ReaderTheme) {
+        for formula in layout.formulaFrames {
+            formula.placement.box.draw(
+                in: context, at: formula.origin, scale: formula.placement.scale,
+                color: formula.isLink ? theme.link : theme.foreground
+            )
         }
     }
 

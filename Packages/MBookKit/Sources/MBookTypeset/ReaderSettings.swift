@@ -325,7 +325,9 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
     /// сдвигает разбивку, должно делать старый кэш пагинации недействительным.
     /// 9 — FB2 режется на главы по вложенным секциям (ADR-061): старые страницы
     /// лежат под чужими номерами глав.
-    public static let engineVersion = 9
+    /// 10 — формулы MathML (ADR-073): `<math>` больше не текст, а заполнитель со
+    /// скрытым текстом формулы; выключная формула — свой абзац.
+    public static let engineVersion = 10
 
     public static let builtInFonts = ["Georgia", "Palatino", "Charter", "Iowan Old Style", "Times New Roman", "Helvetica Neue", "Menlo"]
 

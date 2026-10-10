@@ -203,16 +203,11 @@ extension TypesetChapter {
     /// который стоит вплотную перед ним; длина считает только знаки читателя, поэтому
     /// мягкий перенос внутри слова входит в диапазон. nil — слово не помещается в главу.
     public func typesetRange(plainOffset: Int, plainLength: Int) -> NSRange? {
-        guard plainOffset >= 0, plainLength > 0 else { return nil }
-        let string = attributed.string as NSString
+        guard plainOffset >= 0, plainLength > 0, plainOffset + plainLength <= self.plainLength else { return nil }
+        // Начало — первый знак слова, конец — сразу за последним: скрытые знаки
+        // внутри (мягкий перенос, соединители формулы) входят в диапазон.
         let start = index(forPlainOffset: plainOffset)
-        var counted = 0
-        var index = start
-        while index < string.length, counted < plainLength {
-            if string.character(at: index) != 0x00AD { counted += 1 }
-            index += 1
-        }
-        guard counted == plainLength else { return nil }
-        return NSRange(location: start, length: index - start)
+        let last = index(forPlainOffset: plainOffset + plainLength - 1)
+        return NSRange(location: start, length: last + 1 - start)
     }
 }

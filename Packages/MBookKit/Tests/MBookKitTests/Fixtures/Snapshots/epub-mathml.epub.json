@@ -1,0 +1,538 @@
+{
+  "format" : "epub",
+  "metadata" : {
+    "authors" : [
+      "Иван Тестов"
+    ],
+    "language" : "ru",
+    "title" : "Тестовый EPUB"
+  },
+  "spine" : [
+    {
+      "id" : "OEBPS/ch1.xhtml",
+      "tree" : {
+        "block" : "section",
+        "children" : [
+          {
+            "block" : "heading",
+            "children" : [
+              "Формулы"
+            ],
+            "id" : "m1",
+            "level" : 1,
+            "style" : {
+              "align" : "center",
+              "bold" : true,
+              "fontScale" : 1.6,
+              "keepWithNext" : true,
+              "spaceAfter" : 0.7,
+              "spaceBefore" : 1.4
+            }
+          },
+          {
+            "block" : "paragraph",
+            "children" : [
+              "Пусть ",
+              {
+                "math" : [
+                  {
+                    "mi" : "x"
+                  },
+                  {
+                    "mo" : "+"
+                  },
+                  {
+                    "msup" : [
+                      {
+                        "mi" : "y"
+                      },
+                      {
+                        "mn" : "2"
+                      }
+                    ]
+                  }
+                ],
+                "text" : "x+y^2"
+              },
+              " — сумма, а ",
+              {
+                "math" : [
+                  {
+                    "msub" : [
+                      {
+                        "mi" : "a"
+                      },
+                      {
+                        "mi" : "i"
+                      }
+                    ]
+                  }
+                ],
+                "source" : "a_i",
+                "text" : "a_i"
+              },
+              " — член ряда."
+            ],
+            "style" : {
+              "indent" : 1.2
+            }
+          },
+          {
+            "block" : "paragraph",
+            "children" : [
+              "Дробь выключной формулой:"
+            ],
+            "style" : {
+              "indent" : 1.2
+            }
+          },
+          {
+            "block" : "paragraph",
+            "children" : [
+              {
+                "display" : true,
+                "math" : [
+                  {
+                    "mrow" : [
+                      {
+                        "mfrac" : [
+                          {
+                            "mrow" : [
+                              {
+                                "mi" : "a"
+                              },
+                              {
+                                "mo" : "+"
+                              },
+                              {
+                                "mi" : "b"
+                              }
+                            ]
+                          },
+                          {
+                            "mn" : "2"
+                          }
+                        ]
+                      },
+                      {
+                        "mo" : "≥"
+                      },
+                      {
+                        "msqrt" : [
+                          {
+                            "mi" : "a"
+                          },
+                          {
+                            "mi" : "b"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "source" : "\\frac{a+b}{2} \\geq \\sqrt{ab}",
+                "text" : "\\frac{a+b}{2} \\geq \\sqrt{ab}"
+              }
+            ],
+            "style" : {
+              "indent" : 1.2
+            }
+          },
+          {
+            "block" : "paragraph",
+            "children" : [
+              "где ",
+              {
+                "math" : [
+                  {
+                    "mi" : "a"
+                  },
+                  {
+                    "mo" : ","
+                  },
+                  {
+                    "mi" : "b"
+                  },
+                  {
+                    "mo" : ">"
+                  },
+                  {
+                    "mn" : "0"
+                  }
+                ],
+                "text" : "a,b > 0"
+              },
+              "."
+            ],
+            "style" : {
+              "indent" : 1.2
+            }
+          },
+          {
+            "block" : "paragraph",
+            "children" : [
+              {
+                "display" : true,
+                "math" : [
+                  {
+                    "munderover" : [
+                      {
+                        "mo" : "∑"
+                      },
+                      {
+                        "mrow" : [
+                          {
+                            "mi" : "i"
+                          },
+                          {
+                            "mo" : "="
+                          },
+                          {
+                            "mn" : "1"
+                          }
+                        ]
+                      },
+                      {
+                        "mi" : "n"
+                      }
+                    ]
+                  },
+                  {
+                    "mi" : "i"
+                  },
+                  {
+                    "mo" : "="
+                  },
+                  {
+                    "mfrac" : [
+                      {
+                        "mrow" : [
+                          {
+                            "mi" : "n"
+                          },
+                          {
+                            "mo" : "("
+                          },
+                          {
+                            "mi" : "n"
+                          },
+                          {
+                            "mo" : "+"
+                          },
+                          {
+                            "mn" : "1"
+                          },
+                          {
+                            "mo" : ")"
+                          }
+                        ]
+                      },
+                      {
+                        "mn" : "2"
+                      }
+                    ]
+                  }
+                ],
+                "text" : "∑_(i = 1)^ni = (n(n+1))/2"
+              }
+            ],
+            "style" : {
+              "indent" : 1.2
+            }
+          },
+          {
+            "block" : "paragraph",
+            "children" : [
+              {
+                "display" : true,
+                "math" : [
+                  {
+                    "msubsup" : [
+                      {
+                        "mo" : "∫"
+                      },
+                      {
+                        "mn" : "0"
+                      },
+                      {
+                        "mn" : "1"
+                      }
+                    ]
+                  },
+                  {
+                    "msup" : [
+                      {
+                        "mi" : "x"
+                      },
+                      {
+                        "mn" : "2"
+                      }
+                    ]
+                  },
+                  {
+                    "mi" : "d"
+                  },
+                  {
+                    "mi" : "x"
+                  },
+                  {
+                    "mo" : "="
+                  },
+                  {
+                    "mroot" : [
+                      {
+                        "mn" : "8"
+                      },
+                      {
+                        "mn" : "3"
+                      }
+                    ]
+                  },
+                  {
+                    "mo" : "/"
+                  },
+                  {
+                    "mn" : "6"
+                  }
+                ],
+                "text" : "∫_0^1x^2dx = ∛8/6"
+              }
+            ],
+            "style" : {
+              "indent" : 1.2
+            }
+          },
+          {
+            "block" : "paragraph",
+            "children" : [
+              "Предел ",
+              {
+                "math" : [
+                  {
+                    "munder" : [
+                      {
+                        "attributes" : {
+                          "movablelimits" : "true"
+                        },
+                        "mo" : "lim"
+                      },
+                      {
+                        "mrow" : [
+                          {
+                            "mi" : "n"
+                          },
+                          {
+                            "mo" : "→"
+                          },
+                          {
+                            "mi" : "∞"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "mfrac" : [
+                      {
+                        "mn" : "1"
+                      },
+                      {
+                        "mi" : "n"
+                      }
+                    ]
+                  },
+                  {
+                    "mo" : "="
+                  },
+                  {
+                    "mn" : "0"
+                  }
+                ],
+                "text" : "lim_(n → ∞)1/n = 0"
+              },
+              " стоит в строке."
+            ],
+            "style" : {
+              "indent" : 1.2
+            }
+          },
+          {
+            "block" : "paragraph",
+            "children" : [
+              {
+                "display" : true,
+                "math" : [
+                  {
+                    "mi" : "A"
+                  },
+                  {
+                    "mo" : "="
+                  },
+                  {
+                    "attributes" : {
+                      "close" : "]",
+                      "open" : "["
+                    },
+                    "mfenced" : [
+                      {
+                        "mtable" : [
+                          {
+                            "mtr" : [
+                              {
+                                "mtd" : [
+                                  {
+                                    "mn" : "1"
+                                  }
+                                ]
+                              },
+                              {
+                                "mtd" : [
+                                  {
+                                    "mn" : "0"
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "mtr" : [
+                              {
+                                "mtd" : [
+                                  {
+                                    "mn" : "0"
+                                  }
+                                ]
+                              },
+                              {
+                                "mtd" : [
+                                  {
+                                    "mn" : "1"
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "mo" : ","
+                  },
+                  {
+                    "mrow" : [
+                      {
+                        "mo" : "("
+                      },
+                      {
+                        "attributes" : {
+                          "linethickness" : "0"
+                        },
+                        "mfrac" : [
+                          {
+                            "mi" : "n"
+                          },
+                          {
+                            "mi" : "k"
+                          }
+                        ]
+                      },
+                      {
+                        "mo" : ")"
+                      }
+                    ]
+                  },
+                  {
+                    "mo" : ","
+                  },
+                  {
+                    "attributes" : {
+                      "mathvariant" : "double-struck"
+                    },
+                    "mstyle" : [
+                      {
+                        "mi" : "R"
+                      }
+                    ]
+                  },
+                  {
+                    "mo" : ","
+                  },
+                  {
+                    "attributes" : {
+                      "accent" : "true"
+                    },
+                    "mover" : [
+                      {
+                        "mi" : "v"
+                      },
+                      {
+                        "mo" : "→"
+                      }
+                    ]
+                  }
+                ],
+                "text" : "A = [[1, 0; 0, 1]],(n/k),R,v^→"
+              }
+            ],
+            "style" : {
+              "indent" : 1.2
+            }
+          },
+          {
+            "block" : "paragraph",
+            "children" : [
+              "Незнакомое: ",
+              {
+                "math" : [
+                  {
+                    "mfoo" : [
+                      {
+                        "mi" : "q"
+                      },
+                      {
+                        "mn" : "7"
+                      }
+                    ]
+                  }
+                ],
+                "text" : "q7"
+              },
+              "; битое: ",
+              {
+                "math" : [
+                  {
+                    "mfrac" : [
+                      {
+                        "mi" : "z"
+                      }
+                    ]
+                  },
+                  {
+                    "msup" : [
+                      {
+                        "mi" : "w"
+                      }
+                    ]
+                  }
+                ],
+                "text" : "zw^()"
+              },
+              " и пустое ",
+              " — конец."
+            ],
+            "style" : {
+              "indent" : 1.2
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "toc" : [
+    {
+      "spine" : 0,
+      "title" : "Формулы"
+    }
+  ]
+}

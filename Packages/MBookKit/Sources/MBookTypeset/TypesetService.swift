@@ -379,7 +379,7 @@ public actor TypesetService {
             result.append(reference)
         case .block(_, _, let children), .inline(_, let children):
             for child in children { collectImages(child, into: &result) }
-        case .text, .rule:
+        case .text, .rule, .math:
             break
         }
     }

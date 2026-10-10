@@ -96,6 +96,47 @@ final class FontProvider {
         return font
     }
 
+    // MARK: - Шрифт формул (ADR-073)
+
+    /// Гарнитура формул: STIX Two Math (есть в macOS) — с математическими
+    /// алфавитами и знаками; иначе STIX General (есть в iOS), иначе Times. Проверяем
+    /// по PostScript-имени: CTFontCreateWithName молча подставляет другой шрифт.
+    static let mathFace: (name: String, hasMathAlphabets: Bool) = {
+        creation.lock()
+        defer { creation.unlock() }
+        for (name, alphabets) in [("STIXTwoMath-Regular", true), ("STIXGeneral-Regular", false)] {
+            let font = CTFontCreateWithName(name as CFString, 12, nil)
+            if CTFontCopyPostScriptName(font) as String == name { return (name, alphabets) }
+        }
+        return ("TimesNewRomanPSMT", false)
+    }()
+
+    /// Шрифт формул нужного кегля. Жирный и курсив — начертанием, если у шрифта
+    /// нет математических алфавитов (или знака нет в них — кириллица).
+    func mathFont(size: Double, bold: Bool = false, italic: Bool = false) -> CTFont {
+        let face = Self.mathFace
+        let key = Key(family: "#math:" + face.name, book: nil, size: size, bold: bold, italic: italic, monospaced: false)
+        if let cached = cache[key] { return cached }
+        if let shared = Self.shared.value[key] {
+            cache[key] = shared
+            return shared
+        }
+        Self.creation.lock()
+        defer { Self.creation.unlock() }
+        if let shared = Self.shared.value[key] {
+            cache[key] = shared
+            return shared
+        }
+        let base = CTFontCreateWithName(face.name as CFString, size, nil)
+        var traits: CTFontSymbolicTraits = []
+        if bold { traits.insert(.traitBold) }
+        if italic { traits.insert(.traitItalic) }
+        let font = traits.isEmpty ? base : (CTFontCreateCopyWithSymbolicTraits(base, size, nil, traits, traits) ?? base)
+        cache[key] = font
+        Self.shared.mutate { $0[key] = font }
+        return font
+    }
+
     /// Начертание встроенного шрифта: сначала точное по `@font-face`, иначе ближайшее
     /// (курсив важнее жирного — его видно сильнее). Если нужного начертания в книге
     /// нет, просим его у CoreText по признакам; не нашлось — берём ближайшее как есть.

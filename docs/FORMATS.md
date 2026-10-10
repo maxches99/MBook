@@ -40,7 +40,8 @@ OEBPS/*.css, *.jpg, *.ttf   ресурсы
 
 Поддерживаем: `p, div, span, h1..h6, em, i, strong, b, u, s, strike, del, ins, sub, sup,
 br, hr, blockquote, cite, q, a, img, image, svg>image, ul, ol, li, dl, dt, dd, pre, code,
-section, article, aside, figure, figcaption, table, tr, td, th`.
+section, article, aside, figure, figcaption, table, tr, td, th`, а также формулы MathML
+`math` (с префиксом `m:` и без) — см. §1.6.
 
 Таблицы в v1 рендерятся упрощённо — как последовательность строк с разделителями,
 без выравнивания колонок. Настоящая табличная вёрстка поверх CoreText это отдельный
@@ -85,6 +86,31 @@ font-style, font-weight, font-size (только em/rem/%/ключевые сл�
 | Сноски EPUB 2 без семантики | Эвристика: ссылка на якорь в пределах книги, текст ссылки короткий (число, звёздочка, `[1]`) → считаем сноской |
 | `mimetype` не первый / сжат | Формально невалидно. Всё равно открываем — таких книг в дикой природе много |
 | Book в архиве с директорией верхнего уровня | Пути из `container.xml` всё равно абсолютные от корня ZIP; если не нашли — пробуем найти `container.xml` на любом уровне |
+
+### 1.6 Формулы MathML
+
+`<math>` (префикс пространства имён `m:` снимается разбором XML) становится узлом
+`DocumentNode.math` с поддеревом презентационной разметки (ADR-073). `display="block"`
+(или старое `mode="display"`) — отдельный абзац по центру, иначе формула стоит в строке
+на её базовой линии.
+
+| Что | Как |
+|---|---|
+| Токены `mi`, `mn`, `mo`, `mtext`, `ms`, `mspace` | `mi` из одной буквы — курсив, длиннее (`sin`) — прямо; `mo` `-` → `−`; `mathvariant` — математическими алфавитами Unicode |
+| `mrow`, `mstyle`, `mpadded`, `mphantom`, `merror`, `maction`, `semantics` | группа; `mstyle` меняет `mathvariant`, `scriptlevel`, `displaystyle`, `mathsize`; `mphantom` занимает место, но не рисуется |
+| `msub`, `msup`, `msubsup` | индексы кеглем 0,71, подъём от высоты основания |
+| `mfrac` | дробь на оси; в строке — индексным кеглем; `linethickness` (0 — без черты) |
+| `msqrt`, `mroot` | знак корня линиями во всю высоту подкоренного |
+| `munder`, `mover`, `munderover` | суммы, интегралы, `lim`: в выключной формуле — над и под знаком, в строке — индексами; `accent` — над основанием, черта и стрелка — во всю ширину |
+| `mfenced`, скобки в `mrow` | растягиваются по высоте содержимого строки (`stretchy="false"` — нет) |
+| `mtable`, `mtr`, `mlabeledtr`, `mtd` | простая сетка, середина на оси, `columnalign`; метка `mlabeledtr` пропускается |
+| `menclose` | `box`, `top`, `bottom`, `left`, `right`, зачёркивания, `radical` |
+| `annotation`, `annotation-xml` | не рисуются; `annotation encoding="application/x-tex"` — текст формулы |
+| Остальное (`mmultiscripts`, `mglyph`…) | линейная запись содержимого — не пустота и не падение |
+
+Текст формулы для поиска, копирования, чтения вслух и выделения — TeX из аннотации или
+`alttext`, иначе линейная запись: `(a+b)/2`, `x^2`, `√(x+1)`, `∑_(i = 1)^n`. Цвета из
+`mathcolor` не берём — формула рисуется цветом темы.
 
 ## 2. FB2
 

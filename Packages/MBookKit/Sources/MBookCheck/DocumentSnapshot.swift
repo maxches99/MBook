@@ -72,6 +72,12 @@ public enum DocumentSnapshot {
             return string
         case .rule:
             return ["rule": true]
+        case .math(let formula):
+            var result: [String: Any] = ["math": mathNodes(formula.root.children)]
+            if formula.display { result["display"] = true }
+            if let source = formula.source { result["source"] = source }
+            result["text"] = formula.text
+            return result
         case .image(let reference, let alt, let size):
             var result: [String: Any] = ["image": reference.identifier]
             if let alt { result["alt"] = alt }
@@ -88,6 +94,15 @@ public enum DocumentSnapshot {
             let style = style(attrs.style)
             if !style.isEmpty { result["style"] = style }
             result["children"] = children.map(encode)
+            return result
+        }
+    }
+
+    /// Поддерево MathML: лист — `{"mi": "x"}`, элемент — `{"mfrac": [...]}`, атрибуты — рядом.
+    private static func mathNodes(_ nodes: [MathNode]) -> [Any] {
+        nodes.map { node -> Any in
+            var result: [String: Any] = [node.name: node.isToken ? node.text as Any : mathNodes(node.children) as Any]
+            if !node.attributes.isEmpty { result["attributes"] = node.attributes }
             return result
         }
     }
@@ -164,7 +179,7 @@ public enum DocumentSnapshot {
             children.forEach { collectFootnotes($0, into: &ids) }
         case .inline(_, let children), .block(_, _, let children):
             children.forEach { collectFootnotes($0, into: &ids) }
-        case .text, .image, .rule:
+        case .text, .image, .rule, .math:
             break
         }
     }

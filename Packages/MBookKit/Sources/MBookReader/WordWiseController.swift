@@ -224,7 +224,16 @@ public final class WordWiseController {
 
         if plans[spine] == nil {
             guard let chapter = try? await service.chapter(at: spine), started == epoch else { return }
-            let text = chapter.typeset.plainString
+            // Текст формул (TeX) — не слова книги: подсказкам над ним делать нечего (ADR-073).
+            var text = chapter.typeset.plainString
+            let formulas = chapter.typeset.formulaPlainRanges
+            if !formulas.isEmpty {
+                let masked = NSMutableString(string: text)
+                for range in formulas where NSMaxRange(range) <= masked.length {
+                    masked.replaceCharacters(in: range, with: String(repeating: " ", count: range.length))
+                }
+                text = masked as String
+            }
             let planner = WordWisePlanner(
                 language: language, frequency: frequency, level: settings.level,
                 density: settings.density, lemmatizer: lemmatizer
