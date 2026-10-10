@@ -131,6 +131,7 @@ public actor LibraryStore {
     /// до того как их кто-то прочтёт: запись и аннотации после `open` — в нарезке
     /// открытого документа (ADR-061).
     public func open(_ record: BookRecord) async throws -> any BookDocument {
+        try await ensureLocalFile(record)
         if record.format == .audio { return try await openAudiobook(record) }
         let url = bookDirectory(record.id).appendingPathComponent(record.fileName)
         let data = try Data(contentsOf: url)

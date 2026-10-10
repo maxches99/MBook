@@ -66,6 +66,9 @@ public struct BookRecord: Sendable, Codable, Identifiable, Hashable {
     /// («Найти сведения», ADR-059) или вписанные вручную.
     public var year: Int?
     public var tags: [String]?
+    /// Файл книги выгружен в облако (папку синхронизации в iCloud Drive), на
+    /// устройстве — только запись, обложка и заметки. Вернётся при открытии.
+    public var offloadedAt: Date?
 
     public init(
         id: UUID = UUID(),
@@ -107,6 +110,7 @@ public struct BookRecord: Sendable, Codable, Identifiable, Hashable {
     /// благодарности и реклама).
     /// Проверять ли источник на новую версию: книги по ссылке — да, статьи — нет.
     public var checksSource: Bool { sourceURL != nil && isArticle != true }
+    public var isOffloaded: Bool { offloadedAt != nil }
     public var isComic: Bool { [.cbz, .cbr, .cb7, .cbt].contains(format) }
 
     public var isFinished: Bool { finishedAt != nil || progression >= Shelf.finishedThreshold }

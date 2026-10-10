@@ -35,7 +35,7 @@ public final class SyncController {
         }
     }
 
-    private let store: LibraryStore
+    public let store: LibraryStore
     private let defaults: UserDefaults
     private let device: SyncDevice
     private var folderBookmark: Data? {
@@ -73,6 +73,13 @@ public final class SyncController {
         observer = NotificationCenter.default.addObserver(forName: .libraryBookStateChanged, object: nil, queue: .main) { [weak self] note in
             guard let id = note.userInfo?["bookID"] as? UUID else { return }
             Task { @MainActor in self?.scheduleBook(id) }
+        }
+        // Выгруженная книга открывается — файл возвращается из папки синхронизации.
+        LibraryStore.setCloudRestorer { [weak self] record, destination in
+            guard let folder = await self?.resolveFolder() else { throw StorageError.noCloud }
+            let accessed = folder.startAccessingSecurityScopedResource()
+            defer { if accessed { folder.stopAccessingSecurityScopedResource() } }
+            try await BookOffloader(root: folder).download(hash: record.contentHash, to: destination)
         }
     }
 
@@ -121,6 +128,73 @@ public final class SyncController {
         guard let url = try? URL(resolvingBookmarkData: data, options: [], relativeTo: nil, bookmarkDataIsStale: &stale) else { return nil }
         if stale { folderBookmark = try? url.bookmarkData() }
         return url
+    }
+
+    // MARK: - Выгрузка в облако
+
+    /// Выгружать есть куда: папка синхронизации выбрана.
+    public var canOffload: Bool { folderName != nil }
+
+    /// Папка синхронизации лежит в iCloud Drive (а не в Dropbox или на диске).
+    public var isFolderInICloud: Bool {
+        guard let folder = resolveFolder() else { return false }
+        let accessed = folder.startAccessingSecurityScopedResource()
+        defer { if accessed { folder.stopAccessingSecurityScopedResource() } }
+        return (try? folder.resourceValues(forKeys: [.isUbiquitousItemKey]))?.isUbiquitousItem == true
+    }
+
+    /// Файлы книг — в папку синхронизации, с устройства — прочь. Возвращает
+    /// ошибки по книгам; выгруженные остаются на полке.
+    public func offload(_ records: [BookRecord]) async -> [String] {
+        guard let folder = resolveFolder() else { return [SyncError.folderUnavailable.localizedDescription] }
+        let store = store
+        let failures = await Task.detached {
+            let accessed = folder.startAccessingSecurityScopedResource()
+            defer { if accessed { folder.stopAccessingSecurityScopedResource() } }
+            let offloader = BookOffloader(root: folder)
+            var failures: [String] = []
+            for record in records where !record.isOffloaded {
+                do {
+                    try await offloader.upload(await store.fileURL(for: record), hash: record.contentHash)
+                    try await store.markOffloaded(bookID: record.id)
+                } catch {
+                    failures.append("\(record.title): \(error.localizedDescription)")
+                }
+            }
+            return failures
+        }.value
+        NotificationCenter.default.post(name: .syncDidUpdateBook, object: nil)
+        return failures
+    }
+
+    /// Вернуть файлы книг на устройство.
+    public func restore(_ records: [BookRecord]) async -> [String] {
+        var failures: [String] = []
+        for record in records where record.isOffloaded {
+            do { try await store.restoreOffloaded(bookID: record.id) } catch {
+                failures.append("\(record.title): \(error.localizedDescription)")
+            }
+        }
+        NotificationCenter.default.post(name: .syncDidUpdateBook, object: nil)
+        return failures
+    }
+
+    /// Сколько выгруженных книг iCloud ещё не отправил — и вытеснить уже
+    /// отправленные: место на устройстве освобождается только тогда.
+    public func settleOffloaded(_ records: [BookRecord]) async -> Int {
+        guard let folder = resolveFolder() else { return 0 }
+        let hashes = records.filter(\.isOffloaded).map(\.contentHash)
+        return await Task.detached {
+            let accessed = folder.startAccessingSecurityScopedResource()
+            defer { if accessed { folder.stopAccessingSecurityScopedResource() } }
+            let offloader = BookOffloader(root: folder)
+            var pending = 0
+            for hash in hashes {
+                offloader.evictIfUploaded(hash: hash)
+                if offloader.isUploaded(hash: hash) == false { pending += 1 }
+            }
+            return pending
+        }.value
     }
 
     // MARK: - Проходы
