@@ -15092,6 +15092,346 @@
           }
         }
       }
+    },
+    "%lld книг · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld books · %@"
+          }
+        }
+      }
+    },
+    "iCloud" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud"
+          }
+        }
+      }
+    },
+    "«Что было раньше»" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“The Story So Far”"
+          }
+        }
+      }
+    },
+    "Библиотека и статистика" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Library and statistics"
+          }
+        }
+      }
+    },
+    "В iCloud" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In iCloud"
+          }
+        }
+      }
+    },
+    "Вернуть все на устройство" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Download All to Device"
+          }
+        }
+      }
+    },
+    "Вернуть на устройство" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Download to Device"
+          }
+        }
+      }
+    },
+    "Всё это приложение пересоберёт само, когда понадобится." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The app rebuilds all of this on its own when needed."
+          }
+        }
+      }
+    },
+    "Выгруженная книга остаётся на полке с обложкой, местом чтения и заметками, а файл лежит в iCloud Drive и скачивается при открытии. Место на устройстве освобождается, когда iCloud отправит файл." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An offloaded book stays on the shelf with its cover, reading position and notes, while the file lives in iCloud Drive and downloads when you open it. Space on the device is freed once iCloud has uploaded the file."
+          }
+        }
+      }
+    },
+    "Выгрузить в iCloud" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Offload to iCloud"
+          }
+        }
+      }
+    },
+    "Выгрузить прочитанные" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Offload Finished Books"
+          }
+        }
+      }
+    },
+    "Выгрузить прочитанные книги в iCloud?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Offload finished books to iCloud?"
+          }
+        }
+      }
+    },
+    "Выгрузить: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Offload: %lld"
+          }
+        }
+      }
+    },
+    "Вёрстка страниц" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Page layout"
+          }
+        }
+      }
+    },
+    "Ждут отправки в iCloud: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting to upload to iCloud: %lld"
+          }
+        }
+      }
+    },
+    "Занято: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Used: %@"
+          }
+        }
+      }
+    },
+    "Книга выгружена в iCloud, но папка синхронизации не выбрана — выберите её в настройках." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The book is offloaded to iCloud, but no sync folder is selected. Choose one in Settings."
+          }
+        }
+      }
+    },
+    "Книга ещё загружается из iCloud — попробуйте чуть позже." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The book is still downloading from iCloud. Try again in a moment."
+          }
+        }
+      }
+    },
+    "Книги, заметки и место чтения не пострадают. Страницы будут вёрстаться заново, индекс поиска по книгам соберётся снова." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Books, notes and reading positions are not affected. Pages will be laid out again and the book search index will be rebuilt."
+          }
+        }
+      }
+    },
+    "Комиксы из каталогов" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comics from catalogs"
+          }
+        }
+      }
+    },
+    "Кэш" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cache"
+          }
+        }
+      }
+    },
+    "На полке пока пусто." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The shelf is empty for now."
+          }
+        }
+      }
+    },
+    "Не всё получилось" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Some actions failed"
+          }
+        }
+      }
+    },
+    "Очистить %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear %@"
+          }
+        }
+      }
+    },
+    "Очистить кэш" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear Cache"
+          }
+        }
+      }
+    },
+    "Очистить кэш?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear cache?"
+          }
+        }
+      }
+    },
+    "Переводы по Франку" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Frank method translations"
+          }
+        }
+      }
+    },
+    "Переношу файлы…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moving files…"
+          }
+        }
+      }
+    },
+    "Прочее" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Other"
+          }
+        }
+      }
+    },
+    "Сведения о книгах" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Book details"
+          }
+        }
+      }
+    },
+    "Файлы уйдут в папку «%@». Книги останутся на полке с местом чтения и заметками и скачаются обратно при открытии." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The files will move to the “%@” folder. The books stay on the shelf with their reading positions and notes and download again when opened."
+          }
+        }
+      }
+    },
+    "Хранилище" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Storage"
+          }
+        }
+      }
+    },
+    "Чтобы выгружать книги, выберите папку в iCloud Drive в разделе «Синхронизация»." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To offload books, choose an iCloud Drive folder under Sync."
+          }
+        }
+      }
+    },
+    "Шрифты" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fonts"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
