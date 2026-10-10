@@ -34,9 +34,21 @@ public struct QuoteDigestView: View {
                     Section { row(item) }
                 }
                 Section {
-                    QuoteDigestSettingsSection(store: store)
+                    NavigationLink {
+                        QuoteTagsView(store: store, onOpen: onOpen.map { open in
+                            { item in
+                                if !isEmbedded { dismiss() }
+                                open(item)
+                            }
+                        })
+                    } label: {
+                        Label("Цитаты по тегам", systemImage: "tag")
+                    }
+                }
+                Section {
+                    QuoteDigestSettingsSection(store: store) { Task { await load() } }
                 } footer: {
-                    Text("Отмеченные цветом или заметкой попадаются чаще. Показанная цитата вернётся через неделю, потом через две, месяц и дальше.")
+                    Text("Отмеченные цветом, заметкой или тегом попадаются чаще. Показанная цитата вернётся через неделю, потом через две, месяц и дальше.")
                 }
             }
             .navigationTitle("Подборка дня")
@@ -69,6 +81,7 @@ public struct QuoteDigestView: View {
                     if let note = item.highlight.note {
                         Text(note).font(.callout).foregroundStyle(.secondary)
                     }
+                    TagLine(item.highlight.tags)
                     Text(item.book.authorLine.isEmpty ? item.book.title : "\(item.book.title) · \(item.book.authorLine)")
                         .font(.caption).foregroundStyle(.secondary)
                     if frequencies[item.id] == .less {
@@ -118,15 +131,19 @@ public struct QuoteDigestView: View {
 /// Уведомление о подборке: включить и время. На экране подборки и в настройках.
 public struct QuoteDigestSettingsSection: View {
     let store: LibraryStore
+    /// Сменили теги подборки — экрану подборки пора её перечитать.
+    var onTagsChange: (() -> Void)?
     @State private var enabled = QuoteDigestNotifier.isEnabled
     @State private var time = QuoteDigestSettingsSection.date(minutes: QuoteDigestNotifier.minutes)
     @State private var denied = false
 
-    public init(store: LibraryStore) {
+    public init(store: LibraryStore, onTagsChange: (() -> Void)? = nil) {
         self.store = store
+        self.onTagsChange = onTagsChange
     }
 
     public var body: some View {
+        DigestTagsPicker(store: store, onChange: onTagsChange)
         Toggle("Напоминать о подборке", isOn: $enabled)
             .onChange(of: enabled) { _, value in
                 Task {

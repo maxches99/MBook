@@ -30,6 +30,9 @@ struct NavigatorView: View {
 
     @State private var tab: Tab = .contents
     @State private var editingNote: EditingNote?
+    @State private var editingTags: Highlight?
+    /// Отбор цитат по тегу (ключ тега), nil — все.
+    @State private var tagFilter: String?
 
     struct EditingNote: Identifiable {
         let id: UUID
@@ -129,6 +132,11 @@ struct NavigatorView: View {
                 Button("Сохранить") {
                     if let note = editingNote { model.setNote(note.text, for: note.id) }
                     editingNote = nil
+                }
+            }
+            .sheet(item: $editingTags) { highlight in
+                HighlightTagEditor(quote: highlight.text, tags: highlight.tags, store: model.store) { tags in
+                    model.setTags(tags, for: highlight.id)
                 }
             }
         }
@@ -259,9 +267,18 @@ struct NavigatorView: View {
 
     @ViewBuilder
     private var quotes: some View {
-        let items = (model.annotations.highlights.map(NoteEntry.quote) + model.annotations.inks.map(NoteEntry.ink))
+        let tagCounts = model.highlightTagCounts
+        // Тег, которого больше нет (сняли с последней цитаты), отбор не держит.
+        let filter = tagFilter.flatMap { key in tagCounts.contains { $0.key == key } ? key : nil }
+        let highlights = filter.map { key in model.annotations.highlights.filter { $0.tagKeys.contains(key) } } ?? model.annotations.highlights
+        let items = (highlights.map(NoteEntry.quote) + (filter == nil ? model.annotations.inks.map(NoteEntry.ink) : []))
             .sorted { ($0.spineIndex, $0.offset) < ($1.spineIndex, $1.offset) }
-        let layers = model.visibleLayers
+        let layers = filter == nil ? model.visibleLayers : []
+        if !tagCounts.isEmpty {
+            TagFilterBar(counts: tagCounts, selection: $tagFilter)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 6)
+        }
         if items.isEmpty && layers.isEmpty {
             ContentUnavailableView(
                 String(localized: "Цитат нет"),
@@ -405,6 +422,7 @@ struct NavigatorView: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
+                    TagLine(highlight.tags, highlighted: tagFilter.map { [$0] } ?? [])
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -421,6 +439,12 @@ struct NavigatorView: View {
                 Label("Заметка", systemImage: "square.and.pencil")
             }
             .tint(.indigo)
+            Button {
+                editingTags = highlight
+            } label: {
+                Label("Теги", systemImage: "tag")
+            }
+            .tint(.teal)
         }
         .contextMenu {
             ForEach(HighlightColor.allCases, id: \.self) { color in
@@ -429,6 +453,11 @@ struct NavigatorView: View {
                 } label: {
                     Label { Text(color.title) } icon: { Image(uiImage: color.swatchImage) }
                 }
+            }
+            Button {
+                editingTags = highlight
+            } label: {
+                Label("Теги…", systemImage: "tag")
             }
             Button {
                 UIPasteboard.general.string = highlight.text

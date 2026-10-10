@@ -155,6 +155,7 @@ public struct LibraryTextSearchView: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(4)
                 }
+                TagLine(match.tags, highlighted: match.matchedTags)
                 Text(record.title).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
         }
