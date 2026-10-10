@@ -114,6 +114,16 @@
         }
       }
     },
+    "#%@ · %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "#%@ · %lld"
+          }
+        }
+      }
+    },
     "%@" : {
       "localizations" : {
         "en" : {
@@ -1484,6 +1494,16 @@
         }
       }
     },
+    "В Anki" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To Anki"
+          }
+        }
+      }
+    },
     "В MBook" : {
       "localizations" : {
         "en" : {
@@ -1990,6 +2010,16 @@
         }
       }
     },
+    "Все" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All"
+          }
+        }
+      }
+    },
     "Все главы на полку (%lld)" : {
       "localizations" : {
         "en" : {
@@ -2016,6 +2046,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "All mentions: %lld"
+          }
+        }
+      }
+    },
+    "Все цитаты" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All highlights"
           }
         }
       }
@@ -3774,6 +3814,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "From Photos"
+          }
+        }
+      }
+    },
+    "Из цитат с тегами" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "From highlights tagged"
           }
         }
       }
@@ -5541,6 +5591,16 @@
         }
       }
     },
+    "Нажмите на цитату в книге и выберите «Теги», чтобы собирать цитаты по темам." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap a highlight in a book and choose “Tags” to gather highlights by topic."
+          }
+        }
+      }
+    },
     "Назад" : {
       "localizations" : {
         "en" : {
@@ -6359,6 +6419,16 @@
         }
       }
     },
+    "Несколько тегов — через запятую. «#» в начале ставить не обязательно, регистр не важен." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Separate several tags with commas. A leading “#” is optional, and case doesn’t matter."
+          }
+        }
+      }
+    },
     "Нет" : {
       "localizations" : {
         "en" : {
@@ -6525,6 +6595,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "New catalog"
+          }
+        }
+      }
+    },
+    "Новый тег" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New tag"
           }
         }
       }
@@ -7087,6 +7167,16 @@
         }
       }
     },
+    "Отбор по тегу" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filter by tag"
+          }
+        }
+      }
+    },
     "Ответ — на языке: %@. Язык интерфейса модель пока не поддерживает." : {
       "localizations" : {
         "en" : {
@@ -7378,11 +7468,22 @@
       }
     },
     "Отмеченные цветом или заметкой попадаются чаще. Показанная цитата вернётся через неделю, потом через две, месяц и дальше." : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Highlights with a color or a note come up more often. A shown highlight returns in a week, then in two weeks, a month and so on."
+          }
+        }
+      }
+    },
+    "Отмеченные цветом, заметкой или тегом попадаются чаще. Показанная цитата вернётся через неделю, потом через две, месяц и дальше." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Highlights with a color, a note or a tag come up more often. A shown highlight returns in a week, then in two weeks, a month and so on."
           }
         }
       }
@@ -8133,6 +8234,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hints above words"
+          }
+        }
+      }
+    },
+    "Подходящие" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Matching"
           }
         }
       }
@@ -10352,6 +10463,16 @@
         }
       }
     },
+    "Снять тег %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove tag %@"
+          }
+        }
+      }
+    },
     "Собрать" : {
       "localizations" : {
         "en" : {
@@ -10992,12 +11113,92 @@
         }
       }
     },
+    "Теги" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tags"
+          }
+        }
+      }
+    },
     "Теги Calibre — коллекциями (%lld)" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Calibre tags as collections (%lld)"
+          }
+        }
+      }
+    },
+    "Теги цитат" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Highlight Tags"
+          }
+        }
+      }
+    },
+    "Теги цитаты" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit Tags"
+          }
+        }
+      }
+    },
+    "Теги: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tags: %@"
+          }
+        }
+      }
+    },
+    "Теги: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tags: %lld"
+          }
+        }
+      }
+    },
+    "Теги…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tags…"
+          }
+        }
+      }
+    },
+    "Тегов нет" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Tags"
+          }
+        }
+      }
+    },
+    "Тегов пока нет" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No tags yet"
           }
         }
       }
@@ -11484,6 +11685,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Already on the shelf: “%@”"
+          }
+        }
+      }
+    },
+    "Уже были" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Used before"
           }
         }
       }
@@ -12074,6 +12285,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Highlights and Words"
+          }
+        }
+      }
+    },
+    "Цитаты по тегам" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Highlights by Tag"
+          }
+        }
+      }
+    },
+    "Цитаты с тегом — файлом для импорта в Anki" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Highlights with this tag as a file to import into Anki"
           }
         }
       }

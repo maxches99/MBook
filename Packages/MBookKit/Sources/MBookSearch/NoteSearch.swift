@@ -17,6 +17,9 @@ public struct NoteMatch: Sendable, Identifiable, Hashable {
     public let textHighlights: [NSRange]
     public let note: String?
     public let noteHighlights: [NSRange]
+    /// Теги цитаты (ADR-072) и те из них, где нашлось слово запроса.
+    public let tags: [String]
+    public let matchedTags: [String]
     public let date: Date
 
     public var id: UUID {
@@ -33,25 +36,38 @@ public enum NoteSearch {
     public static func matches(_ query: LibraryQuery, in annotations: BookAnnotations, bookID: UUID) -> [NoteMatch] {
         guard !query.isEmpty else { return [] }
         var result: [NoteMatch] = []
-        func check(_ kind: NoteMatch.Kind, text: String, note: String?, date: Date) {
-            // Текст и заметка — одна строка, чтобы слова запроса могли быть и там и там.
+        func check(_ kind: NoteMatch.Kind, text: String, note: String?, tags: [String] = [], date: Date) {
+            // Текст, заметка и теги — одна строка, чтобы слова запроса могли быть и там и там:
+            // «смерть философия» найдёт цитату о смерти с тегом «философия».
             let separator = "\n"
-            let joined = note.map { text + separator + $0 } ?? text
+            let notePart = note ?? ""
+            let joined = text + separator + notePart + separator + tags.joined(separator: separator)
             let found = query.matches(in: joined)
             guard !found.isEmpty else { return }
             let textLength = (text as NSString).length
             let noteStart = textLength + (separator as NSString).length
+            let noteEnd = noteStart + (notePart as NSString).length
+            var tagRanges: [(tag: String, range: NSRange)] = []
+            var location = noteEnd + (separator as NSString).length
+            for tag in tags {
+                let length = (tag as NSString).length
+                tagRanges.append((tag, NSRange(location: location, length: length)))
+                location += length + (separator as NSString).length
+            }
+            let matchedTags = tagRanges.filter { tag in found.contains { NSIntersectionRange($0, tag.range).length > 0 } }.map(\.tag)
             result.append(NoteMatch(
                 bookID: bookID, kind: kind, text: text,
                 textHighlights: found.filter { $0.location + $0.length <= textLength },
                 note: note,
-                noteHighlights: found.filter { $0.location >= noteStart }
+                noteHighlights: found.filter { $0.location >= noteStart && $0.location + $0.length <= noteEnd }
                     .map { NSRange(location: $0.location - noteStart, length: $0.length) },
+                tags: tags,
+                matchedTags: matchedTags,
                 date: date
             ))
         }
         for highlight in annotations.highlights {
-            check(.highlight(highlight), text: highlight.text, note: highlight.note, date: highlight.createdAt)
+            check(.highlight(highlight), text: highlight.text, note: highlight.note, tags: highlight.tags, date: highlight.createdAt)
         }
         // Закладка без заметки — просто место; ищем только по заметкам.
         for bookmark in annotations.bookmarks where !(bookmark.note ?? "").isEmpty {

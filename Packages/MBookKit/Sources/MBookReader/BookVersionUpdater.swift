@@ -71,8 +71,7 @@ public struct BookVersionUpdater: Sendable {
                     continue
                 }
                 // Тот же id: синхронизация видит ту же цитату, свежая правка побеждает.
-                var moved = Highlight(id: highlight.id, spineIndex: found.spine, startOffset: found.start, endOffset: found.end,
-                                      text: highlight.text, color: highlight.color, note: highlight.note, createdAt: highlight.createdAt)
+                var moved = highlight.relocated(spineIndex: found.spine, startOffset: found.start, endOffset: found.end)
                 moved.modifiedAt = now
                 annotations.highlights[index] = moved
                 if count { result.movedHighlights += 1 }

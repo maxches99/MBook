@@ -28,9 +28,14 @@ public struct NotesDocument: Sendable {
         return result
     }
 
+    /// Теги всех цитат книги — без повторов, по алфавиту (ADR-072).
+    public var tags: [String] { HighlightTags.normalized(annotations.highlights.flatMap(\.tags)) }
+
     /// Отпечаток содержимого: экспорт не повторяется, если ничего не менялось.
     public var fingerprint: String {
-        let parts = annotations.sortedHighlights.map { "\($0.id)|\($0.color.rawValue)|\($0.note ?? "")" }
+        let parts = annotations.sortedHighlights.map {
+            "\($0.id)|\($0.color.rawValue)|\($0.note ?? "")" + ($0.tags.isEmpty ? "" : "|" + $0.tags.joined(separator: "\u{1E}"))
+        }
             + annotations.sortedBookmarks.map { "\($0.id)|\($0.note ?? "")" }
             + [record.title, record.authorLine, String(record.rating ?? 0), record.review ?? ""]
         // FNV-1a: Hasher в Swift со случайным зерном, а отпечаток должен жить между запусками.

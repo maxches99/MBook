@@ -92,10 +92,7 @@ struct SpineUpgrade: Sendable {
         }
         result.highlights = annotations.highlights.map { highlight in
             let moved = range(highlight.spineIndex, highlight.startOffset, highlight.endOffset)
-            var copy = Highlight(id: highlight.id, spineIndex: moved.spine, startOffset: moved.start, endOffset: moved.end,
-                                 text: highlight.text, color: highlight.color, note: highlight.note, createdAt: highlight.createdAt)
-            copy.modifiedAt = highlight.modifiedAt
-            return copy
+            return highlight.relocated(spineIndex: moved.spine, startOffset: moved.start, endOffset: moved.end)
         }
         result.words = annotations.words.map { word in
             let moved = place(word.spineIndex, word.characterOffset)

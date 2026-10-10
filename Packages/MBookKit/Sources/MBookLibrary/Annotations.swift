@@ -66,8 +66,15 @@ public struct Highlight: Codable, Hashable, Identifiable, Sendable {
     public let text: String
     public var color: HighlightColor
     public var note: String?
+    /// Теги (ADR-072): как их написал читатель, но без «#», без пробелов по краям и без
+    /// повторов без учёта регистра; по порядку ключей (`HighlightTags.key`). Меняются
+    /// через `setTags`, чтобы проставились даты для слияния.
+    public private(set) var tags: [String]
+    /// Ключ тега → когда его добавили или сняли. Снятые теги остаются здесь как метки:
+    /// по ним синхронизация понимает, что тег убрали, а не «ещё не видели» (ADR-072).
+    public private(set) var tagDates: [String: Date]
     public let createdAt: Date
-    /// Когда меняли цвет или заметку, — для синхронизации.
+    /// Когда меняли цвет, заметку или теги, — для синхронизации.
     public var modifiedAt: Date?
 
     public init(
@@ -78,6 +85,7 @@ public struct Highlight: Codable, Hashable, Identifiable, Sendable {
         text: String,
         color: HighlightColor = .yellow,
         note: String? = nil,
+        tags: [String] = [],
         createdAt: Date = Date()
     ) {
         self.id = id
@@ -87,7 +95,45 @@ public struct Highlight: Codable, Hashable, Identifiable, Sendable {
         self.text = text
         self.color = color
         self.note = note
+        self.tags = HighlightTags.normalized(tags)
+        self.tagDates = [:]
         self.createdAt = createdAt
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, spineIndex, startOffset, endOffset, text, color, note, tags, tagDates, createdAt, modifiedAt
+    }
+
+    // Старые файлы без тегов читаются с пустым списком; пустые теги не пишутся —
+    // файл цитаты без тегов выглядит как раньше, и старые версии его читают.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        spineIndex = try c.decode(Int.self, forKey: .spineIndex)
+        startOffset = try c.decode(Int.self, forKey: .startOffset)
+        endOffset = try c.decode(Int.self, forKey: .endOffset)
+        text = try c.decode(String.self, forKey: .text)
+        color = try c.decode(HighlightColor.self, forKey: .color)
+        note = try c.decodeIfPresent(String.self, forKey: .note)
+        tags = HighlightTags.normalized(try c.decodeIfPresent([String].self, forKey: .tags) ?? [])
+        tagDates = try c.decodeIfPresent([String: Date].self, forKey: .tagDates) ?? [:]
+        createdAt = try c.decode(Date.self, forKey: .createdAt)
+        modifiedAt = try c.decodeIfPresent(Date.self, forKey: .modifiedAt)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(spineIndex, forKey: .spineIndex)
+        try c.encode(startOffset, forKey: .startOffset)
+        try c.encode(endOffset, forKey: .endOffset)
+        try c.encode(text, forKey: .text)
+        try c.encode(color, forKey: .color)
+        try c.encodeIfPresent(note, forKey: .note)
+        if !tags.isEmpty { try c.encode(tags, forKey: .tags) }
+        if !tagDates.isEmpty { try c.encode(tagDates, forKey: .tagDates) }
+        try c.encode(createdAt, forKey: .createdAt)
+        try c.encodeIfPresent(modifiedAt, forKey: .modifiedAt)
     }
 
     public var locator: ReadingLocator {
@@ -98,6 +144,77 @@ public struct Highlight: Codable, Hashable, Identifiable, Sendable {
 
     public func overlaps(spineIndex: Int, start: Int, end: Int) -> Bool {
         self.spineIndex == spineIndex && startOffset < end && start < endOffset
+    }
+
+    /// Ключи тегов — для сравнения и отбора.
+    public var tagKeys: Set<String> { Set(tags.map(HighlightTags.key)) }
+
+    public func hasTag(_ tag: String) -> Bool { tagKeys.contains(HighlightTags.key(tag)) }
+
+    /// Новый набор тегов. Добавленные, снятые и переписанные иначе получают дату
+    /// правки — по ней теги сливаются с другими устройствами; цитата считается
+    /// изменённой. Тот же набор — ничего не меняется.
+    public mutating func setTags(_ newTags: [String], at date: Date = Date()) {
+        let normalized = HighlightTags.normalized(newTags)
+        guard normalized != tags else { return }
+        let old = Dictionary(tags.map { (HighlightTags.key($0), $0) }, uniquingKeysWith: { first, _ in first })
+        let new = Dictionary(normalized.map { (HighlightTags.key($0), $0) }, uniquingKeysWith: { first, _ in first })
+        for key in Set(old.keys).union(new.keys) where old[key] != new[key] { tagDates[key] = date }
+        tags = normalized
+        modifiedAt = date
+    }
+
+    public mutating func addTag(_ tag: String, at date: Date = Date()) { setTags(tags + [tag], at: date) }
+
+    public mutating func removeTag(_ tag: String, at date: Date = Date()) {
+        let key = HighlightTags.key(tag)
+        setTags(tags.filter { HighlightTags.key($0) != key }, at: date)
+    }
+
+    /// Та же цитата на другом месте (новая версия книги, другая нарезка на главы,
+    /// присланная копия): цвет, заметка, теги и даты — как были. `id: nil` — новая
+    /// цитата с новым id (перенос чужого слоя в свои).
+    public func relocated(id: UUID? = nil, spineIndex: Int, startOffset: Int, endOffset: Int) -> Highlight {
+        var copy = Highlight(id: id ?? self.id, spineIndex: spineIndex, startOffset: startOffset, endOffset: endOffset,
+                             text: text, color: color, note: note, createdAt: createdAt)
+        copy.tags = tags
+        copy.tagDates = tagDates
+        copy.modifiedAt = modifiedAt
+        return copy
+    }
+
+    /// Теги одной цитаты с двух устройств (ADR-072). Каждый тег сливается сам по себе:
+    /// побеждает более поздняя правка этого тега (добавили или сняли); при равных
+    /// датах — «есть» сильнее «снят», потом написание побольше. Тег без даты (файл
+    /// старой версии) датируется правкой цитаты. Коммутативно и идемпотентно.
+    static func mergedTags(_ a: Highlight, _ b: Highlight) -> (tags: [String], dates: [String: Date]) {
+        struct State { let date: Date; let present: Bool; let name: String }
+        func states(_ h: Highlight) -> [String: State] {
+            var result: [String: State] = [:]
+            for (key, date) in h.tagDates { result[key] = State(date: date, present: false, name: "") }
+            for tag in h.tags {
+                let key = HighlightTags.key(tag)
+                result[key] = State(date: h.tagDates[key] ?? h.updatedAt, present: true, name: tag)
+            }
+            return result
+        }
+        let left = states(a), right = states(b)
+        var tags: [String] = []
+        var dates: [String: Date] = [:]
+        for key in Set(left.keys).union(right.keys) {
+            let candidates = [left[key], right[key]].compactMap { $0 }
+            let winner = candidates.max { ($0.date, $0.present ? 1 : 0, $0.name) < ($1.date, $1.present ? 1 : 0, $1.name) }!
+            dates[key] = winner.date
+            if winner.present { tags.append(winner.name) }
+        }
+        return (HighlightTags.normalized(tags), dates)
+    }
+
+    /// Цитата с тегами, слитыми с другой копией той же цитаты.
+    func withTags(mergedWith other: Highlight) -> Highlight {
+        var copy = self
+        (copy.tags, copy.tagDates) = Self.mergedTags(self, other)
+        return copy
     }
 }
 
@@ -172,9 +289,13 @@ public struct BookAnnotations: Codable, Hashable, Sendable {
         }
         let bookmarks = pick(a.bookmarks, b.bookmarks, updated: \.updatedAt) { ($0.note ?? "") > ($1.note ?? "") }
             .sorted { ($0.createdAt, $0.id.uuidString) < ($1.createdAt, $1.id.uuidString) }
+        // Цвет и заметка — у свежей правки цитаты, а теги сливаются по одному (ADR-072):
+        // тег, добавленный на iPhone, не теряется из-за правки цвета на Mac.
+        let copies = Dictionary(grouping: a.highlights + b.highlights, by: \.id)
         let highlights = pick(a.highlights, b.highlights, updated: \.updatedAt) {
             ($0.color.rawValue, $0.note ?? "") > ($1.color.rawValue, $1.note ?? "")
         }
+        .map { winner in (copies[winner.id] ?? []).reduce(winner) { $0.withTags(mergedWith: $1) } }
         .sorted { ($0.createdAt, $0.id.uuidString) < ($1.createdAt, $1.id.uuidString) }
         // Слова: при равной дате правки — где позже повторяли, потом где есть перевод.
         let words = pick(a.words, b.words, updated: \.updatedAt) {
@@ -230,6 +351,10 @@ public enum AnnotationExporter {
                 if let note = highlight.note, !note.trimmed.isEmpty {
                     lines.append("")
                     lines.append(String(localized: "Заметка: \(note.trimmed)"))
+                }
+                if !highlight.tags.isEmpty {
+                    lines.append("")
+                    lines.append(String(localized: "Теги: \(highlight.tags.map { "#" + $0 }.joined(separator: " "))"))
                 }
             }
         }

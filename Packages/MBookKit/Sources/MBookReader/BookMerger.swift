@@ -41,9 +41,7 @@ public struct BookMerger: Sendable {
                 continue
             }
             if kept.highlights.contains(where: { $0.overlaps(spineIndex: found.spine, start: found.start, end: found.end) }) { continue }
-            var moved = Highlight(spineIndex: found.spine, startOffset: found.start, endOffset: found.end, text: highlight.text,
-                                  color: highlight.color, note: highlight.note, createdAt: highlight.createdAt)
-            moved.modifiedAt = highlight.modifiedAt
+            let moved = highlight.relocated(id: UUID(), spineIndex: found.spine, startOffset: found.start, endOffset: found.end)
             kept.highlights.append(moved)
             result.movedHighlights += 1
         }

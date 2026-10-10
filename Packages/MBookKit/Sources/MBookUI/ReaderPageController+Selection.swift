@@ -408,6 +408,12 @@ extension ReaderPageController: UIGestureRecognizerDelegate, @preconcurrency UIE
         ) { [weak self] _ in
             self?.askNote(for: highlight)
         }
+        let tags = UIAction(
+            title: highlight.tags.isEmpty ? String(localized: "Теги") : String(localized: "Теги: \(highlight.tags.count)"),
+            image: UIImage(systemName: "tag")
+        ) { [weak self] _ in
+            self?.editTags(for: highlight)
+        }
         let copy = UIAction(title: String(localized: "Копировать"), image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in
             UIPasteboard.general.string = highlight.text
             self?.menuHighlight = nil
@@ -423,7 +429,7 @@ extension ReaderPageController: UIGestureRecognizerDelegate, @preconcurrency UIE
         }
         return UIMenu(children: [
             UIMenu(options: .displayInline, children: colors),
-            note, copy, card,
+            note, tags, copy, card,
         ] + lookupActions(for: highlight.text, range: model.chapterHighlights.first { $0.highlight.id == highlight.id }?.range) + [delete])
     }
 
@@ -434,6 +440,25 @@ extension ReaderPageController: UIGestureRecognizerDelegate, @preconcurrency UIE
         clearSelection()
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         return highlight
+    }
+
+    /// Теги цитаты (ADR-072): лист с плашками тегов и подсказками из уже использованных.
+    private func editTags(for highlight: Highlight) {
+        menuHighlight = nil
+        let current = model.annotations.highlights.first { $0.id == highlight.id } ?? highlight
+        let sheet = UIHostingController(rootView: HighlightTagEditor(
+            quote: current.text, tags: current.tags, store: model.store,
+            onSave: { [weak self] tags in
+                self?.model.setTags(tags, for: highlight.id)
+                self?.refresh()
+            },
+            onClose: { [weak self] in self?.dismiss(animated: true) }
+        ))
+        if let presentation = sheet.sheetPresentationController {
+            presentation.detents = [.medium(), .large()]
+            presentation.prefersGrabberVisible = true
+        }
+        present(sheet, animated: true)
     }
 
     private func askNote(for highlight: Highlight) {

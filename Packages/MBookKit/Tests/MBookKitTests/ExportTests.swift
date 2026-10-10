@@ -102,7 +102,8 @@ struct ExportTests {
         let id = try await exporter.export(Self.document(quotes: 250), parentID: "parent", replacing: "old-page")
         #expect(id == "page-1")
         let calls = NotionStub.requests.map { "\($0.method) \($0.path)" }
-        #expect(calls == ["PATCH /v1/pages/old-page", "POST /v1/pages", "PATCH /v1/blocks/page-1/children", "PATCH /v1/blocks/page-1/children"])
-        #expect((NotionStub.requests[1].body["children"] as? [Any])?.count == 100)
+        // Ссылка проверяется на базу данных: заглушка отвечает не базой — значит, обычная страница.
+        #expect(calls == ["PATCH /v1/pages/old-page", "GET /v1/databases/parent", "POST /v1/pages", "PATCH /v1/blocks/page-1/children", "PATCH /v1/blocks/page-1/children"])
+        #expect((NotionStub.requests[2].body["children"] as? [Any])?.count == 100)
     }
 }

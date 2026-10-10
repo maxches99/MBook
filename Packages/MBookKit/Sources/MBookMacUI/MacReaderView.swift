@@ -19,6 +19,9 @@ public struct MacReaderView: View {
     @State private var query = ""
     @State private var viewSize = CGSize.zero
     @State private var noteTarget: Highlight?
+    @State private var tagTarget: Highlight?
+    /// Отбор цитат в боковой панели по тегу (ключ тега), nil — все.
+    @State private var tagFilter: String?
     @State private var noteText = ""
     @State private var nextInSeries: BookRecord?
     /// Мини-карта для «Конца книги».
@@ -137,6 +140,11 @@ public struct MacReaderView: View {
             relations.chapterChanged(from: old, to: new)
         }
         .sheet(item: $noteTarget) { highlight in noteEditor(highlight) }
+        .sheet(item: $tagTarget) { highlight in
+            HighlightTagEditor(quote: highlight.text, tags: highlight.tags, store: model.store) { tags in
+                model.setTags(tags, for: highlight.id)
+            }
+        }
 
         .sheet(isPresented: $showsRecap) {
             RecapSheet(controller: recap, autoStart: recapAutoStart, onAsk: {
@@ -196,7 +204,7 @@ public struct MacReaderView: View {
 
     /// Лист поверх страницы: заметка, карточка, «Что было раньше», конец книги.
     private var coversPage: Bool {
-        noteTarget != nil || cardText != nil || showsRecap || showsRelations || showsVoices || question != nil || translating != nil || model.reachedEnd
+        noteTarget != nil || tagTarget != nil || cardText != nil || showsRecap || showsRelations || showsVoices || question != nil || translating != nil || model.reachedEnd
     }
 
     // MARK: - KOReader и Handoff
@@ -607,6 +615,10 @@ public struct MacReaderView: View {
                 close()
                 editNote(highlight)
             },
+            .init(title: String(localized: "Теги"), symbol: "tag") {
+                close()
+                editTags(highlight)
+            },
             .init(title: String(localized: "Копировать"), symbol: "doc.on.doc") {
                 close()
                 copy(highlight.text)
@@ -753,6 +765,10 @@ public struct MacReaderView: View {
         model.runSearch(text)
     }
 
+    private func editTags(_ highlight: Highlight) {
+        tagTarget = model.annotations.highlights.first { $0.id == highlight.id } ?? highlight
+    }
+
     private func editNote(_ highlight: Highlight) {
         noteText = model.annotations.highlights.first { $0.id == highlight.id }?.note ?? ""
         noteTarget = highlight
@@ -889,8 +905,10 @@ public struct MacReaderView: View {
                 }
             }
             if !model.annotations.highlights.isEmpty {
-                Section("Цитаты") {
-                    ForEach(model.annotations.highlights) { highlight in
+                let tagCounts = model.highlightTagCounts
+                let filter = tagFilter.flatMap { key in tagCounts.contains { $0.key == key } ? key : nil }
+                Section {
+                    ForEach(model.annotations.highlights.filter { filter == nil || $0.tagKeys.contains(filter!) }) { highlight in
                         Button { Task { await model.go(to: highlight) } } label: {
                             HStack(alignment: .top, spacing: 8) {
                                 RoundedRectangle(cornerRadius: 1.5).fill(highlight.color.swatchColor).frame(width: 3)
@@ -899,15 +917,24 @@ public struct MacReaderView: View {
                                     if let note = highlight.note {
                                         Text(note).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                                     }
+                                    TagLine(highlight.tags, highlighted: filter.map { [$0] } ?? [])
                                 }
                             }
                         }
                         .buttonStyle(.plain)
                         .contextMenu {
                             Button(highlight.note == nil ? String(localized: "Заметка") : String(localized: "Изменить заметку")) { editNote(highlight) }
+                            Button("Теги…") { editTags(highlight) }
                             Button("Копировать") { copy(highlight.text) }
                             Divider()
                             Button("Удалить", role: .destructive) { model.deleteHighlight(highlight.id) }
+                        }
+                    }
+                } header: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Цитаты")
+                        if !tagCounts.isEmpty {
+                            TagFilterBar(counts: tagCounts, selection: $tagFilter)
                         }
                     }
                 }

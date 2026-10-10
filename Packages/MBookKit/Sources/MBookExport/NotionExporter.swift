@@ -44,6 +44,18 @@ public struct NotionExporter: Sendable {
         return parts.map(String.init).joined(separator: "-")
     }
 
+    /// Куда класть страницу книги. В базу данных Notion — строкой с тегами цитат в свойстве
+    /// «Теги» (multi-select, ADR-072); в обычную страницу — дочерней страницей, теги — только
+    /// строкой под цитатой: у обычной страницы, кроме названия, свойств нет.
+    public enum Parent: Equatable, Sendable {
+        case page(String)
+        /// id базы, имя её свойства-названия и имя свойства для тегов.
+        case database(String, title: String, tags: String)
+    }
+
+    /// Имя свойства тегов, которое заводится в базе, если подходящего нет.
+    static let tagsProperty = "Теги"
+
     /// Создать страницу книги. Прошлую — если была — в архив: заметки
     /// пересобираются целиком, как и в Obsidian. Возвращает id новой страницы.
     public func export(_ document: NotesDocument, parentID: String, replacing previous: String?) async throws -> String {
@@ -51,9 +63,10 @@ public struct NotionExporter: Sendable {
             // Страницу могли уже удалить руками — это не ошибка.
             _ = try? await request("pages/\(previous)", method: "PATCH", body: ["archived": true])
         }
+        let parent = await resolveParent(parentID)
         let blocks = Self.blocks(document)
         let first = Array(blocks.prefix(Self.batch))
-        let page = try await request("pages", method: "POST", body: Self.pageBody(document, parentID: parentID, children: first))
+        let page = try await request("pages", method: "POST", body: Self.pageBody(document, parent: parent, children: first))
         guard let id = page["id"] as? String else { throw NotionError.api(0, String(localized: "нет id страницы в ответе")) }
         var rest = blocks.dropFirst(Self.batch)
         while !rest.isEmpty {
@@ -64,15 +77,51 @@ public struct NotionExporter: Sendable {
         return id
     }
 
+    /// Ссылка ведёт на базу данных? Тогда — её свойство-название и свойство тегов; свойства
+    /// для тегов нет — заводится «Теги». Не база (обычная страница, нет доступа) — страница.
+    private func resolveParent(_ id: String) async -> Parent {
+        guard let database = try? await request("databases/\(id)", method: "GET", body: nil),
+              database["object"] as? String == "database",
+              let properties = database["properties"] as? [String: [String: Any]] else { return .page(id) }
+        let title = properties.first { $0.value["type"] as? String == "title" }?.key ?? "Name"
+        if let tags = Self.tagsPropertyName(in: properties) { return .database(id, title: title, tags: tags) }
+        let added = try? await request("databases/\(id)", method: "PATCH",
+                                       body: ["properties": [Self.tagsProperty: ["multi_select": [String: Any]()]]])
+        return added == nil ? .database(id, title: title, tags: "") : .database(id, title: title, tags: Self.tagsProperty)
+    }
+
+    /// Свойство-multi-select для тегов: «Теги» или «Tags» в любом регистре.
+    static func tagsPropertyName(in properties: [String: [String: Any]]) -> String? {
+        properties.first { name, value in
+            value["type"] as? String == "multi_select" && ["теги", "tags"].contains(name.lowercased())
+        }?.key
+    }
+
     // MARK: - Тело запросов
 
-    static func pageBody(_ document: NotesDocument, parentID: String, children: [[String: Any]]) -> [String: Any] {
-        [
-            "parent": ["page_id": parentID],
+    static func pageBody(_ document: NotesDocument, parent: Parent, children: [[String: Any]]) -> [String: Any] {
+        var body: [String: Any] = [
             "icon": ["type": "emoji", "emoji": "📖"],
-            "properties": ["title": ["title": text(document.record.title)]],
             "children": children,
         ]
+        switch parent {
+        case .page(let id):
+            body["parent"] = ["page_id": id]
+            body["properties"] = ["title": ["title": text(document.record.title)]]
+        case .database(let id, let title, let tags):
+            body["parent"] = ["database_id": id]
+            var properties: [String: Any] = [title: ["title": text(document.record.title)]]
+            if !tags.isEmpty {
+                properties[tags] = ["multi_select": document.tags.map { ["name": multiSelectName($0)] }]
+            }
+            body["properties"] = properties
+        }
+        return body
+    }
+
+    /// Вариант multi-select: Notion не принимает запятые и имена длиннее 100 знаков.
+    static func multiSelectName(_ tag: String) -> String {
+        String(tag.replacingOccurrences(of: ",", with: " ").prefix(100))
     }
 
     static func blocks(_ document: NotesDocument) -> [[String: Any]] {
@@ -89,6 +138,9 @@ public struct NotionExporter: Sendable {
                                     color: color(highlight.color)))
                 if let note = highlight.note?.trimmingCharacters(in: .whitespacesAndNewlines), !note.isEmpty {
                     blocks.append(block("paragraph", text(String(localized: "Заметка: ") + note, italic: true)))
+                }
+                if !highlight.tags.isEmpty {
+                    blocks.append(block("paragraph", text(highlight.tags.map { "#" + $0 }.joined(separator: " ")), color: "gray"))
                 }
             }
         }
@@ -135,13 +187,13 @@ public struct NotionExporter: Sendable {
 
     // MARK: - Сеть
 
-    private func request(_ path: String, method: String, body: [String: Any]) async throws -> [String: Any] {
+    private func request(_ path: String, method: String, body: [String: Any]?) async throws -> [String: Any] {
         var request = URLRequest(url: Self.endpoint.appendingPathComponent(path))
         request.httpMethod = method
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue(Self.version, forHTTPHeaderField: "Notion-Version")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        if let body { request.httpBody = try JSONSerialization.data(withJSONObject: body) }
         let (data, response) = try await session.data(for: request)
         let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {

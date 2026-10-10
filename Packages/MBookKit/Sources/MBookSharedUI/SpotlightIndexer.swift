@@ -52,7 +52,7 @@ public enum SpotlightIndexer {
         attributes.contentDescription = [highlight.text, highlight.note, "\(record.title) — \(record.authorLine)"]
             .compactMap { $0 }.joined(separator: "\n")
         attributes.textContent = highlight.text
-        attributes.keywords = ["цитата", record.title]
+        attributes.keywords = SpotlightPlan.quoteKeywords(highlight, record: record)
         return CSSearchableItem(
             uniqueIdentifier: identifier(book: record.id, highlight: highlight.id),
             domainIdentifier: quotesDomain, attributeSet: attributes
