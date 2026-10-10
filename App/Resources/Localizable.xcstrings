@@ -4,6 +4,56 @@
     "" : {
 
     },
+    "По кадрам" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panel View"
+          }
+        }
+      }
+    },
+    "кадр %lld из %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "panel %lld of %lld"
+          }
+        }
+      }
+    },
+    "%lld / %lld · кадр %lld из %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld / %2$lld · panel %3$lld of %4$lld"
+          }
+        }
+      }
+    },
+    "Листать по кадрам с приближением (G); двойной клик или Esc — страница целиком" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read panel by panel with zoom (G); double-click or Esc shows the whole page"
+          }
+        }
+      }
+    },
+    "Листать по кадрам с приближением; двойной тап — страница целиком" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read panel by panel with zoom; double-tap shows the whole page"
+          }
+        }
+      }
+    },
     " кегля" : {
       "localizations" : {
         "en" : {

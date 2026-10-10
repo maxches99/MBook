@@ -1,5 +1,6 @@
 import ImageIO
 import MBookOPDS
+import MBookReader
 import SwiftUI
 
 /// Комикс из каталога без скачивания (OPDS-PSE): страницы по одной с сервера,
@@ -83,7 +84,8 @@ struct PageStreamReader: View {
 /// Листание страниц комикса на весь экран: тап у края, стрелки, пробел.
 /// Увеличение — щипком (к точке под пальцами), двойным тапом, клавишами `+ − 0`;
 /// увеличенную страницу водят пальцем, и листание на это время выключено.
-/// `actions` — кнопки справа в строке навигации.
+/// `actions` — кнопки справа в строке навигации. По кадрам (ADR-071): тап у края,
+/// стрелки и пробел ведут от кадра к кадру с приближением, двойной тап — страница целиком.
 struct ComicPagesView<Actions: View>: View {
     @Bindable var model: PageStreamModel
     let title: String
@@ -100,6 +102,15 @@ struct ComicPagesView<Actions: View>: View {
     @State private var liveOffset: CGSize?
     /// Размер страницы на экране — для клавиш увеличения.
     @State private var pageSize: CGSize = .zero
+
+    /// По кадрам: режим помнится для всех комиксов, как в просмотрщике полки.
+    @AppStorage("comic.guidedView") private var guided = false
+    @State private var step = GuidedStep(page: 0)
+    @State private var panels: [Int: PagePanels] = [:]
+    @State private var unavailable: Set<Int> = []
+    @State private var isStepping = false
+    /// Кадр, к которому идём на новой странице, — когда прокрутка до неё закончится.
+    @State private var pendingPanel: Int?
 
     static var maxZoom: CGFloat { 5 }
     static var doubleTapZoom: CGFloat { 2.5 }
@@ -122,10 +133,18 @@ struct ComicPagesView<Actions: View>: View {
                                 .clipped()
                                 .contentShape(Rectangle())
                                 .onTapGesture(count: 2) { location in
-                                    toggleZoom(at: location, in: geometry.size)
+                                    if guided { showWholePage() } else { toggleZoom(at: location, in: geometry.size) }
                                 }
                                 // Тап у левого или правого края листает, как в читалке.
                                 .onTapGesture { location in
+                                    if guided {
+                                        if location.x < geometry.size.width / 3 {
+                                            guidedTurn(forward: false)
+                                        } else if location.x > geometry.size.width * 2 / 3 {
+                                            guidedTurn(forward: true)
+                                        }
+                                        return
+                                    }
                                     guard !isZoomed else { return }
                                     if location.x < geometry.size.width / 3 {
                                         model.step(-1)
@@ -146,7 +165,10 @@ struct ComicPagesView<Actions: View>: View {
                 .scrollIndicators(.hidden)
                 .scrollDisabled(isZoomed)
                 .onAppear { pageSize = geometry.size }
-                .onChange(of: geometry.size) { pageSize = geometry.size }
+                .onChange(of: geometry.size) {
+                    pageSize = geometry.size
+                    refocus(animated: false)
+                }
                 // Иначе прокрутка добавляет отступ под строку навигации и
                 // страница высотой в экран съезжает вниз.
                 .ignoresSafeArea()
@@ -155,7 +177,13 @@ struct ComicPagesView<Actions: View>: View {
             .ignoresSafeArea()
             .background(Color.black)
             .overlay(alignment: .bottom) {
-                Text("\(model.current + 1) / \(model.count)")
+                Group {
+                    if guided, let panel = step.panel, step.page == model.current {
+                        Text("\(model.current + 1) / \(model.count) · кадр \(panel + 1) из \(panelList(model.current).count)")
+                    } else {
+                        Text("\(model.current + 1) / \(model.count)")
+                    }
+                }
                     .font(.caption.monospacedDigit())
                     .padding(.horizontal, 10).padding(.vertical, 4)
                     .background(.regularMaterial, in: Capsule())
@@ -165,9 +193,14 @@ struct ComicPagesView<Actions: View>: View {
             .focusable()
             .focusEffectDisabled()
             .focused($isFocused)
-            .onKeyPress(.leftArrow) { resetZoom(); model.step(-1); return .handled }
-            .onKeyPress(.rightArrow) { resetZoom(); model.step(1); return .handled }
-            .onKeyPress(.space) { resetZoom(); model.step(1); return .handled }
+            .onKeyPress(.leftArrow) { turn(forward: false); return .handled }
+            .onKeyPress(.rightArrow) { turn(forward: true); return .handled }
+            .onKeyPress(.space) { turn(forward: true); return .handled }
+            .onKeyPress(.escape) {
+                guard guided, step.panel != nil else { return .ignored }
+                showWholePage()
+                return .handled
+            }
             .onKeyPress(characters: CharacterSet(charactersIn: "+=")) { _ in
                 setZoom(zoom * 1.5, keeping: .zero, in: pageSize); return .handled
             }
@@ -184,6 +217,10 @@ struct ComicPagesView<Actions: View>: View {
                     Button("Закрыть") { dismiss() }
                 }
                 ToolbarItem(placement: .primaryAction) {
+                    Toggle(isOn: $guided) { Label("По кадрам", systemImage: "rectangle.split.2x2") }
+                        .help("Листать по кадрам с приближением; двойной тап — страница целиком")
+                }
+                ToolbarItem(placement: .primaryAction) {
                     actions()
                 }
             }
@@ -191,11 +228,99 @@ struct ComicPagesView<Actions: View>: View {
         .onChange(of: model.position) {
             resetZoom()
             model.pageChanged()
+            // Шаг по кадрам привёл на новую страницу — приблизить нужный кадр.
+            step = GuidedStep(page: model.current, panel: pendingPanel)
+            pendingPanel = nil
+            refocus(animated: true)
+        }
+        .onChange(of: guided) {
+            step = GuidedStep(page: model.current)
+            resetZoom(animated: true)
+        }
+        .task(id: guided ? model.current : -1) {
+            // Кадры текущей страницы и соседних — заранее, в фоне.
+            guard guided else { return }
+            for index in [model.current, model.current + 1, model.current - 1] where (0..<model.count).contains(index) {
+                await ensurePanels(index)
+            }
         }
         .task {
             isFocused = true
             await model.open()
         }
+    }
+
+    // MARK: - По кадрам
+
+    private var panelKey: String { ComicPanelCache.streamKey(model.cache.directory) }
+
+    private func panelList(_ page: Int) -> [CGRect] {
+        panels[page]?.panels(rightToLeft: false) ?? []
+    }
+
+    private func turn(forward: Bool) {
+        if guided { return guidedTurn(forward: forward) }
+        resetZoom()
+        model.step(forward ? 1 : -1)
+    }
+
+    private func guidedTurn(forward: Bool) {
+        guard !isStepping else { return }
+        let page = model.current
+        if step.page != page { step = GuidedStep(page: page) }
+        // Кадры страницы ещё ищутся (страница, может быть, ещё качается) — дождаться.
+        if forward, panels[page] == nil, !unavailable.contains(page) {
+            isStepping = true
+            Task {
+                await ensurePanels(page)
+                isStepping = false
+                if panels[page] == nil { unavailable.insert(page) }
+                guidedTurn(forward: true)
+            }
+            return
+        }
+        let known = panels
+        let count: (Int) -> Int? = { known[$0]?.panels(rightToLeft: false).count }
+        guard let next = forward
+            ? GuidedNavigation.next(from: step, pageCount: model.count, panelCount: count)
+            : GuidedNavigation.previous(from: step, pageCount: model.count, panelCount: count) else { return }
+        if next.page != page {
+            pendingPanel = next.panel
+            model.step(next.page - page)
+        } else {
+            step = next
+            refocus(animated: true)
+        }
+    }
+
+    private func showWholePage() {
+        step = GuidedStep(page: model.current)
+        resetZoom(animated: true)
+    }
+
+    /// Приблизить кадр шага к центру экрана; без кадра — страница целиком.
+    private func refocus(animated: Bool) {
+        guard guided else { return }
+        guard let panel = step.panel, let found = panels[step.page], step.page == model.current else {
+            resetZoom(animated: animated)
+            return
+        }
+        let list = found.panels(rightToLeft: false)
+        guard list.indices.contains(panel) else { return resetZoom(animated: animated) }
+        let target = GuidedNavigation.focus(on: list[panel], imageSize: found.imageSize, in: pageSize, maxZoom: Self.maxZoom)
+        withAnimation(animated ? .easeInOut(duration: 0.35) : nil) {
+            zoom = target.zoom
+            offset = target.offset
+        }
+    }
+
+    private func ensurePanels(_ index: Int) async {
+        guard panels[index] == nil else { return }
+        let cache = model.cache
+        let result = await ComicPanelCache.shared.panels(book: panelKey, page: index) { try? await cache.page(index) }
+        guard let result else { return }
+        panels[index] = result
+        unavailable.remove(index)
     }
 
     // MARK: - Увеличение
