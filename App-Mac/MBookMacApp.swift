@@ -103,6 +103,9 @@ struct MBookMacApp: App {
                     .frame(width: 460)
                     .padding()
                     .tabItem { Label("Заметки", systemImage: "quote.bubble") }
+                NavigationStack { StorageSettingsView(sync: sync) }
+                    .frame(width: 460, height: 560)
+                    .tabItem { Label("Хранилище", systemImage: "internaldrive") }
                 Form { UpdatesSettingsSection(updates: updates) }
                     .formStyle(.grouped)
                     .frame(width: 460)

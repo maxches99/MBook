@@ -56,7 +56,8 @@ public actor SyncEngine {
     /// Свои книги — в общую папку, чужие — на полку. Возвращает, сколько добавилось.
     func exchangeFiles() async throws -> Int {
         let books = await store.books()
-        for record in books {
+        // Выгруженные уже лежат в облаке, а здесь их файла нет.
+        for record in books where !record.isOffloaded {
             try await transport.pushBookFile(await store.fileURL(for: record), hash: record.contentHash)
         }
         let local = Set(books.map(\.contentHash))
