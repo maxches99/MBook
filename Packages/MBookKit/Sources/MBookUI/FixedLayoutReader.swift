@@ -28,6 +28,11 @@ public struct FixedLayoutReaderScene: View {
     @State private var showsContents = false
     @State private var sliderValue = 0.0
     @State private var isDragging = false
+    /// Комикс по кадрам (ADR-071): включённый режим помнится для всех комиксов.
+    @AppStorage("comic.guidedView") private var guided = false
+    /// Кадр на экране и сколько их на странице; nil — страница целиком.
+    @State private var guidedPanel: Int?
+    @State private var guidedCount = 0
     @Environment(\.dismiss) private var dismiss
 
     public init(record: BookRecord, document: any BookDocument, store: LibraryStore, onClose: (() -> Void)? = nil) {
@@ -41,13 +46,21 @@ public struct FixedLayoutReaderScene: View {
     }
 
     private var pageCount: Int { document.spine.count }
+    private var isComic: Bool { document is ComicDocument }
 
     public var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            FixedLayoutPager(document: document, page: $page, rightToLeft: rightToLeft) {
-                withAnimation(.easeOut(duration: 0.18)) { showsChrome.toggle() }
-            }
+            FixedLayoutPager(
+                document: document, page: $page, rightToLeft: rightToLeft, guided: isComic && guided,
+                panelKey: record.contentHash,
+                onToggleChrome: { withAnimation(.easeOut(duration: 0.18)) { showsChrome.toggle() } },
+                onToggleGuided: { guided.toggle() },
+                onGuideChange: { panel, count in
+                    guidedPanel = panel
+                    guidedCount = count
+                }
+            )
             .ignoresSafeArea()
 
             if showsChrome {
@@ -96,8 +109,21 @@ public struct FixedLayoutReaderScene: View {
                 .padding(.vertical, 6)
                 .background(.thinMaterial, in: Capsule())
             Spacer()
+            if isComic {
+                Button { guided.toggle() } label: {
+                    Image(systemName: guided ? "rectangle.split.2x2.fill" : "rectangle.split.2x2")
+                        .font(.system(size: 15, weight: .semibold))
+                        .frame(width: 34, height: 34)
+                        .background(.thinMaterial, in: Circle())
+                }
+                .accessibilityLabel("По кадрам")
+                .accessibilityAddTraits(guided ? .isSelected : [])
+            }
             Menu {
                 Toggle(isOn: $rightToLeft) { Label("Справа налево", systemImage: "arrow.left") }
+                if isComic {
+                    Toggle(isOn: $guided) { Label("По кадрам", systemImage: "rectangle.split.2x2") }
+                }
             } label: {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 15, weight: .semibold))
@@ -123,6 +149,11 @@ public struct FixedLayoutReaderScene: View {
             Text("\(Int(sliderValue.rounded()) + 1) из \(pageCount)")
                 .font(.caption.monospacedDigit())
                 .frame(minWidth: 70, alignment: .leading)
+            if isComic, guided, let guidedPanel {
+                Text("кадр \(guidedPanel + 1) из \(guidedCount)")
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
             if pageCount > 1 {
                 Slider(value: $sliderValue, in: 0...Double(pageCount - 1), step: 1) { editing in
                     isDragging = editing
@@ -194,19 +225,26 @@ final class FixedPages {
     /// Размеры страниц для разворотов: у комикса широкая картинка — отдельный экран.
     /// У EPUB размер страницы — разбор её XHTML, поэтому заранее не считается.
     let sizes: [CGSize?]
+    /// Ключ книги в кэше кадров (хеш файла).
+    let panelKey: String
+    /// Картинка страницы для поиска кадров — только у комикса.
+    let panelData: (@Sendable (Int) -> Data?)?
     private let schemeHandler: FixedLayoutSchemeHandler?
 
-    init(document: any BookDocument) {
+    init(document: any BookDocument, panelKey: String = "") {
         self.document = document
+        self.panelKey = panelKey
         count = document.spine.count
         if case .fixed(_, let spread) = document.layout { allowsSpread = spread } else { allowsSpread = false }
         if let comic = document as? ComicDocument {
             isComic = true
             sizes = comic.pageSizes
+            panelData = { comic.image(at: $0) }
             schemeHandler = nil
         } else {
             isComic = false
             sizes = Array(repeating: nil, count: count)
+            panelData = nil
             schemeHandler = (document as? EPUBDocument).map { FixedLayoutSchemeHandler(document: $0) }
         }
     }
@@ -239,19 +277,29 @@ struct FixedLayoutPager: UIViewControllerRepresentable {
     let document: any BookDocument
     @Binding var page: Int
     let rightToLeft: Bool
+    /// Листать по кадрам (только комикс).
+    var guided = false
+    var panelKey = ""
     let onToggleChrome: () -> Void
+    var onToggleGuided: () -> Void = {}
+    var onGuideChange: (Int?, Int) -> Void = { _, _ in }
 
     func makeUIViewController(context: Context) -> FixedLayoutPagerController {
-        let controller = FixedLayoutPagerController(pages: FixedPages(document: document), rightToLeft: rightToLeft)
+        let controller = FixedLayoutPagerController(pages: FixedPages(document: document, panelKey: panelKey), rightToLeft: rightToLeft)
         controller.onPageChange = { page = $0 }
         controller.onToggleChrome = onToggleChrome
+        controller.onToggleGuided = onToggleGuided
+        controller.onGuideChange = onGuideChange
         controller.show(page: page, animated: false)
+        controller.setGuided(guided)
         return controller
     }
 
     func updateUIViewController(_ controller: FixedLayoutPagerController, context: Context) {
         controller.onPageChange = { page = $0 }
+        controller.onGuideChange = onGuideChange
         controller.setRightToLeft(rightToLeft)
+        controller.setGuided(guided)
         if !controller.shows(page) { controller.show(page: page, animated: false) }
     }
 }
@@ -263,6 +311,20 @@ final class FixedLayoutPagerController: UIViewController, UIPageViewControllerDa
     private(set) var rightToLeft: Bool
     var onPageChange: ((Int) -> Void)?
     var onToggleChrome: (() -> Void)?
+    var onToggleGuided: (() -> Void)?
+    /// Кадр на экране (nil — страница целиком) и число кадров страницы.
+    var onGuideChange: ((Int?, Int) -> Void)?
+
+    /// По кадрам (ADR-071): листание идёт по кадрам страницы с приближением, свайп
+    /// и тап у края — следующий кадр, двойной тап — страница целиком. Разворотов нет.
+    private(set) var guided = false
+    private var step = GuidedStep(page: 0)
+    private var panels: [Int: PagePanels] = [:]
+    /// Страницы, кадры которых сейчас не нашлись (картинки нет, мало памяти): целиком.
+    private var unavailablePanels: Set<Int> = []
+    private var isStepping = false
+    private let swipeLeft = UISwipeGestureRecognizer()
+    private let swipeRight = UISwipeGestureRecognizer()
 
     private let pager = UIPageViewController(transitionStyle: .scroll, navigationOrientation: .horizontal,
                                              options: [.interPageSpacing: 16])
@@ -294,6 +356,19 @@ final class FixedLayoutPagerController: UIViewController, UIPageViewControllerDa
         tap.cancelsTouchesInView = false
         tap.delegate = self
         view.addGestureRecognizer(tap)
+
+        if pages.panelData != nil {
+            // Двумя пальцами — включить или выключить просмотр по кадрам.
+            let twoFingers = UITapGestureRecognizer(target: self, action: #selector(handleTwoFingerTap))
+            twoFingers.numberOfTouchesRequired = 2
+            view.addGestureRecognizer(twoFingers)
+            for (swipe, direction) in [(swipeLeft, UISwipeGestureRecognizer.Direction.left), (swipeRight, .right)] {
+                swipe.direction = direction
+                swipe.addTarget(self, action: #selector(handleSwipe))
+                swipe.isEnabled = guided
+                view.addGestureRecognizer(swipe)
+            }
+        }
     }
 
     /// Одиночный тап ждёт, не двойной ли это (двойной увеличивает комикс).
@@ -303,8 +378,8 @@ final class FixedLayoutPagerController: UIViewController, UIPageViewControllerDa
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        // Разворот — когда книга его допускает и экран лежит на боку.
-        let wanted = pages.allowsSpread && PageSpreads.wantsSpread(in: view.bounds.size)
+        // Разворот — когда книга его допускает и экран лежит на боку; по кадрам — без разворотов.
+        let wanted = pages.allowsSpread && !guided && PageSpreads.wantsSpread(in: view.bounds.size)
         if wanted != spread {
             let current = currentPage ?? 0
             spread = wanted
@@ -331,6 +406,11 @@ final class FixedLayoutPagerController: UIViewController, UIPageViewControllerDa
         let screen = PageSpreads.screen(containing: page, in: screens)
         let later = page >= (currentPage ?? 0)
         pager.setViewControllers([makeScreen(screen)], direction: direction(forward: later), animated: animated)
+        if guided {
+            step = GuidedStep(page: page)
+            reportGuide()
+            loadPanels(around: page)
+        }
     }
 
     /// Вперёд по книге — «следующий» контроллер слева направо и «предыдущий» у манги.
@@ -339,8 +419,13 @@ final class FixedLayoutPagerController: UIViewController, UIPageViewControllerDa
     }
 
     private func makeScreen(_ index: Int) -> FixedScreenController {
-        FixedScreenController(pages: screens[index], source: pages, rightToLeft: rightToLeft)
+        let screen = FixedScreenController(pages: screens[index], source: pages, rightToLeft: rightToLeft)
+        screen.guided = guided
+        screen.onGuidedDoubleTap = { [weak self] in self?.showWholePage() }
+        return screen
     }
+
+    private var currentScreen: FixedScreenController? { pager.viewControllers?.first as? FixedScreenController }
 
     /// Соседний экран по книге: вперёд или назад.
     private func neighbour(of controller: UIViewController, forward: Bool) -> FixedScreenController? {
@@ -356,7 +441,16 @@ final class FixedLayoutPagerController: UIViewController, UIPageViewControllerDa
         // Увеличенную страницу разглядывают: тап у края не листает.
         let zoomed = (pager.viewControllers?.first as? FixedScreenController)?.isZoomed ?? false
         // Манга: тап слева — вперёд, справа — назад.
-        if zoomed {
+        if guided {
+            // По кадрам: левая и правая трети — шаг, середина — панели.
+            if x < width / 3 {
+                guidedTurn(forward: rightToLeft)
+            } else if x > width * 2 / 3 {
+                guidedTurn(forward: !rightToLeft)
+            } else {
+                onToggleChrome?()
+            }
+        } else if zoomed {
             onToggleChrome?()
         } else if x < width * 0.25 {
             turn(forward: rightToLeft)
@@ -368,6 +462,7 @@ final class FixedLayoutPagerController: UIViewController, UIPageViewControllerDa
     }
 
     private func turn(forward: Bool) {
+        if guided { return guidedTurn(forward: forward) }
         guard let current = pager.viewControllers?.first, let next = neighbour(of: current, forward: forward) else { return }
         pager.setViewControllers([next], direction: direction(forward: forward), animated: true) { [weak self] _ in
             if let page = next.pages.first { self?.onPageChange?(page) }
@@ -386,6 +481,118 @@ final class FixedLayoutPagerController: UIViewController, UIPageViewControllerDa
     @objc private func keyForward() { turn(forward: true) }
     @objc private func keyRight() { turn(forward: !rightToLeft) }
     @objc private func keyLeft() { turn(forward: rightToLeft) }
+
+    // MARK: По кадрам
+
+    func setGuided(_ value: Bool) {
+        guard value != guided, pages.panelData != nil else { return }
+        guided = value
+        // Свайп листалки выключается вместе с источником соседних страниц: шаги — свои.
+        pager.dataSource = value ? nil : self
+        swipeLeft.isEnabled = value
+        swipeRight.isEnabled = value
+        let current = currentPage ?? 0
+        if isViewLoaded {
+            spread = pages.allowsSpread && !value && PageSpreads.wantsSpread(in: view.bounds.size)
+            screens = PageSpreads.screens(sizes: pages.sizes, spread: spread)
+        }
+        show(page: current, animated: false)
+        if !value { onGuideChange?(nil, 0) }
+    }
+
+    @objc private func handleTwoFingerTap() { onToggleGuided?() }
+
+    @objc private func handleSwipe(_ gesture: UISwipeGestureRecognizer) {
+        // Палец влево — к следующему кадру; у манги — наоборот.
+        guidedTurn(forward: (gesture.direction == .left) != rightToLeft)
+    }
+
+    private func guidedTurn(forward: Bool) {
+        guard !isStepping else { return }
+        if let current = currentPage, current != step.page { step = GuidedStep(page: current) }
+        // Кадры страницы ещё ищутся — дождаться их, а не проскочить страницу.
+        if forward, panels[step.page] == nil, !unavailablePanels.contains(step.page) {
+            isStepping = true
+            let page = step.page
+            Task { [weak self] in
+                await self?.ensurePanels(page)
+                guard let self else { return }
+                isStepping = false
+                if panels[page] == nil { unavailablePanels.insert(page) }
+                guidedTurn(forward: true)
+            }
+            return
+        }
+        let rightToLeft = rightToLeft
+        let known = panels
+        let count: (Int) -> Int? = { known[$0]?.panels(rightToLeft: rightToLeft).count }
+        let target = forward
+            ? GuidedNavigation.next(from: step, pageCount: pages.count, panelCount: count)
+            : GuidedNavigation.previous(from: step, pageCount: pages.count, panelCount: count)
+        guard let target else { return }
+        go(to: target)
+    }
+
+    private func go(to target: GuidedStep) {
+        step = target
+        let rect = panelRect(target)
+        if target.page != currentPage {
+            let screen = makeScreen(PageSpreads.screen(containing: target.page, in: screens))
+            let forward = target.page > (currentPage ?? 0)
+            isStepping = true
+            pager.setViewControllers([screen], direction: direction(forward: forward), animated: true) { [weak self] _ in
+                guard let self else { return }
+                isStepping = false
+                onPageChange?(target.page)
+                if let rect {
+                    screen.view.layoutIfNeeded()
+                    screen.focus(rect, animated: true)
+                }
+            }
+            loadPanels(around: target.page)
+        } else {
+            currentScreen?.focus(rect, animated: true)
+        }
+        reportGuide()
+    }
+
+    private func showWholePage() {
+        guard guided else { return }
+        step = GuidedStep(page: currentPage ?? step.page)
+        currentScreen?.focus(nil, animated: true)
+        reportGuide()
+    }
+
+    private func panelRect(_ step: GuidedStep) -> CGRect? {
+        guard let panel = step.panel, let list = panels[step.page]?.panels(rightToLeft: rightToLeft),
+              list.indices.contains(panel) else { return nil }
+        return list[panel]
+    }
+
+    private func reportGuide() {
+        let count = panels[step.page]?.panels(rightToLeft: rightToLeft).count ?? 0
+        onGuideChange?(step.panel, count)
+    }
+
+    /// Кадры текущей страницы и соседних — заранее, в фоне.
+    private func loadPanels(around page: Int) {
+        for index in [page, page + 1, page - 1] where (0..<pages.count).contains(index) {
+            Task { [weak self] in await self?.ensurePanels(index) }
+        }
+    }
+
+    /// Кадры страницы — из кэша или разбором в фоне; одновременные просьбы кэш сливает.
+    private func ensurePanels(_ page: Int) async {
+        guard panels[page] == nil, let data = pages.panelData else { return }
+        let key = pages.panelKey
+        let result = await Task(priority: .utility) {
+            await ComicPanelCache.shared.panels(book: key, page: page) { data(page) }
+        }.value
+        guard let result else { return }
+        panels[page] = result
+        unavailablePanels.remove(page)
+        if page == step.page { reportGuide() }
+    }
 
     // MARK: UIPageViewController
 
@@ -424,6 +631,14 @@ final class FixedScreenController: UIViewController, UIScrollViewDelegate {
 
     var isZoomed: Bool { (zoomView?.zoomScale ?? 1) > 1.01 }
 
+    /// По кадрам: увеличение ведёт листалка, жесты прокрутки и щипка выключены.
+    var guided = false {
+        didSet { if guided != oldValue { applyGuided() } }
+    }
+    var onGuidedDoubleTap: (() -> Void)?
+    /// Кадр в приближении (доли страницы); nil — страница целиком.
+    private var focusedPanel: CGRect?
+
     init(pages: [Int], source: FixedPages, rightToLeft: Bool) {
         self.pages = pages
         self.source = source
@@ -457,6 +672,7 @@ final class FixedScreenController: UIViewController, UIScrollViewDelegate {
             let doubleTap = UITapGestureRecognizer(target: self, action: #selector(handleDoubleTap))
             doubleTap.numberOfTapsRequired = 2
             scroll.addGestureRecognizer(doubleTap)
+            applyGuided()
         }
         for index in pages {
             let pageView = source.makeView(index)
@@ -471,7 +687,9 @@ final class FixedScreenController: UIViewController, UIScrollViewDelegate {
     /// Двойной тап: увеличить к точке или вернуть страницу целиком.
     @objc private func handleDoubleTap(_ gesture: UITapGestureRecognizer) {
         guard let scroll = zoomView else { return }
-        if isZoomed {
+        if guided {
+            onGuidedDoubleTap?()
+        } else if isZoomed {
             scroll.setZoomScale(1, animated: true)
         } else {
             let point = gesture.location(in: content)
@@ -508,6 +726,52 @@ final class FixedScreenController: UIViewController, UIScrollViewDelegate {
             pageView.place(in: CGRect(x: x, y: bounds.midY - size.height / 2, width: size.width, height: size.height),
                            scale: size.height / max(pageView.pageSize.height, 1))
             x += size.width
+        }
+        // Повернули экран по кадрам — тот же кадр под новый размер.
+        if guided, let focusedPanel { focus(focusedPanel, animated: false) }
+    }
+
+    private func applyGuided() {
+        guard let scroll = zoomView else { return }
+        scroll.panGestureRecognizer.isEnabled = !guided
+        scroll.pinchGestureRecognizer?.isEnabled = !guided
+        if !guided, focusedPanel != nil || isZoomed {
+            focusedPanel = nil
+            scroll.contentInset = .zero
+            scroll.setZoomScale(1, animated: true)
+        }
+    }
+
+    /// Плавно приблизить кадр (доли страницы) к центру экрана; nil — страница целиком.
+    func focus(_ panel: CGRect?, animated: Bool) {
+        focusedPanel = panel
+        guard let scroll = zoomView, let page = pageViews.first, page.frame.width > 0 else { return }
+        let size = scroll.bounds.size
+        let changes: () -> Void
+        if let panel {
+            let frame = page.frame
+            let rect = CGRect(x: frame.minX + panel.minX * frame.width, y: frame.minY + panel.minY * frame.height,
+                              width: max(panel.width * frame.width, 1), height: max(panel.height * frame.height, 1))
+            let zoom = min(max(min(size.width / rect.width, size.height / rect.height) * 0.94, 1), Self.maxZoom)
+            // Кадр у края страницы тоже встаёт по центру: прокрутке нужен запас за краями.
+            let inset = UIEdgeInsets(top: size.height, left: size.width, bottom: size.height, right: size.width)
+            let offset = CGPoint(x: rect.midX * zoom - size.width / 2, y: rect.midY * zoom - size.height / 2)
+            changes = {
+                scroll.contentInset = inset
+                scroll.zoomScale = zoom
+                scroll.contentOffset = offset
+            }
+        } else {
+            changes = {
+                scroll.zoomScale = 1
+                scroll.contentInset = .zero
+                scroll.contentOffset = .zero
+            }
+        }
+        if animated {
+            UIView.animate(withDuration: 0.35, delay: 0, options: [.curveEaseInOut, .beginFromCurrentState], animations: changes)
+        } else {
+            changes()
         }
     }
 }
