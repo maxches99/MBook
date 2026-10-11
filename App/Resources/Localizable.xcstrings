@@ -10184,6 +10184,56 @@
         }
       }
     },
+    "Сноски" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Footnotes"
+          }
+        }
+      }
+    },
+    "Поповером" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In a popover"
+          }
+        }
+      }
+    },
+    "Внизу страницы" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "At the bottom of the page"
+          }
+        }
+      }
+    },
+    "продолжение →" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "continued →"
+          }
+        }
+      }
+    },
+    "Внизу страницы — как в бумажной книге: под короткой линейкой, мелким кеглем. Длинная сноска продолжается на следующей странице. Тап по сноске открывает её целиком." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "At the bottom of the page, as in a printed book: under a short rule, in smaller type. A long footnote continues on the next page. Tap a footnote to open it in full."
+          }
+        }
+      }
+    },
     "Сноска" : {
       "localizations" : {
         "en" : {

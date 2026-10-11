@@ -340,6 +340,12 @@ public final class ReaderPageController: UIViewController {
         let x = gesture.location(in: view).x
         let isLeft = x < view.bounds.width * 0.3
         let isRight = x > view.bounds.width * 0.7
+        // Сноска внизу страницы (ADR-084) — на всю ширину колонки: по краям тап
+        // листает, как везде, посередине открывает сноску целиком.
+        if !isLeft, !isRight, let hit = page.bottomFootnote(at: gesture.location(in: page)) {
+            showFootnote(hit)
+            return
+        }
         // Края листают и при «читать и слушать»; середина — перемотка к предложению.
         if let onTextTap, !isLeft, !isRight {
             let point = gesture.location(in: page)

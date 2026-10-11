@@ -56,6 +56,9 @@ public final class TypesetChapter: @unchecked Sendable {
     private let hiddenTotal: Int
     /// Выносить пунктуацию за край колонки при отрисовке (ReaderSettings).
     public internal(set) var hangingPunctuation = false
+    /// Сноски внизу страницы (ADR-084): тела сносок главы мелким кеглем. nil —
+    /// сноски поповером, страницы как раньше. Ставится до пагинации и больше не меняется.
+    public internal(set) var footnoteArea: FootnoteArea?
 
     init(
         spineIndex: Int,

@@ -57,9 +57,32 @@ public final class PageLayout: @unchecked Sendable {
 
     private(set) var formulaFrames: [FormulaFrame] = []
 
+    /// Сноска внизу страницы (ADR-084): кусок тела и где стоят его строки.
+    struct PlacedFootnote {
+        let slice: FootnoteSlice
+        let body: FootnoteBody
+        /// Начала базовых линий строк куска в координатах колонки.
+        let origins: [CGPoint]
+        /// Вся сноска на странице, вместе с «продолжение →».
+        let rect: CGRect
+        /// Базовая линия «продолжение →», если сноска обрезана.
+        let moreBaseline: CGFloat?
+    }
+
+    private(set) var placedFootnotes: [PlacedFootnote] = []
+    /// Линейка над сносками: высота и ширина. Короткая — как в наборе; на всю
+    /// колонку — если сверху продолжение сноски с прошлой страницы.
+    private(set) var footnoteRule: (y: CGFloat, width: CGFloat)?
+    let moreFont: CTFont?
+
     public init(page: PageBox, chapter: TypesetChapter, columnSize: CGSize) {
         let framesetter = CTFramesetterCreateWithAttributedString(chapter.attributed)
-        let path = CGPath(rect: CGRect(origin: .zero, size: columnSize), transform: nil)
+        // Под сноски внизу (ADR-084) текст верстается в укороченной колонке — той
+        // же высоты, что у пагинатора, иначе строки разъедутся с диапазоном страницы.
+        let reserve = min(max(page.footnoteReserve, 0), max(columnSize.height - 1, 0))
+        let path = CGPath(
+            rect: CGRect(x: 0, y: 0, width: columnSize.width, height: columnSize.height - reserve), transform: nil
+        )
         frame = CTFramesetterCreateFrame(
             framesetter,
             CFRange(location: page.range.location, length: page.range.length),
@@ -70,10 +93,71 @@ public final class PageLayout: @unchecked Sendable {
         lines = (CTFrameGetLines(frame) as? [CTLine]) ?? []
         var origins = [CGPoint](repeating: .zero, count: lines.count)
         CTFrameGetLineOrigins(frame, CFRange(location: 0, length: 0), &origins)
-        self.origins = origins
+        // Начала строк — от низа рамки, а рамка поднята на место под сноски.
+        self.origins = reserve > 0 ? origins.map { CGPoint(x: $0.x, y: $0.y + reserve) } : origins
+        moreFont = chapter.footnoteArea?.moreFont
         if chapter.hangingPunctuation { hangPunctuation(in: chapter) }
         if !chapter.formulaRanges.isEmpty { locateFormulas(in: chapter) }
+        if let area = chapter.footnoteArea, !page.footnotes.isEmpty { placeFootnotes(page.footnotes, area: area) }
     }
+
+    /// Сноски прижаты к низу колонки, над ними — линейка.
+    private func placeFootnotes(_ slices: [FootnoteSlice], area: FootnoteArea) {
+        let pieces = slices.compactMap { slice in area.bodies[slice.id].map { (slice, $0) } }
+        guard !pieces.isEmpty else { return }
+        var total: CGFloat = 0
+        for (index, (slice, body)) in pieces.enumerated() {
+            total += (index > 0 ? area.noteGap : 0) + body.height(of: slice.lines) + (slice.truncated ? area.moreHeight : 0)
+        }
+        var top = total
+        var placed: [PlacedFootnote] = []
+        for (slice, body) in pieces {
+            let start = body.top(of: slice.lines.lowerBound)
+            let origins = slice.lines.map { CGPoint(x: 0, y: top - (body.baselines[$0] - start)) }
+            let height = body.height(of: slice.lines)
+            let more = slice.truncated ? area.moreHeight : 0
+            placed.append(PlacedFootnote(
+                slice: slice, body: body, origins: origins,
+                rect: CGRect(x: 0, y: top - height - more, width: columnSize.width, height: height + more),
+                moreBaseline: slice.truncated ? top - height - more * 0.75 : nil
+            ))
+            top -= height + more + area.noteGap
+        }
+        placedFootnotes = placed
+        let full = pieces[0].0.continued
+        footnoteRule = (
+            y: (total + area.separator * 0.45).rounded() + 0.25,
+            width: full ? columnSize.width : max(min(columnSize.width / 3, 160), 48)
+        )
+    }
+
+    /// Сноски внизу страницы: идентификатор, подпись и текст — для VoiceOver и тестов.
+    public var bottomFootnotes: [(id: String, label: String, text: String)] {
+        placedFootnotes.map { note in
+            let lines = note.slice.lines.map { note.body.lines[$0] }
+            guard let first = lines.first.map(CTLineGetStringRange), let last = lines.last.map(CTLineGetStringRange) else {
+                return (note.slice.id, note.body.label, "")
+            }
+            let range = NSRange(location: first.location, length: last.location + last.length - first.location)
+            return (note.slice.id, note.body.label, note.body.typeset.plainText(in: range).trimmed)
+        }
+    }
+
+    /// Сноски внизу страницы одной строкой для VoiceOver: «Сноска 1. Текст…».
+    public var bottomFootnotesSpoken: String? {
+        let notes = bottomFootnotes.filter { !$0.text.isEmpty }
+        guard !notes.isEmpty else { return nil }
+        return notes.map { note in
+            let title = note.label.isEmpty ? String(localized: "Сноска") : String(localized: "Сноска \(note.label)")
+            // Номер в начале текста сноски уже прочитан в «Сноска 1».
+            var text = note.text
+            if !note.label.isEmpty, text.hasPrefix(note.label + "\u{00A0}") { text.removeFirst(note.label.count + 1) }
+            return title + ". " + text
+        }.joined(separator: "\n")
+    }
+
+    /// Где на странице сноски внизу, в координатах колонки (ось Y вверх).
+    public var bottomFootnoteRects: [CGRect] { placedFootnotes.map(\.rect) }
 
     /// Где на странице стоят заполнители формул. Позиция — по глифу прогона, а не
     /// `CTLineGetOffsetForStringIndex`: в выключенной строке тот отстаёт на добавку
@@ -321,9 +405,7 @@ public final class PageLayout: @unchecked Sendable {
         var marks: [FootnoteMark] = []
         chapter.attributed.enumerateAttribute(footnoteAttributeName, in: range) { value, subrange, _ in
             guard let id = value as? String, let rect = rects(for: subrange).first else { return }
-            let label = string.substring(with: subrange)
-                .replacingOccurrences(of: "\u{00AD}", with: "")
-                .trimmingCharacters(in: CharacterSet(charactersIn: "[]() ").union(.whitespaces))
+            let label = FootnoteMark.label(string.substring(with: subrange))
             marks.append(FootnoteMark(id: id, label: label, range: subrange, rect: rect))
         }
         return marks
@@ -335,6 +417,16 @@ public final class PageLayout: @unchecked Sendable {
         footnotes(in: chapter)
             .filter { $0.rect.insetBy(dx: -tolerance, dy: -tolerance).contains(point) }
             .min { distance($0.rect, point) < distance($1.rect, point) }
+    }
+
+    /// Сноска внизу страницы под пальцем (ADR-084) — открыть её целиком в поповере:
+    /// обрезанную дочитать, любую — выделить и скопировать. Сноска тянется на всю
+    /// ширину колонки, поэтому зоны листания по краям вьюха проверяет раньше.
+    public func bottomFootnote(at point: CGPoint, in chapter: TypesetChapter) -> FootnoteMark? {
+        guard let note = placedFootnotes.first(where: { $0.rect.insetBy(dx: 0, dy: -4).contains(point) }) else { return nil }
+        let range = footnotes(in: chapter).first { $0.id == note.slice.id }?.range
+            ?? NSRange(location: visibleRange.location, length: 0)
+        return FootnoteMark(id: note.slice.id, label: note.body.label, range: range, rect: note.rect)
     }
 
     /// Все ссылки на странице — внутренние и внешние.
@@ -417,10 +509,11 @@ public struct PageRenderer: Sendable {
             }
             context.restoreGState()
         }
-        drawText(layout, context: context, theme: theme)
-        drawHyphens(layout, chapter: chapter, context: context, theme: theme)
+        drawText(layout.lines, origins: layout.origins, context: context, theme: theme)
+        drawHyphens(layout.lines, origins: layout.origins, chapter: chapter, context: context, theme: theme)
         drawImages(layout, context: context, images: images)
         drawFormulas(layout, context: context, theme: theme)
+        drawFootnotes(layout, context: context, theme: theme)
         // Подсказки над словами (ADR-065) — до линейки: приглушённая строка глушит и их.
         drawHints(hints, layout: layout, chapter: chapter, context: context, theme: theme)
         if let focusLine { dimLines(layout, except: focusLine, context: context, theme: theme) }
@@ -453,8 +546,8 @@ public struct PageRenderer: Sendable {
 
     /// Текст рисуется по прогонам, а не одним `CTFrameDraw`: так цвет ссылок и сносок
     /// берётся из темы в момент отрисовки, и смена темы не требует перевёрстки.
-    private func drawText(_ layout: PageLayout, context: CGContext, theme: ReaderTheme) {
-        for (index, line) in layout.lines.enumerated() {
+    private func drawText(_ lines: [CTLine], origins: [CGPoint], context: CGContext, theme: ReaderTheme) {
+        for (index, line) in lines.enumerated() {
             guard let runs = CTLineGetGlyphRuns(line) as? [CTRun] else { continue }
             for run in runs {
                 let attributes = CTRunGetAttributes(run) as NSDictionary
@@ -468,7 +561,7 @@ public struct PageRenderer: Sendable {
                 } else {
                     context.setFillColor(isLink ? theme.link : theme.foreground)
                 }
-                context.textPosition = layout.origins[index]
+                context.textPosition = origins[index]
                 CTRunDraw(run, context, CFRange(location: 0, length: 0))
             }
         }
@@ -477,9 +570,11 @@ public struct PageRenderer: Sendable {
 
     /// CoreText разрывает строку по мягкому переносу, но сам дефис не рисует —
     /// дорисовываем его в конце такой строки.
-    private func drawHyphens(_ layout: PageLayout, chapter: TypesetChapter, context: CGContext, theme: ReaderTheme) {
+    private func drawHyphens(
+        _ lines: [CTLine], origins: [CGPoint], chapter: TypesetChapter, context: CGContext, theme: ReaderTheme
+    ) {
         let string = chapter.attributed.string as NSString
-        for (index, line) in layout.lines.enumerated() {
+        for (index, line) in lines.enumerated() {
             let range = CTLineGetStringRange(line)
             let last = Int(range.location + range.length) - 1
             guard last >= 0, last < string.length, string.character(at: last) == 0x00AD else { continue }
@@ -500,9 +595,37 @@ public struct PageRenderer: Sendable {
                     NSAttributedString.Key(kCTForegroundColorAttributeName as String): color,
                 ]
             ))
-            context.textPosition = CGPoint(x: layout.origins[index].x + width, y: layout.origins[index].y)
+            context.textPosition = CGPoint(x: origins[index].x + width, y: origins[index].y)
             CTLineDraw(hyphen, context)
         }
+    }
+
+    /// Сноски внизу страницы (ADR-084): линейка, тексты, «продолжение →». Цвета —
+    /// из темы в момент отрисовки, как у основного текста.
+    private func drawFootnotes(_ layout: PageLayout, context: CGContext, theme: ReaderTheme) {
+        guard !layout.placedFootnotes.isEmpty else { return }
+        if let rule = layout.footnoteRule {
+            context.setFillColor(theme.foreground.copy(alpha: 0.45) ?? theme.foreground)
+            context.fill(CGRect(x: 0, y: rule.y, width: rule.width, height: 0.5))
+        }
+        for note in layout.placedFootnotes {
+            let lines = note.slice.lines.map { note.body.lines[$0] }
+            drawText(lines, origins: note.origins, context: context, theme: theme)
+            drawHyphens(lines, origins: note.origins, chapter: note.body.typeset, context: context, theme: theme)
+            if let baseline = note.moreBaseline, let font = layout.moreFont {
+                let more = CTLineCreateWithAttributedString(NSAttributedString(
+                    string: String(localized: "продолжение →"),
+                    attributes: [
+                        NSAttributedString.Key(kCTFontAttributeName as String): font,
+                        NSAttributedString.Key(kCTForegroundColorAttributeName as String): theme.link,
+                    ]
+                ))
+                let width = CGFloat(CTLineGetTypographicBounds(more, nil, nil, nil))
+                context.textPosition = CGPoint(x: layout.columnSize.width - width, y: baseline)
+                CTLineDraw(more, context)
+            }
+        }
+        context.setFillColor(theme.foreground)
     }
 
     /// Формулы (ADR-073) рисуются векторно цветом текста темы: смена темы, в том

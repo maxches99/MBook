@@ -149,6 +149,9 @@ public protocol BookDocument: Sendable {
     func resource(_ ref: ResourceRef) async throws -> Data
     /// Содержимое сноски по идентификатору из `InlineKind.footnote`.
     func footnote(_ id: String) async -> DocumentNode?
+    /// Несколько сносок сразу — для сносок внизу страницы (ADR-084): глава
+    /// просит все свои сноски разом. Ненайденных в ответе нет.
+    func footnotes(_ ids: [String]) async -> [String: DocumentNode]
     /// Глава и якорь для цели из `LinkTarget.internalAnchor`; nil — цель вне книги.
     func resolveLink(_ target: String) -> LinkLocation?
     /// Схема нарезки на главы: растёт, когда тот же файл режется на spine иначе,
@@ -160,6 +163,13 @@ extension BookDocument {
     public var layout: BookLayout { .reflowable }
     public var pageProgression: PageProgression { .leftToRight }
     public func footnote(_ id: String) async -> DocumentNode? { footnotes[id] }
+    public func footnotes(_ ids: [String]) async -> [String: DocumentNode] {
+        var result: [String: DocumentNode] = [:]
+        for id in ids where result[id] == nil {
+            if let node = await footnote(id) { result[id] = node }
+        }
+        return result
+    }
     public func resolveLink(_ target: String) -> LinkLocation? { nil }
     public var spineVersion: Int { 1 }
 }

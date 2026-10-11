@@ -228,6 +228,15 @@ final class PageView: UIView {
         return FootnoteHit(mark: mark, rect: viewRect(mark.rect, column: column))
     }
 
+    /// Сноска внизу страницы под пальцем (ADR-084).
+    func bottomFootnote(at point: CGPoint) -> FootnoteHit? {
+        guard let content, let column = columnIndex(at: point) else { return nil }
+        guard let mark = layouts[column].bottomFootnote(at: columnPoint(point, column: column), in: content.chapter) else {
+            return nil
+        }
+        return FootnoteHit(mark: mark, rect: viewRect(mark.rect, column: column))
+    }
+
     func footnotes() -> [FootnoteHit] {
         guard let content else { return [] }
         let column = columnSize
@@ -347,7 +356,11 @@ final class PageView: UIView {
             guard let alt = value as? String else { return }
             text = text.replacingOccurrences(of: "\u{FFFC}", with: alt, options: [], range: nil)
         }
-        accessibilityLabel = text.replacingOccurrences(of: "\u{FFFC}", with: " ")
+        text = text.replacingOccurrences(of: "\u{FFFC}", with: " ")
+        // Сноски внизу страницы (ADR-084) — после текста, как их читают в книге.
+        let notes = ensureLayouts().compactMap(\.bottomFootnotesSpoken)
+        if !notes.isEmpty { text += "\n" + notes.joined(separator: "\n") }
+        accessibilityLabel = text
     }
 }
 #endif
