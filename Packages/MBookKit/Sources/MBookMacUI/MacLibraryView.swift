@@ -236,6 +236,9 @@ public struct MacLibraryView: View {
     /// «Дополнить сведения» и «Найти сведения» (ADR-059).
     @State private var metadataBatch: MetadataBatch?
     @State private var lookingUp: BookRecord?
+    /// Разметка глав и склейка файлов (ADR-085).
+    @State private var markingChapters: BookRecord?
+    @State private var showsMergeFiles = false
     /// Слои чужих заметок книги (ADR-063).
     @State private var layersFor: BookRecord?
     /// Сложность книги для читателя (ADR-087): на Mac у книги нет карточки — свой лист.
@@ -271,8 +274,11 @@ public struct MacLibraryView: View {
         isImporterPresented || newCollection != nil || showsLinkImport || editing != nil || showsDuplicates
             || showsCalibre || showsFicbook || showsComics || showsBubble || showsDigest || editingSmart != nil
             || metadataBatch != nil || lookingUp != nil || difficultyFor != nil || deadlineFor != nil
-            || model.errorMessage != nil || model.isImporting
+            || model.errorMessage != nil || model.isImporting || isMarkingChapters
     }
+
+    /// Разметка глав или склейка файлов (ADR-085).
+    private var isMarkingChapters: Bool { markingChapters != nil || showsMergeFiles }
 
     public init(store: LibraryStore, downloads: DownloadCenter? = nil, sampleBookURL: URL? = nil) {
         _model = State(wrappedValue: MacLibraryModel(store: store))
@@ -536,6 +542,8 @@ public struct MacLibraryView: View {
                     Button { showsDigest = true } label: { Label("Сборник статей", systemImage: "newspaper") }
                         .help("Собрать непрочитанные статьи в одну книгу")
                     ArticleFeedsButton { Task { await model.refresh() } }
+                    Button { showsMergeFiles = true } label: { Label("Склеить файлы", systemImage: "doc.on.doc") }
+                        .help("Склеить файлы в одну книгу")
                 }
             }
             ToolbarItem {
@@ -605,6 +613,12 @@ public struct MacLibraryView: View {
         }
         .sheet(item: $deadlineFor) { record in
             DeadlineEditor(store: model.store, book: record) { _ in Task { await model.refresh() } }
+        }
+        .sheet(item: $markingChapters) { record in
+            ChapterMarkupView(store: model.store, bookID: record.id, title: record.title)
+        }
+        .sheet(isPresented: $showsMergeFiles) {
+            MergeFilesView(store: model.store) { _ in Task { await model.refresh() } }
         }
         .sheet(item: $lookingUp) { record in
             MetadataLookupView(record: record, store: model.store, currentCover: model.covers.cached(record.id)) { id in
@@ -700,6 +714,9 @@ public struct MacLibraryView: View {
         Button("Открыть") { openWindow(value: record.id) }
         Button("Изменить…") { editing = record }
         Button("Найти сведения…") { lookingUp = record }
+        if LibraryStore.canMarkChapters(record) {
+            Button("Разметить главы…") { markingChapters = record }
+        }
         Button(selection.count > 1 && selection.contains(record.id)
                ? String(localized: "Дополнить сведения (\(selection.count))…") : String(localized: "Дополнить сведения…")) {
             let ids = selection.contains(record.id) ? selection : [record.id]
@@ -872,6 +889,7 @@ public struct MacBookWindow: View {
     let store: LibraryStore
     let settingsStore: ReaderSettingsStore
     @State private var opened: (record: BookRecord, document: any BookDocument)?
+    @State private var revision = 0
     @State private var failure: String?
     @Environment(\.openWindow) private var openWindow
 
@@ -897,6 +915,7 @@ public struct MacBookWindow: View {
                     MacFixedLayoutView(record: opened.record, document: epub, store: store)
                 } else {
                     MacReaderView(record: opened.record, document: opened.document, store: store, settingsStore: settingsStore)
+                        .id(revision)
                 }
             } else if let failure {
                 ContentUnavailableView("Не открывается", systemImage: "exclamationmark.triangle", description: Text(failure))
@@ -911,6 +930,15 @@ public struct MacBookWindow: View {
                 return
             }
             do { opened = (record, try await store.open(record)) } catch { failure = error.localizedDescription }
+        }
+        // Разметку глав сменили (ADR-085): места уже в новых главах — книга открывается заново.
+        .onReceive(NotificationCenter.default.publisher(for: .libraryChaptersChanged)) { note in
+            guard let bookID, note.userInfo?["bookID"] as? UUID == bookID else { return }
+            Task {
+                guard let record = await store.book(id: bookID), let document = try? await store.open(record) else { return }
+                opened = (record, document)
+                revision += 1
+            }
         }
     }
 }

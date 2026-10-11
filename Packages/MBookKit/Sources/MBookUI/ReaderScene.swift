@@ -18,6 +18,8 @@ public struct ReaderScene: View {
     @State private var showsTOC = false
     @State private var showsTypography = false
     @State private var showsSearch = false
+    /// Разметка глав (ADR-085).
+    @State private var showsChapterMarkup = false
     /// Текст, который просили перевести, — пока открыт лист перевода.
     @State private var translation: String?
     @State private var sliderValue: Double = 0
@@ -95,6 +97,12 @@ public struct ReaderScene: View {
 
     public var body: some View {
         page
+            .sheet(isPresented: $showsChapterMarkup) {
+                ChapterMarkupView(store: model.store, bookID: model.record.id, title: model.title) {
+                    // Место — до переноса: книга откроется заново уже в новых главах.
+                    await model.saveNow()
+                }
+            }
             .sheet(isPresented: $showsAudioSync) {
                 if let audioID = model.record.audiobookID {
                     AudioSyncSheet(audiobookID: audioID, store: model.store)
@@ -618,6 +626,11 @@ public struct ReaderScene: View {
             }
             Button { showsTypography = true } label: {
                 Label("Оформление и листание", systemImage: "textformat.size")
+            }
+            if model.canMarkChapters {
+                Button { showsChapterMarkup = true } label: {
+                    Label("Разметить главы", systemImage: "list.bullet.indent")
+                }
             }
             Button {
                 withAnimation(.easeOut(duration: 0.18)) { showsChrome = false }

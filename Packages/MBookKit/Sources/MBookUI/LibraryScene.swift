@@ -12,6 +12,8 @@ import UniformTypeIdentifiers
 public struct LibraryScene: View {
     @State private var model: LibraryViewModel
     @State private var isImporterPresented = false
+    /// «Склеить файлы в одну книгу» (ADR-085).
+    @State private var showsMergeFiles = false
     @State private var opening: OpenedBook?
     @State private var isOpening = false
     @State private var showsStats = false
@@ -341,6 +343,9 @@ public struct LibraryScene: View {
     private func presentedSheets(_ view: some View) -> some View {
         view
         .sheet(isPresented: $showsCatalogs) { catalogsView(embedded: false) }
+        .sheet(isPresented: $showsMergeFiles) {
+            MergeFilesView(store: model.store) { _ in Task { await model.refresh() } }
+        }
         .sheet(isPresented: $showsStats) {
             StatsView(store: model.store, books: model.books) { id, locator in openInBook(id, at: locator) }
         }
@@ -455,7 +460,7 @@ public struct LibraryScene: View {
     private var isPresentingOther: Bool {
         isImporterPresented || opening != nil || showsStats || showsDigest || showsVocabulary || showsCatalogs
             || showsSettings || linkImport != nil || showsDuplicates || showsCalibre || showsFicbook || showsComics
-            || showsBubble || showsArticleDigest || showsArticleFeeds || showsWiFiTransfer || editingSmart != nil || details != nil || deleting != nil
+            || showsBubble || showsArticleDigest || showsMergeFiles || showsArticleFeeds || showsWiFiTransfer || editingSmart != nil || details != nil || deleting != nil
             || newCollection != nil || renaming != nil || model.errorMessage != nil || model.isBusy
     }
 
@@ -753,6 +758,7 @@ public struct LibraryScene: View {
             Button("Комиксы из общественного достояния…", systemImage: "books.vertical.circle") { showsComics = true }
             Button("Мои комиксы Bubble…", systemImage: "bubble.left.and.bubble.right") { showsBubble = true }
             Button("Сборник статей…", systemImage: "newspaper") { showsArticleDigest = true }
+            Button("Склеить файлы в одну книгу…", systemImage: "doc.on.doc") { showsMergeFiles = true }
             if updates != nil {
                 Button("Ленты статей…", systemImage: "dot.radiowaves.up.forward") { showsArticleFeeds = true }
             }

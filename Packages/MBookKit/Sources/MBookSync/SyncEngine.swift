@@ -221,7 +221,8 @@ public actor SyncEngine {
                 SyncedReview(finishedAt: record.finishedAt, rating: record.rating, review: record.review, updatedAt: $0)
             },
             spineVersion: record.spineVersion,
-            deadline: record.deadlineUpdatedAt.map { SyncedDeadline(deadline: record.deadline, updatedAt: $0) }
+            deadline: record.deadlineUpdatedAt.map { SyncedDeadline(deadline: record.deadline, updatedAt: $0) },
+            chapters: await store.chapterMarkup(for: record.id), chaptersRevision: record.chaptersRevision
         )
     }
 
@@ -229,13 +230,26 @@ public actor SyncEngine {
     @discardableResult
     public func sync(_ record: BookRecord) async throws -> Bool {
         let states = try await transport.states(for: record.contentHash).filter { $0.deviceID != device.id }
+        var record = record
+        var changed = false
+        // Разметка глав (ADR-085): свежая с другого устройства применяется здесь —
+        // со своим переносом мест, — и только потом копии сверяются по нарезке.
+        // Выгруженную книгу не трогаем: для переноса нужен её текст.
+        var markup = await store.chapterMarkup(for: record.id)
+        if LibraryStore.canMarkChapters(record), !record.isOffloaded,
+           let newest = SyncMerge.newestChapters(states),
+           newest.updatedAt > (markup?.updatedAt ?? .distantPast), newest.revision != markup?.revision {
+            try await store.applyChapterMarkup(newest, bookID: record.id)
+            markup = newest
+            record = await store.book(id: record.id) ?? record
+            changed = true
+        }
         // Места копии в другой нарезке на главы (ещё не открытая после обновления
-        // книга, старая версия приложения) здесь указывали бы не туда — их не берём.
-        // Оценка и «прочитано» от нарезки не зависят.
-        let remote = states.filter { $0.spineVersion == record.spineVersion }
+        // книга, старая версия приложения, другая разметка глав) здесь указывали бы
+        // не туда — их не берём. Оценка и «прочитано» от нарезки не зависят.
+        let remote = states.filter { $0.spineVersion == record.spineVersion && $0.chaptersRevision == record.chaptersRevision }
         let local = await store.annotations(for: record.id)
         let merged = SyncMerge.annotations(remote, local: local)
-        var changed = false
         if merged != local {
             try await store.save(merged, for: record.id, notify: false)
             changed = true
@@ -279,7 +293,8 @@ public actor SyncEngine {
         try await transport.push(BookSyncState(
             bookHash: record.contentHash, title: record.title, deviceID: device.id,
             deviceName: device.name, progress: progress, annotations: merged, review: review,
-            spineVersion: record.spineVersion, deadline: deadline
+            spineVersion: record.spineVersion, deadline: deadline,
+            chapters: markup, chaptersRevision: record.chaptersRevision
         ))
         if changed {
             let id = record.id

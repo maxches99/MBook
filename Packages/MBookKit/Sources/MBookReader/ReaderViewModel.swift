@@ -187,13 +187,13 @@ public final class ReaderViewModel {
             document: document,
             settings: settings,
             columnSize: initialColumn,
-            bookKey: record.contentHash,
+            bookKey: record.layoutKey,
             diskCache: PaginationCache()
         )
         search = BookSearchService(document: document, settings: settings)
         interlinear = InterlinearController(
             bookID: record.id,
-            bookKey: record.contentHash,
+            bookKey: record.layoutKey,
             sourceLanguage: record.language ?? document.metadata.language,
             service: service
         )
@@ -911,11 +911,12 @@ public final class ReaderViewModel {
         guard isMoved(locator) else { return }
         let store = store
         let id = record.id
+        let chapters = record.chaptersRevision
         saveTask = Task {
             try? await Task.sleep(for: .seconds(1))
             guard !Task.isCancelled else { return }
             self.savedPosition = (locator.spineIndex, locator.characterOffset)
-            await store.updateProgress(bookID: id, locator: locator)
+            await store.updateProgress(bookID: id, locator: locator, chaptersRevision: chapters)
         }
     }
 
@@ -930,7 +931,7 @@ public final class ReaderViewModel {
         }
         guard let locator = anchored ?? currentLocator(), isMoved(locator) else { return }
         savedPosition = (locator.spineIndex, locator.characterOffset)
-        await store.updateProgress(bookID: record.id, locator: locator)
+        await store.updateProgress(bookID: record.id, locator: locator, chaptersRevision: record.chaptersRevision)
     }
 
     private func isMoved(_ locator: ReadingLocator) -> Bool {
@@ -1329,6 +1330,39 @@ public final class ReaderViewModel {
         await interlinear.toggleHidden(source, spine: position.spineIndex)
     }
 
+    // MARK: - Разметка глав (ADR-085)
+
+    /// Книгу можно размечать: вёрстка, а не макет, и формат с текстом.
+    public var canMarkChapters: Bool {
+        LibraryStore.canMarkChapters(record) && document.layout == .reflowable && !document.spine.isEmpty
+    }
+
+    /// Выделение — в первой строке главы, у которой есть строка в оглавлении: тогда
+    /// в меню «Убрать начало главы», иначе «Начать здесь главу». nil — меню не нужно.
+    public func chapterStart(at range: NSRange) -> Bool? {
+        guard canMarkChapters, let chapter else { return nil }
+        let spine = position.spineIndex
+        func titled(_ entries: [TOCEntry]) -> Bool {
+            entries.contains { $0.spineIndex == spine || titled($0.children) }
+        }
+        let before = chapter.typeset.plainText(in: NSRange(location: 0, length: min(range.location, chapter.typeset.length)))
+        let firstLine = !before.contains("\n")
+        // Первая строка книги — всегда начало: снять её нельзя.
+        if spine == 0, firstLine { return nil }
+        return titled(toc) && firstLine
+    }
+
+    /// Отметить строку выделения заголовком главы или снять отметку. Место чтения
+    /// сначала записывается — оно переедет в новую нарезку вместе с заметками;
+    /// книга откроется заново по `libraryChaptersChanged`.
+    public func setChapterHeading(at range: NSRange, isHeading: Bool) async throws {
+        guard let chapter else { return }
+        let offset = chapter.typeset.plainOffset(for: range.location)
+        await saveNow()
+        await annotationsSave?.value
+        try await store.setChapterHeading(bookID: record.id, spine: position.spineIndex, offset: offset, isHeading: isHeading)
+    }
+
     // MARK: - Цитаты
 
     /// Новая цитата из выделения (диапазон в строке вёрстки). Пересекающиеся цитаты
@@ -1522,10 +1556,13 @@ public final class ReaderViewModel {
         let snapshot = annotations
         let store = store
         let id = record.id
+        let chapters = record.chaptersRevision
         let previous = annotationsSave
         annotationsSave = Task {
             await previous?.value
-            try? await store.save(snapshot, for: id)
+            // Разметку глав сменили, пока книга открыта (ADR-085): места этой
+            // читалки — в старых главах, хранилище их не примет.
+            try? await store.save(snapshot, for: id, chaptersRevision: chapters)
         }
     }
 

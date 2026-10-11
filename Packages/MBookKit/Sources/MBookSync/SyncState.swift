@@ -1,5 +1,6 @@
 import Foundation
 import MBookDomain
+import MBookFormats
 import MBookLibrary
 
 /// Место чтения с одного устройства: где остановились, когда и на чём.
@@ -116,6 +117,11 @@ public struct BookSyncState: Codable, Hashable, Sendable {
     public var spineVersion: Int?
     /// Срок «дочитать к» (ADR-088); у копий старых версий — нет.
     public var deadline: SyncedDeadline?
+    /// Разметка глав этого устройства (ADR-085) — правило целиком, побеждает свежая.
+    public var chapters: ChapterMarkup?
+    /// Ревизия нарезки, в которой места этой копии; nil — главы как в файле.
+    /// Как и `spineVersion`: копии в разных нарезках местами не обмениваются.
+    public var chaptersRevision: UUID?
 
     public init(
         bookHash: String,
@@ -126,8 +132,12 @@ public struct BookSyncState: Codable, Hashable, Sendable {
         annotations: BookAnnotations,
         review: SyncedReview? = nil,
         spineVersion: Int? = nil,
-        deadline: SyncedDeadline? = nil
+        deadline: SyncedDeadline? = nil,
+        chapters: ChapterMarkup? = nil,
+        chaptersRevision: UUID? = nil
     ) {
+        self.chapters = chapters
+        self.chaptersRevision = chaptersRevision
         self.bookHash = bookHash
         self.title = title
         self.deviceID = deviceID
@@ -233,6 +243,11 @@ public enum SyncMerge {
     /// последней правки не возвращается (ADR-094).
     public static func dayNotes(_ states: [LibrarySyncState]) -> (notes: [DayNote], deleted: [UUID: Date]) {
         ReadingDiary.merged(states.map { $0.dayNotes ?? [] }, deleted: states.map { $0.dayNotesDeleted ?? [:] })
+    }
+
+    /// Самая свежая разметка глав среди копий (ADR-085).
+    public static func newestChapters(_ states: [BookSyncState]) -> ChapterMarkup? {
+        states.compactMap(\.chapters).max { $0.updatedAt < $1.updatedAt }
     }
 
     public static func annotations(_ states: [BookSyncState], local: BookAnnotations) -> BookAnnotations {

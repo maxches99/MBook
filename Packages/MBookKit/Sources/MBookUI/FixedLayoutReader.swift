@@ -1114,9 +1114,40 @@ struct BookReader: View {
         } else if document.layout.isFixed, document is EPUBDocument || document is ComicDocument {
             FixedLayoutReaderScene(record: record, document: document, store: store, onClose: onClose)
         } else {
-            ReaderScene(record: record, document: document, store: store, settingsStore: settingsStore,
-                        onClose: onClose, onOpenBook: onOpenBook)
+            ReopeningReaderScene(opened: .init(record: record, document: document), store: store,
+                                 settingsStore: settingsStore, onClose: onClose, onOpenBook: onOpenBook)
         }
+    }
+}
+
+/// Обычная читалка, которая открывает книгу заново, когда сменилась разметка глав
+/// (ADR-085): места и заметки уже перенесены в новые главы, старая модель их больше
+/// не пишет — хранилище не примет места из прежней нарезки.
+struct ReopeningReaderScene: View {
+    struct Opened: Identifiable {
+        let id = UUID()
+        let record: BookRecord
+        let document: any BookDocument
+    }
+
+    @State var opened: Opened
+    let store: LibraryStore
+    let settingsStore: ReaderSettingsStore
+    var onClose: (() -> Void)?
+    var onOpenBook: ((BookRecord) -> Void)?
+
+    var body: some View {
+        ReaderScene(record: opened.record, document: opened.document, store: store, settingsStore: settingsStore,
+                    onClose: onClose, onOpenBook: onOpenBook)
+            .id(opened.id)
+            .onReceive(NotificationCenter.default.publisher(for: .libraryChaptersChanged)) { note in
+                guard note.userInfo?["bookID"] as? UUID == opened.record.id else { return }
+                Task {
+                    guard let record = await store.book(id: opened.record.id),
+                          let document = try? await store.open(record) else { return }
+                    opened = Opened(record: record, document: document)
+                }
+            }
     }
 }
 #endif

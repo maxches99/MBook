@@ -89,6 +89,8 @@ public struct BookRecord: Sendable, Codable, Identifiable, Hashable {
     /// «Дочитать к дате» (ADR-088) и когда его ставили, меняли или снимали — для синхронизации.
     public var deadline: ReadingDeadline?
     public var deadlineUpdatedAt: Date?
+    /// Ревизия разметки глав, в которой сохранены места (ADR-085); nil — главы как в файле.
+    public var chaptersRevision: UUID?
 
     public init(
         id: UUID = UUID(),
@@ -131,6 +133,9 @@ public struct BookRecord: Sendable, Codable, Identifiable, Hashable {
     /// Проверять ли источник на новую версию: книги по ссылке — да, статьи — нет.
     public var checksSource: Bool { sourceURL != nil && isArticle != true }
     public var isOffloaded: Bool { offloadedAt != nil }
+    /// Ключ кэшей, которые держатся за главы (пагинация, переводы, пересказы):
+    /// хеш файла, а при своей разметке глав — ещё и её ревизия (ADR-085).
+    public var layoutKey: String { chaptersRevision.map { "\(contentHash)-\($0.uuidString.prefix(8))" } ?? contentHash }
     public var isComic: Bool { [.cbz, .cbr, .cb7, .cbt].contains(format) }
 
     public var isFinished: Bool { finishedAt != nil || progression >= Shelf.finishedThreshold }

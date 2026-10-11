@@ -12,7 +12,7 @@ public enum TextDocument {
             .replacingOccurrences(of: "\r", with: "\n")
         let paragraphs = Self.paragraphs(text)
         guard !paragraphs.isEmpty else { throw BookError.corrupted(String(localized: "файл пуст")) }
-        let chapters = Self.chapters(paragraphs)
+        let chapters = Self.chapters(paragraphs, centered: Self.centeredLines(text))
         let title = name.map { ($0 as NSString).deletingPathExtension }.flatMap { $0.isEmpty ? nil : $0 } ?? String(localized: "Без названия")
         return try SimpleDocument(metadata: BookMetadata(title: title, language: Self.language(of: text)), chapters: chapters)
     }
@@ -39,6 +39,26 @@ public enum TextDocument {
         return lines.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
     }
 
+    /// Короткие строки с большим отступом слева — заголовки, выровненные пробелами
+    /// по центру (ADR-085). Текст не меняется, абзац только встаёт по центру —
+    /// и подсказка «строки по центру» в разметке глав их узнаёт.
+    static func centeredLines(_ text: String) -> Set<String> {
+        var result: Set<String> = []
+        for line in text.components(separatedBy: "\n") {
+            let indent = line.prefix { $0 == " " || $0 == "\t" }.reduce(0) { $0 + ($1 == "\t" ? 4 : 1) }
+            guard indent >= 8 else { continue }
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if !trimmed.isEmpty, trimmed.count <= 60 { result.insert(trimmed) }
+        }
+        return result
+    }
+
+    static let centeredStyle: ComputedStyle = {
+        var style = ComputedStyle()
+        style.alignment = .center
+        return style
+    }()
+
     static let headingPattern = try! NSRegularExpression(
         pattern: #"^(глава|часть|книга|пролог|эпилог|послесловие|предисловие|chapter|part|book|prologue|epilogue)\b.{0,60}$|^([IVXLC]+|\d{1,3})\.?$|^\*\s*\*\s*\*$"#,
         options: [.caseInsensitive]
@@ -49,7 +69,7 @@ public enum TextDocument {
         return headingPattern.firstMatch(in: line, range: NSRange(location: 0, length: (line as NSString).length)) != nil
     }
 
-    static func chapters(_ paragraphs: [String]) -> [SimpleDocument.Chapter] {
+    static func chapters(_ paragraphs: [String], centered: Set<String> = []) -> [SimpleDocument.Chapter] {
         var chapters: [SimpleDocument.Chapter] = []
         var current: [DocumentNode] = []
         var title: String?
@@ -72,7 +92,11 @@ public enum TextDocument {
                 current.append(.rule)
                 continue
             }
-            current.append(SimpleDocument.paragraph(paragraph))
+            if centered.contains(paragraph) {
+                current.append(.block(.paragraph, attrs: NodeAttributes(style: centeredStyle), children: [.text(paragraph)]))
+            } else {
+                current.append(SimpleDocument.paragraph(paragraph))
+            }
             length += paragraph.count
             if headings < 2, length > 30_000 { flush() }
         }

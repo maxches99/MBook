@@ -234,7 +234,20 @@ extension ReaderPageController: UIGestureRecognizerDelegate, @preconcurrency UIE
             self.clearSelection()
             self.showQuoteCard(text)
         }
-        return UIMenu(children: [quote, note, copy, card] + lookupActions(for: selectedText, range: selection))
+        return UIMenu(children: [quote, note, copy, card] + lookupActions(for: selectedText, range: selection) + chapterActions())
+    }
+
+    /// Разметка глав вручную (ADR-085): строка выделения — начало главы или нет.
+    private func chapterActions() -> [UIMenuElement] {
+        guard let selection, let isStart = model.chapterStart(at: selection) else { return [] }
+        let title = isStart ? String(localized: "Убрать начало главы") : String(localized: "Начать здесь главу")
+        return [UIAction(title: title, image: UIImage(systemName: "list.bullet.indent")) { [weak self] _ in
+            guard let self else { return }
+            self.clearSelection()
+            self.menuHighlight = nil
+            let model = self.model
+            Task { try? await model.setChapterHeading(at: selection, isHeading: !isStart) }
+        }]
     }
 
     var selectedText: String? { selection.flatMap(model.selectedText) }

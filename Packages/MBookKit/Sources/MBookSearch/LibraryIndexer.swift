@@ -93,7 +93,8 @@ public struct LibraryIndexer: Sendable {
     /// Ключ, под которым книга лежит в индексе: хеш файла и, у сканов, число
     /// распознанных страниц. Распознавание продвинулось — ключ другой, книга собирается заново.
     public static func indexKey(_ record: BookRecord, ocrStamp: String = "") -> String {
-        record.contentHash + ocrStamp
+        // Своя разметка глав (ADR-085) — другие главы, найденное указывало бы не туда.
+        record.layoutKey + ocrStamp
     }
 
     /// Отпечаток кэша распознавания для записи: пустой у книг, которые не сканируют.
@@ -125,7 +126,10 @@ public struct LibraryIndexer: Sendable {
             return .skipped
         }
         let data = try Data(contentsOf: fileURL, options: .mappedIfSafe)
-        let (document, _) = try await BookOpener.open(data: data, format: record.format, name: record.originalFileName)
+        let (file, _) = try await BookOpener.open(data: data, format: record.format, name: record.originalFileName)
+        // Главы — как в читалке: по своей разметке, если она есть (ADR-085).
+        let markup = LibraryStore.canMarkChapters(record) ? ChapterMarkup.load(nextTo: fileURL) : nil
+        let document = await ChapterMarkupDocument.open(base: file, markup: markup)
         return try await index(record, document: document, progress: progress)
     }
 

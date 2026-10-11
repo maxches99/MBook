@@ -69,7 +69,7 @@ public final class RelationsController {
             if engine == nil || language != bookCode {
                 language = bookCode
                 names = await reader.names()
-                let cache = RelationsCache(book: reader.record.contentHash)
+                let cache = RelationsCache(book: reader.record.layoutKey)
                 self.cache = cache
                 engine = RelationsEngine(book: reader.recapBook(language: bookCode), model: model, cache: cache, names: names)
             }
