@@ -14,15 +14,18 @@ final class PageStreamModel {
     /// Текущая страница — она же позиция прокрутки.
     var position: Int?
     private let bookmarkKey: String
+    /// Куда отмечать прочитанное (ADR-075): источник и глава.
+    private let readKey: ChapterReadKey?
 
-    convenience init(stream: OPDSPageStream, client: OPDSClient) {
-        self.init(cache: PageStreamCache(stream: stream, client: client))
+    convenience init(stream: OPDSPageStream, client: OPDSClient, readKey: ChapterReadKey? = nil) {
+        self.init(cache: PageStreamCache(stream: stream, client: client), readKey: readKey)
     }
 
     /// Любой постраничный поток — из каталога или глава источника по правилам.
-    init(cache: PageStreamCache) {
+    init(cache: PageStreamCache, readKey: ChapterReadKey? = nil) {
         stream = cache.stream
         self.cache = cache
+        self.readKey = readKey
         bookmarkKey = "opds-pse." + cache.directory.lastPathComponent
         position = stream.startPage(local: Self.bookmark(bookmarkKey))
     }
@@ -31,6 +34,8 @@ final class PageStreamModel {
     var count: Int { stream.count }
 
     func open() async {
+        // Открытая глава — уже «начатая»: с неё продолжать серию.
+        markRead(current)
         await cache.prepare()
         await cache.prefetch(around: current)
     }
@@ -44,7 +49,13 @@ final class PageStreamModel {
     func pageChanged() {
         let page = current
         UserDefaults.standard.set(["page": page, "date": Date().timeIntervalSince1970], forKey: bookmarkKey)
+        markRead(page)
         Task { await cache.prefetch(around: page) }
+    }
+
+    private func markRead(_ page: Int) {
+        guard let readKey, count > 0 else { return }
+        ChapterReadCenter.shared.record(source: readKey.source, chapter: readKey.chapter, page: page, pageCount: count)
     }
 
     private static func bookmark(_ key: String) -> (page: Int, date: Date)? {
@@ -67,7 +78,10 @@ struct PageStreamReader: View {
         self.session = session
         self.downloads = downloads
         self.isInLibrary = isInLibrary
-        _model = State(wrappedValue: PageStreamModel(stream: stream, client: session.client))
+        _model = State(wrappedValue: PageStreamModel(
+            stream: stream, client: session.client,
+            readKey: ChapterReadKey(source: ChapterReadMarks.catalog(session.catalog.id), chapter: stream.template)
+        ))
     }
 
     var body: some View {

@@ -65,11 +65,33 @@ if arguments.first == "--metadata", arguments.count >= 3, let source = [
     exit(0)
 }
 
-// mbook-dump --rules правила.json latest [страница] | search запрос | series URL | pages URL [папка]
+// mbook-dump --rules правила.json latest [страница] | search запрос | series URL | pages URL [папка] | check
 // — проверка правил источника комиксов на живом сайте; с папкой — картинки главы на диск.
+// Правила — JSON одного источника или файл `.mbookrules` с набором (ADR-075); `check` —
+// та же проверка исправности, что приложение делает раз в сутки: правила и лента, у всех
+// источников набора.
 if arguments.first == "--rules", arguments.count >= 3 {
-    let rules = try RuleSource.decode(Data(contentsOf: URL(fileURLWithPath: arguments[1])))
+    let package = try RuleSourcePackage.parse(Data(contentsOf: URL(fileURLWithPath: arguments[1])))
+    if arguments[2] == "check" {
+        var broken = false
+        for entry in package.entries {
+            guard let rules = entry.rules else {
+                print("✗ \(entry.label): \(entry.problem ?? "")")
+                broken = true
+                continue
+            }
+            let outcome = await RuleSourceProbe.run(rules, client: RuleSourceClient(rules: rules))
+            broken = broken || outcome.isFailure
+            print("\(outcome.isFailure ? "✗" : "✓") \(rules.title) [\(rules.id)]: \(outcome.message)")
+        }
+        exit(broken ? 1 : 0)
+    }
+    for entry in package.entries where entry.problem != nil {
+        print("\(entry.label): \(entry.problem ?? "")")
+    }
+    guard let rules = package.entries.first?.rules else { exit(1) }
     try rules.validate()
+    if package.entries.count > 1 { print("В наборе \(package.entries.count) источников, беру первый: \(rules.title)") }
     let client = RuleSourceClient(rules: rules)
     func show(_ result: (entries: [RuleSourceEntry], next: URL?)) {
         print("Серий: \(result.entries.count), дальше: \(result.next?.absoluteString ?? "—")")
@@ -108,7 +130,7 @@ if arguments.first == "--rules", arguments.count >= 3 {
             }
         }
     default:
-        print("команды: latest [страница], search запрос, series URL, pages URL [папка]")
+        print("команды: latest [страница], search запрос, series URL, pages URL [папка], check")
         exit(2)
     }
     exit(0)

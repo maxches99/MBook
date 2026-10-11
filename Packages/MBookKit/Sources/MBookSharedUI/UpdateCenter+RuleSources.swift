@@ -1,0 +1,247 @@
+import Foundation
+import MBookOPDS
+import MBookUpdates
+import Network
+
+/// Источники комиксов по правилам в «Обновлениях» (ADR-075): подписки на наборы
+/// правил, колокольчики на сериях и проверка исправности. Всё идёт в той же
+/// проверке, что книги и каталоги: при запуске раз в 6 часов, по кнопке и в фоне.
+extension UpdateCenter {
+    func reloadRuleState() async {
+        seriesSubscriptions = await seriesStore.all()
+        ruleSubscriptions = await ruleSubscriptionStore.all()
+        ruleHealth = await healthStore.all()
+    }
+
+    /// Наборы правил, новые главы, исправность. Возвращает строки для уведомления.
+    func checkRuleSources(force: Bool) async -> [String] {
+        await refreshRuleSubscriptions()
+        var clients: [String: RuleSourceClient] = [:]
+        let lines = await checkSeries(clients: &clients)
+        for source in await ruleSources.sources() where ruleHealth[source.id]?.isDue() ?? true {
+            if Task.isCancelled { break }
+            let client = await client(for: source, cache: &clients)
+            await probe(source, client: client)
+        }
+        return lines
+    }
+
+    /// Клиент источника с сессией прошлой проверки «не робот», один на проверку.
+    private func client(for source: RuleSource, cache: inout [String: RuleSourceClient]) async -> RuleSourceClient {
+        if let client = cache[source.id] { return client }
+        let session = RuleSourceSession(source: source)
+        await RuleSourceBrowserSession.restore(session)
+        cache[source.id] = session.client
+        return session.client
+    }
+
+    // MARK: - Исправность
+
+    /// «Проверить сейчас» у источника — без оглядки на срок.
+    public func checkHealth(_ source: RuleSource) async {
+        let session = RuleSourceSession(source: source)
+        await RuleSourceBrowserSession.restore(session)
+        await probe(source, client: session.client)
+    }
+
+    private func probe(_ source: RuleSource, client: RuleSourceClient) async {
+        let outcome = await RuleSourceProbe.run(source, client: client)
+        ruleHealth[source.id] = await healthStore.record(outcome, for: source.id)
+    }
+
+    /// Источник удалён или правила поменялись — старые неудачи не в счёт.
+    public func resetHealth(_ sourceID: String) async {
+        await healthStore.reset(sourceID)
+        ruleHealth[sourceID] = nil
+    }
+
+    // MARK: - Наборы правил
+
+    /// Подписка, из которой пришёл источник.
+    public func ruleSubscription(forSource id: String) -> RuleSubscription? {
+        ruleSubscriptions.first { $0.origins[id] != nil }
+    }
+
+    /// Обновление правил, ждущее решения, — у источника `id`.
+    public func pendingRuleUpdate(forSource id: String) -> RuleSource? {
+        ruleSubscriptions.lazy.compactMap { $0.pending(for: id) }.first
+    }
+
+    /// Подписаться на набор: источники `adopted` уже сохранены импортом.
+    public func subscribeToRules(url: URL, title: String, adopted: [RuleSource]) async {
+        var subscription = ruleSubscriptions.first { $0.url == url } ?? RuleSubscription(url: url, title: title)
+        subscription.adopt(adopted)
+        subscription.checkedAt = Date()
+        try? await ruleSubscriptionStore.save(subscription)
+        ruleSubscriptions = await ruleSubscriptionStore.all()
+    }
+
+    /// Отписка не удаляет источники: они просто перестают обновляться.
+    public func unsubscribeFromRules(_ id: UUID) async {
+        try? await ruleSubscriptionStore.remove(id)
+        ruleSubscriptions = await ruleSubscriptionStore.all()
+    }
+
+    /// Забрать наборы правил; `only` — один набор («Обновить правила» у сломанного источника).
+    public func refreshRuleSubscriptions(only: UUID? = nil) async {
+        let client = RuleSubscriptionClient()
+        var changed = false
+        for var subscription in await ruleSubscriptionStore.all() where only == nil || subscription.id == only {
+            if Task.isCancelled { break }
+            do {
+                switch try await client.fetch(subscription.url, etag: subscription.etag, lastModified: subscription.lastModified) {
+                case .notModified:
+                    subscription.checkedAt = Date()
+                    subscription.lastError = nil
+                case .package(let package, let etag, let lastModified):
+                    let changes = subscription.absorb(package, local: await ruleSources.sources())
+                    subscription.etag = etag
+                    subscription.lastModified = lastModified
+                    if !changes.save.isEmpty {
+                        try await ruleSources.save(changes.save)
+                        for source in changes.save { await resetHealth(source.id) }
+                    }
+                    changed = changed || !changes.isEmpty
+                }
+            } catch {
+                subscription.checkedAt = Date()
+                subscription.lastError = error.localizedDescription
+            }
+            try? await ruleSubscriptionStore.save(subscription)
+        }
+        ruleSubscriptions = await ruleSubscriptionStore.all()
+        if changed || only != nil { ruleRevision += 1 }
+    }
+
+    /// «Применить новые правила»: ваши правки уходят.
+    public func acceptRuleUpdate(forSource id: String) async throws {
+        guard var subscription = ruleSubscriptions.first(where: { $0.pending(for: id) != nil }),
+              let rules = subscription.accept(id) else { return }
+        try await ruleSources.save(rules)
+        try await ruleSubscriptionStore.save(subscription)
+        await resetHealth(id)
+        ruleSubscriptions = await ruleSubscriptionStore.all()
+        ruleRevision += 1
+    }
+
+    /// «Оставить мои»: это обновление больше не предлагать.
+    public func declineRuleUpdate(forSource id: String) async {
+        guard var subscription = ruleSubscriptions.first(where: { $0.pending(for: id) != nil }) else { return }
+        subscription.decline(id)
+        try? await ruleSubscriptionStore.save(subscription)
+        ruleSubscriptions = await ruleSubscriptionStore.all()
+    }
+
+    // MARK: - Серии
+
+    public var newChapterCount: Int { seriesSubscriptions.reduce(0) { $0 + $1.newChapters.count } }
+
+    public func seriesSubscription(source: String, series: URL) -> RuleSeriesSubscription? {
+        let key = ChapterReadMarks.canonical(series)
+        return seriesSubscriptions.first { $0.sourceID == source && ChapterReadMarks.canonical($0.seriesURL) == key }
+    }
+
+    /// Колокольчик на странице серии: нынешние главы — уже виденные.
+    public func subscribe(source: RuleSource, series: RuleSourceSeries) async {
+        guard seriesSubscription(source: source.id, series: series.url) == nil else { return }
+        let subscription = RuleSeriesSubscription(
+            sourceID: source.id, seriesURL: series.url, title: series.title, cover: series.cover, chapters: series.chapters
+        )
+        try? await seriesStore.save(subscription)
+        seriesSubscriptions = await seriesStore.all()
+        await Self.requestPermission()
+    }
+
+    public func unsubscribeSeries(_ id: UUID) async {
+        try? await seriesStore.remove(id)
+        seriesSubscriptions = await seriesStore.all()
+    }
+
+    public func setAutoDownload(_ on: Bool, series id: UUID) async {
+        guard var subscription = seriesSubscriptions.first(where: { $0.id == id }) else { return }
+        subscription.autoDownload = on
+        try? await seriesStore.save(subscription)
+        seriesSubscriptions = await seriesStore.all()
+    }
+
+    /// Серию открыли: свежие главы учтены, новое стало виденным.
+    public func markSeen(series id: UUID, chapters: [RuleSourceChapter]) async {
+        guard var subscription = seriesSubscriptions.first(where: { $0.id == id }) else { return }
+        _ = subscription.absorb(chapters)
+        subscription.markSeen()
+        try? await seriesStore.save(subscription)
+        seriesSubscriptions = await seriesStore.all()
+    }
+
+    /// «Позже» в полосе над полкой — новое стало виденным, не открывая серию.
+    public func markSeen(series id: UUID) async {
+        guard var subscription = seriesSubscriptions.first(where: { $0.id == id }) else { return }
+        subscription.markSeen()
+        try? await seriesStore.save(subscription)
+        seriesSubscriptions = await seriesStore.all()
+    }
+
+    /// Главы подписанных серий. Новые — строка для уведомления; у серий с
+    /// автоскачиванием — в очередь на полку, если сеть — Wi-Fi.
+    private func checkSeries(clients: inout [String: RuleSourceClient]) async -> [String] {
+        var lines: [String] = []
+        var unmetered: Bool?
+        for var subscription in await seriesStore.all() {
+            if Task.isCancelled { break }
+            guard let source = await ruleSources.source(id: subscription.sourceID) else { continue }
+            let client = await client(for: source, cache: &clients)
+            do {
+                let series = try await client.series(subscription.seriesURL)
+                let fresh = subscription.absorb(series.chapters)
+                if !fresh.isEmpty {
+                    lines.append(String(localized: "«\(subscription.title)»: новых глав — \(fresh.count)"))
+                    if subscription.autoDownload, let downloads {
+                        if unmetered == nil { unmetered = await NetworkPath.isUnmetered() }
+                        if unmetered == true {
+                            downloads.enqueueChapters(
+                                fresh.map { (RuleSourceChapter(title: $0.title, url: $0.url), $0.number) },
+                                series: series, client: client
+                            )
+                        }
+                    }
+                }
+            } catch {
+                subscription.checkedAt = Date()
+                subscription.lastError = error.localizedDescription
+            }
+            try? await seriesStore.save(subscription)
+        }
+        seriesSubscriptions = await seriesStore.all()
+        return lines
+    }
+}
+
+/// Какая сейчас сеть: автоскачивание глав — только по Wi-Fi или проводу, не в
+/// сотовой сети и не в режиме экономии данных.
+enum NetworkPath {
+    static func isUnmetered() async -> Bool {
+        await withCheckedContinuation { continuation in
+            let monitor = NWPathMonitor()
+            let once = Once()
+            monitor.pathUpdateHandler = { path in
+                guard once.take() else { return }
+                monitor.cancel()
+                let local = path.usesInterfaceType(.wifi) || path.usesInterfaceType(.wiredEthernet)
+                continuation.resume(returning: path.status == .satisfied && local && !path.isExpensive && !path.isConstrained)
+            }
+            monitor.start(queue: DispatchQueue(label: "mbook.network-path"))
+        }
+    }
+
+    private final class Once: @unchecked Sendable {
+        private let lock = NSLock()
+        private var taken = false
+
+        func take() -> Bool {
+            lock.withLock {
+                defer { taken = true }
+                return !taken
+            }
+        }
+    }
+}

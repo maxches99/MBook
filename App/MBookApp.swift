@@ -43,7 +43,7 @@ struct MBookApp: App {
         )
         sync = SyncController(store: store)
         kosync = KOSyncController(store: store)
-        updates = UpdateCenter(store: store, catalogStore: downloads.catalogStore)
+        updates = UpdateCenter(store: store, catalogStore: downloads.catalogStore, downloads: downloads)
         versions = BookVersionCenter(store: store)
         sharedNotes = SharedNotesCenter(store: store)
         AppDelegate.updates = updates

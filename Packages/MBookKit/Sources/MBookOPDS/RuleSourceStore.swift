@@ -9,6 +9,34 @@ public actor RuleSourceStore {
         fileURL = root.appendingPathComponent("rule-sources.json")
     }
 
+    private static let registry = Registry()
+
+    /// Одно хранилище на папку: список источников правят экран каталогов, импорт
+    /// `.mbookrules` и подписка на набор правил (ADR-075) — у каждого своя копия
+    /// списка в памяти разошлась бы с файлом.
+    public static func shared(root: URL) -> RuleSourceStore {
+        registry.store(for: root)
+    }
+
+    private final class Registry: @unchecked Sendable {
+        private let lock = NSLock()
+        private var stores: [String: RuleSourceStore] = [:]
+
+        func store(for root: URL) -> RuleSourceStore {
+            lock.withLock {
+                let key = root.standardizedFileURL.path
+                if let store = stores[key] { return store }
+                let store = RuleSourceStore(root: root)
+                stores[key] = store
+                return store
+            }
+        }
+    }
+
+    public func source(id: String) -> RuleSource? {
+        sources().first { $0.id == id }
+    }
+
     public func sources() -> [RuleSource] {
         if let cache { return cache }
         let loaded = (try? Data(contentsOf: fileURL)).flatMap { try? JSONDecoder().decode([RuleSource].self, from: $0) } ?? []
@@ -23,6 +51,19 @@ public actor RuleSourceStore {
             list[index] = source
         } else {
             list.append(source)
+        }
+        try write(list)
+    }
+
+    /// Несколько источников разом — импорт набора: один раз на диск.
+    public func save(_ sources: [RuleSource]) throws {
+        var list = self.sources()
+        for source in sources {
+            if let index = list.firstIndex(where: { $0.id == source.id }) {
+                list[index] = source
+            } else {
+                list.append(source)
+            }
         }
         try write(list)
     }

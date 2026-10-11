@@ -134,6 +134,11 @@ public final class LibraryViewModel {
                 NotificationCenter.default.post(name: .sharePackageReceived, object: nil, userInfo: ["url": url])
                 continue
             }
+            // Правила источников комиксов (ADR-075): не на полку, а в предпросмотр.
+            if RuleImportCenter.isRulesFile(url) {
+                RuleImportCenter.shared.receive(file: url)
+                continue
+            }
             do {
                 _ = try await store.importBook(from: url)
             } catch {

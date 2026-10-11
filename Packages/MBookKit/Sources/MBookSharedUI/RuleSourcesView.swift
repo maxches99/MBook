@@ -31,7 +31,8 @@ struct RuleSeriesRoute: Hashable {
 // MARK: - Список источников
 
 /// Раздел списка каталогов: источники комиксов по правилам — открыть, добавить,
-/// изменить, удалить.
+/// изменить, удалить, поделиться; подписки на наборы правил и исправность
+/// источников (ADR-075).
 struct RuleSourcesSection: View {
     let store: RuleSourceStore
     /// Меняется после сохранения в редакторе — список перечитывается.
@@ -41,14 +42,20 @@ struct RuleSourcesSection: View {
     let edit: (EditTarget) -> Void
 
     @State private var sources: [RuleSource] = []
+    @State private var checking: Set<String> = []
+    @State private var updating: RuleSource?
+    @Environment(UpdateCenter.self) private var updates: UpdateCenter?
 
     enum EditTarget: Identifiable {
         case new
         case existing(RuleSource)
+        /// «Подписаться на набор правил…».
+        case subscribe
         var id: String {
             switch self {
             case .new: "new"
             case .existing(let source): source.id
+            case .subscribe: "subscribe"
             }
         }
     }
@@ -57,37 +64,33 @@ struct RuleSourcesSection: View {
         Section {
             ForEach(sources) { source in
                 NavigationLink(value: RuleSourceRoute(session: RuleSourceSession(source: source))) {
-                    HStack(spacing: 12) {
-                        Image(systemName: "photo.stack")
-                            .font(.title3)
-                            .foregroundStyle(Color.accentColor)
-                            .frame(width: 28)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(source.title).foregroundStyle(.primary)
-                            Text(source.baseURL.host() ?? source.baseURL.absoluteString)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
+                    row(source)
                 }
                 .swipeActions {
                     Button(role: .destructive) {
-                        Task {
-                            try? await store.delete(id: source.id)
-                            await reload()
-                        }
+                        Task { await delete(source) }
                     } label: { Label("Удалить", systemImage: "trash") }
                     Button { edit(.existing(source)) } label: { Label("Изменить", systemImage: "pencil") }
                         .tint(.indigo)
                 }
                 .contextMenu {
                     Button { edit(.existing(source)) } label: { Label("Изменить правила", systemImage: "pencil") }
-                    Button(role: .destructive) {
-                        Task {
-                            try? await store.delete(id: source.id)
-                            await reload()
+                    ShareLink(item: RuleSourcesFile(sources: [source]), preview: SharePreview(source.title)) {
+                        Label("Поделиться правилами", systemImage: "square.and.arrow.up")
+                    }
+                    if updates != nil {
+                        Button { Task { await check(source) } } label: {
+                            Label("Проверить сейчас", systemImage: "stethoscope")
                         }
+                    }
+                    Button(role: .destructive) {
+                        Task { await delete(source) }
                     } label: { Label("Удалить", systemImage: "trash") }
+                }
+            }
+            if let updates {
+                ForEach(updates.ruleSubscriptions) { subscription in
+                    subscriptionRow(subscription, updates: updates)
                 }
             }
             Button {
@@ -95,14 +98,160 @@ struct RuleSourcesSection: View {
             } label: {
                 Label("Добавить правила", systemImage: "plus")
             }
+            if updates != nil {
+                Button {
+                    edit(.subscribe)
+                } label: {
+                    Label("Подписаться на набор правил…", systemImage: "arrow.triangle.2.circlepath")
+                }
+            }
+            if sources.count > 1 {
+                ShareLink(item: RuleSourcesFile(sources: sources), preview: SharePreview(String(localized: "Источники комиксов"))) {
+                    Label("Поделиться всеми правилами", systemImage: "square.and.arrow.up.on.square")
+                }
+            }
         } header: {
             Text("Источники комиксов")
         } footer: {
             if sources.isEmpty {
-                Text("Сайт с комиксами, описанный правилами в JSON: где список серий, главы и картинки страниц. Формат — в docs/RULE-SOURCES.md.")
+                Text("Сайт с комиксами, описанный правилами в JSON: где список серий, главы и картинки страниц. Формат — в docs/RULE-SOURCES.md. Файл .mbookrules добавляется, если его открыть.")
             }
         }
-        .task(id: reloadToken) { await reload() }
+        .task(id: "\(reloadToken)|\(RuleImportCenter.shared.revision)|\(updates?.ruleRevision ?? 0)") { await reload() }
+        .confirmationDialog(
+            String(localized: "Есть обновление правил «\(updating?.title ?? "")»"),
+            isPresented: Binding(get: { updating != nil }, set: { if !$0 { updating = nil } }),
+            titleVisibility: .visible, presenting: updating
+        ) { source in
+            Button("Применить новые правила", role: .destructive) {
+                Task {
+                    try? await updates?.acceptRuleUpdate(forSource: source.id)
+                    await reload()
+                }
+            }
+            Button("Оставить мои") { Task { await updates?.declineRuleUpdate(forSource: source.id) } }
+            Button("Отмена", role: .cancel) {}
+        } message: { _ in
+            Text("Вы правили эти правила, а в наборе вышла новая версия. Если применить её, ваши правки пропадут.")
+        }
+    }
+
+    private func row(_ source: RuleSource) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: "photo.stack")
+                .font(.title3)
+                .foregroundStyle(Color.accentColor)
+                .frame(width: 28)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(source.title).foregroundStyle(.primary)
+                Text(source.baseURL.host() ?? source.baseURL.absoluteString)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                if let updates {
+                    status(source, updates: updates)
+                }
+            }
+        }
+    }
+
+    /// «Похоже, сломался с…», «есть обновление правил».
+    @ViewBuilder
+    private func status(_ source: RuleSource, updates: UpdateCenter) -> some View {
+        if updates.pendingRuleUpdate(forSource: source.id) != nil {
+            Button { updating = source } label: {
+                Label("Есть обновление правил", systemImage: "arrow.down.circle")
+                    .font(.caption)
+            }
+            .buttonStyle(.borderless)
+        }
+        if let health = updates.ruleHealth[source.id], health.isBroken {
+            VStack(alignment: .leading, spacing: 4) {
+                Label(
+                    String(localized: "Похоже, сломался с \((health.failingSince ?? Date()).formatted(date: .abbreviated, time: .omitted))"),
+                    systemImage: "exclamationmark.triangle.fill"
+                )
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.orange)
+                if let error = health.lastError {
+                    Text(error).font(.caption2).foregroundStyle(.secondary).lineLimit(3)
+                }
+                HStack {
+                    if checking.contains(source.id) {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Button("Проверить сейчас") { Task { await check(source) } }
+                    }
+                    if let subscription = updates.ruleSubscription(forSource: source.id) {
+                        Button("Обновить правила") {
+                            Task {
+                                await updates.refreshRuleSubscriptions(only: subscription.id)
+                                await reload()
+                            }
+                        }
+                    }
+                }
+                .font(.caption)
+                .buttonStyle(.borderless)
+            }
+            .padding(.top, 2)
+        }
+    }
+
+    private func subscriptionRow(_ subscription: RuleSubscription, updates: UpdateCenter) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: "arrow.triangle.2.circlepath")
+                .font(.title3)
+                .foregroundStyle(.secondary)
+                .frame(width: 28)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(subscription.title)
+                Text(subscription.url.host() ?? subscription.url.absoluteString)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                if let error = subscription.lastError {
+                    Text(error).font(.caption2).foregroundStyle(.orange).lineLimit(2)
+                } else if let checked = subscription.checkedAt {
+                    Text("Набор правил, проверен \(checked.formatted(.relative(presentation: .named)))")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .swipeActions {
+            Button(role: .destructive) {
+                Task { await updates.unsubscribeFromRules(subscription.id) }
+            } label: { Label("Отписаться", systemImage: "bell.slash") }
+            Button {
+                Task {
+                    await updates.refreshRuleSubscriptions(only: subscription.id)
+                    await reload()
+                }
+            } label: { Label("Обновить", systemImage: "arrow.clockwise") }
+        }
+        .contextMenu {
+            Button {
+                Task {
+                    await updates.refreshRuleSubscriptions(only: subscription.id)
+                    await reload()
+                }
+            } label: { Label("Обновить правила", systemImage: "arrow.clockwise") }
+            Button(role: .destructive) {
+                Task { await updates.unsubscribeFromRules(subscription.id) }
+            } label: { Label("Отписаться — источники останутся", systemImage: "bell.slash") }
+        }
+    }
+
+    private func check(_ source: RuleSource) async {
+        guard let updates else { return }
+        checking.insert(source.id)
+        await updates.checkHealth(source)
+        checking.remove(source.id)
+    }
+
+    private func delete(_ source: RuleSource) async {
+        try? await store.delete(id: source.id)
+        await updates?.resetHealth(source.id)
+        await reload()
     }
 
     private func reload() async {
@@ -123,6 +272,7 @@ struct RuleSourceEditor: View {
     @State private var error: String?
     @State private var isPicking = false
     @State private var didFill = false
+    @Environment(UpdateCenter.self) private var updates: UpdateCenter?
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -199,30 +349,11 @@ struct RuleSourceEditor: View {
             // Правка с другим id — это переименование, а не второй источник.
             if case .existing(let old) = target, old.id != source.id { try await store.delete(id: old.id) }
             try await store.save(source)
+            // Поправленные правила — счёт неудач заново.
+            await updates?.resetHealth(source.id)
             onSave()
-        } catch let decoding as DecodingError {
-            error = Self.describe(decoding)
         } catch {
-            self.error = String(describing: error)
-        }
-    }
-
-    /// Ошибка разбора JSON с путём до ключа: «series.chapters.link: нет значения».
-    static func describe(_ error: DecodingError) -> String {
-        func path(_ context: DecodingError.Context) -> String {
-            let keys = context.codingPath.map { $0.intValue.map { "[\($0)]" } ?? $0.stringValue }
-            return keys.isEmpty ? "" : keys.joined(separator: ".") + ": "
-        }
-        switch error {
-        case .keyNotFound(let key, let context):
-            return path(context) + String(localized: "нет обязательного ключа «\(key.stringValue)»")
-        case .typeMismatch(_, let context), .valueNotFound(_, let context):
-            return path(context) + context.debugDescription
-        case .dataCorrupted(let context):
-            let underlying = (context.underlyingError as NSError?)?.userInfo[NSDebugDescriptionErrorKey] as? String
-            return path(context) + (underlying ?? context.debugDescription)
-        @unknown default:
-            return error.localizedDescription
+            self.error = RuleSource.describe(error)
         }
     }
 }
@@ -441,6 +572,8 @@ struct RuleSeriesView: View {
     @State private var lastRead: URL?
     @State private var isDescriptionExpanded = false
     @State private var confirmsAll = false
+    @State private var reads = ChapterReadCenter.shared
+    @Environment(UpdateCenter.self) private var updates: UpdateCenter?
 
     struct ChapterReading: Identifiable {
         var id: URL { chapter.url }
@@ -451,17 +584,35 @@ struct RuleSeriesView: View {
 
     private var session: RuleSourceSession { route.session }
     private var lastReadKey: String { "rule-source.last-chapter." + route.entry.url.absoluteString }
+    /// Источник в отметках прочитанного (ADR-075).
+    private var readSource: String { ChapterReadMarks.ruleSource(session.source.id) }
+
+    /// «Продолжить»: по отметкам прочитанного, а у серий, читанных до них, —
+    /// последняя открытая глава.
+    private func continuation(_ series: RuleSourceSeries) -> (chapter: RuleSourceChapter, page: Int)? {
+        if let found = reads.continuation(source: readSource, chapters: series.chapters.map(\.url.absoluteString)) {
+            return (series.chapters[found.index], found.page)
+        }
+        guard reads.marks(source: readSource).isEmpty, let lastRead,
+              let chapter = series.chapters.first(where: { $0.url == lastRead }) else { return nil }
+        return (chapter, 0)
+    }
 
     var body: some View {
         List {
             if let series {
                 header(series)
                 Section {
-                    if let lastRead, let chapter = series.chapters.first(where: { $0.url == lastRead }) {
+                    if let next = continuation(series) {
                         Button {
-                            Task { await open(chapter, in: series) }
+                            Task { await open(next.chapter, in: series) }
                         } label: {
-                            Label("Продолжить: \(chapter.title)", systemImage: "book")
+                            Label(
+                                next.page > 0
+                                    ? String(localized: "Продолжить: \(next.chapter.title), стр. \(next.page + 1)")
+                                    : String(localized: "Продолжить: \(next.chapter.title)"),
+                                systemImage: "book"
+                            )
                         }
                     }
                     ForEach(series.chapters) { chapter in
@@ -469,9 +620,21 @@ struct RuleSeriesView: View {
                             Task { await open(chapter, in: series) }
                         } label: {
                             HStack {
-                                Text(chapter.title)
-                                    .foregroundStyle(.primary)
+                                let mark = reads.mark(source: readSource, chapter: chapter.url.absoluteString)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(chapter.title)
+                                        .foregroundStyle(mark?.finished == true ? .secondary : .primary)
+                                    if let mark, mark.isStarted {
+                                        Text("стр. \(mark.page + 1) из \(mark.pageCount)")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
                                 Spacer()
+                                if mark?.finished == true {
+                                    Image(systemName: "checkmark").foregroundStyle(.secondary)
+                                        .accessibilityLabel("Прочитана")
+                                }
                                 if let state = downloads.chapterState(for: chapter.url) {
                                     RuleChapterDownloadMark(state: state)
                                 }
@@ -489,6 +652,15 @@ struct RuleSeriesView: View {
                         .contextMenu {
                             Button { toShelf([chapter], of: series) } label: {
                                 Label("На полку", systemImage: "arrow.down.to.line")
+                            }
+                            if reads.mark(source: readSource, chapter: chapter.url.absoluteString)?.finished == true {
+                                Button {
+                                    Task { await reads.setFinished(false, source: readSource, chapter: chapter.url.absoluteString) }
+                                } label: { Label("Отметить непрочитанной", systemImage: "circle") }
+                            } else {
+                                Button {
+                                    Task { await reads.setFinished(true, source: readSource, chapter: chapter.url.absoluteString) }
+                                } label: { Label("Отметить прочитанной", systemImage: "checkmark.circle") }
                             }
                         }
                         .swipeActions(edge: .leading) {
@@ -519,16 +691,20 @@ struct RuleSeriesView: View {
         .navigationTitle(series?.title ?? route.entry.title)
         .inlineNavigationTitle()
         .toolbar {
+            if let series, let updates {
+                ToolbarItem(placement: .primaryAction) {
+                    RuleSeriesBell(source: session.source, series: series, updates: updates)
+                }
+            }
             if let series, !series.chapters.isEmpty {
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
                         Button { confirmsAll = true } label: {
                             Label("Все главы на полку (\(series.chapters.count))", systemImage: "square.and.arrow.down.on.square")
                         }
-                        if let lastRead, let index = series.chapters.firstIndex(where: { $0.url == lastRead }),
-                           index + 1 < series.chapters.count {
-                            Button { toShelf(Array(series.chapters[(index + 1)...]), of: series) } label: {
-                                Label("Непрочитанные на полку (\(series.chapters.count - index - 1))", systemImage: "arrow.down.to.line")
+                        if let unread = unread(series), !unread.isEmpty, unread.count < series.chapters.count {
+                            Button { toShelf(unread, of: series) } label: {
+                                Label("Непрочитанные на полку (\(unread.count))", systemImage: "arrow.down.to.line")
                             }
                         }
                         if isDownloading(series) {
@@ -562,7 +738,7 @@ struct RuleSeriesView: View {
             Text(openError ?? "")
         }
         .comicReader(item: $reading) { reading in
-            RuleChapterReader(reading: reading, client: session.client) { next in
+            RuleChapterReader(reading: reading, client: session.client, source: readSource) { next in
                 guard let series else { return }
                 Task { await open(next, in: series) }
             }
@@ -610,6 +786,14 @@ struct RuleSeriesView: View {
         }, series: series, client: session.client)
     }
 
+    /// Главы с той, с которой продолжать, кроме отмеченных прочитанными.
+    private func unread(_ series: RuleSourceSeries) -> [RuleSourceChapter]? {
+        guard let start = continuation(series), let index = series.chapters.firstIndex(of: start.chapter) else { return nil }
+        return series.chapters[index...].filter {
+            reads.mark(source: readSource, chapter: $0.url.absoluteString)?.finished != true
+        }
+    }
+
     private func isDownloading(_ series: RuleSourceSeries) -> Bool {
         series.chapters.contains { downloads.chapterState(for: $0.url)?.isActive == true }
     }
@@ -629,9 +813,14 @@ struct RuleSeriesView: View {
         error = nil
         checkURL = nil
         lastRead = UserDefaults.standard.url(forKey: lastReadKey)
+        await reads.load(source: readSource)
         do {
             let loaded = try await session.client.series(route.entry.url)
             series = loaded
+            // Серию открыли — новые главы колокольчика просмотрены.
+            if let updates, let subscription = updates.seriesSubscription(source: session.source.id, series: loaded.url) {
+                await updates.markSeen(series: subscription.id, chapters: loaded.chapters)
+            }
         } catch {
             self.error = error.localizedDescription
             checkURL = browserCheckURL(error)
@@ -653,6 +842,46 @@ struct RuleSeriesView: View {
         } catch {
             checkURL = browserCheckURL(error)
             openError = error.localizedDescription
+        }
+    }
+}
+
+// MARK: - Колокольчик
+
+/// Следить за новыми главами серии (ADR-075): уведомление в фоне, «+N» в списке
+/// подписок и над полкой; по желанию — новые главы сразу на полку по Wi-Fi.
+struct RuleSeriesBell: View {
+    let source: RuleSource
+    let series: RuleSourceSeries
+    let updates: UpdateCenter
+
+    var body: some View {
+        if let subscription = updates.seriesSubscription(source: source.id, series: series.url) {
+            Menu {
+                Toggle(isOn: Binding(
+                    get: { subscription.autoDownload },
+                    set: { on in Task { await updates.setAutoDownload(on, series: subscription.id) } }
+                )) {
+                    Label("Новые главы — на полку по Wi-Fi", systemImage: "wifi")
+                }
+                Button(role: .destructive) {
+                    Task { await updates.unsubscribeSeries(subscription.id) }
+                } label: {
+                    Label("Не следить за серией", systemImage: "bell.slash")
+                }
+            } label: {
+                Image(systemName: "bell.fill")
+            }
+            .accessibilityLabel("Подписка на серию")
+            .help("Вы следите за новыми главами")
+        } else {
+            Button {
+                Task { await updates.subscribe(source: source, series: series) }
+            } label: {
+                Image(systemName: "bell")
+            }
+            .accessibilityLabel("Следить за новыми главами")
+            .help("Следить за новыми главами")
         }
     }
 }
@@ -694,10 +923,16 @@ struct RuleChapterReader: View {
 
     @State private var model: PageStreamModel
 
-    init(reading: RuleSeriesView.ChapterReading, client: RuleSourceClient, onNext: @escaping (RuleSourceChapter) -> Void) {
+    init(
+        reading: RuleSeriesView.ChapterReading, client: RuleSourceClient, source: String,
+        onNext: @escaping (RuleSourceChapter) -> Void
+    ) {
         self.reading = reading
         self.onNext = onNext
-        _model = State(wrappedValue: PageStreamModel(cache: client.pageCache(chapter: reading.chapter.url, images: reading.images)))
+        _model = State(wrappedValue: PageStreamModel(
+            cache: client.pageCache(chapter: reading.chapter.url, images: reading.images),
+            readKey: ChapterReadKey(source: source, chapter: reading.chapter.url.absoluteString)
+        ))
     }
 
     var body: some View {
