@@ -13,6 +13,8 @@ final class PageStreamModel {
     let cache: PageStreamCache
     /// Текущая страница — она же позиция прокрутки.
     var position: Int?
+    /// Доля страницы над верхним краем — в ленте (ADR-076); при листании — 0.
+    var fraction: Double = 0
     private let bookmarkKey: String
 
     convenience init(stream: OPDSPageStream, client: OPDSClient) {
@@ -24,7 +26,9 @@ final class PageStreamModel {
         stream = cache.stream
         self.cache = cache
         bookmarkKey = "opds-pse." + cache.directory.lastPathComponent
-        position = stream.startPage(local: Self.bookmark(bookmarkKey))
+        let saved = Self.bookmark(bookmarkKey)
+        position = stream.startPage(local: saved.map { ($0.page, $0.date) })
+        if let saved, saved.page == position { fraction = saved.fraction }
     }
 
     var current: Int { position ?? 0 }
@@ -43,14 +47,25 @@ final class PageStreamModel {
 
     func pageChanged() {
         let page = current
-        UserDefaults.standard.set(["page": page, "date": Date().timeIntervalSince1970], forKey: bookmarkKey)
+        UserDefaults.standard.set(["page": page, "fraction": fraction, "date": Date().timeIntervalSince1970], forKey: bookmarkKey)
         Task { await cache.prefetch(around: page) }
     }
 
-    private static func bookmark(_ key: String) -> (page: Int, date: Date)? {
+    /// Место в ленте: страница и доля. Смена страницы идёт через `position`, доля —
+    /// только в закладку.
+    func stripMoved(to location: StripLocation) {
+        fraction = location.fraction
+        if location.page != current {
+            position = location.page
+        } else {
+            pageChanged()
+        }
+    }
+
+    private static func bookmark(_ key: String) -> (page: Int, fraction: Double, date: Date)? {
         guard let saved = UserDefaults.standard.dictionary(forKey: key),
               let page = saved["page"] as? Int, let date = saved["date"] as? Double else { return nil }
-        return (page, Date(timeIntervalSince1970: date))
+        return (page, saved["fraction"] as? Double ?? 0, Date(timeIntervalSince1970: date))
     }
 }
 
@@ -89,6 +104,8 @@ struct PageStreamReader: View {
 struct ComicPagesView<Actions: View>: View {
     @Bindable var model: PageStreamModel
     let title: String
+    /// Серия — общие настройки просмотра у её выпусков (лента для манхвы, ADR-076).
+    var series: String?
     @ViewBuilder var actions: () -> Actions
 
     @FocusState private var isFocused: Bool
@@ -112,6 +129,16 @@ struct ComicPagesView<Actions: View>: View {
     /// Кадр, к которому идём на новой странице, — когда прокрутка до неё закончится.
     @State private var pendingPanel: Int?
 
+    /// Лента, обрезка, улучшение (ADR-076). Половин разворота и пар здесь нет: размеров
+    /// страниц заранее не знаем — они приходят по одной.
+    @State private var settings = ComicViewSettings()
+    @State private var settingsLoaded = false
+    @State private var crops: [Int: CGRect] = [:]
+    @State private var looksLikeWebtoon = false
+    @State private var stripJump: StripLocation?
+
+    private var isStrip: Bool { settings.strip ?? false }
+
     static var maxZoom: CGFloat { 5 }
     static var doubleTapZoom: CGFloat { 2.5 }
 
@@ -121,64 +148,22 @@ struct ComicPagesView<Actions: View>: View {
 
     var body: some View {
         NavigationStack {
-            GeometryReader { geometry in
-                ScrollView(.horizontal) {
-                    LazyHStack(spacing: 0) {
-                        ForEach(0..<model.count, id: \.self) { index in
-                            let isCurrent = index == model.current
-                            StreamPage(index: index, cache: model.cache, size: geometry.size, isZoomed: isCurrent && isZoomed)
-                                .scaleEffect(isCurrent ? shownZoom : 1)
-                                .offset(isCurrent ? shownOffset : .zero)
-                                .frame(width: geometry.size.width, height: geometry.size.height)
-                                .clipped()
-                                .contentShape(Rectangle())
-                                .onTapGesture(count: 2) { location in
-                                    if guided { showWholePage() } else { toggleZoom(at: location, in: geometry.size) }
-                                }
-                                // Тап у левого или правого края листает, как в читалке.
-                                .onTapGesture { location in
-                                    if guided {
-                                        if location.x < geometry.size.width / 3 {
-                                            guidedTurn(forward: false)
-                                        } else if location.x > geometry.size.width * 2 / 3 {
-                                            guidedTurn(forward: true)
-                                        }
-                                        return
-                                    }
-                                    guard !isZoomed else { return }
-                                    if location.x < geometry.size.width / 3 {
-                                        model.step(-1)
-                                    } else if location.x > geometry.size.width * 2 / 3 {
-                                        model.step(1)
-                                    }
-                                }
-                                .simultaneousGesture(magnify(in: geometry.size))
-                                // Водить страницу — только увеличенную: иначе жест
-                                // отнимет у прокрутки листание.
-                                .gesture(pan(in: geometry.size), including: isZoomed ? .all : .subviews)
-                        }
-                    }
-                    .scrollTargetLayout()
+            Group {
+                if isStrip {
+                    ComicStripView(count: model.count, sizes: Array(repeating: nil, count: model.count), key: panelKey,
+                                   load: { [cache = model.cache] index in try? await cache.page(index) },
+                                   enhance: settings.enhance,
+                                   start: StripLocation(page: model.current, fraction: model.fraction),
+                                   jump: $stripJump) { model.stripMoved(to: $0) }
+                        .ignoresSafeArea(edges: .bottom)
+                } else {
+                    pagedArea
                 }
-                .scrollTargetBehavior(.paging)
-                .scrollPosition(id: $model.position)
-                .scrollIndicators(.hidden)
-                .scrollDisabled(isZoomed)
-                .onAppear { pageSize = geometry.size }
-                .onChange(of: geometry.size) {
-                    pageSize = geometry.size
-                    refocus(animated: false)
-                }
-                // Иначе прокрутка добавляет отступ под строку навигации и
-                // страница высотой в экран съезжает вниз.
-                .ignoresSafeArea()
             }
-            // Страница — на весь экран, строка навигации поверх неё.
-            .ignoresSafeArea()
             .background(Color.black)
             .overlay(alignment: .bottom) {
                 Group {
-                    if guided, let panel = step.panel, step.page == model.current {
+                    if guided, !isStrip, let panel = step.panel, step.page == model.current {
                         Text("\(model.current + 1) / \(model.count) · кадр \(panel + 1) из \(panelList(model.current).count)")
                     } else {
                         Text("\(model.current + 1) / \(model.count)")
@@ -189,12 +174,27 @@ struct ComicPagesView<Actions: View>: View {
                     .background(.regularMaterial, in: Capsule())
                     .padding(10)
             }
+            .overlay(alignment: .top) {
+                if settingsLoaded, settings.strip == nil, looksLikeWebtoon {
+                    WebtoonSuggestion(onAccept: { settings.strip = true }, onDecline: { settings.strip = false })
+                }
+            }
             // Стрелки и пробел на Mac и с клавиатурой iPad.
             .focusable()
             .focusEffectDisabled()
             .focused($isFocused)
             .onKeyPress(.leftArrow) { turn(forward: false); return .handled }
             .onKeyPress(.rightArrow) { turn(forward: true); return .handled }
+            .onKeyPress(.upArrow) {
+                guard isStrip else { return .ignored }
+                turn(forward: false)
+                return .handled
+            }
+            .onKeyPress(.downArrow) {
+                guard isStrip else { return .ignored }
+                turn(forward: true)
+                return .handled
+            }
             .onKeyPress(.space) { turn(forward: true); return .handled }
             .onKeyPress(.escape) {
                 guard guided, step.panel != nil else { return .ignored }
@@ -216,9 +216,19 @@ struct ComicPagesView<Actions: View>: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Закрыть") { dismiss() }
                 }
+                if !isStrip {
+                    ToolbarItem(placement: .primaryAction) {
+                        Toggle(isOn: $guided) { Label("По кадрам", systemImage: "rectangle.split.2x2") }
+                            .help("Листать по кадрам с приближением; двойной тап — страница целиком")
+                    }
+                }
                 ToolbarItem(placement: .primaryAction) {
-                    Toggle(isOn: $guided) { Label("По кадрам", systemImage: "rectangle.split.2x2") }
-                        .help("Листать по кадрам с приближением; двойной тап — страница целиком")
+                    Menu {
+                        ComicSettingsToggles(settings: $settings, showsSplit: false, showsPairs: false)
+                    } label: {
+                        Label("Вид", systemImage: "slider.horizontal.3")
+                    }
+                    .help("Лента, обрезка полей, улучшение слабых сканов")
                 }
                 ToolbarItem(placement: .primaryAction) {
                     actions()
@@ -227,6 +237,7 @@ struct ComicPagesView<Actions: View>: View {
         }
         .onChange(of: model.position) {
             resetZoom()
+            if !isStrip { model.fraction = 0 }
             model.pageChanged()
             // Шаг по кадрам привёл на новую страницу — приблизить нужный кадр.
             step = GuidedStep(page: model.current, panel: pendingPanel)
@@ -237,17 +248,90 @@ struct ComicPagesView<Actions: View>: View {
             step = GuidedStep(page: model.current)
             resetZoom(animated: true)
         }
-        .task(id: guided ? model.current : -1) {
+        .onChange(of: settings) { old, new in
+            guard settingsLoaded else { return }
+            ComicSettingsStore().save(new, book: panelKey, series: series)
+            if old.strip != new.strip { resetZoom() }
+            refocus(animated: false)
+        }
+        .task(id: guided && !isStrip ? model.current : -1) {
             // Кадры текущей страницы и соседних — заранее, в фоне.
-            guard guided else { return }
+            guard guided, !isStrip else { return }
             for index in [model.current, model.current + 1, model.current - 1] where (0..<model.count).contains(index) {
                 await ensurePanels(index)
             }
         }
+        .task(id: settings.cropMargins && !isStrip ? model.current : -1) {
+            guard settings.cropMargins, !isStrip else { return }
+            for index in [model.current, model.current + 1, model.current - 1] where (0..<model.count).contains(index) {
+                await ensureCrop(index)
+            }
+        }
         .task {
+            settings = ComicSettingsStore().settings(book: panelKey, series: series)
+            settingsLoaded = true
             isFocused = true
             await model.open()
+            await detectWebtoon()
         }
+    }
+
+    private var pagedArea: some View {
+        GeometryReader { geometry in
+            ScrollView(.horizontal) {
+                LazyHStack(spacing: 0) {
+                    ForEach(0..<model.count, id: \.self) { index in
+                        let isCurrent = index == model.current
+                        StreamPage(index: index, cache: model.cache, size: geometry.size, isZoomed: isCurrent && isZoomed,
+                                   source: source(index), enhance: settings.enhance)
+                            .scaleEffect(isCurrent ? shownZoom : 1)
+                            .offset(isCurrent ? shownOffset : .zero)
+                            .frame(width: geometry.size.width, height: geometry.size.height)
+                            .clipped()
+                            .contentShape(Rectangle())
+                            .onTapGesture(count: 2) { location in
+                                if guided { showWholePage() } else { toggleZoom(at: location, in: geometry.size) }
+                            }
+                            // Тап у левого или правого края листает, как в читалке.
+                            .onTapGesture { location in
+                                if guided {
+                                    if location.x < geometry.size.width / 3 {
+                                        guidedTurn(forward: false)
+                                    } else if location.x > geometry.size.width * 2 / 3 {
+                                        guidedTurn(forward: true)
+                                    }
+                                    return
+                                }
+                                guard !isZoomed else { return }
+                                if location.x < geometry.size.width / 3 {
+                                    model.step(-1)
+                                } else if location.x > geometry.size.width * 2 / 3 {
+                                    model.step(1)
+                                }
+                            }
+                            .simultaneousGesture(magnify(in: geometry.size))
+                            // Водить страницу — только увеличенную: иначе жест
+                            // отнимет у прокрутки листание.
+                            .gesture(pan(in: geometry.size), including: isZoomed ? .all : .subviews)
+                    }
+                }
+                .scrollTargetLayout()
+            }
+            .scrollTargetBehavior(.paging)
+            .scrollPosition(id: $model.position)
+            .scrollIndicators(.hidden)
+            .scrollDisabled(isZoomed)
+            .onAppear { pageSize = geometry.size }
+            .onChange(of: geometry.size) {
+                pageSize = geometry.size
+                refocus(animated: false)
+            }
+            // Иначе прокрутка добавляет отступ под строку навигации и
+            // страница высотой в экран съезжает вниз.
+            .ignoresSafeArea()
+        }
+        // Страница — на весь экран, строка навигации поверх неё.
+        .ignoresSafeArea()
     }
 
     // MARK: - По кадрам
@@ -259,9 +343,40 @@ struct ComicPagesView<Actions: View>: View {
     }
 
     private func turn(forward: Bool) {
+        if isStrip {
+            let target = model.current + (forward ? 1 : -1)
+            if (0..<model.count).contains(target) { stripJump = StripLocation(page: target) }
+            return
+        }
         if guided { return guidedTurn(forward: forward) }
         resetZoom()
         model.step(forward ? 1 : -1)
+    }
+
+    /// Что показывать от страницы: без полей, если их обрезают.
+    private func source(_ index: Int) -> CGRect {
+        (settings.cropMargins ? crops[index] : nil) ?? CGRect(x: 0, y: 0, width: 1, height: 1)
+    }
+
+    private func ensureCrop(_ index: Int) async {
+        guard crops[index] == nil else { return }
+        let cache = model.cache
+        let result = await ComicCaches.margins.value(book: panelKey, page: index) { try? await cache.page(index) }
+        if let crop = result?.crop {
+            crops[index] = crop
+            if index == model.current { refocus(animated: false) }
+        }
+    }
+
+    /// Вебтун ли это — по первым страницам (размеров заранее нет, качаем их всё равно).
+    private func detectWebtoon() async {
+        guard settings.strip == nil else { return }
+        var sizes: [CGSize?] = []
+        for index in 0..<min(3, model.count) {
+            guard let data = try? await model.cache.page(index) else { continue }
+            sizes.append(ComicImageIO.pixelSize(data))
+        }
+        looksLikeWebtoon = ComicStrip.looksLikeWebtoon(sizes)
     }
 
     private func guidedTurn(forward: Bool) {
@@ -307,7 +422,11 @@ struct ComicPagesView<Actions: View>: View {
         }
         let list = found.panels(rightToLeft: false)
         guard list.indices.contains(panel) else { return resetZoom(animated: animated) }
-        let target = GuidedNavigation.focus(on: list[panel], imageSize: found.imageSize, in: pageSize, maxZoom: Self.maxZoom)
+        // На странице без полей кадр — в долях того, что видно.
+        let shown = source(step.page)
+        let target = GuidedNavigation.focus(on: ComicCrop.map(list[panel], into: shown),
+                                            imageSize: ComicCrop.size(found.imageSize, showing: shown), in: pageSize,
+                                            maxZoom: Self.maxZoom)
         withAnimation(animated ? .easeInOut(duration: 0.35) : nil) {
             zoom = target.zoom
             offset = target.offset
@@ -415,17 +534,25 @@ struct StreamPage: View {
     let size: CGSize
     /// Страницу увеличили: нужна картинка подробнее экранной, иначе она мылится.
     var isZoomed = false
+    /// Что показывать от картинки (обрезка полей, ADR-076).
+    var source = CGRect(x: 0, y: 0, width: 1, height: 1)
+    /// Улучшить слабый скан, если страница заметно меньше экрана.
+    var enhance = false
 
     @State private var image: CGImage?
     @State private var detailed: CGImage?
+    @State private var enhanced: CGImage?
     @State private var error: String?
     @State private var attempt = 0
     @Environment(\.displayScale) private var displayScale
 
+    /// Обрезанная страница крупнее на экране — и раскодировать её надо подробнее.
+    private var sourceScale: CGFloat { 1 / max(min(source.width, source.height), 0.5) }
+
     var body: some View {
         ZStack {
-            if let image = detailed ?? image {
-                Image(decorative: image, scale: 1)
+            if let image = detailed ?? enhanced ?? image {
+                Image(decorative: ComicImageIO.crop(image, to: source), scale: 1)
                     .resizable()
                     .aspectRatio(contentMode: .fit)
                     .accessibilityLabel("Страница \(index + 1)")
@@ -448,7 +575,7 @@ struct StreamPage: View {
             error = nil
             do {
                 let data = try await cache.page(index)
-                let pixels = max(size.width, size.height) * displayScale
+                let pixels = max(size.width, size.height) * displayScale * sourceScale
                 image = await Task.detached(priority: .userInitiated) { Self.decode(data, maxPixels: pixels) }.value
                 if image == nil { error = String(localized: "Сервер прислал не картинку.") }
             } catch is CancellationError {
@@ -463,8 +590,16 @@ struct StreamPage: View {
                 return
             }
             guard detailed == nil, image != nil, let data = try? await cache.page(index) else { return }
-            let pixels = min(max(size.width, size.height) * displayScale * 3, 4096)
+            let pixels = min(max(size.width, size.height) * displayScale * 3 * sourceScale, 4096)
             detailed = await Task.detached(priority: .userInitiated) { Self.decode(data, maxPixels: pixels) }.value
+        }
+        .task(id: enhance ? "\(attempt)|\(Int(size.width))x\(Int(size.height))" : "") {
+            // Слабый скан: сначала исходная, улучшенная подменит её, когда будет готова.
+            enhanced = nil
+            guard enhance, size.width > 0, let data = try? await cache.page(index) else { return }
+            let viewport = CGSize(width: size.width * displayScale / source.width, height: size.height * displayScale / source.height)
+            let result = await EnhancedPageCache.shared.image(data: data, viewport: viewport)
+            if !Task.isCancelled { enhanced = result }
         }
     }
 

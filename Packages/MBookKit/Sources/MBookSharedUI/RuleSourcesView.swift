@@ -447,6 +447,8 @@ struct RuleSeriesView: View {
         let chapter: RuleSourceChapter
         let images: [URL]
         let next: RuleSourceChapter?
+        /// Серия — по её адресу помнятся настройки просмотра (лента у манхвы, ADR-076).
+        var series: String?
     }
 
     private var session: RuleSourceSession { route.session }
@@ -649,7 +651,7 @@ struct RuleSeriesView: View {
             let next = index.flatMap { $0 + 1 < series.chapters.count ? series.chapters[$0 + 1] : nil }
             UserDefaults.standard.set(chapter.url, forKey: lastReadKey)
             lastRead = chapter.url
-            reading = ChapterReading(chapter: chapter, images: images, next: next)
+            reading = ChapterReading(chapter: chapter, images: images, next: next, series: series.url.absoluteString)
         } catch {
             checkURL = browserCheckURL(error)
             openError = error.localizedDescription
@@ -701,7 +703,7 @@ struct RuleChapterReader: View {
     }
 
     var body: some View {
-        ComicPagesView(model: model, title: reading.chapter.title) {
+        ComicPagesView(model: model, title: reading.chapter.title, series: reading.series) {
             if let next = reading.next {
                 Button {
                     onNext(next)

@@ -14,6 +14,7 @@ import WebKit
 /// Книга с фиксированной вёрсткой: страница — готовый HTML-макет, её показывает
 /// WebKit целиком, масштабом по экрану; у комикса страница — картинка на весь экран.
 /// Шрифт, поля и темы тут не действуют — макет задуман именно таким (ADR-026).
+/// У комикса — ещё лента, обрезка полей, развороты и улучшение слабых сканов (ADR-076).
 public struct FixedLayoutReaderScene: View {
     let record: BookRecord
     /// `EPUBDocument` с фиксированной вёрсткой или `ComicDocument`.
@@ -33,6 +34,10 @@ public struct FixedLayoutReaderScene: View {
     /// Кадр на экране и сколько их на странице; nil — страница целиком.
     @State private var guidedPanel: Int?
     @State private var guidedCount = 0
+    /// Настройки просмотра комикса — у книги и серии (ADR-076).
+    @State private var settings: ComicViewSettings
+    @State private var stripStart: StripLocation
+    @State private var stripJump: StripLocation?
     @Environment(\.dismiss) private var dismiss
 
     public init(record: BookRecord, document: any BookDocument, store: LibraryStore, onClose: (() -> Void)? = nil) {
@@ -40,32 +45,55 @@ public struct FixedLayoutReaderScene: View {
         self.document = document
         self.store = store
         self.onClose = onClose
-        let start = record.locator?.spineIndex ?? 0
-        _page = State(initialValue: min(max(start, 0), max(document.spine.count - 1, 0)))
+        let start = min(max(record.locator?.spineIndex ?? 0, 0), max(document.spine.count - 1, 0))
+        _page = State(initialValue: start)
         _rightToLeft = State(initialValue: record.rightToLeft ?? (document.pageProgression == .rightToLeft))
+        _settings = State(initialValue: document is ComicDocument
+            ? ComicSettingsStore().settings(book: record.contentHash, series: record.series) : ComicViewSettings())
+        _stripStart = State(initialValue: record.locator.map { StripLocation(locator: $0, pageCount: document.spine.count) }
+            ?? StripLocation(page: start))
     }
 
     private var pageCount: Int { document.spine.count }
-    private var isComic: Bool { document is ComicDocument }
+    private var comic: ComicDocument? { document as? ComicDocument }
+    private var isComic: Bool { comic != nil }
+    /// Лента — только у комикса и только если её выбрали.
+    private var isStrip: Bool { isComic && settings.strip == true }
 
     public var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            FixedLayoutPager(
-                document: document, page: $page, rightToLeft: rightToLeft, guided: isComic && guided,
-                panelKey: record.contentHash,
-                onToggleChrome: { withAnimation(.easeOut(duration: 0.18)) { showsChrome.toggle() } },
-                onToggleGuided: { guided.toggle() },
-                onGuideChange: { panel, count in
-                    guidedPanel = panel
-                    guidedCount = count
-                }
-            )
-            .ignoresSafeArea()
+            if isStrip, let comic {
+                ComicStripView(count: pageCount, sizes: comic.pageSizes, key: record.contentHash,
+                               load: { index in comic.image(at: index) }, enhance: settings.enhance,
+                               start: stripStart, jump: $stripJump,
+                               onLocation: { location in
+                                   page = location.page
+                                   if !isDragging { sliderValue = Double(location.page) }
+                                   saveStrip(location)
+                               },
+                               onTap: { withAnimation(.easeOut(duration: 0.18)) { showsChrome.toggle() } })
+                    .ignoresSafeArea()
+            } else {
+                FixedLayoutPager(
+                    document: document, page: $page, rightToLeft: rightToLeft, guided: isComic && guided,
+                    panelKey: record.contentHash, settings: settings,
+                    onToggleChrome: { withAnimation(.easeOut(duration: 0.18)) { showsChrome.toggle() } },
+                    onToggleGuided: { guided.toggle() },
+                    onGuideChange: { panel, count in
+                        guidedPanel = panel
+                        guidedCount = count
+                    }
+                )
+                .ignoresSafeArea()
+            }
 
             if showsChrome {
                 VStack {
                     header
+                    if settings.strip == nil, let comic, ComicStrip.looksLikeWebtoon(comic.pageSizes) {
+                        WebtoonSuggestion(onAccept: { settings.strip = true }, onDecline: { settings.strip = false })
+                    }
                     Spacer()
                     footer
                 }
@@ -77,12 +105,18 @@ public struct FixedLayoutReaderScene: View {
         .sheet(isPresented: $showsContents) { contents }
         .onChange(of: page) { _, new in
             if !isDragging { sliderValue = Double(new) }
-            save(new)
+            // Лента сохраняет место сама — с долей страницы.
+            if !isStrip { save(new) }
         }
         .onChange(of: rightToLeft) { _, new in
             let store = store
             let id = record.id
             Task { await store.setRightToLeft(bookID: id, new) }
+        }
+        .onChange(of: settings) { old, new in
+            ComicSettingsStore().save(new, book: record.contentHash, series: record.series)
+            // Из листания в ленту — с той же страницы.
+            if old.strip != new.strip, new.strip == true { stripStart = StripLocation(page: page) }
         }
         .onAppear { sliderValue = Double(page) }
     }
@@ -90,7 +124,7 @@ public struct FixedLayoutReaderScene: View {
     private var header: some View {
         HStack {
             Button {
-                save(page)
+                if !isStrip { save(page) }
                 if let onClose { onClose() } else { dismiss() }
             } label: {
                 Image(systemName: onClose == nil ? "chevron.left" : "xmark")
@@ -109,7 +143,7 @@ public struct FixedLayoutReaderScene: View {
                 .padding(.vertical, 6)
                 .background(.thinMaterial, in: Capsule())
             Spacer()
-            if isComic {
+            if isComic, !isStrip {
                 Button { guided.toggle() } label: {
                     Image(systemName: guided ? "rectangle.split.2x2.fill" : "rectangle.split.2x2")
                         .font(.system(size: 15, weight: .semibold))
@@ -122,7 +156,12 @@ public struct FixedLayoutReaderScene: View {
             Menu {
                 Toggle(isOn: $rightToLeft) { Label("Справа налево", systemImage: "arrow.left") }
                 if isComic {
-                    Toggle(isOn: $guided) { Label("По кадрам", systemImage: "rectangle.split.2x2") }
+                    if !isStrip {
+                        Toggle(isOn: $guided) { Label("По кадрам", systemImage: "rectangle.split.2x2") }
+                    }
+                    Section("Вид") {
+                        ComicSettingsToggles(settings: $settings)
+                    }
                 }
             } label: {
                 Image(systemName: "ellipsis")
@@ -149,7 +188,7 @@ public struct FixedLayoutReaderScene: View {
             Text("\(Int(sliderValue.rounded()) + 1) из \(pageCount)")
                 .font(.caption.monospacedDigit())
                 .frame(minWidth: 70, alignment: .leading)
-            if isComic, guided, let guidedPanel {
+            if isComic, guided, !isStrip, let guidedPanel {
                 Text("кадр \(guidedPanel + 1) из \(guidedCount)")
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
@@ -157,11 +196,11 @@ public struct FixedLayoutReaderScene: View {
             if pageCount > 1 {
                 Slider(value: $sliderValue, in: 0...Double(pageCount - 1), step: 1) { editing in
                     isDragging = editing
-                    if !editing { page = Int(sliderValue.rounded()) }
+                    if !editing { go(to: Int(sliderValue.rounded())) }
                 }
                 .accessibilityLabel("Страница")
-                // Манга: начало книги справа — и ползунок идёт оттуда же.
-                .environment(\.layoutDirection, rightToLeft ? .rightToLeft : .leftToRight)
+                // Манга: начало книги справа — и ползунок идёт оттуда же. Лента — сверху вниз.
+                .environment(\.layoutDirection, rightToLeft && !isStrip ? .rightToLeft : .leftToRight)
             }
         }
         .padding(.horizontal, 16)
@@ -198,13 +237,27 @@ public struct FixedLayoutReaderScene: View {
 
     private func go(to index: Int) {
         showsContents = false
-        page = min(max(index, 0), pageCount - 1)
+        let target = min(max(index, 0), pageCount - 1)
+        if isStrip {
+            stripJump = StripLocation(page: target)
+            sliderValue = Double(target)
+        } else {
+            page = target
+        }
     }
 
     private func save(_ index: Int) {
         let progression = pageCount > 1 ? Double(index) / Double(pageCount - 1) : 1
         var locator = ReadingLocator(spineIndex: index, characterOffset: 0)
         locator.progression = progression
+        let store = store
+        let id = record.id
+        Task { await store.updateProgress(bookID: id, locator: locator) }
+    }
+
+    /// Место в ленте — страница и доля её высоты (ADR-076).
+    private func saveStrip(_ location: StripLocation) {
+        let locator = location.locator(pageCount: pageCount)
         let store = store
         let id = record.id
         Task { await store.updateProgress(bookID: id, locator: locator) }
@@ -229,6 +282,10 @@ final class FixedPages {
     let panelKey: String
     /// Картинка страницы для поиска кадров — только у комикса.
     let panelData: (@Sendable (Int) -> Data?)?
+    /// Обрезка полей и улучшение сканов (ADR-076) — для страниц, которые соберутся дальше.
+    var settings = ComicViewSettings()
+    /// Экран в пикселях — от него зависит, улучшать ли скан.
+    var viewport: CGSize = .zero
     private let schemeHandler: FixedLayoutSchemeHandler?
 
     init(document: any BookDocument, panelKey: String = "") {
@@ -249,10 +306,19 @@ final class FixedPages {
         }
     }
 
-    func makeView(_ index: Int) -> FixedPageContent {
+    func makeView(_ slot: ComicSlot) -> FixedPageContent {
+        let index = slot.page
         if let comic = document as? ComicDocument {
             // Страница читается из архива уже в фоновой задаче страницы, не на главном потоке.
-            return ComicPageView(load: { comic.image(at: index) }, pageSize: comic.pageSizes[index])
+            let key = panelKey
+            let margins: (@Sendable (Data) async -> CGRect?)? = settings.cropMargins
+                ? { @Sendable (data: Data) async -> CGRect? in
+                    let margins = await ComicCaches.margins.value(book: key, page: index, load: { data })
+                    return margins?.crop
+                }
+                : nil
+            return ComicPageView(load: { comic.image(at: index) }, pageSize: comic.pageSizes[index], slot: slot,
+                                 margins: margins, enhance: settings.enhance, viewport: viewport)
         }
         let fallback: CGSize? = if case .fixed(let size, _) = document.layout { size } else { nil }
         let epub = document as? EPUBDocument
@@ -280,12 +346,16 @@ struct FixedLayoutPager: UIViewControllerRepresentable {
     /// Листать по кадрам (только комикс).
     var guided = false
     var panelKey = ""
+    /// Обрезка, развороты, улучшение — у комикса (ADR-076).
+    var settings = ComicViewSettings()
     let onToggleChrome: () -> Void
     var onToggleGuided: () -> Void = {}
     var onGuideChange: (Int?, Int) -> Void = { _, _ in }
 
     func makeUIViewController(context: Context) -> FixedLayoutPagerController {
-        let controller = FixedLayoutPagerController(pages: FixedPages(document: document, panelKey: panelKey), rightToLeft: rightToLeft)
+        let pages = FixedPages(document: document, panelKey: panelKey)
+        pages.settings = settings
+        let controller = FixedLayoutPagerController(pages: pages, rightToLeft: rightToLeft)
         controller.onPageChange = { page = $0 }
         controller.onToggleChrome = onToggleChrome
         controller.onToggleGuided = onToggleGuided
@@ -300,6 +370,7 @@ struct FixedLayoutPager: UIViewControllerRepresentable {
         controller.onGuideChange = onGuideChange
         controller.setRightToLeft(rightToLeft)
         controller.setGuided(guided)
+        controller.setSettings(settings)
         if !controller.shows(page) { controller.show(page: page, animated: false) }
     }
 }
@@ -328,13 +399,16 @@ final class FixedLayoutPagerController: UIViewController, UIPageViewControllerDa
 
     private let pager = UIPageViewController(transitionStyle: .scroll, navigationOrientation: .horizontal,
                                              options: [.interPageSpacing: 16])
-    private var spread = false
-    private var screens: [[Int]]
+    /// Раскладка по экранам (развороты, половины разворота) и экраны по ней.
+    private var layout = ComicSpreads.Options()
+    private var screens: [[ComicSlot]]
 
     init(pages: FixedPages, rightToLeft: Bool) {
         self.pages = pages
         self.rightToLeft = rightToLeft
-        screens = PageSpreads.screens(sizes: pages.sizes, spread: false)
+        layout = ComicSpreads.Options(coverAlone: pages.settings.coverAlone, shift: pages.settings.shiftPairs,
+                                      rightToLeft: rightToLeft)
+        screens = ComicSpreads.screens(sizes: pages.sizes, options: layout)
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -378,32 +452,67 @@ final class FixedLayoutPagerController: UIViewController, UIPageViewControllerDa
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        // Разворот — когда книга его допускает и экран лежит на боку; по кадрам — без разворотов.
-        let wanted = pages.allowsSpread && !guided && PageSpreads.wantsSpread(in: view.bounds.size)
-        if wanted != spread {
-            let current = currentPage ?? 0
-            spread = wanted
-            screens = PageSpreads.screens(sizes: pages.sizes, spread: wanted)
-            show(page: current, animated: false)
-        }
+        let scale = view.window?.screen.scale ?? traitCollection.displayScale
+        pages.viewport = CGSize(width: view.bounds.width * scale, height: view.bounds.height * scale)
+        relayout()
+    }
+
+    /// Раскладка по экранам для текущего размера и настроек: разворот — когда книга его
+    /// допускает и экран лежит на боку; склеенный разворот пополам — на узком экране в
+    /// портрете (ADR-076); по кадрам — страница одна, без разворотов и половин.
+    private func wantedLayout() -> ComicSpreads.Options {
+        let size = isViewLoaded ? view.bounds.size : .zero
+        let settings = pages.settings
+        let spread = pages.allowsSpread && !guided && PageSpreads.wantsSpread(in: size)
+        let split = pages.isComic && settings.splitSpreads && !guided && !spread && ComicSpreads.wantsSplit(in: size)
+        return ComicSpreads.Options(spread: spread, splitWide: split, coverAlone: settings.coverAlone,
+                                    shift: settings.shiftPairs, rightToLeft: rightToLeft)
+    }
+
+    /// Новая раскладка — тот же экран: та же страница (и половина, если она есть).
+    private func relayout(force: Bool = false) {
+        let wanted = wantedLayout()
+        guard wanted != layout || force else { return }
+        let current = currentSlot
+        layout = wanted
+        screens = ComicSpreads.screens(sizes: pages.sizes, options: wanted)
+        guard let current else { return }
+        let index = ComicSpreads.screen(containing: current.page, half: current.half, in: screens)
+        pager.setViewControllers([makeScreen(index)], direction: .forward, animated: false)
     }
 
     /// Направление сменили в настройках книги: тот же экран, листание — в другую сторону.
     func setRightToLeft(_ value: Bool) {
         guard value != rightToLeft else { return }
         rightToLeft = value
-        show(page: currentPage ?? 0, animated: false)
+        relayout(force: true)
     }
 
-    var currentPage: Int? { (pager.viewControllers?.first as? FixedScreenController)?.pages.first }
+    /// Настройки комикса сменились: обрезка и улучшение — заново собрать экран,
+    /// пары и половины — новая раскладка.
+    func setSettings(_ value: ComicViewSettings) {
+        let old = pages.settings
+        guard value != old else { return }
+        pages.settings = value
+        let redraw = value.cropMargins != old.cropMargins || value.enhance != old.enhance
+        if wantedLayout() != layout {
+            relayout()
+        } else if redraw {
+            relayout(force: true)
+        }
+        if guided, redraw { currentScreen?.focus(nil, animated: false) }
+    }
+
+    private var currentSlot: ComicSlot? { currentScreen?.slots.first }
+    var currentPage: Int? { currentSlot?.page }
 
     func shows(_ page: Int) -> Bool {
-        (pager.viewControllers?.first as? FixedScreenController)?.pages.contains(page) ?? false
+        currentScreen?.pages.contains(page) ?? false
     }
 
     func show(page: Int, animated: Bool) {
         guard (0..<pages.count).contains(page) else { return }
-        let screen = PageSpreads.screen(containing: page, in: screens)
+        let screen = ComicSpreads.screen(containing: page, in: screens)
         let later = page >= (currentPage ?? 0)
         pager.setViewControllers([makeScreen(screen)], direction: direction(forward: later), animated: animated)
         if guided {
@@ -419,7 +528,7 @@ final class FixedLayoutPagerController: UIViewController, UIPageViewControllerDa
     }
 
     private func makeScreen(_ index: Int) -> FixedScreenController {
-        let screen = FixedScreenController(pages: screens[index], source: pages, rightToLeft: rightToLeft)
+        let screen = FixedScreenController(slots: screens[index], source: pages, rightToLeft: rightToLeft)
         screen.guided = guided
         screen.onGuidedDoubleTap = { [weak self] in self?.showWholePage() }
         return screen
@@ -429,9 +538,9 @@ final class FixedLayoutPagerController: UIViewController, UIPageViewControllerDa
 
     /// Соседний экран по книге: вперёд или назад.
     private func neighbour(of controller: UIViewController, forward: Bool) -> FixedScreenController? {
-        guard let screen = controller as? FixedScreenController, let first = screen.pages.first else { return nil }
-        // Экран мог быть собран до смены разворота — ищем по странице, а не по номеру.
-        let index = PageSpreads.screen(containing: first, in: screens) + (forward ? 1 : -1)
+        guard let screen = controller as? FixedScreenController, let first = screen.slots.first else { return nil }
+        // Экран мог быть собран до смены раскладки — ищем по странице, а не по номеру.
+        let index = ComicSpreads.screen(containing: first.page, half: first.half, in: screens) + (forward ? 1 : -1)
         return screens.indices.contains(index) ? makeScreen(index) : nil
     }
 
@@ -439,7 +548,7 @@ final class FixedLayoutPagerController: UIViewController, UIPageViewControllerDa
         let x = gesture.location(in: view).x
         let width = view.bounds.width
         // Увеличенную страницу разглядывают: тап у края не листает.
-        let zoomed = (pager.viewControllers?.first as? FixedScreenController)?.isZoomed ?? false
+        let zoomed = currentScreen?.isZoomed ?? false
         // Манга: тап слева — вперёд, справа — назад.
         if guided {
             // По кадрам: левая и правая трети — шаг, середина — панели.
@@ -492,10 +601,8 @@ final class FixedLayoutPagerController: UIViewController, UIPageViewControllerDa
         swipeLeft.isEnabled = value
         swipeRight.isEnabled = value
         let current = currentPage ?? 0
-        if isViewLoaded {
-            spread = pages.allowsSpread && !value && PageSpreads.wantsSpread(in: view.bounds.size)
-            screens = PageSpreads.screens(sizes: pages.sizes, spread: spread)
-        }
+        layout = wantedLayout()
+        screens = ComicSpreads.screens(sizes: pages.sizes, options: layout)
         show(page: current, animated: false)
         if !value { onGuideChange?(nil, 0) }
     }
@@ -537,7 +644,7 @@ final class FixedLayoutPagerController: UIViewController, UIPageViewControllerDa
         step = target
         let rect = panelRect(target)
         if target.page != currentPage {
-            let screen = makeScreen(PageSpreads.screen(containing: target.page, in: screens))
+            let screen = makeScreen(ComicSpreads.screen(containing: target.page, in: screens))
             let forward = target.page > (currentPage ?? 0)
             isStepping = true
             pager.setViewControllers([screen], direction: direction(forward: forward), animated: true) { [weak self] _ in
@@ -612,12 +719,14 @@ final class FixedLayoutPagerController: UIViewController, UIPageViewControllerDa
     }
 }
 
-/// Экран: одна страница или разворот из двух, вписанный в размер экрана.
-/// У манги первая страница разворота — правая. Комикс увеличивается щипком и
-/// двойным тапом; у края увеличенной страницы жест переходит к листанию.
+/// Экран: одна страница, половина склеенного разворота или разворот из двух, вписанный
+/// в размер экрана. У манги первая страница разворота — правая. Комикс увеличивается
+/// щипком и двойным тапом; у края увеличенной страницы жест переходит к листанию.
 @MainActor
 final class FixedScreenController: UIViewController, UIScrollViewDelegate {
-    let pages: [Int]
+    let slots: [ComicSlot]
+    /// Страницы экрана по порядку книги.
+    var pages: [Int] { slots.map(\.page) }
     private let source: FixedPages
     private let rightToLeft: Bool
     private var pageViews: [FixedPageContent] = []
@@ -639,8 +748,8 @@ final class FixedScreenController: UIViewController, UIScrollViewDelegate {
     /// Кадр в приближении (доли страницы); nil — страница целиком.
     private var focusedPanel: CGRect?
 
-    init(pages: [Int], source: FixedPages, rightToLeft: Bool) {
-        self.pages = pages
+    init(slots: [ComicSlot], source: FixedPages, rightToLeft: Bool) {
+        self.slots = slots
         self.source = source
         self.rightToLeft = rightToLeft
         super.init(nibName: nil, bundle: nil)
@@ -674,9 +783,11 @@ final class FixedScreenController: UIViewController, UIScrollViewDelegate {
             scroll.addGestureRecognizer(doubleTap)
             applyGuided()
         }
-        for index in pages {
-            let pageView = source.makeView(index)
+        for slot in slots {
+            let pageView = source.makeView(slot)
             pageView.isAccessibilityElement = false
+            // Поля нашлись — у страницы новая пропорция, экран раскладывается заново.
+            (pageView as? ComicPageView)?.onResize = { [weak self] in self?.view.setNeedsLayout() }
             container.addSubview(pageView)
             pageViews.append(pageView)
         }
@@ -701,10 +812,9 @@ final class FixedScreenController: UIViewController, UIScrollViewDelegate {
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        if let scroll = zoomView {
+        if let scroll = zoomView, view.bounds.size != laidOutSize {
             // Экран повернули — страница заново целиком: старое увеличение к новому
             // размеру не подходит.
-            guard view.bounds.size != laidOutSize else { return }
             laidOutSize = view.bounds.size
             scroll.zoomScale = 1
             content.frame = CGRect(origin: .zero, size: view.bounds.size)
@@ -743,12 +853,14 @@ final class FixedScreenController: UIViewController, UIScrollViewDelegate {
     }
 
     /// Плавно приблизить кадр (доли страницы) к центру экрана; nil — страница целиком.
+    /// На странице без полей кадр пересчитывается в доли того, что видно.
     func focus(_ panel: CGRect?, animated: Bool) {
         focusedPanel = panel
         guard let scroll = zoomView, let page = pageViews.first, page.frame.width > 0 else { return }
         let size = scroll.bounds.size
         let changes: () -> Void
-        if let panel {
+        if let found = panel {
+            let panel = (page as? ComicPageView).map { ComicCrop.map(found, into: $0.source) } ?? found
             let frame = page.frame
             let rect = CGRect(x: frame.minX + panel.minX * frame.width, y: frame.minY + panel.minY * frame.height,
                               width: max(panel.width * frame.width, 1), height: max(panel.height * frame.height, 1))
@@ -777,27 +889,62 @@ final class FixedScreenController: UIViewController, UIScrollViewDelegate {
 }
 
 /// Страница комикса: картинка раскодируется в фоне, чтобы листание не дёргалось.
+/// Показывается её часть (ADR-076): без однотонных полей, если их обрезают, или
+/// половина склеенного разворота. Слабый скан сначала показывается как есть, а
+/// улучшенный подменяет его, когда готов.
 @MainActor
 final class ComicPageView: UIView, FixedPageContent {
-    let pageSize: CGSize
+    private let fullSize: CGSize
+    private let slot: ComicSlot
+    /// Поля страницы (доли картинки); nil — не обрезаем или полей нет.
+    private var crop: CGRect?
     private let imageView = UIImageView()
+    private var image: CGImage?
+    private var enhanced: CGImage?
+    /// Пропорция показываемого изменилась (нашлись поля).
+    var onResize: (() -> Void)?
 
-    init(load: @escaping @Sendable () -> Data?, pageSize: CGSize?) {
-        self.pageSize = pageSize ?? CGSize(width: 800, height: 1200)
+    /// Что показывать от картинки, доли.
+    var source: CGRect { slot.sourceRect(crop: crop) }
+    var pageSize: CGSize { ComicCrop.size(fullSize, showing: source) }
+
+    init(load: @escaping @Sendable () -> Data?, pageSize: CGSize?, slot: ComicSlot = ComicSlot(page: 0),
+         margins: (@Sendable (Data) async -> CGRect?)? = nil, enhance: Bool = false, viewport: CGSize = .zero) {
+        fullSize = pageSize ?? CGSize(width: 800, height: 1200)
+        self.slot = slot
         super.init(frame: .zero)
         imageView.contentMode = .scaleAspectFit
         imageView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         addSubview(imageView)
+        let maxSide = max(fullSize.width, fullSize.height)
         Task { [weak self] in
-            let image = await Task.detached(priority: .userInitiated) {
-                load().flatMap { UIImage(data: $0)?.preparingForDisplay() }
+            // Картинка и поля — вместе: страница сразу встаёт без полей, а не прыгает.
+            let loaded = await Task.detached(priority: .userInitiated) { () -> (Data, CGImage)? in
+                guard let data = load(), let image = ComicImageIO.decode(data, maxSide: maxSide) else { return nil }
+                return (data, image)
             }.value
-            self?.imageView.image = image
+            guard let self, let (data, image) = loaded else { return }
+            if let margins { crop = await margins(data) }
+            self.image = image
+            show()
+            if crop != nil { onResize?() }
+            guard enhance, viewport.width > 0 else { return }
+            let shown = source
+            let full = CGSize(width: viewport.width / shown.width, height: viewport.height / shown.height)
+            if let better = await EnhancedPageCache.shared.image(data: data, viewport: full) {
+                enhanced = better
+                show()
+            }
         }
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) не используется") }
+
+    private func show() {
+        guard let picture = enhanced ?? image else { return }
+        imageView.image = UIImage(cgImage: ComicImageIO.crop(picture, to: source))
+    }
 
     func place(in frame: CGRect, scale: CGFloat) {
         self.frame = frame

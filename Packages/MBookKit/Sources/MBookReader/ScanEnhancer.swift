@@ -197,7 +197,7 @@ public actor EnhancedPageCache {
     /// Улучшенная страница для области показа `viewport` (пиксели) или nil — не нужно
     /// (страница и так не меньше экрана), не вышло или не хватает памяти.
     public func image(data: Data, viewport: CGSize) async -> CGImage? {
-        guard let size = Self.pixelSize(data), let target = ScanEnhancer.target(for: size, viewport: viewport) else { return nil }
+        guard let size = ComicImageIO.pixelSize(data), let target = ScanEnhancer.target(for: size, viewport: viewport) else { return nil }
         if !trimmed {
             trimmed = true
             Self.trim(root: root, limit: limit)
@@ -258,15 +258,6 @@ public actor EnhancedPageCache {
         SHA256.hash(data: data).prefix(16).map { String(format: "%02x", $0) }.joined()
     }
 
-    /// Размер картинки из заголовка, без раскодирования.
-    static func pixelSize(_ data: Data) -> CGSize? {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-              let width = properties[kCGImagePropertyPixelWidth] as? CGFloat,
-              let height = properties[kCGImagePropertyPixelHeight] as? CGFloat else { return nil }
-        return CGSize(width: width, height: height)
-    }
-
     static func read(_ file: URL) -> CGImage? {
         guard let source = CGImageSourceCreateWithURL(file as CFURL, nil) else { return nil }
         return CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
@@ -297,5 +288,45 @@ public actor EnhancedPageCache {
             try? FileManager.default.removeItem(at: file.url)
             total -= file.size
         }
+    }
+}
+
+/// Картинка страницы комикса через ImageIO: размер из заголовка и раскодирование сразу
+/// нужного размера (полная страница в память не попадает, ADR-068).
+public enum ComicImageIO {
+    /// Размер картинки в пикселях (с учётом поворота из EXIF), без раскодирования.
+    public static func pixelSize(_ data: Data) -> CGSize? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? CGFloat,
+              let height = properties[kCGImagePropertyPixelHeight] as? CGFloat else { return nil }
+        let orientation = properties[kCGImagePropertyOrientation] as? Int ?? 1
+        return orientation >= 5 ? CGSize(width: height, height: width) : CGSize(width: width, height: height)
+    }
+
+    /// Раскодировать не больше `maxSide` пикселей по длинной стороне (меньше картинки — как есть).
+    public static func decode(_ data: Data, maxSide: CGFloat) -> CGImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: max(Int(maxSide.rounded()), 64),
+        ]
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+    }
+
+    /// Длинная сторона, при которой ширина картинки размером `size` будет `width` пикселей.
+    public static func maxSide(for size: CGSize?, width: CGFloat) -> CGFloat {
+        guard let size, size.width > 0 else { return width * 1.5 }
+        return width * max(size.width, size.height) / size.width
+    }
+
+    /// Часть картинки (доли); вся — та же картинка.
+    public static func crop(_ image: CGImage, to rect: CGRect) -> CGImage {
+        guard rect != CGRect(x: 0, y: 0, width: 1, height: 1) else { return image }
+        let pixels = ComicCrop.pixels(rect, in: CGSize(width: image.width, height: image.height))
+        guard pixels.width >= 1, pixels.height >= 1 else { return image }
+        return image.cropping(to: pixels) ?? image
     }
 }
