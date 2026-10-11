@@ -38,6 +38,8 @@ public struct FixedLayoutReaderScene: View {
     @State private var settings: ComicViewSettings
     @State private var stripStart: StripLocation
     @State private var stripJump: StripLocation?
+    /// Перевод реплик — только у комикса (ADR-091).
+    @State private var translation: ComicTranslationController?
     @Environment(\.dismiss) private var dismiss
 
     public init(record: BookRecord, document: any BookDocument, store: LibraryStore, onClose: (() -> Void)? = nil) {
@@ -52,9 +54,21 @@ public struct FixedLayoutReaderScene: View {
             ? ComicSettingsStore().settings(book: record.contentHash, series: record.series) : ComicViewSettings())
         _stripStart = State(initialValue: record.locator.map { StripLocation(locator: $0, pageCount: document.spine.count) }
             ?? StripLocation(page: start))
+        if let comic = document as? ComicDocument {
+            let translation = ComicTranslationController(
+                bookKey: record.contentHash, bookLanguage: record.language, pageCount: document.spine.count,
+                rightToLeft: record.rightToLeft ?? (document.pageProgression == .rightToLeft),
+                load: { index in comic.image(at: index) }
+            )
+            translation.checkAvailability = ComicTranslationHost.availability
+            _translation = State(initialValue: translation)
+        }
     }
 
     private var pageCount: Int { document.spine.count }
+    /// Сессия перевода; у EPUB-макета контроллера нет — пустая очередь.
+    private var translationBroker: InterlinearBroker { translation?.broker ?? Self.idleBroker }
+    @MainActor private static let idleBroker = InterlinearBroker()
     private var comic: ComicDocument? { document as? ComicDocument }
     private var isComic: Bool { comic != nil }
     /// Лента — только у комикса и только если её выбрали.
@@ -71,13 +85,15 @@ public struct FixedLayoutReaderScene: View {
                                    page = location.page
                                    if !isDragging { sliderValue = Double(location.page) }
                                    saveStrip(location)
+                                   translation?.focus(location.page)
                                },
-                               onTap: { withAnimation(.easeOut(duration: 0.18)) { showsChrome.toggle() } })
+                               onTap: { withAnimation(.easeOut(duration: 0.18)) { showsChrome.toggle() } },
+                               translation: translation)
                     .ignoresSafeArea()
             } else {
                 FixedLayoutPager(
                     document: document, page: $page, rightToLeft: rightToLeft, guided: isComic && guided,
-                    panelKey: record.contentHash, settings: settings,
+                    panelKey: record.contentHash, settings: settings, translation: translation,
                     onToggleChrome: { withAnimation(.easeOut(duration: 0.18)) { showsChrome.toggle() } },
                     onToggleGuided: { guided.toggle() },
                     onGuideChange: { panel, count in
@@ -99,7 +115,18 @@ public struct FixedLayoutReaderScene: View {
                 }
                 .transition(.opacity)
             }
+
+            if let translation {
+                VStack {
+                    ComicTranslationStatus(controller: translation)
+                        .padding(.top, showsChrome ? 44 : 0)
+                    Spacer()
+                }
+            }
         }
+        .modifier(ComicTranslationHost(broker: translationBroker, controller: translation) { [record, store] inspection in
+            await ComicTranslationVocabulary.add(inspection, record: record, store: store)
+        })
         .statusBarHidden(!showsChrome)
         .preferredColorScheme(.dark)
         .sheet(isPresented: $showsContents) { contents }
@@ -112,6 +139,7 @@ public struct FixedLayoutReaderScene: View {
             let store = store
             let id = record.id
             Task { await store.setRightToLeft(bookID: id, new) }
+            translation?.rightToLeft = new
         }
         .onChange(of: settings) { old, new in
             ComicSettingsStore().save(new, book: record.contentHash, series: record.series)
@@ -161,6 +189,11 @@ public struct FixedLayoutReaderScene: View {
                     }
                     Section("Вид") {
                         ComicSettingsToggles(settings: $settings)
+                    }
+                    if let translation {
+                        Section("Перевод") {
+                            ComicTranslationToggle(controller: translation)
+                        }
                     }
                 }
             } label: {
@@ -286,6 +319,8 @@ final class FixedPages {
     var settings = ComicViewSettings()
     /// Экран в пикселях — от него зависит, улучшать ли скан.
     var viewport: CGSize = .zero
+    /// Перевод реплик (ADR-091).
+    var translation: ComicTranslationController?
     private let schemeHandler: FixedLayoutSchemeHandler?
 
     init(document: any BookDocument, panelKey: String = "") {
@@ -318,7 +353,7 @@ final class FixedPages {
                 }
                 : nil
             return ComicPageView(load: { comic.image(at: index) }, pageSize: comic.pageSizes[index], slot: slot,
-                                 margins: margins, enhance: settings.enhance, viewport: viewport)
+                                 margins: margins, enhance: settings.enhance, viewport: viewport, translation: translation)
         }
         let fallback: CGSize? = if case .fixed(let size, _) = document.layout { size } else { nil }
         let epub = document as? EPUBDocument
@@ -348,6 +383,7 @@ struct FixedLayoutPager: UIViewControllerRepresentable {
     var panelKey = ""
     /// Обрезка, развороты, улучшение — у комикса (ADR-076).
     var settings = ComicViewSettings()
+    var translation: ComicTranslationController?
     let onToggleChrome: () -> Void
     var onToggleGuided: () -> Void = {}
     var onGuideChange: (Int?, Int) -> Void = { _, _ in }
@@ -355,6 +391,7 @@ struct FixedLayoutPager: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> FixedLayoutPagerController {
         let pages = FixedPages(document: document, panelKey: panelKey)
         pages.settings = settings
+        pages.translation = translation
         let controller = FixedLayoutPagerController(pages: pages, rightToLeft: rightToLeft)
         controller.onPageChange = { page = $0 }
         controller.onToggleChrome = onToggleChrome
@@ -430,6 +467,12 @@ final class FixedLayoutPagerController: UIViewController, UIPageViewControllerDa
         tap.cancelsTouchesInView = false
         tap.delegate = self
         view.addGestureRecognizer(tap)
+
+        if pages.translation != nil {
+            // Долгое нажатие на реплику перевода — оригинал и перевод (ADR-091).
+            let press = UILongPressGestureRecognizer(target: self, action: #selector(handleLongPress))
+            view.addGestureRecognizer(press)
+        }
 
         if pages.panelData != nil {
             // Двумя пальцами — включить или выключить просмотр по кадрам.
@@ -544,7 +587,18 @@ final class FixedLayoutPagerController: UIViewController, UIPageViewControllerDa
         return screens.indices.contains(index) ? makeScreen(index) : nil
     }
 
+    @objc private func handleLongPress(_ gesture: UILongPressGestureRecognizer) {
+        guard gesture.state == .began, let screen = currentScreen,
+              let hit = screen.translationHit(gesture.location(in: screen.view)) else { return }
+        pages.translation?.inspect(at: hit.point, page: hit.page)
+    }
+
     @objc private func handleTap(_ gesture: UITapGestureRecognizer) {
+        // Тап по реплике перевода — оригинал ↔ перевод, а не листание и не панели.
+        if let screen = currentScreen, let hit = screen.translationHit(gesture.location(in: screen.view)),
+           pages.translation?.tap(at: hit.point, page: hit.page) == true {
+            return
+        }
         let x = gesture.location(in: view).x
         let width = view.bounds.width
         // Увеличенную страницу разглядывают: тап у края не листает.
@@ -795,6 +849,27 @@ final class FixedScreenController: UIViewController, UIScrollViewDelegate {
 
     func viewForZooming(in scrollView: UIScrollView) -> UIView? { content }
 
+    /// Экран показан (листанием, переходом, поворотом) — переводить его страницы первыми.
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        source.translation?.focus(pages)
+    }
+
+    /// Страница под точкой экрана и точка в долях всей страницы — для реплик перевода.
+    /// Учитывает приближение, обрезку полей и половину разворота.
+    func translationHit(_ point: CGPoint) -> (page: Int, point: CGPoint)? {
+        guard source.translation?.isEnabled == true else { return nil }
+        for case let pageView as ComicPageView in pageViews {
+            let local = pageView.convert(point, from: view)
+            let size = pageView.bounds.size
+            guard size.width > 0, size.height > 0, pageView.bounds.contains(local) else { continue }
+            let shown = pageView.source
+            return (pageView.page, CGPoint(x: shown.minX + local.x / size.width * shown.width,
+                                           y: shown.minY + local.y / size.height * shown.height))
+        }
+        return nil
+    }
+
     /// Двойной тап: увеличить к точке или вернуть страницу целиком.
     @objc private func handleDoubleTap(_ gesture: UITapGestureRecognizer) {
         guard let scroll = zoomView else { return }
@@ -901,21 +976,31 @@ final class ComicPageView: UIView, FixedPageContent {
     private let imageView = UIImageView()
     private var image: CGImage?
     private var enhanced: CGImage?
+    /// Реплики с переводом поверх картинки (ADR-091).
+    private var translationView: ComicTranslationOverlayView?
     /// Пропорция показываемого изменилась (нашлись поля).
     var onResize: (() -> Void)?
 
+    var page: Int { slot.page }
     /// Что показывать от картинки, доли.
     var source: CGRect { slot.sourceRect(crop: crop) }
     var pageSize: CGSize { ComicCrop.size(fullSize, showing: source) }
 
     init(load: @escaping @Sendable () -> Data?, pageSize: CGSize?, slot: ComicSlot = ComicSlot(page: 0),
-         margins: (@Sendable (Data) async -> CGRect?)? = nil, enhance: Bool = false, viewport: CGSize = .zero) {
+         margins: (@Sendable (Data) async -> CGRect?)? = nil, enhance: Bool = false, viewport: CGSize = .zero,
+         translation: ComicTranslationController? = nil) {
         fullSize = pageSize ?? CGSize(width: 800, height: 1200)
         self.slot = slot
         super.init(frame: .zero)
         imageView.contentMode = .scaleAspectFit
         imageView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         addSubview(imageView)
+        if let translation {
+            let overlay = ComicTranslationOverlayView(controller: translation, page: slot.page)
+            overlay.show(page: slot.page, source: slot.sourceRect(crop: nil))
+            addSubview(overlay)
+            translationView = overlay
+        }
         let maxSide = max(fullSize.width, fullSize.height)
         Task { [weak self] in
             // Картинка и поля — вместе: страница сразу встаёт без полей, а не прыгает.
@@ -944,11 +1029,13 @@ final class ComicPageView: UIView, FixedPageContent {
     private func show() {
         guard let picture = enhanced ?? image else { return }
         imageView.image = UIImage(cgImage: ComicImageIO.crop(picture, to: source))
+        translationView?.show(page: slot.page, source: source)
     }
 
     func place(in frame: CGRect, scale: CGFloat) {
         self.frame = frame
         imageView.frame = bounds
+        translationView?.frame = bounds
     }
 }
 

@@ -116,7 +116,7 @@ struct PageStreamReader: View {
     }
 
     var body: some View {
-        ComicPagesView(model: model, title: entry.title) {
+        ComicPagesView(model: model, title: entry.title, language: entry.language) {
             if entry.preferredAcquisition != nil {
                 // «Скачать на полку» — обычная загрузка файла, как из карточки.
                 DownloadButton(entry: entry, catalog: session.catalog, downloads: downloads, isInLibrary: isInLibrary)
@@ -136,6 +136,8 @@ struct ComicPagesView<Actions: View>: View {
     let title: String
     /// Серия — общие настройки просмотра у её выпусков (лента для манхвы, ADR-076).
     var series: String?
+    /// Язык комикса из каталога — для перевода реплик (ADR-091); nil — по тексту.
+    var language: String?
     @ViewBuilder var actions: () -> Actions
 
     @FocusState private var isFocused: Bool
@@ -167,6 +169,9 @@ struct ComicPagesView<Actions: View>: View {
     @State private var looksLikeWebtoon = false
     @State private var stripJump: StripLocation?
     @State private var stripCommand: StripZoomCommand?
+    /// Перевод реплик (ADR-091): сессия перевода общая на экран, контроллер — на главу.
+    @State private var broker = InterlinearBroker()
+    @State private var translation: ComicTranslationController?
 
     private var isStrip: Bool { settings.strip ?? false }
 
@@ -185,7 +190,8 @@ struct ComicPagesView<Actions: View>: View {
                                    load: { [cache = model.cache] index in try? await cache.page(index) },
                                    enhance: settings.enhance,
                                    start: StripLocation(page: model.current, fraction: model.fraction),
-                                   jump: $stripJump, command: $stripCommand) { model.stripMoved(to: $0) }
+                                   jump: $stripJump, command: $stripCommand,
+                                   onLocation: { model.stripMoved(to: $0) }, translation: translation)
                         .ignoresSafeArea(edges: .bottom)
                 } else {
                     pagedArea
@@ -206,8 +212,13 @@ struct ComicPagesView<Actions: View>: View {
                     .padding(10)
             }
             .overlay(alignment: .top) {
-                if settingsLoaded, settings.strip == nil, looksLikeWebtoon {
-                    WebtoonSuggestion(onAccept: { settings.strip = true }, onDecline: { settings.strip = false })
+                VStack(spacing: 0) {
+                    if settingsLoaded, settings.strip == nil, looksLikeWebtoon {
+                        WebtoonSuggestion(onAccept: { settings.strip = true }, onDecline: { settings.strip = false })
+                    }
+                    if let translation {
+                        ComicTranslationStatus(controller: translation)
+                    }
                 }
             }
             // Стрелки и пробел на Mac и с клавиатурой iPad.
@@ -260,6 +271,9 @@ struct ComicPagesView<Actions: View>: View {
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
                         ComicSettingsToggles(settings: $settings, showsSplit: false, showsPairs: false)
+                        if let translation {
+                            Section { ComicTranslationToggle(controller: translation) }
+                        }
                     } label: {
                         Label("Вид", systemImage: "slider.horizontal.3")
                     }
@@ -270,7 +284,19 @@ struct ComicPagesView<Actions: View>: View {
                 }
             }
         }
+        .modifier(ComicTranslationHost(broker: broker, controller: translation))
+        .task(id: panelKey) {
+            // Своя глава — свой контроллер: ключ кэша и число страниц у каждой свои.
+            let controller = ComicTranslationController(
+                bookKey: panelKey, bookLanguage: language, pageCount: model.count, rightToLeft: false,
+                load: { [cache = model.cache] index in try? await cache.page(index) }, broker: broker
+            )
+            controller.checkAvailability = ComicTranslationHost.availability
+            translation = controller
+            controller.focus(model.current)
+        }
         .onChange(of: model.position) {
+            translation?.focus(model.current)
             resetZoom()
             if !isStrip { model.fraction = 0 }
             model.pageChanged()
@@ -318,7 +344,7 @@ struct ComicPagesView<Actions: View>: View {
                     ForEach(0..<model.count, id: \.self) { index in
                         let isCurrent = index == model.current
                         StreamPage(index: index, cache: model.cache, size: geometry.size, isZoomed: isCurrent && isZoomed,
-                                   source: source(index), enhance: settings.enhance)
+                                   source: source(index), enhance: settings.enhance, translation: translation)
                             .scaleEffect(isCurrent ? shownZoom : 1)
                             .offset(isCurrent ? shownOffset : .zero)
                             .frame(width: geometry.size.width, height: geometry.size.height)
@@ -573,6 +599,8 @@ struct StreamPage: View {
     var source = CGRect(x: 0, y: 0, width: 1, height: 1)
     /// Улучшить слабый скан, если страница заметно меньше экрана.
     var enhance = false
+    /// Реплики с переводом поверх страницы (ADR-091).
+    var translation: ComicTranslationController?
 
     @State private var image: CGImage?
     @State private var detailed: CGImage?
@@ -591,6 +619,11 @@ struct StreamPage: View {
                     .resizable()
                     .aspectRatio(contentMode: .fit)
                     .accessibilityLabel("Страница \(index + 1)")
+                    .overlay {
+                        if let translation {
+                            ComicTranslationOverlay(controller: translation, page: index, source: source)
+                        }
+                    }
             } else if let error {
                 VStack(spacing: 12) {
                     Label("Страница \(index + 1) не загрузилась", systemImage: "exclamationmark.triangle")

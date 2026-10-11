@@ -46,6 +46,8 @@ public enum StorageCache: String, CaseIterable, Sendable {
     case metadata
     case pageStream
     case duplicates
+    /// Распознанные реплики и переводы комиксов (ADR-091).
+    case comicText
 
     public var title: String {
         switch self {
@@ -56,6 +58,7 @@ public enum StorageCache: String, CaseIterable, Sendable {
         case .metadata: String(localized: "Сведения о книгах")
         case .pageStream: String(localized: "Комиксы из каталогов")
         case .duplicates: String(localized: "Сравнение дубликатов")
+        case .comicText: String(localized: "Перевод комиксов")
         }
     }
 
@@ -70,6 +73,7 @@ public enum StorageCache: String, CaseIterable, Sendable {
         case .metadata: return caches.appendingPathComponent("MetadataLookup", isDirectory: true)
         case .pageStream: return caches.appendingPathComponent("PageStream", isDirectory: true)
         case .duplicates: return caches.appendingPathComponent("MBook/book-fingerprints.json")
+        case .comicText: return caches.appendingPathComponent("MBook/ComicText", isDirectory: true)
         }
     }
 

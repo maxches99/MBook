@@ -24,6 +24,8 @@ struct StripContent {
     var displayScale: CGFloat
     var onLocation: (StripLocation) -> Void
     var onTap: () -> Void
+    /// Перевод реплик поверх страниц (ADR-091).
+    var translation: ComicTranslationController?
 }
 
 #if os(iOS)
@@ -102,8 +104,16 @@ final class StripController: NSObject {
         let tap = UITapGestureRecognizer(target: self, action: #selector(tapped))
         tap.require(toFail: doubleTap)
         scroll.addGestureRecognizer(tap)
+        // Долгое нажатие на реплику перевода — оригинал и перевод (ADR-091).
+        let press = UILongPressGestureRecognizer(target: self, action: #selector(pressed))
+        scroll.addGestureRecognizer(press)
         self.scroll = scroll
         return scroll
+    }
+
+    @objc private func pressed(_ gesture: UILongPressGestureRecognizer) {
+        guard gesture.state == .began, let hit = translationHit(gesture.location(in: canvas)) else { return }
+        content?.translation?.inspect(at: hit.point, page: hit.page)
     }
 
     @objc private func doubleTapped(_ gesture: UITapGestureRecognizer) {
@@ -113,7 +123,11 @@ final class StripController: NSObject {
         zoom(to: StripZoom.toggled(zoom), anchor: anchor)
     }
 
-    @objc private func tapped() {
+    @objc private func tapped(_ gesture: UITapGestureRecognizer) {
+        // Тап по реплике перевода — оригинал ↔ перевод, мимо — панели.
+        if let hit = translationHit(gesture.location(in: canvas)), content?.translation?.tap(at: hit.point, page: hit.page) == true {
+            return
+        }
         content?.onTap()
     }
     #else
@@ -143,8 +157,26 @@ final class StripController: NSObject {
         let doubleClick = NSClickGestureRecognizer(target: self, action: #selector(doubleClicked))
         doubleClick.numberOfClicksRequired = 2
         scroll.addGestureRecognizer(doubleClick)
+        // Реплики перевода (ADR-091): правый клик — оригинал ↔ перевод, нажать и
+        // подержать — оригинал и перевод листом. Одиночный клик не занимаем: он
+        // пришёл бы и перед двойным.
+        let rightClick = NSClickGestureRecognizer(target: self, action: #selector(rightClicked))
+        rightClick.buttonMask = 0x2
+        scroll.addGestureRecognizer(rightClick)
+        let press = NSPressGestureRecognizer(target: self, action: #selector(pressed))
+        scroll.addGestureRecognizer(press)
         self.scroll = scroll
         return scroll
+    }
+
+    @objc private func rightClicked(_ gesture: NSClickGestureRecognizer) {
+        guard let hit = translationHit(gesture.location(in: canvas)) else { return }
+        content?.translation?.tap(at: hit.point, page: hit.page)
+    }
+
+    @objc private func pressed(_ gesture: NSPressGestureRecognizer) {
+        guard gesture.state == .began, let hit = translationHit(gesture.location(in: canvas)) else { return }
+        content?.translation?.inspect(at: hit.point, page: hit.page)
     }
 
     @objc private func doubleClicked(_ gesture: NSClickGestureRecognizer) {
@@ -155,6 +187,15 @@ final class StripController: NSObject {
         zoom(to: StripZoom.toggled(zoom), anchor: anchor)
     }
     #endif
+
+    /// Страница под точкой холста и точка в долях страницы — для реплик перевода.
+    private func translationHit(_ point: CGPoint) -> (page: Int, point: CGPoint)? {
+        guard content?.translation?.isEnabled == true,
+              let tile = tiles.values.first(where: { $0.frame.contains(point) }), tile.frame.width > 0, tile.frame.height > 0
+        else { return nil }
+        return (tile.page, CGPoint(x: (point.x - tile.frame.minX) / tile.frame.width,
+                                   y: (point.y - tile.frame.minY) / tile.frame.height))
+    }
 
     // MARK: - Геометрия прокрутки
 
@@ -239,6 +280,9 @@ final class StripController: NSObject {
         }
         if let old, old.enhance != new.enhance {
             for tile in tiles.values { refreshDetail(tile) }
+        }
+        if old?.translation !== new.translation {
+            for tile in tiles.values { tile.attach(new.translation) }
         }
         layoutIfNeeded()
     }
@@ -392,6 +436,7 @@ final class StripController: NSObject {
             } else {
                 tile = StripTileView(page: page)
                 tile.frame = layout.frame(of: page)
+                tile.attach(content?.translation)
                 canvas.addSubview(tile)
                 tiles[page] = tile
                 loadBase(tile)
@@ -545,6 +590,9 @@ final class StripTileView: StripPlatformView {
     var detailed: CGImage? { didSet { show() } }
     var enhanced: CGImage? { didSet { show() } }
 
+    /// Реплики перевода поверх страницы (ADR-091).
+    private var translation: ComicTranslationOverlayView?
+
     #if os(iOS)
     private let imageView = UIImageView()
     private let spinner = UIActivityIndicatorView(style: .medium)
@@ -594,8 +642,20 @@ final class StripTileView: StripPlatformView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
     #endif
 
+    /// Слой перевода: есть контроллер — есть слой (пустой, пока перевод выключен).
+    func attach(_ controller: ComicTranslationController?) {
+        translation?.removeFromSuperview()
+        translation = nil
+        guard let controller else { return }
+        let overlay = ComicTranslationOverlayView(controller: controller, page: page)
+        overlay.frame = bounds
+        addSubview(overlay)
+        translation = overlay
+    }
+
     private func place() {
         imageView.frame = bounds
+        translation?.frame = bounds
         let side: CGFloat = 24
         spinner.frame = CGRect(x: bounds.midX - side / 2, y: bounds.midY - side / 2, width: side, height: side)
     }
