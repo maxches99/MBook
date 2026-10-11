@@ -51,11 +51,15 @@ public struct LibrarySyncState: Codable, Hashable, Sendable {
     public var wishlistDeleted: [UUID: Date]?
     public var history: [ReadingHistoryEntry]?
     public var historyDeleted: [UUID: Date]?
+    /// Файлы книг, убранные как дубликаты (хеш → когда, ADR-077): из общей папки
+    /// они на полку не возвращаются ни здесь, ни на других устройствах.
+    public var removedBooks: [String: Date]?
 
     public init(
         deviceID: String, deviceName: String, collections: [SyncedCollection], deleted: [UUID: Date],
         wishlist: [WishlistItem]? = nil, wishlistDeleted: [UUID: Date]? = nil,
-        history: [ReadingHistoryEntry]? = nil, historyDeleted: [UUID: Date]? = nil
+        history: [ReadingHistoryEntry]? = nil, historyDeleted: [UUID: Date]? = nil,
+        removedBooks: [String: Date]? = nil
     ) {
         self.deviceID = deviceID
         self.deviceName = deviceName
@@ -65,6 +69,7 @@ public struct LibrarySyncState: Codable, Hashable, Sendable {
         self.wishlistDeleted = wishlistDeleted
         self.history = history
         self.historyDeleted = historyDeleted
+        self.removedBooks = removedBooks
     }
 }
 
@@ -160,6 +165,13 @@ public enum SyncMerge {
     }
 
     /// История чтения без файлов всех устройств.
+    /// Метки убранных файлов всех устройств: по хешу — самая поздняя.
+    public static func removedBooks(_ states: [LibrarySyncState]) -> [String: Date] {
+        var removed: [String: Date] = [:]
+        for state in states { for (hash, date) in state.removedBooks ?? [:] { removed[hash] = max(date, removed[hash] ?? date) } }
+        return removed
+    }
+
     public static func history(_ states: [LibrarySyncState]) -> (items: [ReadingHistoryEntry], deleted: [UUID: Date]) {
         ListMerge.merged(states.map { $0.history ?? [] }, deleted: states.map { $0.historyDeleted ?? [:] }, updatedAt: \.updatedAt)
     }

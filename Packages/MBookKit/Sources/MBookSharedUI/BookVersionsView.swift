@@ -73,6 +73,9 @@ public final class BookVersionCenter {
     /// Окно показывается, пока есть что решать или что сообщить.
     public var isPresenting: Bool { !offers.isEmpty || report != nil }
 
+    /// Все пришедшие уведомления разобраны.
+    var isIdle: Bool { worker == nil && queue.isEmpty }
+
     public func enqueue(_ bookID: UUID) {
         queue.append(bookID)
         guard worker == nil else { return }

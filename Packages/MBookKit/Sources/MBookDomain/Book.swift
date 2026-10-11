@@ -55,6 +55,9 @@ public struct BookMetadata: Sendable, Codable, Equatable {
     public var isDRMProtected: Bool
     /// ISBN издания, если книга его называет, — для «Хочу прочитать» и импорта истории.
     public var isbn: String?
+    /// Идентификатор самой книги: `unique-identifier` EPUB, `document-info/id` FB2.
+    /// Одна книга, скачанная дважды из того же места, узнаётся по нему (ADR-077).
+    public var identifier: String?
 
     public init(
         title: String,
@@ -64,7 +67,8 @@ public struct BookMetadata: Sendable, Codable, Equatable {
         language: String? = nil,
         annotation: String? = nil,
         isDRMProtected: Bool = false,
-        isbn: String? = nil
+        isbn: String? = nil,
+        identifier: String? = nil
     ) {
         self.title = title
         self.authors = authors
@@ -74,6 +78,7 @@ public struct BookMetadata: Sendable, Codable, Equatable {
         self.annotation = annotation
         self.isDRMProtected = isDRMProtected
         self.isbn = isbn
+        self.identifier = identifier
     }
 }
 

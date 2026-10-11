@@ -246,7 +246,7 @@ public struct SharedNotesImporter: Sendable {
     func attach(_ package: SharePackage, to record: BookRecord) async throws -> (layer: NotesLayer, lost: Int) {
         let document = try await store.open(record)
         let search = BookSearchService(document: document, settings: ReaderSettings())
-        let sizes = await BookVersionUpdater.sizes(search, chapters: document.spine.count)
+        let sizes = await TextRelocator.sizes(search, chapters: document.spine.count)
         let manifest = package.manifest
         let sameFile = manifest.contentHash == (await store.book(id: record.id)?.contentHash ?? record.contentHash)
             && manifest.spineVersion == (document.spineVersion == 1 ? nil : document.spineVersion)

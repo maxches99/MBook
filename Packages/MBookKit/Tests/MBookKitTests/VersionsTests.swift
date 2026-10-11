@@ -123,10 +123,12 @@ struct VersionsTests {
             store = LibraryStore(root: root.appendingPathComponent("lib"))
         }
 
-        func add(_ chapters: [String], name: String, title: String = "Фанфик в процессе") async throws -> BookRecord {
+        /// `announce: false` — без уведомления об импорте: `BookVersionCenter` другого теста
+        /// его не ждёт (центры слушают общий `NotificationCenter`).
+        func add(_ chapters: [String], name: String, title: String = "Фанфик в процессе", announce: Bool = true) async throws -> BookRecord {
             let url = root.appendingPathComponent(name)
             try VersionsTests.fb2(chapters, title: title).write(to: url)
-            guard case .imported(let record) = try await store.importBook(from: url) else { throw BookError.corrupted(name) }
+            guard case .imported(let record) = try await store.importBook(from: url, announce: announce) else { throw BookError.corrupted(name) }
             return record
         }
 
@@ -227,8 +229,9 @@ struct VersionsTests {
         let first = try await shelf.add(Self.chapters(1...2), name: "a1.fb2", title: "Первая")
         let second = try await shelf.add(Self.chapters(1...4, book: 2), name: "b1.fb2", title: "Вторая")
         // Уведомления об этих двух — не версии: ждём, пока разберутся.
-        try await Self.wait { center.offers.isEmpty && center.revision == 0 }
-        try await Task.sleep(for: .milliseconds(400))
+        // Центр слушает общий `NotificationCenter` — ждём, пока разберёт всё, а не время.
+        try await Task.sleep(for: .milliseconds(150))
+        try await Self.wait { center.isIdle }
         #expect(center.offers.isEmpty)
 
         _ = try await shelf.add(Self.chapters(1...3), name: "a2.fb2", title: "Первая")

@@ -62,6 +62,10 @@ public struct BookRecord: Sendable, Codable, Identifiable, Hashable {
     /// ISBN из метаданных файла (EPUB `dc:identifier`, FB2 `publish-info/isbn`):
     /// по нему книга узнаётся в «Хочу прочитать» и в импорте истории чтения.
     public var isbn: String?
+    /// Идентификатор книги из файла (`unique-identifier` EPUB, `document-info/id` FB2) —
+    /// по нему «Дубликаты и старые версии» узнают ту же книгу под другим названием (ADR-077).
+    /// У книг, добавленных раньше, его нет, пока их не сравнили.
+    public var bookIdentifier: String?
     /// Нарезка на главы, в которой сохранены места (`BookDocument.spineVersion`);
     /// nil — исходная. Другая у открытой книги — места переносятся (ADR-061).
     public var spineVersion: Int?

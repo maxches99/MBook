@@ -260,6 +260,9 @@ enum FB2Metadata {
             .filter({ $0.isNumber || $0 == "X" || $0 == "x" }), isbn.count == 10 || isbn.count == 13 {
             parsed.isbn = isbn.uppercased()
         }
+        if let id = description?.firstChild(named: "document-info")?.firstChild(named: "id")?.text.trimmed, !id.isEmpty {
+            parsed.identifier = id
+        }
         return parsed
     }
 

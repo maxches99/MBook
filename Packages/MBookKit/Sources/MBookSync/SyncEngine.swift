@@ -100,8 +100,13 @@ public actor SyncEngine {
             try await transport.pushBookFile(await store.fileURL(for: record), hash: record.contentHash)
         }
         let local = Set(books.map(\.contentHash))
+        // Убранные как дубликаты (ADR-077) — не возвращаем: ни свои, ни убранные на
+        // других устройствах (их метки — в общих сведениях библиотеки).
+        var removed = await store.removedBookHashes()
+        let remote = (try? await transport.libraryStates().filter { $0.deviceID != device.id }) ?? []
+        removed.merge(SyncMerge.removedBooks(remote)) { max($0, $1) }
         var added = 0
-        for hash in try await transport.bookHashes() where !local.contains(hash) {
+        for hash in try await transport.bookHashes() where !local.contains(hash) && removed[hash] == nil {
             guard let file = await transport.bookFile(for: hash) else { continue }
             // Как есть, без распаковки: хеш должен совпасть с тем, под которым файл лежит в папке.
             if case .imported = try await store.importBook(from: file, unpack: false, announce: false) { added += 1 }
@@ -123,6 +128,7 @@ public actor SyncEngine {
         let localWishlistDeleted = await store.deletedWishlist()
         let localHistory = await store.readingHistory()
         let localHistoryDeleted = await store.deletedReadingHistory()
+        let localRemoved = await store.removedBookHashes()
         let own = LibrarySyncState(
             deviceID: device.id, deviceName: device.name,
             collections: local.map { collection in
@@ -134,12 +140,14 @@ public actor SyncEngine {
             },
             deleted: localDeleted,
             wishlist: localWishlist, wishlistDeleted: localWishlistDeleted,
-            history: localHistory, historyDeleted: localHistoryDeleted
+            history: localHistory, historyDeleted: localHistoryDeleted,
+            removedBooks: localRemoved
         )
         let remote = try await transport.libraryStates().filter { $0.deviceID != device.id }
         let merged = SyncMerge.collections([own] + remote)
         let wishlist = SyncMerge.wishlist([own] + remote)
         let history = SyncMerge.history([own] + remote)
+        let removed = SyncMerge.removedBooks([own] + remote)
 
         let result = merged.collections.map { synced -> BookCollection in
             var collection = BookCollection(
@@ -161,13 +169,15 @@ public actor SyncEngine {
             try await store.replaceReadingHistory(history.items, deleted: history.deleted)
             changed = true
         }
+        if removed != localRemoved { try await store.replaceRemovedBookHashes(removed) }
         // Своя копия — со списком после сверки с полкой: книга, что появилась здесь,
         // уходит из «Хочу прочитать» и на других устройствах.
         try await transport.push(LibrarySyncState(
             deviceID: device.id, deviceName: device.name,
             collections: merged.collections, deleted: merged.deleted,
             wishlist: await store.wishlist(), wishlistDeleted: wishlist.deleted,
-            history: history.items, historyDeleted: history.deleted
+            history: history.items, historyDeleted: history.deleted,
+            removedBooks: removed.isEmpty ? nil : removed
         ))
         return changed
     }

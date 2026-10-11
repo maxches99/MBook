@@ -42,6 +42,7 @@ public struct StorageSettingsView: View {
         Form {
             if let usage {
                 summary(usage)
+                duplicates
                 cloud(usage)
                 books(usage)
                 caches(usage)
@@ -75,6 +76,19 @@ public struct StorageSettingsView: View {
             if usage.fontBytes > 0 { LabeledContent("Шрифты", value: format(usage.fontBytes)) }
         } header: {
             Text("Занято: \(format(usage.totalBytes))")
+        }
+    }
+
+    /// Дубликаты и старые версии (ADR-077): поиск по полке — отдельным экраном.
+    private var duplicates: some View {
+        Section {
+            NavigationLink {
+                DuplicatesView(store: sync.store, isSheet: false)
+            } label: {
+                Label("Дубликаты и старые версии", systemImage: "square.on.square")
+            }
+        } footer: {
+            Text("Одинаковые файлы, одна книга в разных форматах и ранние версии фанфиков. Заметки и место чтения переезжают в оставленную книгу.")
         }
     }
 

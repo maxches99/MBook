@@ -292,6 +292,10 @@ public struct MacLibraryView: View {
             .onReceive(NotificationCenter.default.publisher(for: .inboxFolderDidImport)) { _ in
                 Task { await model.refresh() }
             }
+            // Дубликаты слиты в одну книгу — из «Хранилища» в настройках (ADR-077).
+            .onReceive(NotificationCenter.default.publisher(for: .libraryDuplicatesResolved)) { _ in
+                Task { await model.refresh() }
+            }
     }
 
     private var content: some View {

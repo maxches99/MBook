@@ -70,6 +70,15 @@ enum EPUBMetadata {
         )
     }
 
+    /// `dc:identifier`, на который указывает `unique-identifier` пакета, — или первый.
+    static func uniqueIdentifier(_ package: MarkupElement) -> String? {
+        let identifiers = package.firstChild(named: "metadata")?.children(named: "identifier") ?? []
+        let uniqueID = package["unique-identifier"]
+        let unique = identifiers.first { $0["id"] != nil && $0["id"] == uniqueID } ?? identifiers.first
+        let value = unique?.text.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return value.isEmpty ? nil : value
+    }
+
     /// ISBN среди `dc:identifier`: со схемой ISBN, `urn:isbn:…` или просто
     /// 13 цифр с 978/979. UUID и адреса издательств пропускаются.
     static func isbn(_ element: MarkupElement?) -> String? {
