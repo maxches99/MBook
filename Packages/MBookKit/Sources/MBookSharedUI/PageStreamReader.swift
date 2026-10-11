@@ -150,6 +150,7 @@ struct ComicPagesView<Actions: View>: View {
     @State private var crops: [Int: CGRect] = [:]
     @State private var looksLikeWebtoon = false
     @State private var stripJump: StripLocation?
+    @State private var stripCommand: StripZoomCommand?
 
     private var isStrip: Bool { settings.strip ?? false }
 
@@ -168,7 +169,7 @@ struct ComicPagesView<Actions: View>: View {
                                    load: { [cache = model.cache] index in try? await cache.page(index) },
                                    enhance: settings.enhance,
                                    start: StripLocation(page: model.current, fraction: model.fraction),
-                                   jump: $stripJump) { model.stripMoved(to: $0) }
+                                   jump: $stripJump, command: $stripCommand) { model.stripMoved(to: $0) }
                         .ignoresSafeArea(edges: .bottom)
                 } else {
                     pagedArea
@@ -215,14 +216,18 @@ struct ComicPagesView<Actions: View>: View {
                 showWholePage()
                 return .handled
             }
+            // +, −, 0 — приближение страницы; в ленте — всей ленты.
             .onKeyPress(characters: CharacterSet(charactersIn: "+=")) { _ in
-                setZoom(zoom * 1.5, keeping: .zero, in: pageSize); return .handled
+                if isStrip { stripCommand = .zoomIn } else { setZoom(zoom * 1.5, keeping: .zero, in: pageSize) }
+                return .handled
             }
             .onKeyPress(characters: CharacterSet(charactersIn: "-")) { _ in
-                setZoom(zoom / 1.5, keeping: .zero, in: pageSize); return .handled
+                if isStrip { stripCommand = .zoomOut } else { setZoom(zoom / 1.5, keeping: .zero, in: pageSize) }
+                return .handled
             }
             .onKeyPress(characters: CharacterSet(charactersIn: "0")) { _ in
-                resetZoom(animated: true); return .handled
+                if isStrip { stripCommand = .reset } else { resetZoom(animated: true) }
+                return .handled
             }
             .navigationTitle(title)
             .inlineNavigationTitle()

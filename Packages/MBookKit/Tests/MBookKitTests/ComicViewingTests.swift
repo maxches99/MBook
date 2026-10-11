@@ -225,21 +225,26 @@ struct ComicViewingTests {
         #expect(ComicStrip.height(of: nil, width: 400) == 600)
     }
 
-    @Test("Место в ленте: страница у верхнего края и доля; якорь прокрутки; в закладке")
+    @Test("Место в ленте: страница у верхнего края и доля; раскладка; в закладке")
     func stripLocation() throws {
-        let frames: [(page: Int, minY: CGFloat, height: CGFloat)] = [(0, 0, 1000), (1, 1000, 3000), (2, 4000, 1000)]
-        let location = try #require(ComicStrip.location(frames: frames, top: 2500))
-        #expect(location.page == 1 && abs(location.fraction - 0.5) < 1e-9)
-        #expect(ComicStrip.location(frames: frames, top: 0) == StripLocation(page: 0))
-        #expect(ComicStrip.location(frames: [], top: 0) == nil)
-        // Страница 3000 при экране 800: доля 0,5 у верхнего края — якорь 0,5 / (1 − 800/3000).
-        let anchor = ComicStrip.anchor(fraction: 0.5, pageHeight: 3000, viewportHeight: 800)
-        #expect(abs(anchor - 0.5 / (1 - 800.0 / 3000)) < 1e-9)
-        // Проверка: точка якоря страницы совпадает с той же точкой экрана.
-        let pageTop = anchor * 800 - anchor * 3000
-        #expect(abs(-pageTop / 3000 - 0.5) < 1e-9)
-        #expect(ComicStrip.anchor(fraction: 0.5, pageHeight: 500, viewportHeight: 800) == 0)
-        #expect(ComicStrip.anchor(fraction: 0.99, pageHeight: 1000, viewportHeight: 800) == 1)
+        // Ширина 400: страницы 400×400, 400×1200 (неизвестная — 2:3 → 600), 400×400.
+        let layout = StripLayout(sizes: [CGSize(width: 800, height: 800), nil, CGSize(width: 1000, height: 1000)], width: 400)
+        #expect(layout.tops == [0, 400, 1000, 1400] && layout.height == 1400)
+        #expect(layout.location(top: 700) == StripLocation(page: 1, fraction: 0.5))
+        #expect(layout.location(top: 0) == StripLocation(page: 0))
+        #expect(layout.location(top: 400) == StripLocation(page: 1))
+        #expect(layout.location(top: 5000).page == 2)
+        #expect(layout.top(of: StripLocation(page: 1, fraction: 0.5)) == 700)
+        #expect(layout.top(of: StripLocation(page: 99)) == 1000)
+        #expect(layout.pages(in: 350...1000) == 0...1)
+        #expect(layout.pages(in: 350...1001) == 0...2)
+        #expect(layout.pages(in: -500 ... -1) == nil)
+        #expect(StripLayout(sizes: [], width: 400).pages(in: 0...100) == nil)
+        // Размер стал известен: всё ниже сдвигается, место по доле не меняется.
+        var grown = layout
+        grown.setSize(CGSize(width: 400, height: 2000), of: 1)
+        #expect(grown.tops == [0, 400, 2400, 2800])
+        #expect(grown.location(top: grown.top(of: StripLocation(page: 1, fraction: 0.25))) == StripLocation(page: 1, fraction: 0.25))
 
         let locator = StripLocation(page: 3, fraction: 0.25).locator(pageCount: 10)
         #expect(locator.spineIndex == 3 && locator.characterOffset == 2500)
@@ -247,6 +252,76 @@ struct ComicViewingTests {
         #expect(StripLocation(locator: locator, pageCount: 10) == StripLocation(page: 3, fraction: 0.25))
         #expect(StripLocation(locator: ReadingLocator(spineIndex: 40, characterOffset: 99_999), pageCount: 10)
             == StripLocation(page: 9, fraction: 1))
+    }
+
+    @Test("Приближение ленты: точка под пальцами, место при любом приближении, шаги")
+    func stripZoomGeometry() {
+        let layout = StripLayout(sizes: [CGSize(width: 800, height: 4000), CGSize(width: 800, height: 4000)], width: 400)
+        let viewport = CGSize(width: 400, height: 800)
+        let content = CGSize(width: layout.width, height: layout.height)
+        // Сейчас 1×, экран с 1000 по высоте; тап в точке экрана (100, 200) → точка ленты (100, 1200).
+        let point = CGPoint(x: 100, y: 1200)
+        let anchor = CGPoint(x: 100, y: 200)
+        let rect = StripZoom.visibleRect(keeping: point, at: anchor, zoom: 2, viewport: viewport, content: content)
+        #expect(rect.size == CGSize(width: 200, height: 400))
+        // Точка ленты осталась под тем же местом экрана.
+        #expect(abs((point.x - rect.minX) * 2 - anchor.x) < 1e-9 && abs((point.y - rect.minY) * 2 - anchor.y) < 1e-9)
+        let offset = StripZoom.contentOffset(showing: rect, zoom: 2)
+        #expect(offset == CGPoint(x: 100, y: 2200))
+        // Место от приближения не зависит: верх экрана — сдвиг / приближение.
+        #expect(StripZoom.location(offsetY: offset.y, zoom: 2, layout: layout) == layout.location(top: rect.minY))
+        #expect(StripZoom.location(offsetY: 3000, zoom: 3, layout: layout) == StripLocation(page: 0, fraction: 0.5))
+        #expect(StripZoom.location(offsetY: 2000, zoom: 1, layout: layout) == StripLocation(page: 1))
+        // Край ленты не отходит от края экрана: тап у левого верхнего угла.
+        let corner = StripZoom.visibleRect(keeping: CGPoint(x: 10, y: 10), at: CGPoint(x: 300, y: 600), zoom: 4,
+                                           viewport: viewport, content: content)
+        #expect(corner.origin == .zero)
+        let end = StripZoom.visibleRect(keeping: CGPoint(x: 400, y: 4000), at: .zero, zoom: 2, viewport: viewport, content: content)
+        #expect(end.maxX == 400 && end.maxY == 4000)
+        // Шаги и двойной тап.
+        #expect(StripZoom.toggled(1) == 2 && StripZoom.toggled(2.7) == 1 && StripZoom.toggled(1.005) == 2)
+        #expect(StripZoom.stepped(1, in: true) == 1.5)
+        #expect(StripZoom.stepped(3.5, in: true) == StripZoom.maxZoom)
+        #expect(StripZoom.stepped(1.4, in: false) == 1)
+        #expect(StripZoom.clamp(0.6) == 1 && StripZoom.clamp(9) == 4)
+    }
+
+    @Test("Приближение ленты: подробность раскодирования с потолком по стороне и памяти")
+    func stripZoomDecode() {
+        #expect(StripZoom.detail(for: 1) == 1 && StripZoom.detail(for: 1.005) == 1)
+        #expect(StripZoom.detail(for: 1.3) == 2 && StripZoom.detail(for: 2) == 2 && StripZoom.detail(for: 2.2) == 3)
+        #expect(StripZoom.detail(for: 4) == 4 && StripZoom.detail(for: 4.8) == 4)
+        let page = CGSize(width: 2000, height: 3000)
+        // 1× — под ширину ленты (1170 пикселей), как было без приближения.
+        #expect(StripZoom.decodeWidth(pixelSize: page, stripWidth: 1170, detail: 1) == 1170)
+        // 2× — вдвое подробнее, но не больше самой страницы.
+        #expect(StripZoom.decodeWidth(pixelSize: page, stripWidth: 1170, detail: 2) == 2000)
+        #expect(StripZoom.decodeWidth(pixelSize: page, stripWidth: 600, detail: 2) == 1200)
+        // Страница мельче ленты: подробнее не бывает (увеличивает улучшение, а не раскодирование).
+        #expect(StripZoom.decodeWidth(pixelSize: CGSize(width: 400, height: 600), stripWidth: 1170, detail: 4) == 400)
+        // Предел по памяти: большая страница 8000×12000 при 4× — не больше 48 МБ.
+        let huge = CGSize(width: 8000, height: 12000)
+        let width = StripZoom.decodeWidth(pixelSize: huge, stripWidth: 1170, detail: 4)
+        #expect(width < 1170 * 4 && width > 1170)
+        #expect(width * width * 1.5 * 4 <= StripZoom.maxDetailBytes + width * 8)
+        // Вебтун 800×12000 под ширину 1170: длинная сторона не больше 16 384 уже при 1×,
+        // и приближение не делает хуже (предел памяти — только для добавки).
+        let strip = CGSize(width: 800, height: 12000)
+        let base = StripZoom.decodeWidth(pixelSize: strip, stripWidth: 1170, detail: 1)
+        #expect(base == 800)
+        #expect(StripZoom.decodeWidth(pixelSize: strip, stripWidth: 1170, detail: 3) == base)
+        let tall = CGSize(width: 2000, height: 40000)
+        let tallBase = StripZoom.decodeWidth(pixelSize: tall, stripWidth: 1170, detail: 1)
+        let tallSide = StripZoom.decodeSide(pixelSize: tall, width: tallBase)
+        #expect(tallSide <= 16384 && tallSide > 16300)
+        #expect(StripZoom.decodeWidth(pixelSize: tall, stripWidth: 1170, detail: 4) == tallBase)
+        // Улучшение при приближении: область шире, но в пределах памяти.
+        let small = CGSize(width: 400, height: 600)
+        #expect(StripZoom.enhanceViewport(pixelSize: small, stripWidth: 1170, detail: 1).width == 1170)
+        #expect(StripZoom.enhanceViewport(pixelSize: small, stripWidth: 1170, detail: 2).width == 2340)
+        let bounded = StripZoom.enhanceViewport(pixelSize: small, stripWidth: 1170, detail: 4).width
+        #expect(bounded < 4680 && bounded * bounded * 1.5 * 4 <= StripZoom.maxDetailBytes + bounded * 8)
+        #expect(StripZoom.enhanceViewport(pixelSize: small, stripWidth: 1170, detail: 2).height == .infinity)
     }
 
     @Test("Настройки комикса: у книги, у серии, общие — без ленты и сдвига")

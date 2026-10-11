@@ -45,24 +45,171 @@ public enum ComicStrip {
         return width * size.height / size.width
     }
 
-    /// Место по рамкам страниц в координатах ленты (верх экрана — `top`): страница,
-    /// которая пересекает верхний край, и доля её высоты над ним.
-    public static func location(frames: [(page: Int, minY: CGFloat, height: CGFloat)], top: CGFloat) -> StripLocation? {
-        let sorted = frames.sorted { $0.minY < $1.minY }
-        guard let first = sorted.first else { return nil }
-        let hit = sorted.last { $0.minY <= top + 0.5 } ?? first
-        guard hit.height > 0 else { return StripLocation(page: hit.page) }
-        return StripLocation(page: hit.page, fraction: Double((top - hit.minY) / hit.height))
+}
+
+/// Раскладка ленты: где по высоте лежит каждая страница при ширине ленты, место по
+/// верхнему краю экрана и обратно. Координаты — ленты без приближения: приближение
+/// умножает их все, а место от него не зависит (ADR-076).
+public struct StripLayout: Equatable, Sendable {
+    public let width: CGFloat
+    /// Верх каждой страницы; последний элемент — высота всей ленты.
+    public private(set) var tops: [CGFloat]
+
+    public init(sizes: [CGSize?], width: CGFloat) {
+        self.width = width
+        var tops: [CGFloat] = [0]
+        tops.reserveCapacity(sizes.count + 1)
+        for size in sizes { tops.append(tops[tops.count - 1] + ComicStrip.height(of: size, width: width)) }
+        self.tops = tops
     }
 
-    /// Якорь для `ScrollViewProxy.scrollTo(_:anchor:)`, чтобы доля `fraction` страницы
-    /// высотой `pageHeight` встала к верху экрана высотой `viewportHeight`. Якорь
-    /// совмещает точку страницы с той же точкой экрана, отсюда деление; страница ниже
-    /// экрана — только к своему верху.
-    public static func anchor(fraction: Double, pageHeight: CGFloat, viewportHeight: CGFloat) -> CGFloat {
-        guard fraction > 0, pageHeight > viewportHeight, viewportHeight > 0 else { return 0 }
-        let value = CGFloat(fraction) / (1 - viewportHeight / pageHeight)
-        return min(max(value, 0), 1)
+    public var count: Int { tops.count - 1 }
+    public var height: CGFloat { tops[tops.count - 1] }
+
+    public func frame(of page: Int) -> CGRect {
+        CGRect(x: 0, y: tops[page], width: width, height: tops[page + 1] - tops[page])
+    }
+
+    /// Страница, которая пересекает высоту `y`, и доля её высоты над ней.
+    public func location(top y: CGFloat) -> StripLocation {
+        guard count > 0 else { return StripLocation(page: 0) }
+        let page = self.page(at: y)
+        let frame = frame(of: page)
+        guard frame.height > 0 else { return StripLocation(page: page) }
+        return StripLocation(page: page, fraction: Double((y - frame.minY) / frame.height))
+    }
+
+    /// Высота в ленте, которая должна встать к верхнему краю экрана.
+    public func top(of location: StripLocation) -> CGFloat {
+        guard count > 0 else { return 0 }
+        let frame = frame(of: min(max(location.page, 0), count - 1))
+        return frame.minY + CGFloat(location.fraction) * frame.height
+    }
+
+    /// Номер страницы на высоте `y` (двоичный поиск; за краями — крайние).
+    public func page(at y: CGFloat) -> Int {
+        var low = 0, high = count - 1
+        while low < high {
+            let middle = (low + high + 1) / 2
+            if tops[middle] <= y + 0.5 { low = middle } else { high = middle - 1 }
+        }
+        return max(low, 0)
+    }
+
+    /// Страницы, которые пересекают полосу высот `range`.
+    public func pages(in range: ClosedRange<CGFloat>) -> ClosedRange<Int>? {
+        guard count > 0, range.upperBound > 0, range.lowerBound < height else { return nil }
+        let first = page(at: range.lowerBound)
+        var last = page(at: range.upperBound)
+        // Страница, которая начинается ровно на нижней границе, ещё не видна.
+        if last > first, tops[last] >= range.upperBound { last -= 1 }
+        return first...last
+    }
+
+    /// Высота страницы стала известна (у комикса из каталога — после загрузки).
+    public mutating func setSize(_ size: CGSize, of page: Int) {
+        guard (0..<count).contains(page) else { return }
+        let delta = ComicStrip.height(of: size, width: width) - (tops[page + 1] - tops[page])
+        guard abs(delta) > 0.01 else { return }
+        for index in (page + 1)...count { tops[index] += delta }
+    }
+}
+
+/// Приближение ленты щипком (ADR-076): вся лента от 1× до 4×, двойной тап — 1× ↔ 2×.
+/// Здесь — геометрия без UIKit и AppKit: что видно после приближения, где место, какого
+/// размера раскодировать страницу.
+public enum StripZoom {
+    public static let maxZoom: CGFloat = 4
+    public static let doubleTapZoom: CGFloat = 2
+    /// Шаг ⌘+ и ⌘− (как у +/− в листании комиксов из каталога).
+    public static let step: CGFloat = 1.5
+    /// Приближение меньше этого — уже «как было».
+    public static let epsilon: CGFloat = 0.01
+
+    public static func isZoomed(_ zoom: CGFloat) -> Bool { zoom > 1 + epsilon }
+
+    public static func clamp(_ zoom: CGFloat) -> CGFloat { min(max(zoom, 1), maxZoom) }
+
+    /// Следующее приближение для ⌘+ / ⌘−; почти 1 — ровно 1.
+    public static func stepped(_ zoom: CGFloat, in zoomIn: Bool) -> CGFloat {
+        let next = clamp(zoomIn ? zoom * step : zoom / step)
+        return isZoomed(next) ? next : 1
+    }
+
+    /// Двойной тап: приближено — обратно к 1×, нет — к 2×.
+    public static func toggled(_ zoom: CGFloat) -> CGFloat { isZoomed(zoom) ? 1 : doubleTapZoom }
+
+    /// Что окажется на экране (в координатах ленты без приближения) при приближении
+    /// `zoom`, если точка ленты `point` должна остаться под точкой экрана `anchor`
+    /// (пальцы, курсор, тап). Края ленты не отходят от краёв экрана.
+    public static func visibleRect(keeping point: CGPoint, at anchor: CGPoint, zoom: CGFloat, viewport: CGSize,
+                                   content: CGSize) -> CGRect {
+        let zoom = max(zoom, 0.01)
+        let size = CGSize(width: viewport.width / zoom, height: viewport.height / zoom)
+        var origin = CGPoint(x: point.x - anchor.x / zoom, y: point.y - anchor.y / zoom)
+        origin.x = min(max(origin.x, 0), max(content.width - size.width, 0))
+        origin.y = min(max(origin.y, 0), max(content.height - size.height, 0))
+        return CGRect(origin: origin, size: size)
+    }
+
+    /// Сдвиг прокрутки (в точках экрана, с приближением), при котором видно `rect`.
+    public static func contentOffset(showing rect: CGRect, zoom: CGFloat) -> CGPoint {
+        CGPoint(x: rect.minX * zoom, y: rect.minY * zoom)
+    }
+
+    /// Место по сдвигу прокрутки при приближении `zoom`: верх экрана — `offsetY / zoom`
+    /// в координатах ленты. Приближение места не меняет.
+    public static func location(offsetY: CGFloat, zoom: CGFloat, layout: StripLayout) -> StripLocation {
+        layout.location(top: offsetY / max(zoom, 0.01))
+    }
+
+    /// Ступень подробности раскодирования: 1 — под ширину ленты, дальше целые 2, 3, 4.
+    /// Ступени, а не точное приближение: иначе каждый щипок раскодировал бы страницу заново.
+    public static func detail(for zoom: CGFloat) -> CGFloat {
+        guard isZoomed(zoom) else { return 1 }
+        return min((zoom - epsilon).rounded(.up), maxZoom.rounded(.up))
+    }
+
+    /// Предел одной раскодированной страницы при приближении: 48 МБ — в кэше
+    /// раскодированных страниц (160 МБ, ADR-076) их помещается три с запасом на соседние
+    /// под ширину ленты.
+    public static let maxDetailBytes: CGFloat = 48 * 1024 * 1024
+    /// Длинная сторона раскодированной страницы — не больше (как и без приближения).
+    public static let maxSide: CGFloat = 16384
+
+    /// Ширина картинки страницы в пикселях для ступени `detail`: под ширину ленты
+    /// `stripWidth` (пиксели) × ступень, но не больше самой страницы (раскодирование не
+    /// увеличивает — увеличивает улучшение), не длиннее `maxSide` и не тяжелее
+    /// `maxBytes`. Хуже, чем без приближения, не бывает: предел по памяти касается только
+    /// добавки от приближения.
+    public static func decodeWidth(pixelSize: CGSize, stripWidth: CGFloat, detail: CGFloat,
+                                   maxSide: CGFloat = maxSide, maxBytes: CGFloat = maxDetailBytes) -> CGFloat {
+        guard pixelSize.width > 0, pixelSize.height > 0, stripWidth > 0 else { return stripWidth }
+        let aspect = pixelSize.height / pixelSize.width
+        let sideLimit = maxSide / max(aspect, 1)
+        let base = min(stripWidth, pixelSize.width, sideLimit)
+        guard detail > 1 else { return base.rounded() }
+        let budget = (maxBytes / 4 / aspect).squareRoot()
+        let wanted = min(stripWidth * detail, pixelSize.width, sideLimit, budget)
+        return max(base, wanted).rounded()
+    }
+
+    /// Длинная сторона для `ComicImageIO.decode` при ширине `width`.
+    public static func decodeSide(pixelSize: CGSize, width: CGFloat) -> CGFloat {
+        ComicImageIO.maxSide(for: pixelSize, width: width)
+    }
+
+    /// Область показа для улучшения слабого скана при ступени `detail`: ширина ленты ×
+    /// ступень, но такая, чтобы улучшенная страница не вышла за `maxBytes` (у улучшения свой
+    /// предел — втрое и 8192 точки, `ScanEnhancer.target`). Высота не ограничена.
+    public static func enhanceViewport(pixelSize: CGSize, stripWidth: CGFloat, detail: CGFloat,
+                                       maxBytes: CGFloat = maxDetailBytes) -> CGSize {
+        let wanted = stripWidth * max(detail, 1)
+        guard pixelSize.width > 0, pixelSize.height > 0, detail > 1 else {
+            return CGSize(width: wanted, height: .infinity)
+        }
+        let budget = (maxBytes / 4 / (pixelSize.height / pixelSize.width)).squareRoot()
+        return CGSize(width: max(stripWidth, min(wanted, budget)).rounded(), height: .infinity)
     }
 }
 
