@@ -56,6 +56,8 @@ public struct LibraryScene: View {
     @Environment(SharedNotesCenter.self) private var sharedNotes: SharedNotesCenter?
     /// Пришёл файл профиля (ADR-074): показать, что добавилось.
     @Environment(ProfileCenter.self) private var profileCenter: ProfileCenter?
+    /// Резервная копия: присланный файл — экран восстановления (ADR-095).
+    @Environment(BackupCenter.self) private var backupCenter: BackupCenter?
     /// Поиск по тексту всех книг (ADR-051) — общий на приложение.
     @Environment(LibrarySearchCenter.self) private var librarySearch: LibrarySearchCenter?
     /// Общая семейная полка (ADR-081).
@@ -199,6 +201,10 @@ public struct LibraryScene: View {
             }
             // Дубликаты слиты в одну книгу — из «Хранилища» в настройках (ADR-077).
             .onReceive(NotificationCenter.default.publisher(for: .libraryDuplicatesResolved)) { _ in
+                Task { await model.refresh() }
+            }
+            // Библиотеку восстановили из резервной копии (ADR-095).
+            .onReceive(NotificationCenter.default.publisher(for: .libraryDidRestore)) { _ in
                 Task { await model.refresh() }
             }
             .sheet(item: $details) { ref in
@@ -419,6 +425,7 @@ public struct LibraryScene: View {
                 suspended: isPresentingOther || (versions?.isPresenting ?? false) || (sharedNotes?.isPresenting ?? false)
             )
             .profileImportReport(profileCenter)
+            .backupRestoreSheet(backupCenter)
             .onChange(of: sharedNotes?.revision) { Task { await model.refresh() } }
             // Умные полки (ADR-082): найденные обновления и поиск по тексту — их условия.
             .onChange(of: updatedBookIDs, initial: true) { model.smartSource.setUpdated(updatedBookIDs) }

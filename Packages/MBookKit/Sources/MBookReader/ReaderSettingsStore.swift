@@ -57,12 +57,18 @@ public final class ReaderSettingsStore {
     }
 
     public init() {
-        if let data = UserDefaults.standard.data(forKey: Self.key),
-           let decoded = try? JSONDecoder().decode(ReaderSettings.self, from: data) {
-            settings = decoded
-        } else {
-            settings = ReaderSettings()
+        settings = Self.stored() ?? ReaderSettings()
+        // Настройки вернули из резервной копии (ADR-095) — читалка берёт их сразу.
+        NotificationCenter.default.addObserver(forName: .libraryDidRestore, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, let stored = Self.stored(), stored != self.settings else { return }
+                self.settings = stored
+            }
         }
+    }
+
+    private static func stored() -> ReaderSettings? {
+        UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode(ReaderSettings.self, from: $0) }
     }
 
     private func persist() {

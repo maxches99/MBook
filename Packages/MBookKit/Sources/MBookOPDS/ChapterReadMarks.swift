@@ -116,6 +116,12 @@ public actor ChapterReadStore {
     private let url: URL
     private var cache: [String: ChapterReadMark]?
 
+    /// Файл подменили в обход хранилища (восстановление резервной копии, ADR-095):
+    /// перечитать его при следующем обращении.
+    public func dropCache() {
+        cache = nil
+    }
+
     struct File: Codable {
         var version: Int
         var marks: [ChapterReadMark]

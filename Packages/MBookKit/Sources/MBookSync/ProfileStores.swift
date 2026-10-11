@@ -55,6 +55,22 @@ public struct ProfileStores: Sendable {
         )
     }
 
+    /// Файлы профиля подменили целиком (восстановление резервной копии, ADR-095):
+    /// кэши хранилищ — прочь, следующее чтение — с диска.
+    public func dropCaches() async {
+        await catalogs.dropCache()
+        await ruleSources.dropCache()
+        await subscriptions.dropCache()
+        await marks.dropCache()
+        await articleFeeds.dropCache()
+        await presets.dropCache()
+        await places.dropCache()
+        await ruleSubscriptions.dropCache()
+        await seriesSubscriptions.dropCache()
+        await chapterReads.dropCache()
+        await library.reloadFromDisk()
+    }
+
     // MARK: - Снимок
 
     /// Профиль этого устройства. `full` — для файла профиля: ещё «Хочу прочитать» и словарик.

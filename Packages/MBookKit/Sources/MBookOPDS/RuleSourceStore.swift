@@ -8,6 +8,14 @@ public actor RuleSourceStore {
     private let fileURL: URL
     private let syncURL: URL
     private var cache: [RuleSource]?
+
+    /// Файл подменили в обход хранилища (восстановление резервной копии, ADR-095):
+    /// перечитать его при следующем обращении.
+    public func dropCache() {
+        cache = nil
+        cacheDate = nil
+    }
+
     /// Когда файл читали: экземпляр на папку один (`shared`), но файл бывает переписан в
     /// обход него (тесты, старый экземпляр) — такая запись должна быть видна, а не
     /// прятаться за кэшем.

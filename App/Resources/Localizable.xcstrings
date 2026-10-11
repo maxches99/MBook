@@ -21599,6 +21599,926 @@
           }
         }
       }
+    },
+    "MBook — резервная копия " : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MBook — backup "
+          }
+        }
+      }
+    },
+    "В копии" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In the backup"
+          }
+        }
+      }
+    },
+    "Версия MBook" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MBook version"
+          }
+        }
+      }
+    },
+    "Восстанавливаю…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restoring…"
+          }
+        }
+      }
+    },
+    "Восстановить" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore"
+          }
+        }
+      }
+    },
+    "Восстановить из копии…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore from Backup…"
+          }
+        }
+      }
+    },
+    "Восстановление отменено. Всё осталось как было." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore cancelled. Nothing was changed."
+          }
+        }
+      }
+    },
+    "Выгружены в iCloud, в копии — только записи и заметки: %@. Их файлы вернутся из папки синхронизации или если добавить тот же файл." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Offloaded to iCloud, only records and notes are in the backup: %@. Their files come back from the sync folder or when you add the same file."
+          }
+        }
+      }
+    },
+    "Делаю копию…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Making a backup…"
+          }
+        }
+      }
+    },
+    "Закладки: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bookmarks: %lld"
+          }
+        }
+      }
+    },
+    "Заменить всё" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replace All"
+          }
+        }
+      }
+    },
+    "Заменить всё?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replace everything?"
+          }
+        }
+      }
+    },
+    "Заменить всё…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replace All…"
+          }
+        }
+      }
+    },
+    "Из них без файла: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Of them without a file: %lld"
+          }
+        }
+      }
+    },
+    "Из них с файлами: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Of them with files: %lld"
+          }
+        }
+      }
+    },
+    "История без файлов: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "History without files: %lld"
+          }
+        }
+      }
+    },
+    "Как восстановить" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How to restore"
+          }
+        }
+      }
+    },
+    "Как синхронизация с ещё одним устройством: книги узнаются по файлу, заметки и цитаты добавляются, место чтения — более позднее, удалённое здесь не возвращается. Настройки этого устройства остаются." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Like syncing with one more device: books are matched by file, notes and highlights are added, the later reading position wins, and what you deleted here does not come back. This device's settings stay."
+          }
+        }
+      }
+    },
+    "Книги без файла: %lld — откроются, когда их файл вернётся (из iCloud или добавленный заново)." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Books without a file: %lld — they open once the file is back (from iCloud or added again)."
+          }
+        }
+      }
+    },
+    "Книги с новыми заметками, местом или оценкой: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Books with new notes, position or rating: %lld"
+          }
+        }
+      }
+    },
+    "Книги, заметки, статистика, профиль и настройки на этом устройстве будут заменены содержимым копии. Вернуть их можно только из другой копии." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Books, notes, statistics, profile and settings on this device will be replaced with the backup. They can only be brought back from another backup."
+          }
+        }
+      }
+    },
+    "Книги: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Books: %lld"
+          }
+        }
+      }
+    },
+    "Коллекции, полки и «Хочу прочитать» обновлены" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Collections, shelves and Want to Read updated"
+          }
+        }
+      }
+    },
+    "Коллекции: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Collections: %lld"
+          }
+        }
+      }
+    },
+    "Копия" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Backup"
+          }
+        }
+      }
+    },
+    "Копия делается, когда MBook запущен и прошла неделя с прошлой. Папка — любая, в том числе в iCloud Drive или на внешнем диске. Старые копии сверх заданного числа удаляются; другие файлы в папке не трогаются." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A backup is made while MBook is running and a week has passed since the last one. Any folder works, including iCloud Drive or an external disk. Older backups beyond the set number are deleted; other files in the folder are left alone."
+          }
+        }
+      }
+    },
+    "Копия делается, когда MBook открыт и прошла неделя с прошлой. Папка — в «Файлах»: iCloud Drive, «На iPhone» или другая. Старые копии сверх заданного числа удаляются; другие файлы в папке не трогаются." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A backup is made while MBook is open and a week has passed since the last one. The folder is in Files: iCloud Drive, On My iPhone or another. Older backups beyond the set number are deleted; other files in the folder are left alone."
+          }
+        }
+      }
+    },
+    "Копия распаковывается и проверяется рядом, и только потом занимает место библиотеки: если что-то пойдёт не так, всё останется как было." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The backup is unpacked and checked alongside, and only then takes the library's place: if anything goes wrong, everything stays as it was."
+          }
+        }
+      }
+    },
+    "Копия сделана более новой версией MBook — обновите приложение." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The backup was made by a newer version of MBook — update the app."
+          }
+        }
+      }
+    },
+    "Настройки: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Settings: %lld"
+          }
+        }
+      }
+    },
+    "Не получилось: %@. Всё осталось как было." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Failed: %@. Everything stays as it was."
+          }
+        }
+      }
+    },
+    "Не удалось запомнить папку — выберите её ещё раз." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't remember the folder — choose it again."
+          }
+        }
+      }
+    },
+    "Не хватает места: нужно ещё %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not enough space: %@ more is needed."
+          }
+        }
+      }
+    },
+    "Нового в копии нет: всё это уже есть на этом устройстве." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing new in the backup: all of it is already on this device."
+          }
+        }
+      }
+    },
+    "Нового в копии нет: книги и заметки уже на этом устройстве. Место, оценки и профиль всё равно сверятся." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing new in the backup: books and notes are already on this device. Positions, ratings and profile will still be reconciled."
+          }
+        }
+      }
+    },
+    "Новое в «Хочу прочитать»: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New in Want to Read: %lld"
+          }
+        }
+      }
+    },
+    "Новые закладки: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New bookmarks: %lld"
+          }
+        }
+      }
+    },
+    "Новые каталоги OPDS: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New OPDS catalogs: %lld"
+          }
+        }
+      }
+    },
+    "Новые книги: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New books: %lld"
+          }
+        }
+      }
+    },
+    "Новые коллекции: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New collections: %lld"
+          }
+        }
+      }
+    },
+    "Новые рукописные заметки: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New handwritten notes: %lld"
+          }
+        }
+      }
+    },
+    "Новые сессии чтения: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New reading sessions: %lld"
+          }
+        }
+      }
+    },
+    "Новые слова: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New words: %lld"
+          }
+        }
+      }
+    },
+    "Новые умные полки: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New smart shelves: %lld"
+          }
+        }
+      }
+    },
+    "Новые цитаты: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New highlights: %lld"
+          }
+        }
+      }
+    },
+    "Объединить" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Merge"
+          }
+        }
+      }
+    },
+    "Объединяю…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Merging…"
+          }
+        }
+      }
+    },
+    "Один файл .mbookbackup: полка и правки книг, место чтения, закладки, цитаты с тегами, заметки и рукописные пометки, словарик с повторениями, статистика, оценки и отзывы, коллекции и умные полки, «Хочу прочитать», каталоги OPDS, источники, подписки, ленты, пресеты, настройки читалки, свои шрифты и обложки. «Без файлов книг» — только данные: копия маленькая, а книга вернётся, когда добавите тот же файл. Кэши (вёрстка, поиск, переводы, распознанный текст) не входят — приложение пересоберёт их само." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "One .mbookbackup file: the shelf and book edits, reading positions, bookmarks, highlights with tags, notes and handwritten notes, vocabulary with reviews, statistics, ratings and reviews, collections and smart shelves, Want to Read, OPDS catalogs, sources, subscriptions, feeds, presets, reader settings, your fonts and covers. Without book files it holds only data: the backup is small, and a book comes back when you add the same file. Caches (layout, search, translations, recognized text) are not included — the app rebuilds them itself."
+          }
+        }
+      }
+    },
+    "Отправить копию…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send Backup…"
+          }
+        }
+      }
+    },
+    "Пароли каталогов, токен Notion, вход в KOReader и доступ к выбранным папкам (синхронизация, «Входящие», общая полка, Obsidian) в копию не входят: они хранятся в Связке ключей или выданы этому устройству. После восстановления каталог с логином покажет «Нужен пароль», остальное — выберите или введите заново в настройках." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Catalog passwords, the Notion token, the KOReader login and access to chosen folders (sync, Inbox, family shelf, Obsidian) are not in the backup: they live in the Keychain or were granted to this device. After restoring, a catalog with a login shows “Password needed”; choose or enter the rest again in Settings."
+          }
+        }
+      }
+    },
+    "Полка пуста — копия станет библиотекой этого устройства." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The shelf is empty — the backup becomes this device's library."
+          }
+        }
+      }
+    },
+    "Раз в неделю" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weekly"
+          }
+        }
+      }
+    },
+    "Размер" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Size"
+          }
+        }
+      }
+    },
+    "Резервная копия" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Backup"
+          }
+        }
+      }
+    },
+    "Резервная копия повреждена или записана не до конца: %@. Ничего не изменено." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The backup is damaged or incomplete: %@. Nothing was changed."
+          }
+        }
+      }
+    },
+    "Рукописные заметки: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Handwritten notes: %lld"
+          }
+        }
+      }
+    },
+    "С файлами книг" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "With book files"
+          }
+        }
+      }
+    },
+    "Свои шрифты: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your fonts: %lld"
+          }
+        }
+      }
+    },
+    "Сделана" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Made"
+          }
+        }
+      }
+    },
+    "Сделать" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Make"
+          }
+        }
+      }
+    },
+    "Сделать копию сейчас" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back Up Now"
+          }
+        }
+      }
+    },
+    "Сделать резервную копию" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Make a Backup"
+          }
+        }
+      }
+    },
+    "Сейчас на полке: книг %lld, цитат %lld. Всё это будет заменено содержимым копии." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On the shelf now: %lld books, %lld highlights. All of it will be replaced with the backup."
+          }
+        }
+      }
+    },
+    "Сессии чтения: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reading sessions: %lld"
+          }
+        }
+      }
+    },
+    "Сохранить в Файлы…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save to Files…"
+          }
+        }
+      }
+    },
+    "Убраны здесь как дубликаты, не вернутся: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Removed here as duplicates, won't come back: %lld"
+          }
+        }
+      }
+    },
+    "Уже на полке: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Already on the shelf: %lld"
+          }
+        }
+      }
+    },
+    "Умные полки: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Smart shelves: %lld"
+          }
+        }
+      }
+    },
+    "Устройство" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Device"
+          }
+        }
+      }
+    },
+    "Файлы книг" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Book files"
+          }
+        }
+      }
+    },
+    "Хранить последние" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep last"
+          }
+        }
+      }
+    },
+    "Цитаты: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Highlights: %lld"
+          }
+        }
+      }
+    },
+    "Читаю копию…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reading the backup…"
+          }
+        }
+      }
+    },
+    "Что изменится" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What will change"
+          }
+        }
+      }
+    },
+    "Это не резервная копия MBook." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This is not an MBook backup."
+          }
+        }
+      }
+    },
+    "битое оглавление архива" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "broken archive directory"
+          }
+        }
+      }
+    },
+    "битый заголовок %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "broken header %@"
+          }
+        }
+      }
+    },
+    "другой размер %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "size mismatch %@"
+          }
+        }
+      }
+    },
+    "есть" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "included"
+          }
+        }
+      }
+    },
+    "лишний файл %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "unexpected file %@"
+          }
+        }
+      }
+    },
+    "настройки не читаются" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "settings can't be read"
+          }
+        }
+      }
+    },
+    "не сходится контрольная сумма %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "checksum mismatch %@"
+          }
+        }
+      }
+    },
+    "не сходится контрольная сумма настроек" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "settings checksum mismatch"
+          }
+        }
+      }
+    },
+    "нет файла %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "missing file %@"
+          }
+        }
+      }
+    },
+    "нет, только данные" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "no, data only"
+          }
+        }
+      }
+    },
+    "обрезан конец архива" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "the end of the archive is cut off"
+          }
+        }
+      }
+    },
+    "обрезан файл %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "file cut off %@"
+          }
+        }
+      }
+    },
+    "обрезано оглавление архива" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "archive directory cut off"
+          }
+        }
+      }
+    },
+    "оглавление архива указывает за его конец" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "archive directory points past its end"
+          }
+        }
+      }
+    },
+    "сжатый файл %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "compressed file %@"
+          }
+        }
+      }
+    },
+    "слишком большой файл %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "file too large %@"
+          }
+        }
+      }
+    },
+    "странный путь %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "unexpected path %@"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

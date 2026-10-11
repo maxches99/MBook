@@ -258,6 +258,8 @@ public struct MacLibraryView: View {
     @Environment(SharedNotesCenter.self) private var sharedNotes: SharedNotesCenter?
     /// Пришёл файл профиля (ADR-074): показать, что добавилось.
     @Environment(ProfileCenter.self) private var profileCenter: ProfileCenter?
+    /// Резервная копия: присланный файл — экран восстановления (ADR-095).
+    @Environment(BackupCenter.self) private var backupCenter: BackupCenter?
     @Environment(LibrarySearchCenter.self) private var librarySearch: LibrarySearchCenter?
     /// Общая семейная полка (ADR-081).
     @Environment(FamilyShelfController.self) private var family: FamilyShelfController?
@@ -290,6 +292,7 @@ public struct MacLibraryView: View {
                 suspended: isPresentingOther || (versions?.isPresenting ?? false) || (sharedNotes?.isPresenting ?? false)
             )
             .profileImportReport(profileCenter)
+            .backupRestoreSheet(backupCenter)
             .onChange(of: sharedNotes?.revision) { _, _ in Task { await model.refresh() } }
             .task {
                 await model.refresh()
@@ -344,6 +347,10 @@ public struct MacLibraryView: View {
             }
             // Дубликаты слиты в одну книгу — из «Хранилища» в настройках (ADR-077).
             .onReceive(NotificationCenter.default.publisher(for: .libraryDuplicatesResolved)) { _ in
+                Task { await model.refresh() }
+            }
+            // Библиотеку восстановили из резервной копии (ADR-095).
+            .onReceive(NotificationCenter.default.publisher(for: .libraryDidRestore)) { _ in
                 Task { await model.refresh() }
             }
     }

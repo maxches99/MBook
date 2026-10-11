@@ -66,6 +66,12 @@ public actor FeedSubscriptionStore {
     private let deletedURL: URL
     private var cache: [FeedSubscription]?
 
+    /// Файл подменили в обход хранилища (восстановление резервной копии, ADR-095):
+    /// перечитать его при следующем обращении.
+    public func dropCache() {
+        cache = nil
+    }
+
     public init(root: URL) {
         url = root.appendingPathComponent("subscriptions.json")
         deletedURL = root.appendingPathComponent("subscriptions-deleted.json")
@@ -174,6 +180,12 @@ public struct SubscriptionMarks: Codable, Hashable, Sendable {
 public actor SubscriptionMarksStore {
     private let url: URL
     private var cache: [String: SubscriptionMarks]?
+
+    /// Файл подменили в обход хранилища (восстановление резервной копии, ADR-095):
+    /// перечитать его при следующем обращении.
+    public func dropCache() {
+        cache = nil
+    }
 
     public init(root: URL) {
         url = root.appendingPathComponent("subscription-marks.json")
