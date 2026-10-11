@@ -1,7 +1,8 @@
 SIMULATOR ?= iPhone 17
 SCHEME ?= MBook
+WATCH_SIMULATOR ?= Apple Watch Series 11 (46mm)
 
-.PHONY: project build test run mac mac-run lint strings bench clean
+.PHONY: project build test run mac mac-run watch lint strings bench clean
 
 project:
 	xcodegen generate
@@ -21,6 +22,15 @@ run: build
 
 mac: project
 	xcodebuild -project MBook.xcodeproj -scheme MBookMac -destination 'platform=macOS' \
+		-derivedDataPath build/DerivedData build | tail -5
+
+# Приложение для часов и его виджеты — отдельно, под симулятор часов (ADR-093).
+# В make build оно собирается и так: вложено в приложение iPhone.
+# Симулятор — по id: имена часов повторяются в разных версиях watchOS, и xcodebuild
+# по имени их не различает; берётся последняя версия.
+watch: project
+	id=$$(xcrun simctl list devices available | grep -F "$(WATCH_SIMULATOR) (" | tail -1 | grep -oE '[0-9A-F-]{36}'); \
+	xcodebuild -project MBook.xcodeproj -scheme MBookWatch -destination "id=$$id" \
 		-derivedDataPath build/DerivedData build | tail -5
 
 mac-run: mac
