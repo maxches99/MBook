@@ -1023,7 +1023,13 @@ struct BookCoverView: View {
                 .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.quaternary))
                 .overlay(alignment: .bottom) { progressBar }
                 .overlay(alignment: .topTrailing) { finishedBadge }
-                .overlay(alignment: .bottomLeading) { if record.format.isAudio { AudioBadge() } }
+                .overlay(alignment: .bottomLeading) {
+                    if record.format.isAudio {
+                        AudioBadge()
+                    } else if record.hasMediaOverlay == true {
+                        AudioBadge(systemImage: "waveform", label: "Книга с озвучкой")
+                    }
+                }
 
             Text(record.title)
                 .font(.footnote.weight(.medium))
@@ -1113,17 +1119,21 @@ struct BookCoverView: View {
         }
     }
 }
-/// Метка аудиокниги на обложке: наушники в углу.
+/// Метка аудиокниги на обложке: наушники в углу. У EPUB со встроенной озвучкой
+/// (ADR-078) — волна: книга читается глазами, но умеет и говорить.
 struct AudioBadge: View {
+    var systemImage = "headphones"
+    var label: LocalizedStringKey = "Аудиокнига"
+
     var body: some View {
-        Image(systemName: "headphones")
+        Image(systemName: systemImage)
             .font(.caption2.weight(.bold))
             .foregroundStyle(.white)
             .padding(5)
             .background(.black.opacity(0.55), in: Circle())
             .padding(6)
             .padding(.bottom, 4)
-            .accessibilityLabel("Аудиокнига")
+            .accessibilityLabel(label)
     }
 }
 #endif

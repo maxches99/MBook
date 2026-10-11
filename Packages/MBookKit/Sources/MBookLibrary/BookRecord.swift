@@ -59,6 +59,8 @@ public struct BookRecord: Sendable, Codable, Identifiable, Hashable {
     /// Аудиокнига: чтец и длительность, секунды.
     public var narrator: String?
     public var audioDuration: Double?
+    /// EPUB 3 со встроенной озвучкой (Media Overlays, ADR-078): значок на полке.
+    public var hasMediaOverlay: Bool?
     /// ISBN из метаданных файла (EPUB `dc:identifier`, FB2 `publish-info/isbn`):
     /// по нему книга узнаётся в «Хочу прочитать» и в импорте истории чтения.
     public var isbn: String?

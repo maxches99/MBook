@@ -764,6 +764,11 @@ struct MacCoverView: View {
                     Image(systemName: "headphones").font(.caption.weight(.bold)).foregroundStyle(.white)
                         .padding(5).background(.black.opacity(0.55), in: Circle()).padding(6).padding(.bottom, 4)
                         .help("Аудиокнига")
+                } else if record.hasMediaOverlay == true {
+                    // EPUB со встроенной озвучкой (ADR-078).
+                    Image(systemName: "waveform").font(.caption.weight(.bold)).foregroundStyle(.white)
+                        .padding(5).background(.black.opacity(0.55), in: Circle()).padding(6).padding(.bottom, 4)
+                        .help("Книга с озвучкой")
                 }
             }
             .overlay(alignment: .topTrailing) {

@@ -111,6 +111,81 @@ public struct ZIPArchive: Sendable {
         }
     }
 
+    /// Файл архива — прямо в файл на диске, кусками по мегабайту: звук озвучки EPUB
+    /// (ADR-078) бывает в десятки мегабайт, держать его в памяти целиком незачем.
+    /// Пишется во временный файл рядом и подменяет цель, когда готов: оборванное
+    /// извлечение не оставит половины файла под настоящим именем.
+    public func extract(_ name: String, to url: URL) throws {
+        guard let entry = entry(named: name) else { throw BookError.resourceMissing(name) }
+        let partial = url.appendingPathExtension("part")
+        try? FileManager.default.removeItem(at: partial)
+        guard FileManager.default.createFile(atPath: partial.path, contents: nil) else {
+            throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: partial.path])
+        }
+        let handle = try FileHandle(forWritingTo: partial)
+        do {
+            try data.withUnsafeBytes { bytes in
+                let header = entry.localHeaderOffset
+                guard header + 30 <= bytes.count, Self.readUInt32(bytes, header) == 0x0403_4b50 else {
+                    throw BookError.corrupted(String(localized: "битый локальный заголовок для \(name)"))
+                }
+                let start = header + 30 + Int(Self.readUInt16(bytes, header + 26)) + Int(Self.readUInt16(bytes, header + 28))
+                let end = start + entry.compressedSize
+                guard end <= bytes.count else { throw BookError.corrupted(String(localized: "обрезанные данные \(name)")) }
+                let payload = UnsafeRawBufferPointer(rebasing: bytes[start..<end])
+                switch entry.method {
+                case 0:
+                    var offset = 0
+                    while offset < payload.count {
+                        let next = min(offset + Self.chunk, payload.count)
+                        try handle.write(contentsOf: UnsafeRawBufferPointer(rebasing: payload[offset..<next]))
+                        offset = next
+                    }
+                case 8:
+                    try Self.inflate(payload, into: handle, name: name)
+                default:
+                    throw BookError.corrupted(String(localized: "метод сжатия \(entry.method) не поддерживается (\(name))"))
+                }
+            }
+            try handle.close()
+            if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
+            try FileManager.default.moveItem(at: partial, to: url)
+        } catch {
+            try? handle.close()
+            try? FileManager.default.removeItem(at: partial)
+            throw error
+        }
+    }
+
+    private static let chunk = 1 << 20
+
+    /// Deflate потоком: `compression_stream` с тем же raw deflate, что и у
+    /// `compression_decode_buffer`, — выход кусками в файл.
+    private static func inflate(_ payload: UnsafeRawBufferPointer, into handle: FileHandle, name: String) throws {
+        guard let source = payload.baseAddress?.assumingMemoryBound(to: UInt8.self) else { return }
+        let destination = UnsafeMutablePointer<UInt8>.allocate(capacity: chunk)
+        defer { destination.deallocate() }
+        var stream = compression_stream(dst_ptr: destination, dst_size: 0, src_ptr: source, src_size: 0, state: nil)
+        guard compression_stream_init(&stream, COMPRESSION_STREAM_DECODE, COMPRESSION_ZLIB) == COMPRESSION_STATUS_OK else {
+            throw BookError.corrupted(String(localized: "не удалось распаковать \(name)"))
+        }
+        defer { compression_stream_destroy(&stream) }
+        stream.src_ptr = source
+        stream.src_size = payload.count
+        while true {
+            stream.dst_ptr = destination
+            stream.dst_size = chunk
+            let status = compression_stream_process(&stream, Int32(COMPRESSION_STREAM_FINALIZE.rawValue))
+            let produced = chunk - stream.dst_size
+            if produced > 0 { try handle.write(contentsOf: UnsafeRawBufferPointer(start: destination, count: produced)) }
+            switch status {
+            case COMPRESSION_STATUS_END: return
+            case COMPRESSION_STATUS_OK: if produced == 0, stream.src_size == 0 { return }
+            default: throw BookError.corrupted(String(localized: "не удалось распаковать \(name)"))
+            }
+        }
+    }
+
     static func inflate(_ payload: UnsafeRawBufferPointer, expectedSize: Int, name: String) throws -> Data {
         var output = Data(count: expectedSize)
         let written = output.withUnsafeMutableBytes { destination -> Int in

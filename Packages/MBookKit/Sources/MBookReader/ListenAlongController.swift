@@ -1,6 +1,7 @@
 import Foundation
 import MBookAudio
 import MBookDomain
+import MBookFormatEPUB
 import MBookLibrary
 import Observation
 
@@ -10,6 +11,8 @@ import Observation
 /// чтения стоит на звучавшем предложении.
 ///
 /// Нужна карта синхронизации (`AudioSyncCenter`): без неё предложения не найти.
+/// У EPUB 3 со встроенной озвучкой (ADR-078) карта и звук — из самой книги: фразы
+/// SMIL вместо распознанных предложений, файлы из архива вместо аудиокниги.
 @MainActor
 @Observable
 public final class ListenAlongController {
@@ -26,6 +29,10 @@ public final class ListenAlongController {
     /// Куда читалка пришла сама; другая позиция — читатель листал сам.
     @ObservationIgnored private var expectedPosition: ReaderViewModel.Position?
     @ObservationIgnored private var turning = false
+    /// Звук озвучки EPUB, извлекаемый из архива; nil — играет аудиокнига.
+    @ObservationIgnored private var overlayAudio: MediaOverlayAudio?
+    /// Собранные однажды дорожки и карта озвучки — второй запуск без разбора SMIL.
+    @ObservationIgnored private var overlayPlan: (overlay: MediaOverlay, manifest: AudiobookManifest, map: AudioSyncMap)?
 
     /// Перед стартом: другие режимы, которые сами листают (автолистание), выключаются.
     @ObservationIgnored public var onWillStart: (() -> Void)?
@@ -34,8 +41,12 @@ public final class ListenAlongController {
         self.model = model
     }
 
+    /// Озвучка — из самой книги (EPUB Media Overlays), а не из связанной аудиокниги.
+    public var isMediaOverlay: Bool { model?.mediaOverlayDocument != nil }
+
     /// Есть ли у книги готовая карта — пункт меню показываем только тогда.
     public func isAvailable() async -> Bool {
+        if isMediaOverlay { return true }
         guard let model, let audioID = model.record.audiobookID else { return false }
         return await AudioSyncCenter.shared.map(audiobookID: audioID, store: model.store) != nil
     }
@@ -44,7 +55,9 @@ public final class ListenAlongController {
 
     /// Открыть аудиокнигу, перемотать к первому предложению экрана и играть.
     public func start() async {
-        guard !isActive, !isStarting, let model, let audioID = model.record.audiobookID else { return }
+        guard !isActive, !isStarting, let model else { return }
+        if let epub = model.mediaOverlayDocument { return await startOverlay(epub) }
+        guard let audioID = model.record.audiobookID else { return }
         isStarting = true
         defer { isStarting = false }
         guard let map = await AudioSyncCenter.shared.map(audiobookID: audioID, store: model.store),
@@ -57,6 +70,68 @@ public final class ListenAlongController {
         seekToVisible()
         player.play()
         startFollowing()
+    }
+
+    /// Озвучка EPUB: фразы SMIL → карта по якорям сверстанных глав, звук — файлы из
+    /// архива, первый — до начала игры, следующие — в фоне.
+    private func startOverlay(_ epub: EPUBDocument) async {
+        guard let model else { return }
+        isStarting = true
+        defer { isStarting = false }
+        let plan: (overlay: MediaOverlay, manifest: AudiobookManifest, map: AudioSyncMap)
+        if let overlayPlan {
+            plan = overlayPlan
+        } else {
+            guard let overlay = await Task.detached(priority: .userInitiated, operation: { epub.mediaOverlay() }).value else { return }
+            var chapters: [Int: MediaOverlaySync.Chapter] = [:]
+            for spine in Set(overlay.clips.map(\.spine)).sorted() {
+                let (text, anchors) = await model.search.chapterAnchors(at: spine)
+                chapters[spine] = MediaOverlaySync.Chapter(text: text, anchors: anchors)
+            }
+            let titles = Dictionary(uniqueKeysWithValues: chapters.keys.map { ($0, model.title(forSpineIndex: $0)) })
+            let manifest = MediaOverlaySync.manifest(overlay: overlay, title: model.record.title, authors: model.record.authors,
+                                                     chapterTitles: titles)
+            let map = MediaOverlaySync.map(overlay: overlay, manifest: manifest, chapters: chapters,
+                                           bookHash: model.record.contentHash, language: model.bookLanguage)
+            guard !map.sentences.isEmpty else { return }
+            plan = (overlay, manifest, map)
+            overlayPlan = plan
+        }
+        let audio = MediaOverlayAudio(document: epub, paths: plan.manifest.tracks.map(\.fileName), key: model.record.contentHash)
+        // Первым — файл, с которого начнём: фраза в начале экрана.
+        let first = visibleSentence(in: plan.map).map { plan.manifest.trackPosition(at: plan.map.sentences[$0].start).track } ?? 0
+        guard await audio.prepare(first), !isActive else {
+            audio.discard()
+            return
+        }
+        map = plan.map
+        overlayAudio = audio
+        onWillStart?()
+        let document = AudiobookDocument(manifest: plan.manifest, files: audio.urls)
+        let player = AudiobookPlayer(record: model.record, document: document, store: model.store,
+                                     ownsPlace: false, isFileReady: { [weak audio] in audio?.isReady($0) ?? false })
+        audio.onReady = { [weak player] in player?.fileBecameReady($0) }
+        self.player = player
+        seekToVisible()
+        player.play()
+        startFollowing()
+        audio.prefetch(from: first)
+    }
+
+    /// Перемотка: у озвучки EPUB нужный файл может быть ещё в архиве — извлекаем его
+    /// вне очереди, проигрыватель подхватит, как только он ляжет на диск.
+    private func seekPlayer(to seconds: Double) {
+        guard let player else { return }
+        player.seek(to: seconds)
+        if let overlayAudio {
+            let track = player.manifest.trackPosition(at: seconds).track
+            if !overlayAudio.isReady(track) {
+                Task {
+                    await overlayAudio.prepare(track)
+                    overlayAudio.prefetch(from: track)
+                }
+            }
+        }
     }
 
     public func togglePlay() {
@@ -76,7 +151,8 @@ public final class ListenAlongController {
     }
 
     public func skip(by seconds: Double) {
-        player?.skip(by: seconds)
+        guard let player else { return }
+        seekPlayer(to: player.currentTime + seconds)
         current = nil
         update()
     }
@@ -91,6 +167,8 @@ public final class ListenAlongController {
         anchorReading()
         player?.close()
         player = nil
+        overlayAudio?.discard()
+        overlayAudio = nil
         current = nil
         expectedPosition = nil
         model?.speechRange = nil
@@ -100,13 +178,13 @@ public final class ListenAlongController {
     /// чтец не читал (или режим выключен): тап идёт дальше, как обычно.
     @discardableResult
     public func seek(toTypesetIndex index: Int) -> Bool {
-        guard let player, let map, let model, let chapter = model.chapter else { return false }
+        guard player != nil, let map, let model, let chapter = model.chapter else { return false }
         let spine = chapter.typeset.spineIndex
         let offset = chapter.typeset.plainOffset(for: index)
         guard let found = map.sentenceIndex(spine: spine, offset: offset) else { return false }
         let sentence = map.sentences[found]
         guard sentence.spine == spine, sentence.offset <= offset + 1 else { return false }
-        player.seek(to: sentence.start)
+        seekPlayer(to: sentence.start)
         current = nil
         update()
         return true
@@ -180,13 +258,18 @@ public final class ListenAlongController {
 
     /// Звук — к первому предложению экрана (или ближайшему после него в карте).
     private func seekToVisible() {
-        guard let player, let map, let model, let chapter = model.chapter, let visible = model.visibleRange else { return }
-        let offset = chapter.typeset.plainOffset(for: visible.location)
-        guard let found = map.sentenceIndex(spine: chapter.typeset.spineIndex, offset: offset) else { return }
-        player.seek(to: map.sentences[found].start)
+        guard player != nil, let map, let model, let found = visibleSentence(in: map) else { return }
+        seekPlayer(to: map.sentences[found].start)
         current = nil
         expectedPosition = model.position
         update()
+    }
+
+    /// Первое предложение экрана в карте (или ближайшее после него).
+    private func visibleSentence(in map: AudioSyncMap) -> Int? {
+        guard let model, let chapter = model.chapter, let visible = model.visibleRange else { return nil }
+        let offset = chapter.typeset.plainOffset(for: visible.location)
+        return map.sentenceIndex(spine: chapter.typeset.spineIndex, offset: offset)
     }
 
     /// Место чтения — звучавшее предложение, а не начало страницы.
