@@ -189,6 +189,8 @@ struct VocabularyWordSheet: View {
     @State private var translation = ""
     @State private var translating: String?
     @State private var dictionaryTerm: DictionaryTerm?
+    /// Офлайн-словари (ADR-086): статья — переводом по «В словарик».
+    @State private var offlineTerm: DictionaryTerm?
     @Environment(\.dismiss) private var dismiss
 
     struct DictionaryTerm: Identifiable {
@@ -211,6 +213,20 @@ struct VocabularyWordSheet: View {
         #if canImport(UIKit)
         .sheet(item: $dictionaryTerm) { item in DictionarySheet(term: item.term) }
         #endif
+        .sheet(item: $offlineTerm) { item in
+            DictionaryLookupView(
+                term: item.term, language: controller.entry(entryID)?.word.language,
+                onAddWord: { summary, _ in
+                    translation = summary
+                    save()
+                }
+            )
+            #if os(macOS)
+            .frame(minWidth: 420, minHeight: 460)
+            #else
+            .presentationDetents([.medium, .large])
+            #endif
+        }
         .onAppear { translation = controller.entry(entryID)?.word.translation ?? "" }
         #if os(macOS)
         .frame(minWidth: 420, minHeight: 440)
@@ -287,6 +303,10 @@ struct VocabularyWordSheet: View {
     }
 
     private func lookUp(_ term: String) {
+        if DictionaryCenter.shared.hasEnabled {
+            offlineTerm = DictionaryTerm(term: term)
+            return
+        }
         #if os(macOS)
         SystemDictionary.open(term)
         #else

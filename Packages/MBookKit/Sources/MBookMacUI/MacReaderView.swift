@@ -1,5 +1,6 @@
 #if os(macOS)
 import AppKit
+import MBookDictionary
 import MBookDomain
 import MBookLibrary
 import MBookReader
@@ -691,8 +692,13 @@ public struct MacReaderView: View {
             actions.append(.init(title: String(localized: "Словарь"), symbol: "character.book.closed") {
                 close()
                 if isTerm, let range { model.addWord(range: range) }
-                view.showDefinition(for: NSAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: 15)]),
-                                    at: CGPoint(x: rect.minX, y: rect.minY))
+                // Свои словари (ADR-086), если включены; иначе — системный поповер.
+                if DictionaryCenter.shared.hasEnabled {
+                    showOfflineDictionary(for: text, range: isTerm ? range : nil, rect: rect, in: view)
+                } else {
+                    view.showDefinition(for: NSAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: 15)]),
+                                        at: CGPoint(x: rect.minX, y: rect.minY))
+                }
             })
         }
         if SystemTranslation.isAvailable {
@@ -731,6 +737,32 @@ public struct MacReaderView: View {
             })
         }
         return actions
+    }
+
+    /// Офлайн-словари поповером у выделения. Системный словарь из него — тот же
+    /// поповер определения, что и раньше; «В словарик» — с текстом статьи.
+    private func showOfflineDictionary(for term: String, range: NSRange?, rect: CGRect, in view: MacPageView) {
+        let popover = NSPopover()
+        popover.behavior = .transient
+        var onAddWord: (@MainActor (String, DictionaryArticle) -> Void)?
+        if let range {
+            onAddWord = { summary, _ in
+                guard let word = model.addWord(range: range) else { return }
+                model.setTranslation(summary, forWord: word.id)
+            }
+        }
+        let lookup = DictionaryLookupView(
+            term: term, language: model.textLanguage, onAddWord: onAddWord,
+            onSystemDictionary: { word in
+                popover.close()
+                view.showDefinition(for: NSAttributedString(string: word, attributes: [.font: NSFont.systemFont(ofSize: 15)]),
+                                    at: CGPoint(x: rect.minX, y: rect.minY))
+            }
+        )
+        let host = NSHostingController(rootView: lookup.frame(width: 420, height: 480))
+        popover.contentViewController = host
+        popover.contentSize = NSSize(width: 420, height: 480)
+        popover.show(relativeTo: rect.insetBy(dx: -2, dy: -2), of: view, preferredEdge: .maxY)
     }
 
     /// «Кто это?»: первое упоминание имени — поповером у выделения.

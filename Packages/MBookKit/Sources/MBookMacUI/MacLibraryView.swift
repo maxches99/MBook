@@ -132,6 +132,8 @@ public final class MacLibraryModel {
         isImporting = true
         defer { isImporting = false }
         var failures: [String] = []
+        // Словари StarDict и DSL — не на полку, а в словари (ADR-086); итог — алертом.
+        let urls = await DictionaryCenter.shared.receive(urls)
         for url in urls {
             // Свои файлы MBook — не на полку, а своему обработчику: книга с заметками —
             // в окно с вопросом (ADR-063), правила источников — в предпросмотр (ADR-075), профиль — в слияние (ADR-074).
@@ -561,6 +563,7 @@ public struct MacLibraryView: View {
             if case .success(let urls) = result { Task { await model.importBooks(urls) } }
         }
         // Файл из Finder: «Открыть с помощью → MBook»; mbook://rules?url=… — правила источников (ADR-075).
+        .dictionaryImportAlert()
         .onOpenURL { url in
             if RuleImportCenter.isRulesLink(url) {
                 RuleImportCenter.shared.receive(link: url)

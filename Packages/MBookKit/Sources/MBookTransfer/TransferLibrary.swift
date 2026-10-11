@@ -1,4 +1,5 @@
 import Foundation
+import MBookDictionary
 import MBookDomain
 import MBookLibrary
 
@@ -83,6 +84,11 @@ public struct TransferLibrary: Sendable {
                 return TransferFile(url: url, name: downloadName(record, url: url))
             },
             importFile: { url in
+                // Словарь — в словари (ADR-086). Части StarDict приходят по одной:
+                // первые ждут остальных, словарь собирается, когда придёт последняя.
+                if DictionaryFiles.isDictionaryFile(url) {
+                    return dictionaryResult(await DictionaryShelf.shared.importFiles([url]))
+                }
                 do {
                     switch try await store.importBook(from: url) {
                     case .imported(let record): return .imported(title: record.title)
@@ -93,6 +99,13 @@ public struct TransferLibrary: Sendable {
                 }
             }
         )
+    }
+
+    static func dictionaryResult(_ report: DictionaryImportReport) -> TransferImportResult {
+        if let added = report.added.first { return .imported(title: String(localized: "словарь «\(added.name)»")) }
+        if let duplicate = report.duplicates.first { return .duplicate(title: String(localized: "словарь «\(duplicate)»")) }
+        if !report.waiting.isEmpty { return .imported(title: String(localized: "часть словаря — ждёт остальных файлов")) }
+        return .failed(message: report.failures.first ?? String(localized: "не словарь"))
     }
 
     /// Имя при скачивании: как файл назывался при добавлении, иначе «Автор — Название.epub».

@@ -24,6 +24,7 @@ Packages/MBookKit/           локальный SPM-пакет
   ├── MBookTransfer          передача по Wi-Fi: свой HTTP-сервер на Network.framework
   ├── MBookOCR               текст на сканах PDF и DjVu: Vision на устройстве, очередь, кэш по хешу и странице
   ├── MBookWatchLink         часы ↔ iPhone: снимок, команды пульта, подписи; без зависимостей, есть watchOS
+  ├── MBookDictionary        офлайн-словари StarDict и Lingvo DSL: свой индекс на диске, dictzip (ADR-086)
   ├── MBookSharedUI          SwiftUI-экраны iOS и macOS: каталоги, загрузки, статистика
   └── MBookUI                вьюхи читалки (UIKit) и общие SwiftUI-компоненты
 ```

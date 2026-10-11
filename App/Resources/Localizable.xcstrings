@@ -23059,6 +23059,522 @@
           }
         }
       }
+    },
+    "%@: в архиве нет словаря StarDict или DSL" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: the archive has no StarDict or DSL dictionary"
+          }
+        }
+      }
+    },
+    "%@: не словарь" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: not a dictionary"
+          }
+        }
+      }
+    },
+    "%@: не хватает %@ — добавьте эти файлы, части подождут сутки." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@: не хватает %2$@ — добавьте эти файлы, части подождут сутки."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@: missing %2$@ — add these files; the parts will wait for a day."
+          }
+        }
+      }
+    },
+    ".idx обрывается" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : ".idx is truncated"
+          }
+        }
+      }
+    },
+    ".syn обрывается" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : ".syn is truncated"
+          }
+        }
+      }
+    },
+    "StarDict и Lingvo DSL без сети — для «Словаря» в меню выделения." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Offline StarDict and Lingvo DSL dictionaries for “Dictionary” in the selection menu."
+          }
+        }
+      }
+    },
+    "StarDict — файлы .ifo, .idx и .dict (или .dict.dz) вместе, можно архивом ZIP или tar.gz. Lingvo — .dsl или .dsl.dz. Ещё словарь можно прислать через «Поделиться → MBook» или передачей по Wi-Fi. Без словарей работает системный словарь." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "StarDict: the .ifo, .idx and .dict (or .dict.dz) files together, or a ZIP or tar.gz archive. Lingvo: .dsl or .dsl.dz. You can also send a dictionary via Share → MBook or Wi-Fi transfer. Without dictionaries, the system dictionary is used."
+          }
+        }
+      }
+    },
+    "В книге на английском — сначала словари с английского; остальные — если в них слова не нашлось. Словари с неизвестным языком участвуют всегда." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In an English book, dictionaries from English come first; the others are used if the word isn't found. Dictionaries with an unknown language are always used."
+          }
+        }
+      }
+    },
+    "В словаре «%@» нет статей" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The dictionary “%@” has no entries"
+          }
+        }
+      }
+    },
+    "В словарях нет «%@»" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” isn't in your dictionaries"
+          }
+        }
+      }
+    },
+    "Включить" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enable"
+          }
+        }
+      }
+    },
+    "Включён" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enabled"
+          }
+        }
+      }
+    },
+    "Выключен" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disabled"
+          }
+        }
+      }
+    },
+    "Выключить" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disable"
+          }
+        }
+      }
+    },
+    "Добавить словарь…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add Dictionary…"
+          }
+        }
+      }
+    },
+    "Добавлен" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Added"
+          }
+        }
+      }
+    },
+    "Добавлены словари: %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dictionaries added: %@."
+          }
+        }
+      }
+    },
+    "Место" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Size"
+          }
+        }
+      }
+    },
+    "Нашлось по форме «%@»" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Found as “%@”"
+          }
+        }
+      }
+    },
+    "Не знаю" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unknown"
+          }
+        }
+      }
+    },
+    "Освободится %@. Вернуть можно, добавив файлы снова." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This frees %@. You can restore it by adding the files again."
+          }
+        }
+      }
+    },
+    "Открыть в системном словаре" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open in System Dictionary"
+          }
+        }
+      }
+    },
+    "Подбирать по языку книги" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Match Book Language"
+          }
+        }
+      }
+    },
+    "Похожие слова" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Similar Words"
+          }
+        }
+      }
+    },
+    "Свои словари StarDict и Lingvo DSL добавляются в настройках, в разделе «Словари»." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add your own StarDict and Lingvo DSL dictionaries in Settings → Dictionaries."
+          }
+        }
+      }
+    },
+    "Системный" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System"
+          }
+        }
+      }
+    },
+    "Системный словарь" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System Dictionary"
+          }
+        }
+      }
+    },
+    "Слов в индексе" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Index Entries"
+          }
+        }
+      }
+    },
+    "Словари" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dictionaries"
+          }
+        }
+      }
+    },
+    "Словари не установлены или выключены" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No dictionaries installed or enabled"
+          }
+        }
+      }
+    },
+    "Словарь не читается: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can't read the dictionary: %@"
+          }
+        }
+      }
+    },
+    "Словарь удалён" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dictionary Deleted"
+          }
+        }
+      }
+    },
+    "Словарь: %@ — добавится в «Словари», когда вы откроете MBook." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dictionary: %@ — will be added to Dictionaries when you open MBook."
+          }
+        }
+      }
+    },
+    "Статьи показываются в этом порядке — перетащите строку, чтобы переставить." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entries are shown in this order — drag a row to reorder."
+          }
+        }
+      }
+    },
+    "Статьи показываются в этом порядке. Чтобы переставить, нажмите «Изменить» и перетащите." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entries are shown in this order. To reorder, tap Edit and drag."
+          }
+        }
+      }
+    },
+    "Строю индекс…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Building index…"
+          }
+        }
+      }
+    },
+    "Удалить словарь" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete Dictionary"
+          }
+        }
+      }
+    },
+    "Удалить словарь «%@»?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete the dictionary “%@”?"
+          }
+        }
+      }
+    },
+    "Уже установлены: %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Already installed: %@."
+          }
+        }
+      }
+    },
+    "Установлены" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installed"
+          }
+        }
+      }
+    },
+    "Язык слов" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Headword Language"
+          }
+        }
+      }
+    },
+    "Язык слов сверяется с языком книги. Определён по заголовку словаря или по самим словам — если ошибся, поправьте." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The headword language is matched against the book's language. It was detected from the dictionary header or the words themselves — correct it if it's wrong."
+          }
+        }
+      }
+    },
+    "Язык статей" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entry Language"
+          }
+        }
+      }
+    },
+    "архив распаковывается больше чем в 4 ГБ" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "the archive unpacks to more than 4 GB"
+          }
+        }
+      }
+    },
+    "индекс повреждён" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "the index is damaged"
+          }
+        }
+      }
+    },
+    "не словарь" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "not a dictionary"
+          }
+        }
+      }
+    },
+    "слов: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "words: %@"
+          }
+        }
+      }
+    },
+    "словарь «%@»" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "dictionary “%@”"
+          }
+        }
+      }
+    },
+    "словарь распаковывается больше чем в 4 ГБ" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "the dictionary unpacks to more than 4 GB"
+          }
+        }
+      }
+    },
+    "часть словаря — ждёт остальных файлов" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "part of a dictionary — waiting for the other files"
+          }
+        }
+      }
+    },
+    "это не .ifo StarDict" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "not a StarDict .ifo file"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

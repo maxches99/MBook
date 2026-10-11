@@ -1,4 +1,5 @@
 import Foundation
+import MBookDictionary
 import MBookDomain
 #if canImport(Darwin)
 import Darwin
@@ -50,9 +51,11 @@ public enum TransferSecurity {
 
     /// Книга ли это по имени: форматы читалки, книга в архиве и просто ZIP
     /// (EPUB без расширения, комикс, MP3 в архиве) — разберётся импорт.
+    /// И словари (ADR-086): части StarDict, DSL, архивы tar.gz и 7z.
     public static func isAcceptedBook(_ name: String) -> Bool {
         let url = URL(fileURLWithPath: name)
         return BookFormat.isBookFile(url) || url.pathExtension.lowercased() == "zip"
+            || DictionaryFiles.part(of: name) != nil || DictionaryFiles.isArchive(url)
     }
 
     /// Файл остаётся внутри своей папки — страховка поверх `safeFileName`.

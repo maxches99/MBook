@@ -133,6 +133,8 @@ public final class LibraryViewModel {
             importProgress = nil
         }
         var failures: [String] = []
+        // Словари StarDict и DSL — не на полку, а в словари (ADR-086); итог — алертом.
+        let urls = await DictionaryCenter.shared.receive(urls)
         for (index, url) in urls.enumerated() {
             if Task.isCancelled { break }
             // Свои файлы MBook — не на полку, а своему обработчику: книга с заметками —

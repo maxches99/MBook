@@ -40,6 +40,8 @@ public struct AppSettingsView: View {
                 } footer: {
                     Text("Если у книги стоит срок, а сегодняшний план не выполнен.")
                 }
+                // Офлайн-словари StarDict и Lingvo DSL (ADR-086).
+                DictionarySettingsSection()
                 if let sync { SyncSettingsSection(sync: sync) }
                 if let profile { ProfileSettingsSection(center: profile) }
                 if let backup { BackupSettingsSection(center: backup) }
