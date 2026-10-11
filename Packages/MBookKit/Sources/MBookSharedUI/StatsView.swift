@@ -119,6 +119,8 @@ public struct StatsView: View {
             } header: {
                 Text("Минуты чтения по дням")
             }
+            // Рост знакомых слов по месяцам (ADR-087): словарик и «Знаю».
+            VocabularyGrowthSection(store: store, books: books)
             Section("Книги") {
                 ForEach(ReadingStats.books(sessions)) { summary in
                     // Статистика одной книги с тепловой картой (ADR-060).

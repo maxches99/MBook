@@ -238,6 +238,8 @@ public struct MacLibraryView: View {
     @State private var lookingUp: BookRecord?
     /// Слои чужих заметок книги (ADR-063).
     @State private var layersFor: BookRecord?
+    /// Сложность книги для читателя (ADR-087): на Mac у книги нет карточки — свой лист.
+    @State private var difficultyFor: BookRecord?
 
     struct MetadataBatch: Identifiable {
         let id = UUID()
@@ -264,7 +266,7 @@ public struct MacLibraryView: View {
     private var isPresentingOther: Bool {
         isImporterPresented || newCollection != nil || showsLinkImport || editing != nil || showsDuplicates
             || showsCalibre || showsFicbook || showsComics || showsBubble || showsDigest || editingSmart != nil
-            || metadataBatch != nil || lookingUp != nil
+            || metadataBatch != nil || lookingUp != nil || difficultyFor != nil
             || model.errorMessage != nil || model.isImporting
     }
 
@@ -585,6 +587,9 @@ public struct MacLibraryView: View {
             }
             .frame(minWidth: 480, minHeight: 420)
         }
+        .sheet(item: $difficultyFor) { record in
+            BookDifficultySheet(record: record, store: model.store)
+        }
         .sheet(item: $lookingUp) { record in
             MetadataLookupView(record: record, store: model.store, currentCover: model.covers.cached(record.id)) { id in
                 Task { await model.metadataChanged([id]) }
@@ -691,6 +696,9 @@ public struct MacLibraryView: View {
             }
         }
         audioLinkMenu(record)
+        if BookDifficultyCenter.shared.state(for: record) != .unavailable {
+            Button("Сложность для меня…") { difficultyFor = record }
+        }
         // Сканы PDF и DjVu: распознавание текста (ADR-062); у остальных книг пункта нет.
         OCRReaderMenu(record: record)
         Button("Показать в Finder") { Task { await model.reveal(record) } }
@@ -825,6 +833,8 @@ struct MacCoverView: View {
                         .foregroundStyle(.white, .green).font(.title3).padding(6)
                 }
             }
+            // Сложность для читателя (ADR-087), если метка включена в настройках.
+            .overlay(alignment: .topLeading) { BookDifficultyBadge(record: record) }
             .shadow(color: .black.opacity(0.15), radius: 4, y: 2)
             Text(record.title).font(.callout.weight(.medium)).lineLimit(2)
             Text(record.authorLine).font(.caption).foregroundStyle(.secondary).lineLimit(1)
@@ -933,6 +943,8 @@ public struct MacSettingsView: View {
             ReaderPresetsSection(settings: $store.settings)
             // После перерыва — карточка «Вы не открывали книгу…» (ADR-089).
             ReturnRecapSettingsSection()
+            // Уровень текста и новые слова на обложках книг на иностранном языке (ADR-087).
+            BookDifficultyBadgeToggle()
         }
         .formStyle(.grouped)
         .frame(width: 420)

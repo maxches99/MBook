@@ -1035,6 +1035,8 @@ struct ShelfBookCover: View {
 
     var body: some View {
         BookCoverView(record: record, image: loaded ?? model.coverImage(record.id))
+            // Сложность для читателя (ADR-087), если метка включена в настройках.
+            .overlay(alignment: .topLeading) { BookDifficultyBadge(record: record) }
             .task(id: Key(id: record.id, hasCover: record.hasCover, revision: model.coverRevision)) {
                 loaded = await model.loadCover(record)
             }
