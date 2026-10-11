@@ -72,7 +72,8 @@ extension EPUBDocument {
     /// DRM не мешает: сведения в OPF открыты, отмечается только `isDRMProtected`.
     public static func glance(archive: ZIPArchive, wantsCover: Bool = true) throws -> BookGlance {
         let package = try EPUBPackage(archive: archive)
-        let metadata = EPUBMetadata.parse(package.metadataElement, isDRMProtected: detectDRM(in: archive))
+        var metadata = EPUBMetadata.parse(package.metadataElement, isDRMProtected: detectDRM(in: archive))
+        metadata.identifier = EPUBMetadata.uniqueIdentifier(package.root)
         var hrefs = package.spineHrefs(in: archive)
         if hrefs.isEmpty { hrefs = package.looseChapters(in: archive) }
         let toc = EPUBNavigation.parse(manifest: package.manifest, spineElement: package.spineElement, hrefs: hrefs,

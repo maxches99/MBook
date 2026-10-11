@@ -112,11 +112,16 @@ public actor LibraryStore {
         )
         record.originalFileName = url.lastPathComponent
         record.isbn = document.metadata.isbn.flatMap(BookMatching.normalizedISBN)
+        record.bookIdentifier = document.metadata.identifier
         record.spineVersion = Self.spineVersion(of: document)
         if document.pageProgression == .rightToLeft { record.rightToLeft = true }
         records.append(record)
         try save()
-        if announce { notifyImported(id) }
+        if announce {
+            // Сами добавили файл, убранный как дубликат, — значит, он нужен (ADR-077).
+            unmarkRemoved(hash: hash)
+            notifyImported(id)
+        }
         // Книга из «Хочу прочитать» появилась на полке — запись уходит из списка.
         reconcileWishlist()
         return .imported(record)
@@ -418,6 +423,25 @@ public actor LibraryStore {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try? encoder.encode(sessions).write(to: statsURL, options: .atomic)
+    }
+
+    /// Статистика одной книги — другой: дубликат уходит с полки, а его часы
+    /// чтения остаются у оставленной копии (ADR-077).
+    public func reassignSessions(from oldID: UUID, to newID: UUID) {
+        var sessions = readingSessions()
+        guard sessions.contains(where: { $0.bookID == oldID }) else { return }
+        for index in sessions.indices where sessions[index].bookID == oldID {
+            let old = sessions[index]
+            sessions[index] = ReadingSession(
+                id: old.id, bookID: newID, startedAt: old.startedAt, endedAt: old.endedAt,
+                activeSeconds: old.activeSeconds, pagesForward: old.pagesForward, charactersRead: old.charactersRead,
+                startProgression: old.startProgression, endProgression: old.endProgression, spans: old.spans
+            )
+        }
+        sessionsCache = sessions
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
         try? encoder.encode(sessions).write(to: statsURL, options: .atomic)
     }
 

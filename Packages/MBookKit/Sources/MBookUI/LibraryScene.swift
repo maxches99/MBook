@@ -189,6 +189,10 @@ public struct LibraryScene: View {
             .onReceive(NotificationCenter.default.publisher(for: .inboxFolderDidImport)) { _ in
                 Task { await model.refresh() }
             }
+            // Дубликаты слиты в одну книгу — из «Хранилища» в настройках (ADR-077).
+            .onReceive(NotificationCenter.default.publisher(for: .libraryDuplicatesResolved)) { _ in
+                Task { await model.refresh() }
+            }
             .sheet(item: $details) { ref in
                 BookDetailView(bookID: ref.id, model: model) { record in open(record) }
             }

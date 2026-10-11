@@ -32,7 +32,9 @@ public final class EPUBDocument: BookDocument {
         let manifest = package.manifest
 
         let drm = Self.detectDRM(in: archive)
-        metadata = EPUBMetadata.parse(root.firstChild(named: "metadata"), isDRMProtected: drm)
+        var parsed = EPUBMetadata.parse(root.firstChild(named: "metadata"), isDRMProtected: drm)
+        parsed.identifier = EPUBMetadata.uniqueIdentifier(root)
+        metadata = parsed
 
         let obfuscation = Self.obfuscationTable(in: archive, package: root)
         self.obfuscation = obfuscation

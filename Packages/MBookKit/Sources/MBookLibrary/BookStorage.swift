@@ -45,6 +45,7 @@ public enum StorageCache: String, CaseIterable, Sendable {
     case recap
     case metadata
     case pageStream
+    case duplicates
 
     public var title: String {
         switch self {
@@ -54,6 +55,7 @@ public enum StorageCache: String, CaseIterable, Sendable {
         case .recap: String(localized: "«Что было раньше»")
         case .metadata: String(localized: "Сведения о книгах")
         case .pageStream: String(localized: "Комиксы из каталогов")
+        case .duplicates: String(localized: "Сравнение дубликатов")
         }
     }
 
@@ -67,6 +69,7 @@ public enum StorageCache: String, CaseIterable, Sendable {
         case .recap: return caches.appendingPathComponent("recap", isDirectory: true)
         case .metadata: return caches.appendingPathComponent("MetadataLookup", isDirectory: true)
         case .pageStream: return caches.appendingPathComponent("PageStream", isDirectory: true)
+        case .duplicates: return caches.appendingPathComponent("MBook/book-fingerprints.json")
         }
     }
 
@@ -138,6 +141,12 @@ extension LibraryStore {
             usage.caches[cache] = cache.urls.reduce(0) { $0 + Self.allocatedSize(of: $1) }
         }
         return usage
+    }
+
+    /// Сколько места освободит удаление книги: её папка — файл, обложка, заметки.
+    /// У выгруженной файла на устройстве нет.
+    public func allocatedBytes(of record: BookRecord) -> Int64 {
+        Self.allocatedSize(of: bookDirectory(record.id))
     }
 
     /// Место на диске: файл или папка целиком.

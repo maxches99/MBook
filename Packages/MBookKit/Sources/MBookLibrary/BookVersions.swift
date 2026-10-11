@@ -144,16 +144,20 @@ public enum BookVersions {
         return Double(part.intersection(whole).count) / Double(part.count)
     }
 
+    /// Слова текста для сравнения: без регистра, «ё» и знаков.
+    static func words(_ text: String) -> [String] {
+        text.lowercased().replacingOccurrences(of: "ё", with: "е")
+            .components(separatedBy: CharacterSet.alphanumerics.inverted)
+            .filter { !$0.isEmpty }
+    }
+
     /// Глава для сравнения: слова без регистра, «ё» и знаков — и черепица из них.
     struct Chapter {
         let words: [String]
         let shingles: Set<Int>
 
         init(_ text: String) {
-            let lowered = text.lowercased().replacingOccurrences(of: "ё", with: "е")
-            words = lowered
-                .components(separatedBy: CharacterSet.alphanumerics.inverted)
-                .filter { !$0.isEmpty }
+            words = BookVersions.words(text)
             let size = 4
             guard words.count >= size else {
                 shingles = words.isEmpty ? [] : [words.joined(separator: " ").hashValue]
@@ -186,8 +190,7 @@ public enum BookVersions {
     /// важнее другой редакции.
     public static func offer(for bookID: UUID, in store: LibraryStore) async -> VersionOffer? {
         guard let incoming = await store.book(id: bookID), !incoming.format.isAudio else { return nil }
-        let key = Duplicates.key(incoming)
-        let candidates = await store.books().filter { $0.id != bookID && !$0.format.isAudio && Duplicates.key($0) == key }
+        let candidates = await store.books().filter { $0.id != bookID && !$0.format.isAudio && Duplicates.sameBook($0, incoming) }
         guard !candidates.isEmpty, let document = try? await store.open(incoming) else { return nil }
         let incomingTexts = await chapterTexts(document)
         var best: VersionOffer?

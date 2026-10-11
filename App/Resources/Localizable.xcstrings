@@ -655,16 +655,6 @@
         }
       }
     },
-    ", не нашлось в тексте: %lld." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : ", not found in the text: %lld."
-          }
-        }
-      }
-    },
     ", уже были: %lld" : {
       "localizations" : {
         "en" : {
@@ -4410,16 +4400,6 @@
         }
       }
     },
-    "Книг с одинаковым названием и автором на полке не нашлось." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No books with the same title and author were found on the shelf."
-          }
-        }
-      }
-    },
     "Книга" : {
       "localizations" : {
         "en" : {
@@ -6969,22 +6949,6 @@
         }
       }
     },
-    "Оставлена «%@». Цитат перенесено: %lld" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kept “%@”. Highlights moved: %lld"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Оставлена «%1$@». Цитат перенесено: %2$lld"
-          }
-        }
-      }
-    },
     "Оставлено рядом: %lld" : {
       "localizations" : {
         "en" : {
@@ -7001,16 +6965,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Remaining: %lld"
-          }
-        }
-      }
-    },
-    "Остальные удалятся, а цитаты, закладки, место чтения, коллекции и отзыв переедут в оставленную." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The others will be deleted; highlights, bookmarks, reading position, collections and review move to the one you keep."
           }
         }
       }
@@ -13517,16 +13471,6 @@
         }
       }
     },
-    "новая версия, %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "new version, %@"
-          }
-        }
-      }
-    },
     "нужно больше чтения" : {
       "localizations" : {
         "en" : {
@@ -13633,16 +13577,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "stream %@ is truncated"
-          }
-        }
-      }
-    },
-    "прежняя версия" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "previous version"
           }
         }
       }
@@ -16039,6 +15973,346 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "MBook Comic Source Rules"
+          }
+        }
+      }
+    },
+    "Сравнение дубликатов" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Duplicate comparison"
+          }
+        }
+      }
+    },
+    "Одинаковых файлов, одной книги в разных форматах и старых версий на полке не нашлось." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No identical files, books in several formats, or older versions found on the shelf."
+          }
+        }
+      }
+    },
+    "Сравниваю книги…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comparing books…"
+          }
+        }
+      }
+    },
+    "Тексты сравниваются только у похожих книг, один раз — потом из кэша." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only similar books are compared, and only once — after that the results come from the cache."
+          }
+        }
+      }
+    },
+    "Дубликаты и старые версии" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Duplicates and Old Versions"
+          }
+        }
+      }
+    },
+    "Оставить и удалить: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep and delete %lld"
+          }
+        }
+      }
+    },
+    "Групп" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Groups"
+          }
+        }
+      }
+    },
+    "Можно освободить" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can be freed"
+          }
+        }
+      }
+    },
+    "«Оставить эту» удаляет остальные книги группы. Цитаты, закладки, рукописные заметки, словарик, место чтения, статистика и коллекции переезжают в оставленную." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“Keep This One” deletes the other books in the group. Highlights, bookmarks, handwritten notes, vocabulary, reading position, statistics and collections move to the book you keep."
+          }
+        }
+      }
+    },
+    "Не дубликат" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not a Duplicate"
+          }
+        }
+      }
+    },
+    "Лучше оставить эту" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recommended to keep"
+          }
+        }
+      }
+    },
+    "Один и тот же файл" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Identical files"
+          }
+        }
+      }
+    },
+    "Та же книга в разных файлах" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Same book in different files"
+          }
+        }
+      }
+    },
+    "Та же книга с новыми главами" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Same book with new chapters"
+          }
+        }
+      }
+    },
+    "Копии одного файла. Освободится %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copies of the same file. Frees %@."
+          }
+        }
+      }
+    },
+    "Совпали название и автор, ISBN или источник. Освободится до %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Same title and author, ISBN or source. Frees up to %@."
+          }
+        }
+      }
+    },
+    "Одна копия — начало другой. Оставьте полную: место чтения и заметки переедут в неё. Освободится %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "One copy is the beginning of another. Keep the full one: your reading position and notes will move to it. Frees %@."
+          }
+        }
+      }
+    },
+    "тот же файл" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "same file"
+          }
+        }
+      }
+    },
+    "полная версия, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "full version, %@"
+          }
+        }
+      }
+    },
+    "полная версия" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "full version"
+          }
+        }
+      }
+    },
+    "ранняя версия, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "earlier version, %@"
+          }
+        }
+      }
+    },
+    "глав: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "chapters: %lld"
+          }
+        }
+      }
+    },
+    "в iCloud" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "in iCloud"
+          }
+        }
+      }
+    },
+    "слов: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "words: %lld"
+          }
+        }
+      }
+    },
+    "Оставить «%@»?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep “%@”?"
+          }
+        }
+      }
+    },
+    "Остальные книги группы удалятся, освободится %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The other books in the group will be deleted, freeing %@."
+          }
+        }
+      }
+    },
+    "Заметок переедет: %lld." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notes to move: %lld."
+          }
+        }
+      }
+    },
+    "Цитат без такого текста в оставленной: %lld — встанут приблизительно, по доле книги." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Highlights whose text is missing in the kept book: %lld — they will be placed approximately, by position in the book."
+          }
+        }
+      }
+    },
+    "В удаляемой читали дальше, но текст там другой: место чтения перенесётся приблизительно." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You read further in the book being deleted, but its text differs: the reading position will move approximately."
+          }
+        }
+      }
+    },
+    "В удаляемой читали дальше — место чтения перенесётся туда же по тексту." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You read further in the book being deleted — the reading position will move to the same place in the text."
+          }
+        }
+      }
+    },
+    "Оставлена «%@», удалено книг: %lld, освобождено %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kept “%@”, books deleted: %lld, freed %@."
+          }
+        }
+      }
+    },
+    "Цитат не нашлось в тексте: %lld." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Highlights not found in the text: %lld."
+          }
+        }
+      }
+    },
+    "Место чтения перенесено приблизительно." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reading position moved approximately."
+          }
+        }
+      }
+    },
+    "Одинаковые файлы, одна книга в разных форматах и ранние версии фанфиков. Заметки и место чтения переезжают в оставленную книгу." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Identical files, one book in several formats, and earlier versions of fanfics. Notes and reading position move to the book you keep."
           }
         }
       }
