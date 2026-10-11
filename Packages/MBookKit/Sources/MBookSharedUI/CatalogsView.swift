@@ -1,5 +1,6 @@
 import MBookLibrary
 import MBookOPDS
+import MBookSync
 import MBookUpdates
 import SwiftUI
 
@@ -39,6 +40,8 @@ public struct CatalogsView: View {
     let ruleStore: RuleSourceStore
 
     @State private var catalogs: [OPDSCatalog] = []
+    /// Каталоги с логином, но без пароля на этом устройстве — пришли с другого (ADR-074).
+    @State private var needsPassword: Set<UUID> = []
     // Разнотипный путь: фиды каталогов и экраны источников по правилам.
     @State private var path = NavigationPath()
     @State private var editing: EditTarget?
@@ -175,6 +178,11 @@ public struct CatalogsView: View {
             }
         }
         .task { await reload(opening: nil) }
+        // Каталоги и источники пришли с другого устройства или из файла профиля.
+        .onReceive(NotificationCenter.default.publisher(for: .profileDidSync)) { _ in
+            ruleReload += 1
+            Task { await reload(opening: nil) }
+        }
     }
 
     /// Колокольчики на сериях источников по правилам: «+N» новых глав, переход к серии.
@@ -212,13 +220,15 @@ public struct CatalogsView: View {
     }
 
     private func catalogRow(_ catalog: OPDSCatalog) -> some View {
-        Button {
-            Task { await open(catalog) }
+        let missingPassword = needsPassword.contains(catalog.id)
+        return Button {
+            // Пароля нет — сначала спросить его, а не ловить отказ сервера.
+            if missingPassword { editing = .existing(catalog) } else { Task { await open(catalog) } }
         } label: {
             HStack(spacing: 12) {
-                Image(systemName: catalog.username == nil ? "globe" : "lock.shield")
+                Image(systemName: missingPassword ? "key" : catalog.username == nil ? "globe" : "lock.shield")
                     .font(.title3)
-                    .foregroundStyle(Color.accentColor)
+                    .foregroundStyle(missingPassword ? Color.orange : Color.accentColor)
                     .frame(width: 28)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(catalog.title).foregroundStyle(.primary)
@@ -231,6 +241,11 @@ public struct CatalogsView: View {
                     }
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    if missingPassword {
+                        Text("Нужен пароль — нажмите, чтобы ввести")
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                    }
                 }
                 Spacer()
                 Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
@@ -258,6 +273,9 @@ public struct CatalogsView: View {
         catalogs = await catalogStore.catalogs().sorted {
             ($0.lastUsedAt ?? $0.addedAt) > ($1.lastUsedAt ?? $1.addedAt)
         }
+        var missing: Set<UUID> = []
+        for catalog in catalogs where await catalogStore.needsPassword(catalog) { missing.insert(catalog.id) }
+        needsPassword = missing
         if let saved { await open(saved) }
     }
 
@@ -292,6 +310,8 @@ struct CatalogEditor: View {
     @State private var isChecking = false
     @State private var error: String?
     @State private var didFill = false
+    /// Каталог пришёл с другого устройства без пароля: его надо ввести.
+    @State private var missingPassword = false
     @Environment(\.dismiss) private var dismiss
 
     private var existing: OPDSCatalog? {
@@ -327,12 +347,17 @@ struct CatalogEditor: View {
                             .urlKeyboard()
                             .autocorrectionDisabled()
                             .textContentType(.username)
-                        SecureField(existing?.username != nil ? String(localized: "Пароль (оставьте пустым, чтобы не менять)") : String(localized: "Пароль"),
+                        SecureField(existing?.username != nil && !missingPassword
+                                        ? String(localized: "Пароль (оставьте пустым, чтобы не менять)") : String(localized: "Пароль"),
                                     text: $password)
                             .textContentType(.password)
                     }
                 } footer: {
-                    if needsLogin { Text("Пароль хранится в Связке ключей только на этом устройстве.") }
+                    if missingPassword {
+                        Text("Каталог пришёл с другого устройства, а пароли не синхронизируются: введите пароль на этом.")
+                    } else if needsLogin {
+                        Text("Пароль хранится в Связке ключей только на этом устройстве.")
+                    }
                 }
                 if let error {
                     Section { Text(error).foregroundStyle(.red).font(.footnote) }
@@ -352,6 +377,7 @@ struct CatalogEditor: View {
                 }
             }
             .onAppear(perform: fill)
+            .task { if let existing { missingPassword = await store.needsPassword(existing) } }
         }
     }
 

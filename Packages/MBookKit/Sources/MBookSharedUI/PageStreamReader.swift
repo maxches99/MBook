@@ -6,6 +6,8 @@ import SwiftUI
 /// Комикс из каталога без скачивания (OPDS-PSE): страницы по одной с сервера,
 /// кэш на диске, соседние — заранее. Место чтения — номер страницы; помним его
 /// сами, а при первом открытии начинаем с того, что сообщил сервер (`pse:lastRead`).
+/// Своё место — в UserDefaults и в профиле (ADR-074) по ключу прочитанного: так оно
+/// переезжает на другие устройства; из двух берётся более свежее.
 @MainActor
 @Observable
 final class PageStreamModel {
@@ -16,18 +18,21 @@ final class PageStreamModel {
     /// Доля страницы над верхним краем — в ленте (ADR-076); при листании — 0.
     var fraction: Double = 0
     private let bookmarkKey: String
-    /// Куда отмечать прочитанное (ADR-075): источник и глава.
+    /// Куда отмечать прочитанное (ADR-075): источник и глава. Тот же ключ — у места
+    /// в потоке в профиле (ADR-074): страница и доля ленты переезжают на другие устройства.
     private let readKey: ChapterReadKey?
+    private let places: StreamPlaceStore
 
     convenience init(stream: OPDSPageStream, client: OPDSClient, readKey: ChapterReadKey? = nil) {
         self.init(cache: PageStreamCache(stream: stream, client: client), readKey: readKey)
     }
 
     /// Любой постраничный поток — из каталога или глава источника по правилам.
-    init(cache: PageStreamCache, readKey: ChapterReadKey? = nil) {
+    init(cache: PageStreamCache, readKey: ChapterReadKey? = nil, places: StreamPlaceStore = .shared) {
         stream = cache.stream
         self.cache = cache
         self.readKey = readKey
+        self.places = places
         bookmarkKey = "opds-pse." + cache.directory.lastPathComponent
         let saved = Self.bookmark(bookmarkKey)
         position = stream.startPage(local: saved.map { ($0.page, $0.date) })
@@ -38,6 +43,13 @@ final class PageStreamModel {
     var count: Int { stream.count }
 
     func open() async {
+        // Место из профиля — может быть, читали на другом устройстве: оно новее своего.
+        if let readKey, let saved = await places.place(source: readKey.source, url: ChapterReadMarks.canonical(readKey.chapter)),
+           let page = saved.page, saved.updatedAt > (Self.bookmark(bookmarkKey)?.date ?? .distantPast) {
+            let start = stream.startPage(local: (page, saved.updatedAt))
+            if start != current { position = start }
+            if start == page { fraction = saved.fraction ?? 0 }
+        }
         // Открытая глава — уже «начатая»: с неё продолжать серию.
         markRead(current)
         await cache.prepare()
@@ -53,6 +65,10 @@ final class PageStreamModel {
     func pageChanged() {
         let page = current
         UserDefaults.standard.set(["page": page, "fraction": fraction, "date": Date().timeIntervalSince1970], forKey: bookmarkKey)
+        if let readKey {
+            let places = places, fraction = fraction
+            Task { await places.setPage(page, fraction: fraction, source: readKey.source, url: ChapterReadMarks.canonical(readKey.chapter)) }
+        }
         markRead(page)
         Task { await cache.prefetch(around: page) }
     }

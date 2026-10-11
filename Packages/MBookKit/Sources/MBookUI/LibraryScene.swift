@@ -54,6 +54,8 @@ public struct LibraryScene: View {
     @Environment(BookVersionCenter.self) private var versions: BookVersionCenter?
     /// Пришла книга с заметками (ADR-063): спросить, что с ней делать.
     @Environment(SharedNotesCenter.self) private var sharedNotes: SharedNotesCenter?
+    /// Пришёл файл профиля (ADR-074): показать, что добавилось.
+    @Environment(ProfileCenter.self) private var profileCenter: ProfileCenter?
     /// Поиск по тексту всех книг (ADR-051) — общий на приложение.
     @Environment(LibrarySearchCenter.self) private var librarySearch: LibrarySearchCenter?
     /// Что ищет поле полки: названия или текст книг.
@@ -404,6 +406,7 @@ public struct LibraryScene: View {
             .ruleImportOffer(
                 suspended: isPresentingOther || (versions?.isPresenting ?? false) || (sharedNotes?.isPresenting ?? false)
             )
+            .profileImportReport(profileCenter)
             .onChange(of: sharedNotes?.revision) { Task { await model.refresh() } }
     }
 

@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 @testable import MBookLibrary
 @testable import MBookOPDS
 @testable import MBookSharedUI
+import MBookSync
 
 /// «Поделиться → MBook»: какой файл расширение берёт и под каким именем кладёт во входящие.
 @Suite("Поделиться → MBook: файлы")
@@ -52,6 +53,28 @@ struct ShareIntakeTests {
         #expect(ShareIntake.inboxName(for: tmp.appendingPathComponent("Книга.zip"), kind: .own(.notes), suggestedName: "a/b.mbookshare")
             == "a-b.mbookshare")
         #expect(ShareIntake.inboxName(for: tmp.appendingPathComponent("book.json"), kind: .book, suggestedName: "x.epub") == nil)
+    }
+
+    @Test("Профиль (ADR-074): по типу и по имени при public.json и public.data; сводка для карточки")
+    func profile() throws {
+        #expect(kind([ProfileArchive.typeIdentifier, UTType.json.identifier]) == .own(.profile))
+        #expect(kind([UTType.json.identifier], "MBook — профиль.mbookprofile") == .own(.profile))
+        #expect(kind([UTType.data.identifier], "профиль.MBOOKPROFILE") == .own(.profile))
+        #expect(MBookFileType.matching(fileExtension: "mbookprofile") == .profile)
+        let tmp = URL(fileURLWithPath: "/tmp/x")
+        #expect(ShareIntake.inboxName(for: tmp.appendingPathComponent("профиль.json"), kind: .own(.profile), suggestedName: "профиль.mbookprofile")
+            == "профиль.mbookprofile")
+
+        var state = ProfileState(deviceID: "phone", deviceName: "iPhone")
+        state.catalogs = [OPDSCatalog(title: "Calibre", url: URL(string: "https://calibre.example/opds")!)]
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("share-profile-\(UUID().uuidString).mbookprofile")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try state.encoded().write(to: file)
+        let summary = try #require(try ShareIntake.summary(of: file, kind: .own(.profile), fileName: file.lastPathComponent))
+        #expect(summary.contains("1"))
+        // Не профиль — ошибка в карточке, а не «пустой профиль».
+        try Data(RuleSourceTests.rulesJSON.utf8).write(to: file)
+        #expect(throws: ProfileError.self) { try ShareIntake.summary(of: file, kind: .own(.profile), fileName: "x.mbookprofile") }
     }
 
     @Test("Правила из «Поделиться» доходят до приложения как файл правил")

@@ -1,4 +1,5 @@
 import Foundation
+import MBookDomain
 import MBookOPDS
 
 /// Подписка на серию из источника по правилам (ADR-075): колокольчик на странице
@@ -19,6 +20,9 @@ public struct RuleSeriesSubscription: Codable, Hashable, Identifiable, Sendable 
     public var lastError: String?
     /// Новые главы — сразу на полку, но только по Wi-Fi.
     public var autoDownload: Bool
+    /// Подписались или сменили автоскачивание — для синхронизации профиля (ADR-074).
+    /// Новое и виденное синхронизируются отметками `SubscriptionMarks`.
+    public var modifiedAt: Date?
 
     public struct NewChapter: Codable, Hashable, Sendable {
         public let url: URL
@@ -27,8 +31,11 @@ public struct RuleSeriesSubscription: Codable, Hashable, Identifiable, Sendable 
         public let number: Int
     }
 
-    public init(sourceID: String, seriesURL: URL, title: String, cover: URL? = nil, chapters: [RuleSourceChapter], at date: Date = Date()) {
-        id = UUID()
+    public init(
+        id: UUID = UUID(), sourceID: String, seriesURL: URL, title: String, cover: URL? = nil, chapters: [RuleSourceChapter],
+        at date: Date = Date()
+    ) {
+        self.id = id
         self.sourceID = sourceID
         self.seriesURL = seriesURL
         self.title = title
@@ -37,7 +44,10 @@ public struct RuleSeriesSubscription: Codable, Hashable, Identifiable, Sendable 
         newChapters = []
         checkedAt = date
         autoDownload = false
+        modifiedAt = date
     }
+
+    public var updatedAt: Date { modifiedAt ?? .distantPast }
 
     /// Свежий список глав → какие из них новые. Уже числящиеся новыми второй раз
     /// не добавляются. Пустой список (сайт не отдал главы) ничего не меняет, а
@@ -67,14 +77,24 @@ public struct RuleSeriesSubscription: Codable, Hashable, Identifiable, Sendable 
         knownChapters = Array((knownChapters + newChapters.map { ChapterReadMarks.canonical($0.url) }).suffix(5000))
         newChapters = []
     }
+
+    /// Виденное на другом устройстве — уже не новое и здесь (канонические адреса).
+    public mutating func markSeen(_ chapters: Set<String>) {
+        let seen = newChapters.map { ChapterReadMarks.canonical($0.url) }.filter(chapters.contains)
+        guard !seen.isEmpty else { return }
+        knownChapters = Array((knownChapters + seen).suffix(5000))
+        newChapters.removeAll { chapters.contains(ChapterReadMarks.canonical($0.url)) }
+    }
 }
 
 public actor RuleSeriesSubscriptionStore {
     private let url: URL
+    private let deletedURL: URL
     private var cache: [RuleSeriesSubscription]?
 
     public init(root: URL) {
         url = root.appendingPathComponent("rule-series-subscriptions.json")
+        deletedURL = root.appendingPathComponent("rule-series-subscriptions-deleted.json")
     }
 
     public func all() -> [RuleSeriesSubscription] {
@@ -96,8 +116,23 @@ public actor RuleSeriesSubscriptionStore {
         try write(list)
     }
 
-    public func remove(_ id: UUID) throws {
+    public func remove(_ id: UUID, at date: Date = Date()) throws {
         try write(all().filter { $0.id != id })
+        var deleted = deleted()
+        deleted[id] = date
+        try ProfileFiles.write(deleted, to: deletedURL)
+        ProfileFiles.announce()
+    }
+
+    /// Отписки: id → когда.
+    public func deleted() -> [UUID: Date] {
+        ProfileFiles.read([UUID: Date].self, from: deletedURL) ?? [:]
+    }
+
+    /// Итог слияния с другими устройствами.
+    public func replace(_ list: [RuleSeriesSubscription], deleted: [UUID: Date]) throws {
+        try write(list)
+        try ProfileFiles.write(deleted, to: deletedURL)
     }
 
     private func write(_ list: [RuleSeriesSubscription]) throws {

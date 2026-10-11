@@ -22,6 +22,9 @@ public struct ArticleFeedService: Sendable {
         public var digests = 0
         public var removed = 0
         public var failedFeeds = 0
+        /// Что нового по лентам: id записей, ставших статьями, и «digest:<день>» за
+        /// выпуск — чтобы не уведомлять о том, о чём уже уведомило другое устройство (ADR-074).
+        public var items: [UUID: [String]] = [:]
         public init() {}
         var changed: Bool { articles + digests > 0 }
     }
@@ -139,6 +142,7 @@ public struct ArticleFeedService: Sendable {
                         let result = await self.refreshFeed(&feed, prefetched: nil, now: now)
                         try? await self.feeds.save(feed)
                         partial.articles += result.articles
+                        if !result.items.isEmpty { partial.items[feed.id, default: []] += result.items[feed.id] ?? [] }
                         if feed.lastError != nil { partial.failedFeeds += 1 }
                     }
                     return partial
@@ -147,6 +151,7 @@ public struct ArticleFeedService: Sendable {
             for _ in 0..<Self.maxParallelHosts { launch() }
             for await partial in group {
                 report.articles += partial.articles
+                report.items.merge(partial.items) { $0 + $1 }
                 report.failedFeeds += partial.failedFeeds
                 launch()
             }
@@ -155,7 +160,13 @@ public struct ArticleFeedService: Sendable {
         // Выпуски: по расписанию, независимо от того, отвечала ли лента.
         for var feed in await feeds.all() where feed.mode == .digest && !feed.isPaused {
             guard DigestSchedule.isDue(lastDigestAt: feed.lastDigestAt, now: now, weekday: settings.digestWeekday, calendar: calendar) else { continue }
-            if await buildDigest(&feed, now: now) { report.digests += 1 }
+            if await buildDigest(&feed, now: now) {
+                report.digests += 1
+                // Неделя выпуска — по дню недели выпуска, а не по дню сборки: устройства
+                // собирают выпуск в разные дни, а неделя у них одна.
+                let week = DigestSchedule.lastOccurrence(of: settings.digestWeekday, before: now, calendar: calendar) ?? now
+                report.items[feed.id, default: []].append("digest:" + QuoteDigest.dayKey(week, calendar: calendar))
+            }
             try? await feeds.save(feed)
         }
         report.removed = await prune(settings: settings, now: now)
@@ -212,6 +223,7 @@ public struct ArticleFeedService: Sendable {
             switch await ingest(item, into: &feed, pausing: !first) {
             case .added:
                 report.articles += 1
+                report.items[feed.id, default: []].append(item.id)
                 feed.remember([item.id])
             case .skipped:
                 feed.remember([item.id])

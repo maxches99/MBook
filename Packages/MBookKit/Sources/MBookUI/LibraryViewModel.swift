@@ -130,7 +130,7 @@ public final class LibraryViewModel {
         for (index, url) in urls.enumerated() {
             if Task.isCancelled { break }
             // Свои файлы MBook — не на полку, а своему обработчику: книга с заметками —
-            // в окно с вопросом (ADR-063), правила источников — в предпросмотр (ADR-075).
+            // в окно с вопросом (ADR-063), правила источников — в предпросмотр (ADR-075), профиль — в слияние (ADR-074).
             if MBookFileType.receive(url) { continue }
             do {
                 _ = try await store.importBook(from: url)

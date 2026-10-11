@@ -1,6 +1,7 @@
 import Foundation
 import MBookLibrary
 import MBookOPDS
+import MBookSync
 import UniformTypeIdentifiers
 
 /// Свой файл MBook — не книга: тип, расширение, строка для карточки
@@ -31,7 +32,14 @@ public struct MBookFileType: Sendable {
         receive: { url in RuleImportCenter.shared.receive(file: url) }
     )
 
-    public static let all: [MBookFileType] = [notes, rules]
+    /// Профиль, `.mbookprofile` (ADR-074): слияние со своим и сводка «что добавилось».
+    public static let profile = MBookFileType(
+        typeIdentifier: ProfileArchive.typeIdentifier, fileExtension: ProfileArchive.fileExtension,
+        shareSummary: { data, _ in ShareIntake.profileSummary(try ProfileArchive.read(data)) },
+        receive: { url in NotificationCenter.default.post(name: .profileFileReceived, object: nil, userInfo: ["url": url]) }
+    )
+
+    public static let all: [MBookFileType] = [notes, rules, profile]
 
     public static func matching(fileExtension ext: String) -> MBookFileType? {
         all.first { $0.fileExtension == ext.lowercased() }
@@ -115,6 +123,11 @@ public enum ShareIntake {
         let sources = package.sources
         let title = package.title ?? (sources.count == 1 ? sources[0].title : (fileName as NSString).deletingPathExtension)
         return String(localized: "Правила источников: «\(title)», источников: \(sources.count) — откроются в MBook.")
+    }
+
+    /// Строка для карточки расширения: что в профиле.
+    public static func profileSummary(_ profile: ProfileState) -> String {
+        String(localized: "Профиль MBook: каталогов \(profile.catalogs.count), источников \(profile.ruleSources.count) — откроется в MBook.")
     }
 
     private static func isPlainData(_ id: String) -> Bool {

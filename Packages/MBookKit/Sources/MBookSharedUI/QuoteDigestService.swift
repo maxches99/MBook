@@ -1,11 +1,12 @@
 import Foundation
+import MBookDomain
 import MBookLibrary
 import UserNotifications
 
 /// «Подборка дня» из цитат библиотеки: сегодняшняя (записывается как показанная),
 /// план на неделю — для виджета и уведомлений, «реже» и «никогда». История
-/// показов — файл этого устройства рядом с библиотекой: подборка у каждого
-/// устройства своя, как и уведомления.
+/// показов — файл этого устройства рядом с библиотекой; с включённой
+/// синхронизацией она сливается с историей других устройств профилем (ADR-074).
 @MainActor
 public enum QuoteDigestService {
     public struct Item: Identifiable, Hashable, Sendable {
@@ -75,6 +76,7 @@ public enum QuoteDigestService {
         var history = QuoteDigest.load(from: historyURL)
         history.setFrequency(frequency, for: id)
         try? QuoteDigest.save(history, to: historyURL)
+        ProfileFiles.announce()
     }
 
     /// Пересчитать план и переставить уведомления — после правки цитат, смены

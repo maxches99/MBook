@@ -2,6 +2,12 @@ import Foundation
 import MBookDomain
 import MBookLibrary
 
+extension Notification.Name {
+    /// Профиль пришёл с других устройств или из файла: спискам каталогов, подписок
+    /// и пресетов пора перечитаться (ADR-074).
+    public static let profileDidSync = Notification.Name("MBookProfileDidSync")
+}
+
 /// Проход синхронизации: для каждой книги полки собрать копии других устройств,
 /// слить с локальным, записать своё. Место чтения переносится, только если на
 /// другом устройстве читали позже, чем здесь.
@@ -11,6 +17,8 @@ public actor SyncEngine {
         /// Книги, где пришло что-то новое с других устройств.
         public var updated = 0
         public var failures: [String] = []
+        /// Что пришло в профиль (ADR-074); нет — профиль не синхронизировали.
+        public var profile: ProfileSummary?
 
         public init() {}
     }
@@ -20,12 +28,15 @@ public actor SyncEngine {
     private let device: SyncDevice
     /// Класть файлы книг в общую папку и забирать чужие.
     private let syncFiles: Bool
+    /// Хранилища профиля: каталоги, источники, подписки, пресеты (ADR-074).
+    private let profile: ProfileStores?
 
-    public init(store: LibraryStore, transport: any SyncTransport, device: SyncDevice, syncFiles: Bool = false) {
+    public init(store: LibraryStore, transport: any SyncTransport, device: SyncDevice, syncFiles: Bool = false, profile: ProfileStores? = nil) {
         self.store = store
         self.transport = transport
         self.device = device
         self.syncFiles = syncFiles
+        self.profile = profile
     }
 
     public func syncAll() async -> Report {
@@ -48,7 +59,35 @@ public actor SyncEngine {
         } catch {
             report.failures.append(String(localized: "Коллекции: \(error.localizedDescription)"))
         }
+        if profile != nil {
+            do {
+                let summary = try await syncProfile()
+                report.profile = summary
+                if summary.changed { report.updated += 1 }
+            } catch {
+                report.failures.append(String(localized: "Профиль: \(error.localizedDescription)"))
+            }
+        }
         return report
+    }
+
+    // MARK: - Профиль
+
+    /// Профиль: копии других устройств — слить со своим, разложить по хранилищам,
+    /// записать свою копию слитой (как коллекции: давно не включавшееся устройство
+    /// получит всё сразу).
+    @discardableResult
+    public func syncProfile() async throws -> ProfileSummary {
+        guard let profile else { return ProfileSummary() }
+        let own = await profile.snapshot(device: device)
+        let remote = try await transport.profileStates().filter { $0.deviceID != device.id }
+        let merged = ProfileMerge.merged([own] + remote, deviceID: device.id, deviceName: device.name)
+        let summary = try await profile.apply(merged, over: own)
+        try await transport.push(merged)
+        if summary.changed {
+            await MainActor.run { NotificationCenter.default.post(name: .profileDidSync, object: nil) }
+        }
+        return summary
     }
 
     // MARK: - Файлы книг

@@ -1,4 +1,5 @@
 import Foundation
+import MBookDomain
 
 /// Прочитанные главы потоковых комиксов — OPDS-PSE и источников по правилам
 /// (ADR-075). Ключ — источник и канонический адрес главы, как у места чтения
@@ -82,11 +83,14 @@ public enum ChapterReadMarks {
         return mark
     }
 
-    /// Слияние двух копий: по каждой отметке побеждает более поздняя правка.
+    /// Слияние двух копий: по каждой отметке побеждает более поздняя правка; при
+    /// равных датах — «прочитана», потом дальняя страница (ADR-074: слияние не
+    /// должно зависеть от того, какая копия своя).
     public static func merge(_ local: [ChapterReadMark], _ remote: [ChapterReadMark]) -> [ChapterReadMark] {
+        func rank(_ m: ChapterReadMark) -> (Date, Int, Int, Int) { (m.modifiedAt, m.finished ? 1 : 0, m.page, m.pageCount) }
         var byID: [String: ChapterReadMark] = [:]
         for mark in local + remote {
-            if let known = byID[mark.id], known.modifiedAt >= mark.modifiedAt { continue }
+            if let known = byID[mark.id], rank(known) >= rank(mark) { continue }
             byID[mark.id] = mark
         }
         return byID.values.sorted { $0.id < $1.id }
@@ -137,6 +141,7 @@ public actor ChapterReadStore {
         let mark = ChapterReadMarks.mark(list[id], source: source, chapter: chapter, page: page, pageCount: pageCount, at: date)
         list[id] = mark
         write(list)
+        ProfileFiles.announce()
         return mark
     }
 
@@ -151,7 +156,13 @@ public actor ChapterReadStore {
         mark.modifiedAt = date
         list[id] = mark
         write(list)
+        ProfileFiles.announce()
         return mark
+    }
+
+    /// Итог слияния профиля с другими устройствами (ADR-074).
+    public func replace(_ marks: [ChapterReadMark]) {
+        write(Dictionary(marks.map { ($0.id, $0) }, uniquingKeysWith: { $1 }))
     }
 
     /// Чужая копия (с другого устройства) — слить с своей.

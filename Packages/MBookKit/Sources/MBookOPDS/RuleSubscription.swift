@@ -1,4 +1,5 @@
 import Foundation
+import MBookDomain
 
 /// Подписка на набор правил (ADR-075): адрес JSON в формате `.mbookrules`, где у
 /// каждого правила есть версия и дата. Обновляется вместе с остальными
@@ -14,6 +15,8 @@ public struct RuleSubscription: Codable, Sendable, Hashable, Identifiable {
     public var lastModified: String?
     /// Источники, пришедшие из набора: `id` источника → что из набора взято.
     public var origins: [String: Origin]
+    /// Подписались или переименовали — для синхронизации профиля (ADR-074).
+    public var modifiedAt: Date?
 
     public struct Origin: Codable, Sendable, Hashable {
         /// Отпечаток правил, взятых из набора последними. Отпечаток ваших правил
@@ -38,11 +41,33 @@ public struct RuleSubscription: Codable, Sendable, Hashable, Identifiable {
         }
     }
 
-    public init(url: URL, title: String, origins: [String: Origin] = [:]) {
-        id = UUID()
+    public init(id: UUID = UUID(), url: URL, title: String, origins: [String: Origin] = [:], at date: Date = Date()) {
+        self.id = id
         self.url = url
         self.title = title
         self.origins = origins
+        modifiedAt = date
+    }
+
+    public var updatedAt: Date { modifiedAt ?? .distantPast }
+
+    /// Что взято из набора, по двум устройствам (ADR-074): для каждого источника —
+    /// запись поновее (версия, потом дата правил), при равных — та, где вы уже
+    /// решили («оставить мои» сильнее «ждёт решения»), потом — по байтам.
+    /// Коммутативно и идемпотентно.
+    public static func mergedOrigins(_ a: [String: Origin], _ b: [String: Origin]) -> [String: Origin] {
+        var result = a
+        for (id, other) in b {
+            guard let mine = result[id], mine != other else { result[id] = other; continue }
+            func rank(_ o: Origin) -> (Int, String, Int, Int, String) {
+                let encoder = JSONEncoder()
+                encoder.outputFormatting = [.sortedKeys]
+                let bytes = (try? encoder.encode(o)).map { String(decoding: $0, as: UTF8.self) } ?? ""
+                return (o.version ?? -1, o.updated ?? "", o.declined == nil ? 0 : 1, o.pending == nil ? 0 : 1, bytes)
+            }
+            if rank(other) > rank(mine) { result[id] = other }
+        }
+        return result
     }
 
     /// Источники набора, взятые как есть, — при подписке.
@@ -148,10 +173,12 @@ public struct RuleSubscriptionChanges: Sendable, Equatable {
 
 public actor RuleSubscriptionStore {
     private let url: URL
+    private let deletedURL: URL
     private var cache: [RuleSubscription]?
 
     public init(root: URL) {
         url = root.appendingPathComponent("rule-subscriptions.json")
+        deletedURL = root.appendingPathComponent("rule-subscriptions-deleted.json")
     }
 
     public func all() -> [RuleSubscription] {
@@ -173,8 +200,23 @@ public actor RuleSubscriptionStore {
         try write(list)
     }
 
-    public func remove(_ id: UUID) throws {
+    public func remove(_ id: UUID, at date: Date = Date()) throws {
         try write(all().filter { $0.id != id })
+        var deleted = deleted()
+        deleted[id] = date
+        try ProfileFiles.write(deleted, to: deletedURL)
+        ProfileFiles.announce()
+    }
+
+    /// Отписки: id → когда.
+    public func deleted() -> [UUID: Date] {
+        ProfileFiles.read([UUID: Date].self, from: deletedURL) ?? [:]
+    }
+
+    /// Итог слияния с другими устройствами.
+    public func replace(_ list: [RuleSubscription], deleted: [UUID: Date]) throws {
+        try write(list)
+        try ProfileFiles.write(deleted, to: deletedURL)
     }
 
     private func write(_ list: [RuleSubscription]) throws {

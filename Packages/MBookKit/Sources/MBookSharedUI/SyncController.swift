@@ -1,4 +1,5 @@
 import Foundation
+import MBookDomain
 import MBookLibrary
 import MBookSync
 import Observation
@@ -48,6 +49,13 @@ public final class SyncController {
     private var timer: Task<Void, Never>?
     private var running: Task<Void, Never>?
     private var observer: (any NSObjectProtocol)?
+    /// Хранилища профиля (ADR-074): каталоги, источники, подписки, пресеты. Нет —
+    /// синхронизируются только книги.
+    public private(set) var profile: ProfileStores?
+    private var profileObserver: (any NSObjectProtocol)?
+    private var profileDebounce: Task<Void, Never>?
+    /// Правка профиля пришлась на идущий проход — пройти ещё раз после него.
+    private var profilePending = false
 
     private enum Keys {
         static let enabled = "sync.enabled"
@@ -84,6 +92,37 @@ public final class SyncController {
     }
 
     public var deviceName: String { device.name }
+    public var currentDevice: SyncDevice { device }
+
+    /// Профиль синхронизируется в те же моменты, что и книги, и через несколько
+    /// секунд после правки каталога, подписки, пресета или места в комиксе.
+    public func attachProfile(_ stores: ProfileStores) {
+        profile = stores
+        profileObserver = NotificationCenter.default.addObserver(forName: .profileStoreChanged, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.scheduleProfile() }
+        }
+    }
+
+    private func scheduleProfile() {
+        guard isEnabled, profile != nil else { return }
+        profileDebounce?.cancel()
+        profileDebounce = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(4))
+            guard !Task.isCancelled, let self else { return }
+            guard self.running == nil else {
+                self.profilePending = true
+                return
+            }
+            self.run { engine in
+                var report = SyncEngine.Report()
+                do { report.profile = try await engine.syncProfile() } catch {
+                    report.failures.append(String(localized: "Профиль: \(error.localizedDescription)"))
+                }
+                if report.profile?.changed == true { report.updated += 1 }
+                return report
+            }
+        }
+    }
 
     static var deviceName: String {
         #if os(iOS)
@@ -253,7 +292,8 @@ public final class SyncController {
             return
         }
         status = .syncing
-        let engine = SyncEngine(store: store, transport: FolderSyncTransport(root: folder), device: device, syncFiles: syncFiles)
+        let engine = SyncEngine(store: store, transport: FolderSyncTransport(root: folder), device: device, syncFiles: syncFiles,
+                                profile: profile)
         running = Task { [weak self] in
             let accessed = folder.startAccessingSecurityScopedResource()
             let report = await work(engine)
@@ -265,6 +305,10 @@ public final class SyncController {
             self.status = report.failures.isEmpty ? .idle : .failed(report.failures.first ?? "")
             // Новые книги или коллекции с других устройств — полке пора обновиться.
             if report.updated > 0 { NotificationCenter.default.post(name: .syncDidUpdateBook, object: nil) }
+            if self.profilePending {
+                self.profilePending = false
+                self.scheduleProfile()
+            }
         }
     }
 }

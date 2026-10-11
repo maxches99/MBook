@@ -10,6 +10,8 @@ public struct AppSettingsView: View {
     @Environment(KOSyncController.self) private var kosync: KOSyncController?
     /// Папка «Входящие» (ADR-058).
     @Environment(InboxFolderController.self) private var inboxFolder: InboxFolderController?
+    /// Профиль одним файлом (ADR-074).
+    @Environment(ProfileCenter.self) private var profile: ProfileCenter?
     /// Встроен в боковую панель iPad, а не открыт листом: закрывать нечего.
     var isEmbedded = false
     @Environment(\.dismiss) private var dismiss
@@ -27,6 +29,7 @@ public struct AppSettingsView: View {
                 SharingSettingsSection()
                 Section("Подборка дня") { QuoteDigestSettingsSection(store: LibraryStore()) }
                 if let sync { SyncSettingsSection(sync: sync) }
+                if let profile { ProfileSettingsSection(center: profile) }
                 if let sync { StorageSettingsSection(sync: sync) }
                 if let kosync { KOSyncSettingsSection(kosync: kosync) }
                 if let updates { UpdatesSettingsSection(updates: updates) }

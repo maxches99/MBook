@@ -4,6 +4,7 @@ import MBookOCR
 import MBookOPDS
 import MBookReader
 import MBookSharedUI
+import MBookSync
 import MBookTypeset
 import SwiftUI
 
@@ -21,6 +22,8 @@ struct MBookMacApp: App {
     private let versions: BookVersionCenter
     /// Присланная книга с заметками: спросить, что с ней делать (ADR-063).
     private let sharedNotes: SharedNotesCenter
+    /// Профиль одним файлом: выгрузить и слить с присланным (ADR-074).
+    private let profile: ProfileCenter
     private let export = ExportController()
     /// Папка «Входящие»: на Mac следим постоянно, пока приложение запущено (ADR-058).
     private let inboxFolder: InboxFolderController
@@ -43,6 +46,10 @@ struct MBookMacApp: App {
         updates = UpdateCenter(store: store, catalogStore: downloads.catalogStore, downloads: downloads)
         versions = BookVersionCenter(store: store)
         sharedNotes = SharedNotesCenter(store: store)
+        // Профиль — каталоги, источники, подписки, пресеты — синхронизируется вместе с книгами.
+        let profileStores = ProfileStores.app(store: store, catalogStore: downloads.catalogStore, updates: updates)
+        sync.attachProfile(profileStores)
+        profile = ProfileCenter(stores: profileStores, device: sync.currentDevice)
         let librarySearch = LibrarySearchCenter(store: store)
         self.librarySearch = librarySearch
         inboxFolder = InboxFolderController(store: store)
@@ -61,6 +68,7 @@ struct MBookMacApp: App {
                 .environment(updates)
                 .environment(versions)
                 .environment(sharedNotes)
+                .environment(profile)
                 .environment(export)
                 .environment(kosync)
                 .environment(librarySearch)
@@ -92,6 +100,7 @@ struct MBookMacApp: App {
                     .tabItem { Label("Чтение", systemImage: "textformat") }
                 Form {
                     SyncSettingsSection(sync: sync)
+                    ProfileSettingsSection(center: profile)
                     KOSyncSettingsSection(kosync: kosync)
                 }
                     .formStyle(.grouped)

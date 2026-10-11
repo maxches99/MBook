@@ -1,4 +1,5 @@
 import Foundation
+import MBookDomain
 import Security
 
 /// Каталог в списке пользователя. Пароль сюда не попадает — он в Связке ключей.
@@ -9,6 +10,9 @@ public struct OPDSCatalog: Codable, Hashable, Identifiable, Sendable {
     public var username: String?
     public let addedAt: Date
     public var lastUsedAt: Date?
+    /// Последняя правка (название, адрес, логин) — для синхронизации профиля (ADR-074).
+    /// `lastUsedAt` правкой не считается: это своё у каждого устройства.
+    public var modifiedAt: Date?
 
     public init(id: UUID = UUID(), title: String, url: URL, username: String? = nil, addedAt: Date = Date()) {
         self.id = id
@@ -18,6 +22,8 @@ public struct OPDSCatalog: Codable, Hashable, Identifiable, Sendable {
         self.addedAt = addedAt
     }
 
+    public var updatedAt: Date { modifiedAt ?? addedAt }
+
     /// Каталог по http: логин, пароль и книги идут по сети открытым текстом.
     public var isInsecure: Bool { url.scheme?.lowercased() == "http" }
 }
@@ -26,12 +32,14 @@ public actor CatalogStore {
     /// Папка данных: рядом живут и другие списки источников.
     public nonisolated let root: URL
     private let fileURL: URL
+    private let deletedURL: URL
     private var cache: [OPDSCatalog]?
     private let keychain: KeychainStore
 
     public init(root: URL, keychain: KeychainStore = KeychainStore(service: "MBook.OPDS")) {
         self.root = root
         fileURL = root.appendingPathComponent("catalogs.json")
+        deletedURL = root.appendingPathComponent("catalogs-deleted.json")
         self.keychain = keychain
     }
 
@@ -46,6 +54,8 @@ public actor CatalogStore {
 
     public func save(_ catalog: OPDSCatalog, password: String?) throws {
         var list = catalogs()
+        var catalog = catalog
+        catalog.modifiedAt = Date()
         if let index = list.firstIndex(where: { $0.id == catalog.id }) {
             list[index] = catalog
         } else {
@@ -57,11 +67,51 @@ public actor CatalogStore {
         } else if let password {
             try keychain.set(password, account: catalog.id.uuidString)
         }
+        ProfileFiles.announce()
     }
 
-    public func delete(_ catalog: OPDSCatalog) throws {
+    public func delete(_ catalog: OPDSCatalog, at date: Date = Date()) throws {
         try write(catalogs().filter { $0.id != catalog.id })
         keychain.delete(account: catalog.id.uuidString)
+        var deleted = deleted()
+        deleted[catalog.id] = date
+        try ProfileFiles.write(deleted, to: deletedURL)
+        ProfileFiles.announce()
+    }
+
+    /// Удалённые каталоги: id → когда. Иначе каталог вернулся бы с другого устройства.
+    public func deleted() -> [UUID: Date] {
+        ProfileFiles.read([UUID: Date].self, from: deletedURL) ?? [:]
+    }
+
+    /// Логин есть, а пароля в Связке ключей этого устройства нет: каталог пришёл с
+    /// другого устройства (пароли не синхронизируются) — его надо спросить.
+    public func needsPassword(_ catalog: OPDSCatalog) -> Bool {
+        catalog.username != nil && keychain.get(account: catalog.id.uuidString) == nil
+    }
+
+    /// Итог слияния с другими устройствами (ADR-074). `lastUsedAt` остаётся своим;
+    /// пароль каталога, слитого с таким же под другим id (`aliases`: старый → новый),
+    /// переезжает к новому id; у пропавших каталогов пароль удаляется.
+    public func replace(_ list: [OPDSCatalog], deleted: [UUID: Date], aliases: [UUID: UUID] = [:]) throws {
+        let local = Dictionary(catalogs().map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        for (old, new) in aliases where local[old] != nil {
+            if keychain.get(account: new.uuidString) == nil, let password = keychain.get(account: old.uuidString) {
+                try? keychain.set(password, account: new.uuidString)
+            }
+        }
+        let merged = list.map { catalog -> OPDSCatalog in
+            var catalog = catalog
+            catalog.lastUsedAt = local[catalog.id]?.lastUsedAt
+                ?? aliases.filter { $0.value == catalog.id }.compactMap { local[$0.key]?.lastUsedAt }.max()
+            return catalog
+        }
+        let kept = Set(merged.map(\.id))
+        for id in local.keys where !kept.contains(id) { keychain.delete(account: id.uuidString) }
+        // Логина больше нет — и пароль не нужен.
+        for catalog in merged where catalog.username == nil { keychain.delete(account: catalog.id.uuidString) }
+        try write(merged)
+        try ProfileFiles.write(deleted, to: deletedURL)
     }
 
     public func touch(_ catalog: OPDSCatalog) {

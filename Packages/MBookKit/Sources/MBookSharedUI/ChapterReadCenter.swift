@@ -1,6 +1,7 @@
 import Foundation
 import MBookLibrary
 import MBookOPDS
+import MBookSync
 import Observation
 
 /// Прочитанные главы потоковых комиксов для экранов (ADR-075): отметки в
@@ -14,10 +15,19 @@ public final class ChapterReadCenter {
 
     /// Отметки по источнику и каноническому адресу главы — то, что уже загружено.
     private(set) var marks: [String: [String: ChapterReadMark]] = [:]
-    private let store: ChapterReadStore
+    /// Тот же экземпляр отдаётся синхронизации профиля (ADR-074).
+    let store: ChapterReadStore
+    @ObservationIgnored private var observer: NSObjectProtocol?
 
     init(store: ChapterReadStore) {
         self.store = store
+        // Отметки пришли с другого устройства или из файла профиля — загруженное перечитать.
+        observer = NotificationCenter.default.addObserver(forName: .profileDidSync, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                Task { for source in self.marks.keys { await self.load(source: source) } }
+            }
+        }
     }
 
     /// Отметки источника; первый раз — с диска.

@@ -1,4 +1,5 @@
 import Foundation
+import MBookDomain
 import MBookOPDS
 import MBookUpdates
 import Network
@@ -72,8 +73,10 @@ extension UpdateCenter {
         var subscription = ruleSubscriptions.first { $0.url == url } ?? RuleSubscription(url: url, title: title)
         subscription.adopt(adopted)
         subscription.checkedAt = Date()
+        subscription.modifiedAt = Date()
         try? await ruleSubscriptionStore.save(subscription)
         ruleSubscriptions = await ruleSubscriptionStore.all()
+        ProfileFiles.announce()
     }
 
     /// Отписка не удаляет источники: они просто перестают обновляться.
@@ -119,6 +122,7 @@ extension UpdateCenter {
               let rules = subscription.accept(id) else { return }
         try await ruleSources.save(rules)
         try await ruleSubscriptionStore.save(subscription)
+        ProfileFiles.announce()
         await resetHealth(id)
         ruleSubscriptions = await ruleSubscriptionStore.all()
         ruleRevision += 1
@@ -130,6 +134,7 @@ extension UpdateCenter {
         subscription.decline(id)
         try? await ruleSubscriptionStore.save(subscription)
         ruleSubscriptions = await ruleSubscriptionStore.all()
+        ProfileFiles.announce()
     }
 
     // MARK: - Серии
@@ -148,36 +153,46 @@ extension UpdateCenter {
             sourceID: source.id, seriesURL: series.url, title: series.title, cover: series.cover, chapters: series.chapters
         )
         try? await seriesStore.save(subscription)
+        // Нынешние главы — виденные и на других устройствах (ADR-074).
+        await marks.see(subscription.knownChapters, subscription: subscription.id)
         seriesSubscriptions = await seriesStore.all()
+        ProfileFiles.announce()
         await Self.requestPermission()
     }
 
     public func unsubscribeSeries(_ id: UUID) async {
         try? await seriesStore.remove(id)
+        await marks.remove(id)
         seriesSubscriptions = await seriesStore.all()
     }
 
     public func setAutoDownload(_ on: Bool, series id: UUID) async {
         guard var subscription = seriesSubscriptions.first(where: { $0.id == id }) else { return }
         subscription.autoDownload = on
+        subscription.modifiedAt = Date()
         try? await seriesStore.save(subscription)
         seriesSubscriptions = await seriesStore.all()
+        ProfileFiles.announce()
     }
 
     /// Серию открыли: свежие главы учтены, новое стало виденным.
     public func markSeen(series id: UUID, chapters: [RuleSourceChapter]) async {
         guard var subscription = seriesSubscriptions.first(where: { $0.id == id }) else { return }
         _ = subscription.absorb(chapters)
+        let seen = subscription.newChapters.map { ChapterReadMarks.canonical($0.url) }
         subscription.markSeen()
         try? await seriesStore.save(subscription)
+        await marks.see(seen, subscription: id)
         seriesSubscriptions = await seriesStore.all()
     }
 
     /// «Позже» в полосе над полкой — новое стало виденным, не открывая серию.
     public func markSeen(series id: UUID) async {
         guard var subscription = seriesSubscriptions.first(where: { $0.id == id }) else { return }
+        let seen = subscription.newChapters.map { ChapterReadMarks.canonical($0.url) }
         subscription.markSeen()
         try? await seriesStore.save(subscription)
+        await marks.see(seen, subscription: id)
         seriesSubscriptions = await seriesStore.all()
     }
 
@@ -193,8 +208,18 @@ extension UpdateCenter {
             do {
                 let series = try await client.series(subscription.seriesURL)
                 let fresh = subscription.absorb(series.chapters)
+                // Виденное на другом устройстве — уже не новое; о чём оно уже уведомило —
+                // второй раз не уведомляем (ADR-074). На полку новые главы всё равно идут:
+                // файлов этого устройства другое не скачает.
+                let marks = await self.marks.marks(subscription.id)
+                subscription.markSeen(Set(marks.seen.keys))
+                let announce = await self.marks.unannounced(
+                    fresh.map { ChapterReadMarks.canonical($0.url) }.filter { marks.seen[$0] == nil }, subscription: subscription.id
+                )
+                if !announce.isEmpty {
+                    lines.append(String(localized: "«\(subscription.title)»: новых глав — \(announce.count)"))
+                }
                 if !fresh.isEmpty {
-                    lines.append(String(localized: "«\(subscription.title)»: новых глав — \(fresh.count)"))
                     if subscription.autoDownload, let downloads {
                         if unmetered == nil { unmetered = await NetworkPath.isUnmetered() }
                         if unmetered == true {
