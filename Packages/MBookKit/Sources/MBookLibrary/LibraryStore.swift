@@ -518,9 +518,28 @@ public actor LibraryStore {
         records[index].year = record.year
         records[index].tags = record.tags.flatMap { $0.isEmpty ? nil : $0 }
         records[index].isbn = record.isbn.flatMap(BookMatching.normalizedISBN)
+        records[index].publisher = record.publisher.flatMap { $0.isEmpty ? nil : $0 }
+        records[index].credits = record.credits.flatMap { $0.isEmpty ? nil : $0 }
+        records[index].ageRating = record.ageRating.flatMap { $0.isEmpty ? nil : $0 }
         try save()
         // Исправили название или автора — теперь книга может совпасть с записью «Хочу прочитать».
         reconcileWishlist()
+    }
+
+    /// Новый размер файла после записи ComicInfo.xml в CBZ (ADR-092). Хеш тот же:
+    /// страницы не менялись, а по хешу живут кэши кадров, обрезки и распознавания.
+    public func setFileSize(bookID: UUID, _ size: Int) async {
+        await load()
+        guard let index = records.firstIndex(where: { $0.id == bookID }) else { return }
+        records[index].fileSize = size
+        try? save()
+    }
+
+    /// ComicInfo.xml из файла комикса (CBZ — один файл архива, CBR/CB7 — проход по
+    /// перечню): по нему точнее ищутся сведения (ADR-092). nil — не комикс или его нет.
+    public func comicInfo(for record: BookRecord) -> ComicInfo? {
+        guard record.isComic, !record.isOffloaded else { return nil }
+        return ComicInfo.read(url: fileURL(for: record))
     }
 
     /// Направление листания книги-макета, выбранное вручную (nil — как в файле).

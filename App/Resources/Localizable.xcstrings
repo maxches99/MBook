@@ -3080,16 +3080,6 @@
         }
       }
     },
-    "Дополнить сведения книг на полке из FantLab и Open Library" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fill in info for shelf books from FantLab and Open Library"
-          }
-        }
-      }
-    },
     "Дополнить сведения…" : {
       "localizations" : {
         "en" : {
@@ -19052,6 +19042,486 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "https://…/rules.json"
+          }
+        }
+      }
+    },
+    "Сценарий" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Writer"
+          }
+        }
+      }
+    },
+    "Рисунок" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Art"
+          }
+        }
+      }
+    },
+    "Карандаш" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pencils"
+          }
+        }
+      }
+    },
+    "Тушь" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inks"
+          }
+        }
+      }
+    },
+    "Леттеринг" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Letters"
+          }
+        }
+      }
+    },
+    "Редактор" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Editor"
+          }
+        }
+      }
+    },
+    "Участники" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Creators"
+          }
+        }
+      }
+    },
+    "Издатель" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Publisher"
+          }
+        }
+      }
+    },
+    "Возрастной рейтинг" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Age rating"
+          }
+        }
+      }
+    },
+    "Сервис не принял токен или ключ. Проверьте его в Настройках → «Сведения о комиксах»." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The service rejected the token or key. Check it in Settings → Comic Info."
+          }
+        }
+      }
+    },
+    "%@ отвечает только по токену или ключу. Его можно вписать в Настройках → «Сведения о комиксах»." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ only answers with a token or key. You can enter it in Settings → Comic Info."
+          }
+        }
+      }
+    },
+    "ComicVine разрешает не больше 200 запросов в час — лимит на этот час исчерпан. Попробуйте через %lld мин. или другой источник." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ComicVine allows at most 200 requests per hour, and this hour's limit is used up. Try again in %lld min or use another source."
+          }
+        }
+      }
+    },
+    "выпуск" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "issue"
+          }
+        }
+      }
+    },
+    "манга" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "manga"
+          }
+        }
+      }
+    },
+    "манхва" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "manhwa"
+          }
+        }
+      }
+    },
+    "маньхуа" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "manhua"
+          }
+        }
+      }
+    },
+    "ваншот" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "one-shot"
+          }
+        }
+      }
+    },
+    "%@, том %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, vol. %2$lld"
+          }
+        }
+      }
+    },
+    "%@, том %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, vol. %2$@"
+          }
+        }
+      }
+    },
+    "Файл не похож на CBZ — ComicInfo.xml не записан." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The file doesn't look like a CBZ — ComicInfo.xml was not written."
+          }
+        }
+      }
+    },
+    "Архив больше 4 ГБ (ZIP64) — ComicInfo.xml в такой не пишем." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The archive is larger than 4 GB (ZIP64) — ComicInfo.xml is not written into such files."
+          }
+        }
+      }
+    },
+    "После записи архив не прошёл проверку — файл оставлен как был." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The archive failed the check after writing — the file was left as it was."
+          }
+        }
+      }
+    },
+    "Западные комиксы — Metron и ComicVine (нужны токен и ключ: Настройки → «Сведения о комиксах»), манга и манхва — MangaUpdates и AniList. Ничего не изменится, пока вы не отметите поля и не нажмёте «Применить»." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Western comics — Metron and ComicVine (a token and a key are needed: Settings → Comic Info), manga and manhwa — MangaUpdates and AniList. Nothing changes until you check fields and tap Apply."
+          }
+        }
+      }
+    },
+    "серия с %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "series since %@"
+          }
+        }
+      }
+    },
+    "Отмеченное заменит то, что сейчас в книге, и запишется в ComicInfo.xml внутри файла. Пустые поля отмечены сразу, заполненные — нет." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checked fields replace what the book has now and are written to ComicInfo.xml inside the file. Empty fields are checked already, filled ones are not."
+          }
+        }
+      }
+    },
+    "без номера" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "no number"
+          }
+        }
+      }
+    },
+    "Сведения сохранены в книге, но ComicInfo.xml не записан: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The info is saved in the book, but ComicInfo.xml was not written: %@"
+          }
+        }
+      }
+    },
+    "Сведения сохранены, но ComicInfo.xml не записан: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Info saved, but ComicInfo.xml was not written: %@"
+          }
+        }
+      }
+    },
+    "По языку и типу книги" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "By book language and type"
+          }
+        }
+      }
+    },
+    "Заполняются только пустые поля — обложка, авторы, серия и номер, год, аннотация, жанры — и только если книга узнана уверенно: по ISBN или по названию и автору. Комиксы — по серии и номеру выпуска (Metron, ComicVine), манга — по названию серии (MangaUpdates, AniList); у них ещё участники, издатель и рейтинг. Остальные попадут в список, где книгу можно выбрать вручную." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only empty fields are filled — cover, authors, series and number, year, description, genres — and only when the book is recognized with confidence: by ISBN or by title and author. Comics — by series and issue number (Metron, ComicVine), manga — by series title (MangaUpdates, AniList); they also get creators, publisher and rating. The rest go to a list where you can pick the book by hand."
+          }
+        }
+      }
+    },
+    "Серия и номер, сценаристы и художники, издатель, описание, обложка и вся серия по порядку из Metron, ComicVine, MangaUpdates или AniList — с выбором, что заменить." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Series and number, writers and artists, publisher, description, cover and the whole series in order from Metron, ComicVine, MangaUpdates or AniList — you choose what to replace."
+          }
+        }
+      }
+    },
+    "Дополнить сведения книг на полке из FantLab и Open Library, комиксов — из Metron, ComicVine, MangaUpdates и AniList" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fill in info for shelf books from FantLab and Open Library, for comics — from Metron, ComicVine, MangaUpdates and AniList"
+          }
+        }
+      }
+    },
+    "API-токен Metron" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Metron API token"
+          }
+        }
+      }
+    },
+    "Имя пользователя (вместо токена)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Username (instead of a token)"
+          }
+        }
+      }
+    },
+    "Пароль сохранён" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Password saved"
+          }
+        }
+      }
+    },
+    "Сохранить имя и пароль" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save Username and Password"
+          }
+        }
+      }
+    },
+    "Удалить токен и пароль Metron" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove Metron Token and Password"
+          }
+        }
+      }
+    },
+    "Metron" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Metron"
+          }
+        }
+      }
+    },
+    "Открытая база западных комиксов: выпуски, серии по порядку, сценаристы и художники. Токен — на metron.cloud в профиле; у старых учётных записей можно войти по имени и паролю. Metron пускает 20 запросов в минуту — MBook ходит реже." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An open database of Western comics: issues, series in order, writers and artists. Get the token in your profile on metron.cloud; older accounts can sign in with a username and password. Metron allows 20 requests per minute — MBook stays below that."
+          }
+        }
+      }
+    },
+    "Ключ сохранён — вставьте новый, чтобы заменить" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Key saved — paste a new one to replace it"
+          }
+        }
+      }
+    },
+    "API-ключ ComicVine" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ComicVine API key"
+          }
+        }
+      }
+    },
+    "Сохранить ключ" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save Key"
+          }
+        }
+      }
+    },
+    "Удалить ключ" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove Key"
+          }
+        }
+      }
+    },
+    "ComicVine" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ComicVine"
+          }
+        }
+      }
+    },
+    "Ключ — на comicvine.gamespot.com/api после входа. ComicVine разрешает 200 запросов в час к каждому разделу; MBook считает их сам и останавливается раньше, чем ключ заблокируют. Манге ключи не нужны: MangaUpdates и AniList открыты." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Get the key at comicvine.gamespot.com/api after signing in. ComicVine allows 200 requests per hour for each resource; MBook counts them itself and stops before the key gets blocked. Manga needs no keys: MangaUpdates and AniList are open."
+          }
+        }
+      }
+    },
+    "Записывать сведения в ComicInfo.xml" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Write Info to ComicInfo.xml"
+          }
+        }
+      }
+    },
+    "Файлы комиксов" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comic Files"
+          }
+        }
+      }
+    },
+    "Принятые сведения запишутся и внутрь файла — их увидят Komga, Kavita и другие читалки. Только CBZ: страницы копируются как есть, меняется один ComicInfo.xml. CBR и CB7 не трогаем — RAR закрытый формат, а 7z пришлось бы перепаковывать целиком." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accepted info is also written inside the file, so Komga, Kavita and other readers see it. CBZ only: pages are copied as they are, only ComicInfo.xml changes. CBR and CB7 are left alone — RAR is a closed format, and 7z would have to be repacked entirely."
           }
         }
       }

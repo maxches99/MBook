@@ -1,0 +1,4 @@
+{"count": 4, "next": "https://metron.cloud/api/series/1960/issue_list/?page=2", "previous": null, "results": [
+  {"id": 31035, "series": {"id": 1960, "name": "Saga", "volume": 1, "year_began": 2012}, "number": "2", "issue": "Saga (2012) #2", "cover_date": "2012-04-01", "image": null, "cover_hash": "", "modified": "2024-01-01T00:00:00-05:00"},
+  {"id": 31034, "series": {"id": 1960, "name": "Saga", "volume": 1, "year_began": 2012}, "number": "1", "issue": "Saga (2012) #1", "cover_date": "2012-03-01", "image": null, "cover_hash": "", "modified": "2024-01-01T00:00:00-05:00"}
+]}

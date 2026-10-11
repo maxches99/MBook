@@ -38,6 +38,7 @@ public struct AppSettingsView: View {
                 if let updates { UpdatesSettingsSection(updates: updates) }
                 if let inboxFolder { InboxFolderSettingsSection(inbox: inboxFolder) }
                 OCRSettingsSection()
+                ComicMetadataSettingsSection()
                 if let export { ExportSettingsSection(export: export) }
             }
             .formStyle(.grouped)

@@ -1,0 +1,4 @@
+{"error": "OK", "limit": 10, "offset": 0, "number_of_page_results": 2, "number_of_total_results": 2, "status_code": 1, "results": [
+  {"count_of_issues": 66, "id": 49901, "image": {"small_url": "https://comicvine.gamespot.com/a/uploads/scale_small/6/67663/2245563-saga01.jpg", "original_url": "https://comicvine.gamespot.com/a/uploads/original/6/67663/2245563-saga01.jpg"}, "name": "Saga", "publisher": {"id": 513, "name": "Image"}, "site_detail_url": "https://comicvine.gamespot.com/saga/4050-49901/", "start_year": "2012", "resource_type": "volume"},
+  {"count_of_issues": 39, "id": 4247, "image": null, "name": "Saga of the Swamp Thing", "publisher": {"id": 10, "name": "DC Comics"}, "site_detail_url": "https://comicvine.gamespot.com/saga-of-the-swamp-thing/4050-4247/", "start_year": "1982", "resource_type": "volume"}
+], "version": "1.0"}

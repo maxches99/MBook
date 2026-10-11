@@ -1,8 +1,12 @@
 import Foundation
+import MBookFormatEPUB
+import MBookFormats
 
 /// Поля записи, которые можно взять у источника.
 public enum MetadataField: String, CaseIterable, Identifiable, Hashable, Sendable {
     case cover, title, authors, series, year, annotation, tags, isbn
+    /// Комиксы (ADR-092).
+    case credits, publisher, ageRating
 
     public var id: String { rawValue }
 
@@ -16,6 +20,9 @@ public enum MetadataField: String, CaseIterable, Identifiable, Hashable, Sendabl
         case .annotation: String(localized: "Аннотация")
         case .tags: String(localized: "Жанры и теги")
         case .isbn: "ISBN"
+        case .credits: String(localized: "Участники")
+        case .publisher: String(localized: "Издатель")
+        case .ageRating: String(localized: "Возрастной рейтинг")
         }
     }
 }
@@ -39,7 +46,7 @@ public struct MetadataChange: Identifiable, Hashable, Sendable {
 public enum MetadataMerge {
     /// Что заполняется пакетом. Название — то, по чему узнали книгу, его не
     /// трогаем; ISBN — у произведения десятки изданий, чужой хуже пустого.
-    public static let batchFields: Set<MetadataField> = [.cover, .authors, .series, .year, .annotation, .tags]
+    public static let batchFields: Set<MetadataField> = [.cover, .authors, .series, .year, .annotation, .tags, .credits, .publisher, .ageRating]
 
     /// Поля, которые источник может предложить, с текущими значениями книги.
     public static func changes(for record: BookRecord, details: MetadataDetails) -> [MetadataChange] {
@@ -66,6 +73,16 @@ public enum MetadataMerge {
         if !details.tags.isEmpty {
             result.append(MetadataChange(field: .tags, current: nonEmpty((record.tags ?? []).joined(separator: ", ")),
                                          proposed: details.tags.joined(separator: ", ")))
+        }
+        if !details.credits.isEmpty {
+            result.append(MetadataChange(field: .credits, current: nonEmpty(BookCredit.line(record.credits ?? [])),
+                                         proposed: BookCredit.line(details.credits)))
+        }
+        if let publisher = details.publisher {
+            result.append(MetadataChange(field: .publisher, current: nonEmpty(record.publisher), proposed: publisher))
+        }
+        if let rating = details.ageRating {
+            result.append(MetadataChange(field: .ageRating, current: nonEmpty(record.ageRating), proposed: rating))
         }
         if let isbn = details.isbn {
             result.append(MetadataChange(field: .isbn, current: record.isbn, proposed: isbn))
@@ -97,6 +114,9 @@ public enum MetadataMerge {
         if fields.contains(.annotation), let annotation = details.annotation { result.annotation = annotation }
         if fields.contains(.tags), !details.tags.isEmpty { result.tags = details.tags }
         if fields.contains(.isbn), let isbn = details.isbn { result.isbn = isbn }
+        if fields.contains(.credits), !details.credits.isEmpty { result.credits = details.credits }
+        if fields.contains(.publisher), let publisher = details.publisher { result.publisher = publisher }
+        if fields.contains(.ageRating), let rating = details.ageRating { result.ageRating = rating }
         return result
     }
 
@@ -116,6 +136,9 @@ public enum MetadataMerge {
         if record.year == nil, details.year != nil { fields.insert(.year) }
         if nonEmpty(record.annotation) == nil, details.annotation != nil { fields.insert(.annotation) }
         if (record.tags ?? []).isEmpty, !details.tags.isEmpty { fields.insert(.tags) }
+        if (record.credits ?? []).isEmpty, !details.credits.isEmpty { fields.insert(.credits) }
+        if nonEmpty(record.publisher) == nil, details.publisher != nil { fields.insert(.publisher) }
+        if nonEmpty(record.ageRating) == nil, details.ageRating != nil { fields.insert(.ageRating) }
         return fields.intersection(batchFields)
     }
 
@@ -127,6 +150,11 @@ public enum MetadataMerge {
         if record.year == nil { fields.insert(.year) }
         if nonEmpty(record.annotation) == nil { fields.insert(.annotation) }
         if (record.tags ?? []).isEmpty { fields.insert(.tags) }
+        // У комикса ещё участники по ролям и издатель; рейтинг есть не у всех — не в счёт.
+        if record.isComic {
+            if (record.credits ?? []).isEmpty { fields.insert(.credits) }
+            if nonEmpty(record.publisher) == nil { fields.insert(.publisher) }
+        }
         return fields
     }
 
@@ -136,12 +164,12 @@ public enum MetadataMerge {
         return "\(name) · \(number)"
     }
 
-    static func sameSeries(_ a: String?, _ b: String) -> Bool {
+    public static func sameSeries(_ a: String?, _ b: String) -> Bool {
         guard let a = nonEmpty(a) else { return false }
         return BookMatching.normalizedTitle(a) == BookMatching.normalizedTitle(b)
     }
 
-    static func nonEmpty(_ text: String?) -> String? {
+    public static func nonEmpty(_ text: String?) -> String? {
         guard let trimmed = text?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else { return nil }
         return trimmed
     }
@@ -176,12 +204,21 @@ public enum MetadataPick {
     }
 }
 
-/// Поиск и сведения: FantLab и Open Library за одним интерфейсом.
+/// Поиск и сведения: FantLab и Open Library за одним интерфейсом; комиксы и
+/// манга — Metron, ComicVine, MangaUpdates, AniList (ADR-092).
 public struct MetadataLookup: Sendable {
     public let client: MetadataClient
+    /// Токен Metron и ключ ComicVine — из Связки ключей, в тестах — свои.
+    public let credentials: ComicCredentials
 
-    public init(client: MetadataClient = .shared) {
+    public init(client: MetadataClient = .shared, credentials: ComicCredentials? = nil) {
         self.client = client
+        self.credentials = credentials ?? .stored()
+    }
+
+    /// Строка поиска по книге: у комикса — серия и номер («Saga #12»).
+    public static func query(for record: BookRecord, info: ComicInfo?) -> String {
+        record.isComic ? ComicQuery(record: record, info: info).text : query(for: record)
     }
 
     /// Запрос по книге полки: название и имя первого автора.
@@ -210,13 +247,19 @@ public struct MetadataLookup: Sendable {
         switch source {
         case .fantLab: return try FantLab.parseSearch(await client.data(FantLab.searchURL(text)))
         case .openLibrary: return try OpenLibrary.parseSearch(await client.data(OpenLibrary.searchURL(text)))
+        case .metron, .comicVine, .mangaUpdates, .aniList:
+            var query = ComicQuery.parse(text)
+            query.isManga = source.isMangaSource
+            return try await comicSearch(query, in: source)
         }
     }
 
     /// Поиск для книги полки: в Open Library сначала по ISBN, потом по названию
     /// и автору раздельно; в FantLab — «название фамилия».
-    public func search(for record: BookRecord, in source: MetadataSource) async throws -> [MetadataCandidate] {
+    public func search(for record: BookRecord, in source: MetadataSource, info: ComicInfo? = nil) async throws -> [MetadataCandidate] {
         switch source {
+        case .metron, .comicVine, .mangaUpdates, .aniList:
+            return try await comicSearch(ComicQuery(record: record, info: info), in: source)
         case .fantLab:
             // С отчеством или именем в другой форме FantLab может не найти ничего — тогда по одному названию.
             let found = try await search(Self.query(for: record), in: .fantLab)
@@ -234,8 +277,11 @@ public struct MetadataLookup: Sendable {
     }
 
     /// Сведения о выбранном произведении — с номером в цикле, если он есть.
-    public func details(_ candidate: MetadataCandidate) async throws -> MetadataDetails {
+    /// У тома манги номер — от книги: серия у источника одна на все тома.
+    public func details(_ candidate: MetadataCandidate, for record: BookRecord? = nil, info: ComicInfo? = nil) async throws -> MetadataDetails {
         switch candidate.source {
+        case .metron, .comicVine, .mangaUpdates, .aniList:
+            return try await comicDetails(candidate, query: record.map { ComicQuery(record: $0, info: info) }, language: record?.language)
         case .fantLab:
             var details = try FantLab.parseWork(await client.data(FantLab.workURL(candidate.remoteID)))
             if details.coverURL == nil { details.coverURL = candidate.coverURL }
@@ -253,6 +299,7 @@ public struct MetadataLookup: Sendable {
         switch ref.source {
         case .fantLab: return try FantLab.parseCycle(await client.data(FantLab.cycleURL(ref.id)))
         case .openLibrary: return try OpenLibrary.parseSeries(await client.data(OpenLibrary.seriesURL(ref.id)), ref: ref)
+        case .metron, .comicVine, .mangaUpdates, .aniList: return try await comicSeries(ref)
         }
     }
 
@@ -273,7 +320,10 @@ public struct MetadataLookup: Sendable {
 
     /// Дополнить одну книгу: основной источник по языку (или выбранный), при
     /// пустой выдаче — запасной. Заполняются только пустые поля.
-    public func autoFill(_ record: BookRecord, source: MetadataSource? = nil) async -> AutoFill {
+    public func autoFill(_ record: BookRecord, source: MetadataSource? = nil, info: ComicInfo? = nil) async -> AutoFill {
+        // Комикс — свои источники; книжный источник, выбранный для пакета, к нему не подходит, и наоборот.
+        if record.isComic { return await comicAutoFill(record, source: source.flatMap { $0.isComic ? $0 : nil }, info: info) }
+        let source = source.flatMap { $0.isComic ? nil : $0 }
         let sources = source.map { [$0] } ?? [MetadataSource.preferred(for: record), MetadataSource.preferred(for: record).other]
         var uncertain: [MetadataCandidate]?
         for source in sources {

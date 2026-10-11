@@ -2,6 +2,7 @@ import CoreGraphics
 import Foundation
 import ImageIO
 import MBookDomain
+import MBookFormatEPUB
 import MBookXML
 
 /// Комиксы: CBZ (ZIP), CBR (RAR), CB7 (7z), CBT (tar) — архив картинок, по картинке
@@ -115,6 +116,19 @@ public struct ComicInfo: Sendable, Equatable {
     public var summary: String?
     public var language: String?
     public var manga: String?
+    /// Остальное, что пригодится поиску сведений (ADR-092): том, дата обложки,
+    /// издатель, жанр, рейтинг, остальные роли.
+    public var volume: String?
+    public var year: Int?
+    public var publisher: String?
+    public var genre: String?
+    public var ageRating: String?
+    public var web: String?
+    public var inkers: [String] = []
+    public var colorists: [String] = []
+    public var letterers: [String] = []
+    public var coverArtists: [String] = []
+    public var editors: [String] = []
 
     public init(xml: String) {
         let root = XMLReader.parse(xml)
@@ -135,7 +149,41 @@ public struct ComicInfo: Sendable, Equatable {
         summary = value("Summary")
         language = value("LanguageISO")
         manga = value("Manga")
+        volume = value("Volume")
+        year = value("Year").flatMap { Int($0) }.flatMap { $0 > 0 ? $0 : nil }
+        publisher = value("Publisher")
+        genre = value("Genre")
+        ageRating = value("AgeRating")
+        web = value("Web")
+        inkers = people("Inker")
+        colorists = people("Colorist")
+        letterers = people("Letterer")
+        coverArtists = people("CoverArtist")
+        editors = people("Editor")
     }
+
+    /// ComicInfo.xml из файла комикса, не открывая книгу: у ZIP читается один файл,
+    /// у RAR/7z/tar — проход по перечню и распаковка только его. nil — нет или не архив.
+    public static func read(url: URL) -> ComicInfo? {
+        guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { return nil }
+        switch ArchiveKind.detect(data) {
+        case .zip:
+            guard let archive = try? ZIPArchive(data: data),
+                  let name = archive.fileNames.first(where: ComicDocument.isComicInfo),
+                  let xml = try? archive.data(for: name) else { return nil }
+            return ComicInfo(xml: TextDecoding.decode(xml))
+        case .rar, .sevenZip, .tar:
+            guard let archive = try? PackedArchive(data: data, extracting: ComicDocument.isComicInfo),
+                  let name = archive.fileNames.first(where: ComicDocument.isComicInfo),
+                  let xml = try? archive.data(for: name) else { return nil }
+            return ComicInfo(xml: TextDecoding.decode(xml))
+        case nil:
+            return nil
+        }
+    }
+
+    /// Манга вообще — и «отзеркаленная» (`Yes`), и справа налево.
+    public var isManga: Bool { manga?.lowercased().hasPrefix("yes") == true }
 
     /// Манга листается справа налево только при `YesAndRightToLeft`: просто `Yes` —
     /// манга, но уже «отзеркаленная» под западное чтение.

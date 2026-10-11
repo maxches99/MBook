@@ -224,6 +224,17 @@ struct BookDetailView: View {
                 if let tags = record.tags, !tags.isEmpty {
                     LabeledContent("Жанры и теги", value: tags.joined(separator: ", "))
                 }
+                // Комиксы (ADR-092): кто что делал, издатель, рейтинг.
+                ForEach(CreditRole.allCases, id: \.self) { role in
+                    let names = (record.credits ?? []).filter { $0.kind == role }.map(\.name)
+                    if !names.isEmpty { LabeledContent(role.title, value: names.joined(separator: ", ")) }
+                }
+                if let publisher = record.publisher {
+                    LabeledContent("Издатель", value: publisher)
+                }
+                if let rating = record.ageRating {
+                    LabeledContent("Возрастной рейтинг", value: rating)
+                }
                 LabeledContent("Добавлена", value: record.addedAt.formatted(date: .long, time: .omitted))
                 if let source = record.sourceURL {
                     LabeledContent("Источник") {
@@ -280,7 +291,11 @@ struct BookDetailView: View {
             Section {
                 Button("Найти сведения…", systemImage: "text.magnifyingglass") { findsMetadata = true }
             } footer: {
-                Text("Название, авторы, цикл по порядку, аннотация, обложка и жанры из FantLab или Open Library — с выбором, что заменить.")
+                if record.isComic {
+                    Text("Серия и номер, сценаристы и художники, издатель, описание, обложка и вся серия по порядку из Metron, ComicVine, MangaUpdates или AniList — с выбором, что заменить.")
+                } else {
+                    Text("Название, авторы, цикл по порядку, аннотация, обложка и жанры из FantLab или Open Library — с выбором, что заменить.")
+                }
             }
 
             Section {
