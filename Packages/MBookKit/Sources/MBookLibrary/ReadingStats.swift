@@ -20,6 +20,10 @@ public struct ReadingSession: Codable, Hashable, Identifiable, Sendable {
     /// до тепловой карты, и у аудиокниг — nil: их время раскладывается ровно
     /// от начала до конца сессии.
     public var spans: [ReadingSpan]?
+    /// Сколько из `activeSeconds` прошло в быстром чтении по слову (ADR-079). Время
+    /// чтения, но не листания: в темп и в тепловую карту оно не идёт. nil — не было
+    /// (и у всех сессий до этого режима: старая версия лишнего поля не видит).
+    public var rapidSeconds: Double?
 
     public init(
         id: UUID = UUID(),
@@ -31,7 +35,8 @@ public struct ReadingSession: Codable, Hashable, Identifiable, Sendable {
         charactersRead: Int = 0,
         startProgression: Double = 0,
         endProgression: Double = 0,
-        spans: [ReadingSpan]? = nil
+        spans: [ReadingSpan]? = nil,
+        rapidSeconds: Double? = nil
     ) {
         self.id = id
         self.bookID = bookID
@@ -43,7 +48,11 @@ public struct ReadingSession: Codable, Hashable, Identifiable, Sendable {
         self.startProgression = startProgression
         self.endProgression = endProgression
         self.spans = spans
+        self.rapidSeconds = rapidSeconds
     }
+
+    /// Время чтения страницами — без быстрого чтения по слову: темп считается по нему.
+    public var pagedSeconds: Double { max(activeSeconds - (rapidSeconds ?? 0), 0) }
 
     /// Прибавить к участку, где `progression`, время, знаки, перечитывание, возврат.
     mutating func addToSpan(
@@ -133,6 +142,8 @@ public struct ReadingTracker: Sendable {
     private var furthest: Double
     /// Где были до последнего сдвига: знаки перелистанной страницы идут туда.
     private var previous: Double
+    /// Идёт быстрое чтение по слову (ADR-079): время — в активное с пометкой, не в участки.
+    public private(set) var isRapid = false
 
     /// `furthest` — самое дальнее место в прошлых сессиях этой книги: время
     /// позади него — перечитывание.
@@ -182,6 +193,25 @@ public struct ReadingTracker: Sendable {
         lastEvent = now
     }
 
+    /// Быстрое чтение по слову началось или кончилось. Время до этого момента
+    /// засчитано по прежнему режиму. Пока режим идёт, время — активное, но участкам
+    /// книги не достаётся: темп в нём задаёт таймер, а не читатель (ADR-079).
+    /// Выключение счёт не возобновляет: после паузы это делает `resume`.
+    public mutating func rapidReading(_ on: Bool, at now: Date) {
+        guard on != isRapid else { return }
+        accumulate(until: now)
+        if on {
+            lastEvent = now
+            // Сессия с одним быстрым чтением — всё равно «новая»: без участков
+            // тепловая карта разложила бы её время ровно от начала до конца.
+            if session.spans == nil { session.spans = [] }
+            session.rapidSeconds = session.rapidSeconds ?? 0
+        } else if lastEvent != nil {
+            lastEvent = now
+        }
+        isRapid = on
+    }
+
     public mutating func update(progression: Double) {
         relocate(to: progression)
     }
@@ -203,6 +233,10 @@ public struct ReadingTracker: Sendable {
         let credited = min(gap, Self.idleCap)
         session.activeSeconds += credited
         session.endedAt = now
+        if isRapid {
+            session.rapidSeconds = (session.rapidSeconds ?? 0) + credited
+            return
+        }
         let behind = session.endProgression < furthest - Self.rereadTolerance
         session.addToSpan(at: session.endProgression, seconds: credited, rereadSeconds: behind ? credited : 0)
     }
@@ -275,14 +309,15 @@ public enum ReadingStats {
 
     /// Темп, символов в секунду: по недавним сессиям с хотя бы несколькими
     /// страницами. Пролистанные главы (секунды на страницу) темп не портят —
-    /// страницы быстрее 3 секунд не считаются чтением.
+    /// страницы быстрее 3 секунд не считаются чтением. Время быстрого чтения по
+    /// слову (ADR-079) в темп не входит: там его задаёт таймер, а знаки не листались.
     public static func charactersPerSecond(_ sessions: [ReadingSession], recent: Int = 12) -> Double? {
         let useful = sessions
-            .filter { $0.pagesForward >= 3 && $0.activeSeconds >= 60 }
-            .filter { $0.activeSeconds / Double($0.pagesForward) >= 3 }
+            .filter { $0.pagesForward >= 3 && $0.pagedSeconds >= 60 }
+            .filter { $0.pagedSeconds / Double($0.pagesForward) >= 3 }
             .sorted { $0.endedAt > $1.endedAt }
             .prefix(recent)
-        let seconds = useful.reduce(0) { $0 + $1.activeSeconds }
+        let seconds = useful.reduce(0) { $0 + $1.pagedSeconds }
         let characters = useful.reduce(0) { $0 + $1.charactersRead }
         guard seconds >= 120, characters > 0 else { return nil }
         return Double(characters) / seconds

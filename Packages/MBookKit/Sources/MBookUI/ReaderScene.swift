@@ -11,6 +11,8 @@ public struct ReaderScene: View {
     @State private var model: ReaderViewModel
     @State private var readAloud: ReadAloudController
     @State private var autoPage: AutoPageController
+    /// Быстрое чтение по слову (ADR-079).
+    @State private var rapid: RapidReadingController
     @State private var showsVoices = false
     @State private var showsChrome = false
     @State private var showsTOC = false
@@ -74,6 +76,14 @@ public struct ReaderScene: View {
         autoPage.onWillStart = { [weak listen] in listen?.stop() }
         listen.onWillStart = { [weak autoPage] in autoPage?.stop() }
         _autoPage = State(wrappedValue: autoPage)
+        let rapid = RapidReadingController(model: model)
+        // Слова идут сами — голос, «читать и слушать» и автолистание не нужны.
+        rapid.onWillStart = { [weak readAloud, weak listen, weak autoPage] in
+            readAloud?.stop()
+            listen?.stop()
+            autoPage?.stop()
+        }
+        _rapid = State(wrappedValue: rapid)
         _recap = State(wrappedValue: RecapController(reader: model))
         _relations = State(wrappedValue: RelationsController(reader: model))
         _listen = State(wrappedValue: listen)
@@ -160,6 +170,7 @@ public struct ReaderScene: View {
             // Листы, панели, конец книги — автолистание ждёт, пока читатель вернётся к странице.
             .onChange(of: coversPage) { _, covered in if covered { autoPage.pause() } }
             .onChange(of: autoPage.holdsScreenOn) { _, hold in UIApplication.shared.isIdleTimerDisabled = hold }
+            .onChange(of: rapid.holdsScreenOn) { _, hold in UIApplication.shared.isIdleTimerDisabled = hold }
         }
         // На iPad у статус-бара нет выреза под ним: скрытый статус-бар отдаёт
         // безопасную зону странице, и каждый тап по центру пересобирал бы книгу
@@ -167,6 +178,14 @@ public struct ReaderScene: View {
         .statusBarHidden(!showsChrome && UIDevice.current.userInterfaceIdiom != .pad)
         .preferredColorScheme(model.settings.theme.isDarkContent ? .dark : .light)
         .persistentSystemOverlays(showsChrome ? .automatic : .hidden)
+        .fullScreenCover(isPresented: Binding(
+            get: { rapid.isActive },
+            set: { if !$0 { Task { await rapid.stop() } } }
+        )) {
+            RapidReadingView(controller: rapid, settings: model.settings) {
+                Task { await rapid.stop() }
+            }
+        }
         .sheet(isPresented: $showsTOC) {
             NavigatorView(model: model, onClose: { showsTOC = false }, onFind: {
                 Task {
@@ -365,9 +384,11 @@ public struct ReaderScene: View {
                 // идёт дальше — приложение видно.
                 model.pauseTracking()
                 autoPage.pause()
+                rapid.pause()
             case .background:
                 model.pauseTracking()
                 autoPage.pause()
+                rapid.pause()
                 model.suspendIndexing()
                 pushKOReader()
             @unknown default: break
@@ -386,6 +407,7 @@ public struct ReaderScene: View {
             readAloud.stop()
             listen.stop()
             autoPage.stop()
+            rapid.abandon()
             UIApplication.shared.isIdleTimerDisabled = false
             recap.stop()
             relations.stop()
@@ -418,6 +440,12 @@ public struct ReaderScene: View {
         }
         withAnimation(.easeOut(duration: 0.18)) { showsChrome = false }
         autoPage.start()
+    }
+
+    /// Быстрое чтение по слову с места на странице: панели прячем, слова — поверх.
+    private func startRapidReading() {
+        withAnimation(.easeOut(duration: 0.18)) { showsChrome = false }
+        Task { await rapid.start() }
     }
 
     private func close() {
@@ -572,6 +600,10 @@ public struct ReaderScene: View {
                 Label("Голос для чтения вслух", systemImage: "person.wave.2")
             }
             autoPageMenu
+            Button(action: startRapidReading) {
+                Label("Быстрое чтение", systemImage: "eye")
+            }
+            .disabled(model.chapter == nil)
             if recap.isVisible {
                 Button {
                     recapAutoStart = false
