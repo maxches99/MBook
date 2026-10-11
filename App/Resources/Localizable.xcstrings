@@ -200,17 +200,6 @@
         }
       }
     },
-    "%@\n\nЕсли сайт недоступен из вашей сети, откройте его так же, как в браузере, — например, через VPN." : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@\n\nIf the site is blocked on your network, open it the way you would in a browser — for example, through a VPN."
-          }
-        }
-      }
-    },
     "%@ · %@" : {
       "localizations" : {
         "en" : {
@@ -223,22 +212,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%1$@ · %2$@"
-          }
-        }
-      }
-    },
-    "%@ · %lld из %lld мин" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ · %lld of %lld min"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@ · %2$lld из %3$lld мин"
           }
         }
       }
@@ -429,16 +402,6 @@
         }
       }
     },
-    "%lld дн." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld d"
-          }
-        }
-      }
-    },
     "%lld из %lld" : {
       "localizations" : {
         "en" : {
@@ -603,16 +566,6 @@
         }
       }
     },
-    "%lld страниц" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld pages"
-          }
-        }
-      }
-    },
     "%lld ч" : {
       "localizations" : {
         "en" : {
@@ -635,16 +588,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%1$lld ч %2$lld мин"
-          }
-        }
-      }
-    },
-    "%lld ч чтения" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld h of reading"
           }
         }
       }
@@ -891,17 +834,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "MBook"
-          }
-        }
-      }
-    },
-    "MOBI со сжатием HUFF/CDIC — сконвертируйте его в EPUB в Calibre" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "MOBI with HUFF/CDIC compression — convert it to EPUB in Calibre"
           }
         }
       }
@@ -2912,16 +2844,6 @@
         }
       }
     },
-    "Добавить правило" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Add rule"
-          }
-        }
-      }
-    },
     "Добавить шрифт…" : {
       "localizations" : {
         "en" : {
@@ -3118,16 +3040,6 @@
         }
       }
     },
-    "Дольше всего читали" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Read the longest"
-          }
-        }
-      }
-    },
     "Дополнено" : {
       "localizations" : {
         "en" : {
@@ -3204,16 +3116,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Finished books will appear here."
-          }
-        }
-      }
-    },
-    "Дочитано: %lld" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Finished: %lld"
           }
         }
       }
@@ -3434,16 +3336,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Get all (%lld)"
-          }
-        }
-      }
-    },
-    "Забытые" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Forgotten"
           }
         }
       }
@@ -3808,16 +3700,6 @@
         }
       }
     },
-    "Из истории другого сервиса — без файла" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "From another service's history — no file"
-          }
-        }
-      }
-    },
     "Из файла" : {
       "localizations" : {
         "en" : {
@@ -4106,16 +3988,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ in review"
-          }
-        }
-      }
-    },
-    "Итоги %lld.png" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Year %lld.png"
           }
         }
       }
@@ -4550,17 +4422,6 @@
         }
       }
     },
-    "Книга появится на полке, когда вы откроете приложение." : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The book will appear on the shelf when you open the app."
-          }
-        }
-      }
-    },
     "Книга удалена" : {
       "localizations" : {
         "en" : {
@@ -4677,16 +4538,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Books with the same title and author have appeared on the shelf. If it's not the right book, tap “Return to List”."
-          }
-        }
-      }
-    },
-    "Книги, добавленные по ссылке, проверяются по своему адресу — если их допишут, MBook предложит новую версию, а место чтения и цитаты останутся. Колокольчик в разделе каталога — подписка на новые книги в нём. Проверка — не чаще раза в 6 часов." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Books added from a link are checked at their address — if they get updated, MBook offers the new version and keeps your place and highlights. The bell in a catalog section subscribes to new books there. Checks run at most every 6 hours."
           }
         }
       }
@@ -6579,16 +6430,6 @@
         }
       }
     },
-    "Новые за месяц" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "New this month"
-          }
-        }
-      }
-    },
     "Новые книги из этой папки сразу попадают на полку, пока MBook открыт. Файл берётся, когда его перестали дописывать." : {
       "localizations" : {
         "en" : {
@@ -7471,17 +7312,6 @@
         }
       }
     },
-    "Отмеченные цветом или заметкой попадаются чаще. Показанная цитата вернётся через неделю, потом через две, месяц и дальше." : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Highlights with a color or a note come up more often. A shown highlight returns in a week, then in two weeks, a month and so on."
-          }
-        }
-      }
-    },
     "Отмеченные цветом, заметкой или тегом попадаются чаще. Показанная цитата вернётся через неделю, потом через две, месяц и дальше." : {
       "localizations" : {
         "en" : {
@@ -8172,16 +8002,6 @@
         }
       }
     },
-    "Поделиться итогами" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Share your year"
-          }
-        }
-      }
-    },
     "Поделиться файлом книги" : {
       "localizations" : {
         "en" : {
@@ -8692,16 +8512,6 @@
         }
       }
     },
-    "Правила" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rules"
-          }
-        }
-      }
-    },
     "Правила (JSON)" : {
       "localizations" : {
         "en" : {
@@ -9022,16 +8832,6 @@
         }
       }
     },
-    "Прочитана без файла" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Read without a file"
-          }
-        }
-      }
-    },
     "Прочитанные" : {
       "localizations" : {
         "en" : {
@@ -9088,17 +8888,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Read Without a File"
-          }
-        }
-      }
-    },
-    "Прямая ссылка на EPUB или FB2 — или страница книги в библиотеке: ссылки на файлы найдутся сами." : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A direct link to an EPUB or FB2 — or a book's page in an online library: links to files are found automatically."
           }
         }
       }
@@ -9509,32 +9298,12 @@
         }
       }
     },
-    "Сайт с комиксами, описанный правилами в JSON: где список серий, главы и картинки страниц. Формат — в docs/RULE-SOURCES.md." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A comics site described by JSON rules: where the series list, chapters and page images are. The format is described in docs/RULE-SOURCES.md."
-          }
-        }
-      }
-    },
     "Самые медленные главы" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Slowest Chapters"
-          }
-        }
-      }
-    },
-    "Самый длинный день" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Longest day"
           }
         }
       }
@@ -10593,16 +10362,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Matching with text…"
-          }
-        }
-      }
-    },
-    "Состав меняется сам: книга попадает в коллекцию, как только подходит под правила." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Contents update themselves: a book joins the collection as soon as it matches the rules."
           }
         }
       }
@@ -11823,46 +11582,6 @@
         }
       }
     },
-    "Умная коллекция" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Smart collection"
-          }
-        }
-      }
-    },
-    "Умная коллекция…" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Smart collection…"
-          }
-        }
-      }
-    },
-    "Умные" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Smart"
-          }
-        }
-      }
-    },
-    "Умные коллекции" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Smart collections"
-          }
-        }
-      }
-    },
     "Уровень и плотность общие для всех книг. Слова из словарика подсказываются, пока не выучены; выученные и отмеченные «знаю» — никогда." : {
       "localizations" : {
         "en" : {
@@ -12123,16 +11842,6 @@
         }
       }
     },
-    "Цель выполнена" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Goal reached"
-          }
-        }
-      }
-    },
     "Цель на год" : {
       "localizations" : {
         "en" : {
@@ -12249,16 +11958,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Highlights"
-          }
-        }
-      }
-    },
-    "Цитаты года" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Quotes of the year"
           }
         }
       }
@@ -13145,16 +12844,6 @@
         }
       }
     },
-    "все правила" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "all rules"
-          }
-        }
-      }
-    },
     "глава %lld отсутствует" : {
       "localizations" : {
         "en" : {
@@ -13245,16 +12934,6 @@
         }
       }
     },
-    "из %lld" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "of %lld"
-          }
-        }
-      }
-    },
     "как в книге" : {
       "localizations" : {
         "en" : {
@@ -13281,16 +12960,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Word header is too short"
-          }
-        }
-      }
-    },
-    "любое правило" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "any rule"
           }
         }
       }
@@ -13611,16 +13280,6 @@
         }
       }
     },
-    "подряд с книгой" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "in a row with a book"
-          }
-        }
-      }
-    },
     "поток %@ обрезан" : {
       "localizations" : {
         "en" : {
@@ -13823,16 +13482,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "this is part of a document, not a book"
-          }
-        }
-      }
-    },
-    "—" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "—"
           }
         }
       }
@@ -16013,16 +15662,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "These aren’t source rules: the file contains no rules."
-          }
-        }
-      }
-    },
-    "Правила источников комиксов MBook" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "MBook Comic Source Rules"
           }
         }
       }
@@ -19393,6 +19032,26 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "+%lld · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "+%1$lld · %2$@"
+          }
+        }
+      }
+    },
+    "https://…/rules.json" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "https://…/rules.json"
           }
         }
       }
