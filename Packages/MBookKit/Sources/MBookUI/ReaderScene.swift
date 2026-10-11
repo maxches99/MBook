@@ -58,6 +58,8 @@ public struct ReaderScene: View {
     @State private var showsRelations = false
     /// «Пометки друзей» (ADR-098).
     @State private var showsFriends = false
+    @State private var atlas: AtlasController
+    @State private var showsAtlas = false
     @State private var recapAutoStart = false
     /// С какой подробности начать пересказ: с карточки после перерыва — «Подробно».
     @State private var recapMode = RecapMode.brief
@@ -100,6 +102,7 @@ public struct ReaderScene: View {
         _rapid = State(wrappedValue: rapid)
         _recap = State(wrappedValue: RecapController(reader: model))
         _relations = State(wrappedValue: RelationsController(reader: model))
+        _atlas = State(wrappedValue: AtlasController(reader: model))
         _listen = State(wrappedValue: listen)
     }
 
@@ -230,6 +233,12 @@ public struct ReaderScene: View {
                     try? await Task.sleep(for: .milliseconds(400))
                     showsSearch = true
                 }
+            }, onAtlas: {
+                showsTOC = false
+                Task {
+                    try? await Task.sleep(for: .milliseconds(400))
+                    showsAtlas = true
+                }
             })
             .preferredColorScheme(model.settings.theme.isDarkContent ? .dark : .light)
         }
@@ -312,6 +321,11 @@ public struct ReaderScene: View {
             }
             .presentationDetents([.medium, .large])
             .preferredColorScheme(model.settings.theme.isDarkContent ? .dark : .light)
+        }
+        .sheet(isPresented: $showsAtlas) {
+            AtlasSheet(controller: atlas, onClose: { showsAtlas = false })
+                .presentationDetents([.large])
+                .preferredColorScheme(model.settings.theme.isDarkContent ? .dark : .light)
         }
         .sheet(item: $question) { seed in
             BookQuestionsView(controller: recap, question: seed.text, autoSend: seed.send)
@@ -498,6 +512,7 @@ public struct ReaderScene: View {
             UIApplication.shared.isIdleTimerDisabled = false
             recap.stop()
             relations.stop()
+            atlas.stop()
             model.close()
             var closed = model.record
             closed.progression = model.progression
@@ -518,7 +533,7 @@ public struct ReaderScene: View {
 
     /// Что-то закрыло страницу: лист, панели, меню, «Конец книги».
     private var coversPage: Bool {
-        showsChrome || showsTOC || showsSearch || showsTypography || showsRecap || showsRelations || showsParallel || showsVoices || showsFriends
+        showsChrome || showsTOC || showsSearch || showsTypography || showsRecap || showsRelations || showsAtlas || showsParallel || showsVoices || showsFriends
             || translation != nil || question != nil || model.reachedEnd || wordCard != nil || showsWordWise
     }
 
@@ -749,6 +764,11 @@ public struct ReaderScene: View {
                     Label("Связи и события", systemImage: "point.3.connected.trianglepath.dotted")
                 }
             }
+            // Атлас — без модели: словарь имён и геокодер (ADR-101).
+            Button { showsAtlas = true } label: {
+                Label("Атлас книги", systemImage: "map")
+            }
+            .disabled(model.chapter == nil)
             // Метод Франка: перевод под каждым абзацем — там, где есть системный перевод.
             if InterlinearController.isSupported {
                 Button { showsInterlinear = true } label: {
