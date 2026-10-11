@@ -42,7 +42,7 @@ public struct LibraryScene: View {
     }
     /// «Хочу прочитать» из «Поделиться»: черновик карточки со сведениями со страницы.
     @State private var wishDraft: WishlistItem?
-    /// Умная коллекция в редакторе: новая (nil внутри) или существующая.
+    /// Умная полка в редакторе (ADR-082): новая (nil внутри) или существующая.
     @State private var editingSmart: SmartEdit?
 
     struct SmartEdit: Identifiable {
@@ -159,7 +159,7 @@ public struct LibraryScene: View {
             case .wishlist: "bookmark"
             case .family: "person.2"
             case .collection: "rectangle.stack"
-            case .smart: "gearshape.2"
+            case .smart: SmartCollection.defaultIcon
             }
         }
     }
@@ -260,6 +260,7 @@ public struct LibraryScene: View {
                 await model.refresh()
                 await takeInbox()
                 takeIntent()
+                takeSmartShelf()
                 takeShowDigest()
                 if let query = Benchmark.bookQuery,
                    let record = model.books.first(where: { $0.title.localizedCaseInsensitiveContains(query) }) {
@@ -350,6 +351,7 @@ public struct LibraryScene: View {
         .sheet(item: $editingSmart) { edit in
             SmartCollectionEditor(
                 collection: edit.collection,
+                preview: { await model.previewCount($0) },
                 onSave: { smart in Task { await model.save(smart) } },
                 onDelete: edit.collection.map { smart in { Task { await model.deleteSmart(smart.id) } } }
             )
@@ -418,6 +420,28 @@ public struct LibraryScene: View {
             )
             .profileImportReport(profileCenter)
             .onChange(of: sharedNotes?.revision) { Task { await model.refresh() } }
+            // Умные полки (ADR-082): найденные обновления и поиск по тексту — их условия.
+            .onChange(of: updatedBookIDs, initial: true) { model.smartSource.setUpdated(updatedBookIDs) }
+            .task { model.smartSource.textSearch = librarySearch }
+            // Индекс дорос — условия «Слова в тексте» спрашиваются заново.
+            .onChange(of: librarySearch?.revision) { model.reloadSmart() }
+            // Команда «Открыть умную полку».
+            .onChange(of: IntentRouter.shared.openSmartShelf) { _, id in
+                if id != nil { Task { await model.refresh(); takeSmartShelf() } }
+            }
+    }
+
+    private var updatedBookIDs: Set<UUID> { updates.map { Set($0.bookUpdates.keys) } ?? [] }
+
+    /// Умная полка из команды: отбор полки, на iPad — раздел боковой панели.
+    private func takeSmartShelf() {
+        // Полки ещё не прочитаны — команда подождёт `refresh`.
+        guard let id = IntentRouter.shared.openSmartShelf,
+              model.smartCollections.contains(where: { $0.id == id }) else { return }
+        _ = IntentRouter.shared.takeOpenSmartShelf()
+        opening = nil
+        if sizeClass == .regular { section = .smart(id) }
+        model.filter = .smart(id)
     }
 
     /// На экране уже что-то поверх полки.
@@ -482,16 +506,20 @@ public struct LibraryScene: View {
                         Label("Новая коллекция", systemImage: "plus")
                     }
                 }
-                SwiftUI.Section("Умные") {
+                SwiftUI.Section("Умные полки") {
                     ForEach(model.smartCollections) { smart in
-                        Label(smart.name, systemImage: "gearshape.2")
+                        Label(smart.name, systemImage: smart.symbol)
                             .tag(Section.smart(smart.id))
                             .contextMenu {
                                 Button("Изменить…", systemImage: "slider.horizontal.3") { editingSmart = SmartEdit(collection: smart) }
+                                Button("Удалить полку", systemImage: "trash", role: .destructive) {
+                                    if section == .smart(smart.id) { section = .shelf }
+                                    Task { await model.deleteSmart(smart.id) }
+                                }
                             }
                     }
                     Button { editingSmart = SmartEdit() } label: {
-                        Label("Умная коллекция", systemImage: "plus")
+                        Label("Умная полка", systemImage: "plus")
                     }
                 }
             }
@@ -617,6 +645,7 @@ public struct LibraryScene: View {
     private var emptyFilterHint: String {
         switch model.filter {
         case .collection: String(localized: "Добавьте книги в коллекцию из меню обложки или из карточки книги.")
+        case .smart: String(localized: "Пока ни одна книга не подходит под условия полки.")
         case .reading: String(localized: "Начатые книги появятся здесь.")
         case .finished: String(localized: "Дочитанные книги появятся здесь.")
         default: String(localized: "Под отбор не попала ни одна книга.")
@@ -645,7 +674,7 @@ public struct LibraryScene: View {
     /// Порядок и отбор полки: одно меню, как «Вид» в «Файлах».
     private var arrangeMenu: some View {
         Menu {
-            Picker("Порядок", selection: $model.sort) {
+            Picker("Порядок", selection: $model.shelfSort) {
                 ForEach(Shelf.Sort.allCases) { sort in Text(sort.title).tag(sort) }
             }
             Picker("Показать", selection: $model.filter) {
@@ -677,14 +706,14 @@ public struct LibraryScene: View {
             }
             Button("Новая коллекция…", systemImage: "plus") { newCollection = NewCollection() }
             if !model.smartCollections.isEmpty {
-                Picker("Умные коллекции", selection: $model.filter) {
+                Picker("Умные полки", selection: $model.filter) {
                     ForEach(model.smartCollections) { smart in
-                        Label(smart.name, systemImage: "gearshape.2").tag(Shelf.Filter.smart(smart.id))
+                        Label(smart.name, systemImage: smart.symbol).tag(Shelf.Filter.smart(smart.id))
                     }
                 }
                 .pickerStyle(.menu)
             }
-            Button("Умная коллекция…", systemImage: "gearshape.2") { editingSmart = SmartEdit() }
+            Button("Умная полка…", systemImage: SmartCollection.defaultIcon) { editingSmart = SmartEdit() }
             if case .smart(let id) = model.filter, let smart = model.smartCollections.first(where: { $0.id == id }) {
                 Button("Изменить «\(smart.name)»…", systemImage: "slider.horizontal.3") { editingSmart = SmartEdit(collection: smart) }
             }

@@ -12,6 +12,8 @@ public final class IntentRouter {
 
     /// Книга, которую попросили открыть.
     public var openBook: UUID?
+    /// Умная полка, которую открыть на полке (команда «Открыть умную полку», ADR-082).
+    public var openSmartShelf: UUID?
     /// Читать вслух, как только книга откроется; значение — таймер сна в
     /// минутах (0 — без таймера).
     public var readAloudMinutes: Int?
@@ -37,6 +39,11 @@ public final class IntentRouter {
     public func takeOpenBook() -> UUID? {
         defer { openBook = nil }
         return openBook
+    }
+
+    public func takeOpenSmartShelf() -> UUID? {
+        defer { openSmartShelf = nil }
+        return openSmartShelf
     }
 
     public func takeHighlight() -> UUID? {

@@ -112,6 +112,58 @@ struct TodayReadingIntent: AppIntent {
     }
 }
 
+// MARK: - Умные полки (ADR-082)
+
+/// Умная полка — для «Открыть умную полку» в Командах и Siri.
+struct SmartShelfEntity: AppEntity {
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Умная полка"
+    static let defaultQuery = SmartShelfQuery()
+
+    let id: UUID
+    let name: String
+    let icon: String
+
+    var displayRepresentation: DisplayRepresentation {
+        DisplayRepresentation(title: "\(name)", image: .init(systemName: icon))
+    }
+
+    init(_ shelf: SmartCollection) {
+        id = shelf.id
+        name = shelf.name
+        icon = shelf.symbol
+    }
+
+    static func all() async -> [SmartShelfEntity] {
+        await LibraryStore().smartCollections().map(SmartShelfEntity.init)
+    }
+}
+
+struct SmartShelfQuery: EntityStringQuery {
+    func entities(for identifiers: [UUID]) async throws -> [SmartShelfEntity] {
+        await SmartShelfEntity.all().filter { identifiers.contains($0.id) }
+    }
+
+    func entities(matching string: String) async throws -> [SmartShelfEntity] {
+        await SmartShelfEntity.all().filter { $0.name.localizedStandardContains(string) }
+    }
+
+    func suggestedEntities() async throws -> [SmartShelfEntity] { await SmartShelfEntity.all() }
+}
+
+struct OpenSmartShelfIntent: AppIntent {
+    static let title: LocalizedStringResource = "Открыть умную полку"
+    static let description = IntentDescription("Показывает полку с книгами, которые подходят под её условия.")
+    static let openAppWhenRun = true
+
+    @Parameter(title: "Полка") var shelf: SmartShelfEntity
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        IntentRouter.shared.openSmartShelf = shelf.id
+        return .result()
+    }
+}
+
 // MARK: - Режим фокусировки (ADR-066)
 
 /// Полка для фильтра фокуса: своя коллекция или умная.
@@ -235,6 +287,12 @@ struct MBookShortcuts: AppShortcutsProvider {
             phrases: ["Сколько я прочитал сегодня в \(.applicationName)"],
             shortTitle: "Чтение сегодня",
             systemImageName: "chart.bar"
+        )
+        AppShortcut(
+            intent: OpenSmartShelfIntent(),
+            phrases: ["Открой умную полку в \(.applicationName)", "Открой полку \(\.$shelf) в \(.applicationName)"],
+            shortTitle: "Умная полка",
+            systemImageName: "gearshape.2"
         )
     }
 }

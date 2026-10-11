@@ -38,14 +38,18 @@ public final class MacLibraryModel {
 
     public let store: LibraryStore
 
+    /// Сведения для умных полок: цитаты, темп, слова в тексте (ADR-082).
+    @ObservationIgnored let smartSource = SmartShelfSource()
+
     public init(store: LibraryStore) {
         self.store = store
+        smartSource.onChange = { [weak self] in self?.dataRevision += 1 }
     }
 
     /// Считается один раз на изменение данных, а не на каждое обращение к `body` (ADR-068).
     var visibleBooks: [BookRecord] {
         arrangement.books(books, revision: dataRevision, sort: sort, filter: filter, query: query,
-                          collections: collections, smart: smartCollections)
+                          collections: collections, smart: smartCollections, context: smartSource.context)
     }
 
     @ObservationIgnored private var arrangement = Shelf.Arrangement()
@@ -55,16 +59,44 @@ public final class MacLibraryModel {
     @ObservationIgnored private var contentKeys: [String] = []
 
     func save(_ smart: SmartCollection) async {
-        var list = smartCollections.filter { $0.id != smart.id }
-        let index = smartCollections.firstIndex { $0.id == smart.id } ?? list.count
-        list.insert(smart, at: min(index, list.count))
-        try? await store.saveSmartCollections(list)
+        try? await store.saveSmartCollection(smart)
         await refresh()
     }
 
     func deleteSmart(_ id: UUID) async {
-        try? await store.saveSmartCollections(smartCollections.filter { $0.id != id })
+        try? await store.deleteSmartCollection(id)
+        if filter == .smart(id) { filter = .all }
         await refresh()
+    }
+
+    /// Открытая умная полка, если выбрана.
+    var currentSmart: SmartCollection? {
+        guard case .smart(let id) = filter else { return nil }
+        return smartCollections.first { $0.id == id }
+    }
+
+    /// Порядок в меню полки: у умной полки со своим порядком меняется её порядок (ADR-082).
+    var shelfSort: Shelf.Sort {
+        get { currentSmart?.sort ?? sort }
+        set {
+            if var smart = currentSmart, smart.sort != nil {
+                smart.sort = newValue
+                Task { await save(smart) }
+            } else {
+                sort = newValue
+            }
+        }
+    }
+
+    /// Пересчитать сведения умных полок, не перечитывая полку: индекс поиска дорос.
+    func reloadSmart() {
+        guard smartCollections.contains(where: { !$0.fullTextQueries.isEmpty }) else { return }
+        smartSource.reload(store: store, books: books, collections: collections, shelves: smartCollections)
+    }
+
+    /// «Подходит N книг» в редакторе умной полки.
+    func previewCount(_ smart: SmartCollection) async -> Int {
+        await smartSource.count(smart, books: books, store: store)
     }
 
     public func refresh() async {
@@ -78,6 +110,7 @@ public final class MacLibraryModel {
             contentRevision += 1
         }
         wishlistCount = Wishlist.pending(await store.wishlist()).count
+        smartSource.reload(store: store, books: books, collections: collections, shelves: smartCollections)
     }
 
     /// Обложка книги для `body`: только из кэша, без чтения с диска.
@@ -332,16 +365,20 @@ public struct MacLibraryView: View {
                     Button { newCollection = "" } label: { Label("Новая коллекция", systemImage: "plus") }
                         .buttonStyle(.plain)
                 }
-                Section("Умные") {
+                Section("Умные полки") {
                     ForEach(model.smartCollections) { smart in
-                        Label(smart.name, systemImage: "gearshape.2")
+                        Label(smart.name, systemImage: smart.symbol)
                             .tag(Pane.shelf(.smart(smart.id)))
+                            .help(smart.summary)
                             .contextMenu {
                                 Button("Изменить…") { editingSmart = SmartEdit(collection: smart) }
-                                Button("Удалить", role: .destructive) { Task { await model.deleteSmart(smart.id) } }
+                                Button("Удалить", role: .destructive) {
+                                    if pane == .shelf(.smart(smart.id)) { pane = .shelf(.all) }
+                                    Task { await model.deleteSmart(smart.id) }
+                                }
                             }
                     }
-                    Button { editingSmart = SmartEdit() } label: { Label("Умная коллекция", systemImage: "plus") }
+                    Button { editingSmart = SmartEdit() } label: { Label("Умная полка", systemImage: "plus") }
                         .buttonStyle(.plain)
                 }
                 let series = Shelf.series(in: model.books)
@@ -434,9 +471,12 @@ public struct MacLibraryView: View {
         }
         // Книги добавили, удалили или заменили файл — индекс поиска по тексту догоняет.
         .onChange(of: model.contentRevision) { librarySearch?.libraryChanged() }
+        // Умные полки (ADR-082): условие «Слова в тексте» — по этому индексу; дорос — спросить заново.
+        .task { model.smartSource.textSearch = librarySearch }
+        .onChange(of: librarySearch?.revision) { model.reloadSmart() }
         .toolbar {
             ToolbarItem {
-                Picker("Порядок", selection: $model.sort) {
+                Picker("Порядок", selection: $model.shelfSort) {
                     ForEach(Shelf.Sort.allCases) { Text($0.title).tag($0) }
                 }
                 .help("Порядок")
@@ -548,6 +588,7 @@ public struct MacLibraryView: View {
         .sheet(item: $editingSmart) { edit in
             SmartCollectionEditor(
                 collection: edit.collection,
+                preview: { await model.previewCount($0) },
                 onSave: { smart in Task { await model.save(smart) } },
                 onDelete: edit.collection.map { smart in { Task { await model.deleteSmart(smart.id) } } }
             )

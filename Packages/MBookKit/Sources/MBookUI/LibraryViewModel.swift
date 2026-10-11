@@ -34,8 +34,12 @@ public final class LibraryViewModel {
 
     public let store: LibraryStore
 
+    /// Сведения для умных полок: цитаты, обновления, темп, слова в тексте (ADR-082).
+    @ObservationIgnored public let smartSource = SmartShelfSource()
+
     public init(store: LibraryStore) {
         self.store = store
+        smartSource.onChange = { [weak self] in self?.dataRevision += 1 }
     }
 
     /// Полка в выбранном порядке, с отбором и поиском. Считается один раз на изменение данных,
@@ -43,7 +47,7 @@ public final class LibraryViewModel {
     public var visibleBooks: [BookRecord] {
         arrangement.books(books, revision: dataRevision, sort: sort, filter: filter, query: query,
                           collections: collections, smart: smartCollections,
-                          focus: FocusFilterState.shared.filter)
+                          focus: FocusFilterState.shared.filter, context: smartSource.context)
     }
 
     @ObservationIgnored private var arrangement = Shelf.Arrangement()
@@ -64,7 +68,7 @@ public final class LibraryViewModel {
         case .unread: String(localized: "Не начатые")
         case .collection(let id): collections.first { $0.id == id }?.name ?? String(localized: "Коллекция")
         case .series(let name): name
-        case .smart(let id): smartCollections.first { $0.id == id }?.name ?? String(localized: "Умная коллекция")
+        case .smart(let id): smartCollections.first { $0.id == id }?.name ?? String(localized: "Умная полка")
         case .wishlist: String(localized: "Хочу прочитать")
         case .familyShelf: String(localized: "Общая полка")
         }
@@ -81,6 +85,7 @@ public final class LibraryViewModel {
             contentRevision += 1
         }
         wishlistCount = Wishlist.pending(await store.wishlist()).count
+        smartSource.reload(store: store, books: books, collections: collections, shelves: smartCollections)
         // Отбор по удалённой коллекции или исчезнувшей серии — обратно ко всей полке.
         switch filter {
         case .collection(let id) where !collections.contains(where: { $0.id == id }): filter = .all
@@ -175,19 +180,48 @@ public final class LibraryViewModel {
         await refresh()
     }
 
-    /// Сохранить умную коллекцию (новую или изменённую).
+    // MARK: - Умные полки (ADR-082)
+
+    /// Сохранить умную полку (новую или изменённую).
     public func save(_ smart: SmartCollection) async {
-        var list = smartCollections.filter { $0.id != smart.id }
-        let index = smartCollections.firstIndex { $0.id == smart.id } ?? list.count
-        list.insert(smart, at: min(index, list.count))
-        try? await store.saveSmartCollections(list)
+        try? await store.saveSmartCollection(smart)
         await refresh()
     }
 
     public func deleteSmart(_ id: UUID) async {
-        try? await store.saveSmartCollections(smartCollections.filter { $0.id != id })
+        try? await store.deleteSmartCollection(id)
         if filter == .smart(id) { filter = .all }
         await refresh()
+    }
+
+    /// Открытая умная полка, если выбрана.
+    public var currentSmart: SmartCollection? {
+        guard case .smart(let id) = filter else { return nil }
+        return smartCollections.first { $0.id == id }
+    }
+
+    /// Порядок в меню полки: у умной полки со своим порядком меняется её порядок.
+    public var shelfSort: Shelf.Sort {
+        get { currentSmart?.sort ?? sort }
+        set {
+            if var smart = currentSmart, smart.sort != nil {
+                smart.sort = newValue
+                Task { await save(smart) }
+            } else {
+                sort = newValue
+            }
+        }
+    }
+
+    /// Пересчитать сведения умных полок, не перечитывая полку: индекс поиска дорос.
+    public func reloadSmart() {
+        guard smartCollections.contains(where: { !$0.fullTextQueries.isEmpty }) else { return }
+        smartSource.reload(store: store, books: books, collections: collections, shelves: smartCollections)
+    }
+
+    /// «Подходит N книг» в редакторе умной полки.
+    public func previewCount(_ smart: SmartCollection) async -> Int {
+        await smartSource.count(smart, books: books, store: store)
     }
 
     /// Правка из редактора: метаданные и, если трогали, обложка.
