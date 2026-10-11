@@ -297,9 +297,18 @@ public struct BookAnnotations: Codable, Hashable, Sendable {
         }
         .map { winner in (copies[winner.id] ?? []).reduce(winner) { $0.withTags(mergedWith: $1) } }
         .sorted { ($0.createdAt, $0.id.uuidString) < ($1.createdAt, $1.id.uuidString) }
-        // Слова: при равной дате правки — где позже повторяли, потом где есть перевод.
+        // Слова: перевод и контекст — у свежей правки (при равной дате — где позже
+        // повторяли, потом где есть перевод), а расписание повторений сливается по
+        // журналам обеих копий (ADR-074): правка перевода на Mac не стирает
+        // повторение на iPhone.
+        let wordCopies = Dictionary(grouping: a.words + b.words, by: \.id)
         let words = pick(a.words, b.words, updated: \.updatedAt) {
             ($0.card.lastReviewedAt ?? .distantPast, $0.translation ?? "") > ($1.card.lastReviewedAt ?? .distantPast, $1.translation ?? "")
+        }
+        .map { winner in
+            var word = winner
+            word.card = (wordCopies[winner.id] ?? []).map(\.card).reduce(winner.card) { ReviewCard.merged($0, $1) }
+            return word
         }
         .sorted { ($0.createdAt, $0.id.uuidString) < ($1.createdAt, $1.id.uuidString) }
         // Рисунки: при равной дате правки — больший (в нём больше штрихов), потом по байтам.

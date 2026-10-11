@@ -10,6 +10,9 @@ public protocol SyncTransport: Sendable {
     /// Копии библиотеки (коллекции) всех устройств и запись своей.
     func libraryStates() async throws -> [LibrarySyncState]
     func push(_ state: LibrarySyncState) async throws
+    /// Профили всех устройств (ADR-074) и запись своего.
+    func profileStates() async throws -> [ProfileState]
+    func push(_ state: ProfileState) async throws
     /// Книги, о которых кто-то знает, — по хешу.
     func bookHashes() async throws -> [String]
     /// Файл книги в общей папке, если его туда положили.
@@ -31,6 +34,8 @@ public enum SyncError: LocalizedError {
 /// доставляет файлы на другие устройства. Раскладка:
 ///
 ///     <папка>/<хеш книги>/<id устройства>.json
+///     <папка>/_library/<id устройства>.json     — коллекции, «Хочу прочитать», история
+///     <папка>/_profile/<id устройства>.json     — профиль: каталоги, источники, подписки…
 ///
 /// Файлы из iCloud, которых ещё нет на устройстве, заказываются на загрузку
 /// и попадут в следующий проход.
@@ -42,61 +47,62 @@ public struct FolderSyncTransport: SyncTransport {
     }
 
     public func states(for bookHash: String) async throws -> [BookSyncState] {
-        let directory = root.appendingPathComponent(bookHash, isDirectory: true)
+        Self.read(BookSyncState.self, in: root.appendingPathComponent(bookHash, isDirectory: true))
+    }
+
+    public func push(_ state: BookSyncState) async throws {
+        try Self.write(state, deviceID: state.deviceID, in: root.appendingPathComponent(state.bookHash, isDirectory: true))
+    }
+
+    public func libraryStates() async throws -> [LibrarySyncState] {
+        Self.read(LibrarySyncState.self, in: root.appendingPathComponent("_library", isDirectory: true))
+    }
+
+    public func push(_ state: LibrarySyncState) async throws {
+        try Self.write(state, deviceID: state.deviceID, in: root.appendingPathComponent("_library", isDirectory: true))
+    }
+
+    public func profileStates() async throws -> [ProfileState] {
+        Self.read(ProfileState.self, in: root.appendingPathComponent("_profile", isDirectory: true))
+    }
+
+    public func push(_ state: ProfileState) async throws {
+        try Self.write(state, deviceID: state.deviceID, in: root.appendingPathComponent("_profile", isDirectory: true))
+    }
+
+    /// Копии всех устройств в папке. Заглушка iCloud «.<имя>.icloud» — файл ещё в
+    /// облаке: заказываем загрузку, копия попадёт в следующий проход.
+    static func read<T: Decodable>(_ type: T.Type, in directory: URL) -> [T] {
         let manager = FileManager.default
         guard let names = try? manager.contentsOfDirectory(atPath: directory.path) else { return [] }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        var result: [BookSyncState] = []
+        var result: [T] = []
         for name in names {
-            // Заглушка iCloud: «.<имя>.icloud» — файл ещё в облаке.
             if name.hasPrefix("."), name.hasSuffix(".icloud") {
                 let real = String(name.dropFirst().dropLast(".icloud".count))
                 try? manager.startDownloadingUbiquitousItem(at: directory.appendingPathComponent(real))
                 continue
             }
             guard name.hasSuffix(".json") else { continue }
-            let url = directory.appendingPathComponent(name)
-            guard let data = Self.coordinatedRead(url),
-                  let state = try? decoder.decode(BookSyncState.self, from: data) else { continue }
+            guard let data = coordinatedRead(directory.appendingPathComponent(name)),
+                  let state = try? decoder.decode(type, from: data) else { continue }
             result.append(state)
         }
         return result
     }
 
-    public func push(_ state: BookSyncState) async throws {
-        let directory = root.appendingPathComponent(state.bookHash, isDirectory: true)
+    /// Своя копия — `<id устройства>.json`. Ничего не изменилось — файл не трогаем:
+    /// iCloud не гоняет его по сети зря.
+    static func write<T: Encodable>(_ state: T, deviceID: String, in directory: URL) throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.sortedKeys]
         let data = try encoder.encode(state)
-        let url = directory.appendingPathComponent("\(state.deviceID).json")
-        // Ничего не изменилось — не трогаем файл: iCloud не гоняет его по сети зря.
-        if Self.coordinatedRead(url) == data { return }
-        try Self.coordinatedWrite(data, to: url)
-    }
-
-    public func libraryStates() async throws -> [LibrarySyncState] {
-        let directory = root.appendingPathComponent("_library", isDirectory: true)
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        return names.filter { $0.hasSuffix(".json") }.compactMap { name in
-            Self.coordinatedRead(directory.appendingPathComponent(name)).flatMap { try? decoder.decode(LibrarySyncState.self, from: $0) }
-        }
-    }
-
-    public func push(_ state: LibrarySyncState) async throws {
-        let directory = root.appendingPathComponent("_library", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        encoder.outputFormatting = [.sortedKeys]
-        let data = try encoder.encode(state)
-        let url = directory.appendingPathComponent("\(state.deviceID).json")
-        if Self.coordinatedRead(url) == data { return }
-        try Self.coordinatedWrite(data, to: url)
+        let url = directory.appendingPathComponent("\(deviceID).json")
+        if coordinatedRead(url) == data { return }
+        try coordinatedWrite(data, to: url)
     }
 
     public func bookHashes() async throws -> [String] {

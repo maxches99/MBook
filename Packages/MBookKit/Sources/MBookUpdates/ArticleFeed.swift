@@ -1,4 +1,5 @@
 import Foundation
+import MBookDomain
 import MBookLibrary
 
 /// Подписка на ленту RSS/Atom поверх «Статей» (ADR-067). Не путать с `FeedSubscription`
@@ -40,6 +41,9 @@ public struct ArticleFeed: Codable, Hashable, Identifiable, Sendable {
     public var retention: Retention
     public var isPaused: Bool
     public var addedAt: Date
+    /// Правка пользователя (название, режим, хранение, пауза) — для синхронизации
+    /// профиля (ADR-074). Проверки ленты правкой не считаются.
+    public var modifiedAt: Date?
 
     // Вежливая сеть: условные запросы и отсрочка после ошибок.
     public var etag: String?
@@ -72,8 +76,8 @@ public struct ArticleFeed: Codable, Hashable, Identifiable, Sendable {
         }
     }
 
-    public init(url: URL, title: String, siteURL: URL? = nil, mode: Mode = .perArticle, at date: Date = Date()) {
-        id = UUID()
+    public init(id: UUID = UUID(), url: URL, title: String, siteURL: URL? = nil, mode: Mode = .perArticle, at date: Date = Date()) {
+        self.id = id
         self.url = url
         self.title = title
         self.siteURL = siteURL
@@ -87,6 +91,8 @@ public struct ArticleFeed: Codable, Hashable, Identifiable, Sendable {
         pending = []
         lastDigestAt = date
     }
+
+    public var updatedAt: Date { modifiedAt ?? addedAt }
 
     public static let maxKnownIDs = 600
     /// В ожидании выпуска — не больше: лента, которая выдаёт по сто записей в день,
@@ -130,11 +136,13 @@ public struct ArticleFeed: Codable, Hashable, Identifiable, Sendable {
 
 public actor ArticleFeedStore {
     private let url: URL
+    private let deletedURL: URL
     public let pendingRoot: URL
     private var cache: [ArticleFeed]?
 
     public init(root: URL) {
         url = root.appendingPathComponent("article-feeds.json")
+        deletedURL = root.appendingPathComponent("article-feeds-deleted.json")
         pendingRoot = root.appendingPathComponent("feeds", isDirectory: true)
     }
 
@@ -158,9 +166,28 @@ public actor ArticleFeedStore {
     }
 
     /// Убрать подписку и ждущие выпуска файлы. Книги, уже попавшие на полку, остаются.
-    public func remove(_ id: UUID) throws {
+    public func remove(_ id: UUID, at date: Date = Date()) throws {
         try write(all().filter { $0.id != id })
         try? FileManager.default.removeItem(at: pendingDirectory(id))
+        var deleted = deleted()
+        deleted[id] = date
+        try ProfileFiles.write(deleted, to: deletedURL)
+        ProfileFiles.announce()
+    }
+
+    /// Отписки: id → когда.
+    public func deleted() -> [UUID: Date] {
+        ProfileFiles.read([UUID: Date].self, from: deletedURL) ?? [:]
+    }
+
+    /// Итог слияния с другими устройствами: у лент, что есть и здесь, своё остаётся
+    /// своим — когда проверяли, что уже видели, что ждёт выпуска; приходят только
+    /// настройки. Ленты, которых больше нет, уносят и ждущие выпуска файлы.
+    public func replace(_ list: [ArticleFeed], deleted: [UUID: Date]) throws {
+        let kept = Set(list.map(\.id))
+        for feed in all() where !kept.contains(feed.id) { try? FileManager.default.removeItem(at: pendingDirectory(feed.id)) }
+        try write(list)
+        try ProfileFiles.write(deleted, to: deletedURL)
     }
 
     public func pendingDirectory(_ id: UUID) -> URL {

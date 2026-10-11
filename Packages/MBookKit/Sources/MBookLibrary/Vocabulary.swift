@@ -106,6 +106,12 @@ public struct ReviewCard: Codable, Hashable, Sendable {
     public var due: Date?
     public var lapses: Int
     public var lastReviewedAt: Date?
+    /// Расписание до первого повторения, записанного в журнал: карточки старых версий
+    /// повторяли без журнала, и их историю восстановить уже нечем (ADR-074).
+    public var base: Snapshot?
+    /// Журнал повторений: из него расписание собирается заново при слиянии копий с
+    /// разных устройств — повторение на iPhone не теряется из-за повторения на Mac.
+    public var log: [ReviewEvent]?
 
     public static let minimumEase = 1.3
 
@@ -118,6 +124,25 @@ public struct ReviewCard: Codable, Hashable, Sendable {
         self.lastReviewedAt = lastReviewedAt
     }
 
+    /// Расписание без журнала.
+    public struct Snapshot: Codable, Hashable, Sendable {
+        public var repetitions: Int
+        public var interval: Int
+        public var ease: Double
+        public var due: Date?
+        public var lapses: Int
+        public var lastReviewedAt: Date?
+    }
+
+    public var snapshot: Snapshot {
+        Snapshot(repetitions: repetitions, interval: interval, ease: ease, due: due, lapses: lapses, lastReviewedAt: lastReviewedAt)
+    }
+
+    init(_ snapshot: Snapshot) {
+        self.init(repetitions: snapshot.repetitions, interval: snapshot.interval, ease: snapshot.ease, due: snapshot.due,
+                  lapses: snapshot.lapses, lastReviewedAt: snapshot.lastReviewedAt)
+    }
+
     public var isNew: Bool { lastReviewedAt == nil }
 
     /// Пора ли повторять в этот день: срок — начало дня, так что карточка на
@@ -127,7 +152,16 @@ public struct ReviewCard: Codable, Hashable, Sendable {
         return due <= date || calendar.isDate(due, inSameDayAs: date)
     }
 
+    /// Повторили: новое расписание и запись в журнал.
     public func reviewed(_ grade: ReviewGrade, at now: Date, calendar: Calendar = .current) -> ReviewCard {
+        var next = stepped(grade, at: now, calendar: calendar)
+        if log == nil { next.base = isNew ? nil : snapshot }
+        next.log = (log ?? []) + [ReviewEvent(at: now, remembered: grade == .remembered)]
+        return next
+    }
+
+    /// Один шаг SM-2 — без журнала.
+    func stepped(_ grade: ReviewGrade, at now: Date, calendar: Calendar) -> ReviewCard {
         var next = self
         next.lastReviewedAt = now
         switch grade {
@@ -150,6 +184,48 @@ public struct ReviewCard: Codable, Hashable, Sendable {
             next.due = now
         }
         return next
+    }
+
+    /// Одна карточка с двух устройств. Журналы объединяются, расписание собирается
+    /// заново от самого позднего известного начала (карточка старой версии без
+    /// журнала — сама себе начало): повторения с обоих устройств учтены по порядку,
+    /// а не «чья правка свежее». «Помню» на карточке, срок которой ещё не настал, —
+    /// то же повторение, сделанное вторым устройством до синхронизации, —
+    /// расписание не двигает. Коммутативно, ассоциативно и идемпотентно.
+    public static func merged(_ a: ReviewCard, _ b: ReviewCard, calendar: Calendar = .current) -> ReviewCard {
+        if a == b { return a }
+        func origin(_ card: ReviewCard) -> Snapshot? { card.log == nil ? (card.isNew ? nil : card.snapshot) : card.base }
+        func rank(_ s: Snapshot?) -> (Date, Int, Int, Int, Double, Date) {
+            guard let s else { return (.distantPast, -1, -1, -1, 0, .distantPast) }
+            return (s.lastReviewedAt ?? .distantPast, s.repetitions, s.lapses, s.interval, s.ease, s.due ?? .distantPast)
+        }
+        let start = [origin(a), origin(b)].max { rank($0) < rank($1) } ?? nil
+        let events = Array(Set((a.log ?? []) + (b.log ?? []))).sorted()
+        guard !events.isEmpty else { return start.map(ReviewCard.init) ?? ReviewCard() }
+        var card = start.map(ReviewCard.init) ?? ReviewCard()
+        let after = start?.lastReviewedAt ?? .distantPast
+        for event in events where event.at > after {
+            if event.remembered, !card.isNew, !card.isDue(on: event.at, calendar: calendar) { continue }
+            card = card.stepped(event.remembered ? .remembered : .forgot, at: event.at, calendar: calendar)
+        }
+        card.base = start
+        card.log = events
+        return card
+    }
+}
+
+/// Запись журнала повторений: когда и с какой оценкой.
+public struct ReviewEvent: Codable, Hashable, Comparable, Sendable {
+    public var at: Date
+    public var remembered: Bool
+
+    public init(at: Date, remembered: Bool) {
+        self.at = at
+        self.remembered = remembered
+    }
+
+    public static func < (lhs: ReviewEvent, rhs: ReviewEvent) -> Bool {
+        (lhs.at, lhs.remembered ? 1 : 0) < (rhs.at, rhs.remembered ? 1 : 0)
     }
 }
 

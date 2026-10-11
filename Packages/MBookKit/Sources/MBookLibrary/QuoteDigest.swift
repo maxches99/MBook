@@ -57,11 +57,14 @@ public enum QuoteDigest {
         public var lastShown: String?
         public var timesShown: Int
         public var frequency: Frequency
+        /// Когда меняли «реже» / «никогда» — для слияния с другими устройствами (ADR-074).
+        public var frequencyChangedAt: Date?
 
-        public init(lastShown: String? = nil, timesShown: Int = 0, frequency: Frequency = .normal) {
+        public init(lastShown: String? = nil, timesShown: Int = 0, frequency: Frequency = .normal, frequencyChangedAt: Date? = nil) {
             self.lastShown = lastShown
             self.timesShown = timesShown
             self.frequency = frequency
+            self.frequencyChangedAt = frequencyChangedAt
         }
     }
 
@@ -78,8 +81,9 @@ public enum QuoteDigest {
 
         public func frequency(of id: UUID) -> Frequency { states[id]?.frequency ?? .normal }
 
-        public mutating func setFrequency(_ frequency: Frequency, for id: UUID) {
+        public mutating func setFrequency(_ frequency: Frequency, for id: UUID, at date: Date = Date()) {
             states[id, default: State()].frequency = frequency
+            states[id, default: State()].frequencyChangedAt = date
             // «Больше не показывать» — и из сегодняшней подборки тоже.
             if frequency == .never { for (day, ids) in days { days[day] = ids.filter { $0 != id } } }
         }
@@ -94,6 +98,37 @@ public enum QuoteDigest {
                 states[id, default: State()].timesShown += 1
             }
             for old in days.keys.sorted().dropLast(14) { days[old] = nil }
+        }
+
+        /// История двух устройств (ADR-074). У цитаты: последний показ — поздний, число
+        /// показов — большее (одна и та же подборка на iPhone и Mac — один показ, а не
+        /// два: интервалы не растягиваются вдвое), «реже» / «никогда» — у поздней
+        /// правки, при равных — строже. Подборка дня, собранная на двух устройствах
+        /// по-разному (до синхронизации), — одна из них по порядку id: дальше оба
+        /// показывают одно и то же. Коммутативно и идемпотентно.
+        public static func merged(_ a: History, _ b: History) -> History {
+            var result = a
+            for (id, other) in b.states {
+                guard let mine = result.states[id] else { result.states[id] = other; continue }
+                var state = mine
+                state.lastShown = [mine.lastShown, other.lastShown].compactMap { $0 }.max()
+                state.timesShown = max(mine.timesShown, other.timesShown)
+                func strictness(_ f: Frequency) -> Int { f == .never ? 2 : f == .less ? 1 : 0 }
+                let x = (mine.frequencyChangedAt ?? .distantPast, strictness(mine.frequency))
+                let y = (other.frequencyChangedAt ?? .distantPast, strictness(other.frequency))
+                if y > x {
+                    state.frequency = other.frequency
+                    state.frequencyChangedAt = other.frequencyChangedAt
+                }
+                result.states[id] = state
+            }
+            for (day, ids) in b.days {
+                guard let mine = result.days[day], mine != ids else { result.days[day] = ids; continue }
+                let key = { (list: [UUID]) in list.map(\.uuidString).joined(separator: ",") }
+                result.days[day] = key(mine) <= key(ids) ? mine : ids
+            }
+            for old in result.days.keys.sorted().dropLast(14) { result.days[old] = nil }
+            return result
         }
     }
 
