@@ -25,6 +25,8 @@ public enum WidgetPublisher {
         let digest = await QuoteDigestService.refresh(store)
         // Сроки «дочитать к» (ADR-088): напоминания — и на Mac, план на сегодня — виджетам.
         let deadlines = await DeadlineReminders.refresh(store)
+        // Книги в реальном времени (ADR-102): окно уведомлений сдвигается — и на Mac.
+        await RealTimeReminders.refresh(store)
         guard let directory = WidgetSnapshot.directory else { return }
         let books = await store.books()
         let sessions = await store.readingSessions()

@@ -712,6 +712,10 @@ public struct MacLibraryView: View {
                 SleepReturnBanner(store: model.store, insets: EdgeInsets(top: 12, leading: 24, bottom: 0, trailing: 24)) {
                     openWindow(value: $0.id)
                 }
+                // Книга в реальном времени — что пришло сегодня (ADR-102).
+                RealTimeTodayBanner(store: model.store, insets: EdgeInsets(top: 12, leading: 24, bottom: 0, trailing: 24)) {
+                    openWindow(value: $0.id)
+                }
                 LazyVGrid(columns: Self.columns, spacing: 26) {
                     ForEach(model.visibleBooks) { record in
                         MacShelfCover(record: record, model: model, selected: selection.contains(record.id))

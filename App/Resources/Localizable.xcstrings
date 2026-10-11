@@ -26039,6 +26039,356 @@
           }
         }
       }
+    },
+    "%@ · %lld мин" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · %2$lld min"
+          }
+        }
+      }
+    },
+    "%@ и ещё %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ and %2$lld more"
+          }
+        }
+      }
+    },
+    "%@, через %lld дн." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, in %2$lld d"
+          }
+        }
+      }
+    },
+    "Ближайший" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next"
+          }
+        }
+      }
+    },
+    "В заголовках и первых строках не нашлось ни одной даты — книга может приходить по главе в день." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No dates found in headings or first lines — the book can arrive one chapter a day."
+          }
+        }
+      }
+    },
+    "Вернуться к открытому" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back to what’s open"
+          }
+        }
+      }
+    },
+    "Время доставки" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delivery time"
+          }
+        }
+      }
+    },
+    "Дат в тексте: %lld, фрагментов: %lld." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dates in the text: %1$lld, installments: %2$lld."
+          }
+        }
+      }
+    },
+    "Даты есть, но %lld %% текста — без них: такой кусок придёт за один день. Ровнее — по главе в день." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "There are dates, but %lld %% of the text has none: that part would arrive in a single day. One chapter a day is more even."
+          }
+        }
+      }
+    },
+    "Ищу даты в тексте…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Looking for dates in the text…"
+          }
+        }
+      }
+    },
+    "Как приходить" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How it arrives"
+          }
+        }
+      }
+    },
+    "Книга в реальном времени" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Book in Real Time"
+          }
+        }
+      }
+    },
+    "Книга в реальном времени…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Book in Real Time…"
+          }
+        }
+      }
+    },
+    "Книга идёт в реальном времени: дальше — то, что ещё не наступило." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This book runs in real time: what follows hasn’t happened yet."
+          }
+        }
+      }
+    },
+    "Книга откроется вся; уведомления о ней больше не придут." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The whole book will open; no more notifications for it."
+          }
+        }
+      }
+    },
+    "Когда приходят письма и записи книг, которые идут в реальном времени." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When letters and entries arrive for books running in real time."
+          }
+        }
+      }
+    },
+    "Начать" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start"
+          }
+        }
+      }
+    },
+    "Начать сегодня" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start today"
+          }
+        }
+      }
+    },
+    "Нашлось мало дат: %lld. Ровнее выйдет по главе в день." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only a few dates found: %lld. One chapter a day will be more even."
+          }
+        }
+      }
+    },
+    "Не ждать" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Don’t wait"
+          }
+        }
+      }
+    },
+    "Новый фрагмент" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New installment"
+          }
+        }
+      }
+    },
+    "Откроется %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opens %@"
+          }
+        }
+      }
+    },
+    "Открыто сразу" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open right away"
+          }
+        }
+      }
+    },
+    "Первый" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "First"
+          }
+        }
+      }
+    },
+    "По главе в день" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "One chapter a day"
+          }
+        }
+      }
+    },
+    "По календарю книги" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "By the book’s calendar"
+          }
+        }
+      }
+    },
+    "По календарю, с того, что уже наступило" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "By the calendar, from what has already happened"
+          }
+        }
+      }
+    },
+    "Последний" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Last"
+          }
+        }
+      }
+    },
+    "Присылать уведомления" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send notifications"
+          }
+        }
+      }
+    },
+    "Расписание" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schedule"
+          }
+        }
+      }
+    },
+    "Романы в письмах и дневниках приходят частями в те дни, которыми помечены. Страницы из будущего закрыты до своего дня." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Novels in letters and diaries arrive in parts on the days they’re dated. Pages from the future stay closed until their day."
+          }
+        }
+      }
+    },
+    "Сегодня в «%@»" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Today in “%@”"
+          }
+        }
+      }
+    },
+    "Уведомления" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notifications"
+          }
+        }
+      }
+    },
+    "Фрагментов" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installments"
+          }
+        }
+      }
+    },
+    "Чтобы следующие пришли, откройте MBook." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open MBook to keep the next ones coming."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

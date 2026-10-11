@@ -984,6 +984,8 @@ public struct LibraryScene: View {
             DeadlineTodayBanner(store: model.store, insets: EdgeInsets(top: 8, leading: 18, bottom: 0, trailing: 18)) { open($0) }
             // Уснули под книгу — «Вернуть» (ADR-096).
             SleepReturnBanner(store: model.store, insets: EdgeInsets(top: 8, leading: 18, bottom: 0, trailing: 18)) { open($0) }
+            // Книга в реальном времени — что пришло сегодня (ADR-102).
+            RealTimeTodayBanner(store: model.store, insets: EdgeInsets(top: 8, leading: 18, bottom: 0, trailing: 18)) { open($0) }
             LazyVGrid(columns: Self.columns, spacing: 22) {
                 ForEach(model.visibleBooks) { record in
                     Button { open(record) } label: {

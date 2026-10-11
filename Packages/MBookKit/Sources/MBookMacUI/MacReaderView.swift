@@ -35,6 +35,9 @@ public struct MacReaderView: View {
     @State private var showsDeadline = false
     /// «Найти по бумажной странице» (ADR-097): на Mac — снимок из файла, «Фото» или текст.
     @State private var showsPaperFinder = false
+    /// Книга в реальном времени (ADR-102).
+    @State private var realTime: RealTimeController
+    @State private var showsRealTime = false
     @State private var parallel: ParallelReader?
     @State private var showsInterlinear = false
     @State private var showsWordWise = false
@@ -92,6 +95,7 @@ public struct MacReaderView: View {
         }
         _rapid = State(wrappedValue: rapid)
         _recap = State(wrappedValue: RecapController(reader: model))
+        _realTime = State(wrappedValue: RealTimeController(reader: model))
         _relations = State(wrappedValue: RelationsController(reader: model))
         _atlas = State(wrappedValue: AtlasController(reader: model))
         _listen = State(wrappedValue: listen)
@@ -140,6 +144,7 @@ public struct MacReaderView: View {
             ReturnReminder.cancel(bookID: model.record.id)
             Task { await recap.prepareReturn() }
             Task { await relations.refresh() }
+            Task { await realTime.load() }
             // Handoff пришёл, пока окно открывалось.
             if let jump = IntentRouter.shared.takeHandoff(for: model.record.id) {
                 Task { await model.go(to: jump.locator) }
@@ -159,7 +164,9 @@ public struct MacReaderView: View {
         // вернулись — забрать.
         .onChange(of: scenePhase) { _, phase in
             switch phase {
-            case .active: if model.chapter != nil { pullKOReader() }
+            case .active:
+                realTime.refreshDay()
+                if model.chapter != nil { pullKOReader() }
             case .background, .inactive:
                 autoPage.pause()
                 rapid.pause()
@@ -247,6 +254,9 @@ public struct MacReaderView: View {
                     .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Готово") { showsPassComparison = false } } }
             }
             .frame(minWidth: 560, minHeight: 600)
+        }
+        .sheet(isPresented: $showsRealTime) {
+            RealTimeSetupView(controller: realTime, store: model.store)
         }
         .sheet(isPresented: Binding(get: { model.reachedEnd }, set: { if !$0 { model.dismissEnd() } })) {
             BookEndView(
@@ -381,6 +391,16 @@ public struct MacReaderView: View {
                         showsRecap = true
                     } : nil,
                     onContinue: { withAnimation(.easeOut(duration: 0.18)) { recap.dismissReturn() } }
+                )
+            }
+        }
+        // Книга в реальном времени: дальше открытого — «Откроется 5 мая» (ADR-102).
+        .overlay {
+            if let lock = realTime.lock {
+                RealTimeLockView(
+                    lock: lock, today: realTime.today,
+                    onOpen: { Task { await realTime.openEarly() } },
+                    onBack: realTime.canGoBack ? { Task { await realTime.backToOpen() } } : nil
                 )
             }
         }
@@ -1392,6 +1412,9 @@ public struct MacReaderView: View {
             }
             Button { showsPaperFinder = true } label: { Image(systemName: "text.viewfinder") }
                 .help("Найти по бумажной странице")
+            Button { showsRealTime = true } label: { Image(systemName: "envelope.badge.clock") }
+                .help("Книга в реальном времени")
+                .disabled(model.chapter == nil)
             if model.canMarkChapters {
                 Button { showsChapterMarkup = true } label: { Image(systemName: "list.bullet.indent") }
                     .help("Разметить главы")

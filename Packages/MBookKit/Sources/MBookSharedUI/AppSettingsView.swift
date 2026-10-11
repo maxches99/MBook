@@ -42,6 +42,13 @@ public struct AppSettingsView: View {
                 } footer: {
                     Text("Если у книги стоит срок, а сегодняшний план не выполнен.")
                 }
+                Section {
+                    RealTimeReminderSettings(store: LibraryStore())
+                } header: {
+                    Text("Книга в реальном времени")
+                } footer: {
+                    Text("Когда приходят письма и записи книг, которые идут в реальном времени.")
+                }
                 // Офлайн-словари StarDict и Lingvo DSL (ADR-086).
                 DictionarySettingsSection()
                 if let sync { SyncSettingsSection(sync: sync) }
