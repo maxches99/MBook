@@ -15764,16 +15764,6 @@
         }
       }
     },
-    "Лента, обрезка полей, развороты, улучшение слабых сканов" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vertical scroll, margin cropping, spreads, low-res scan enhancement"
-          }
-        }
-      }
-    },
     "Лента, обрезка полей, улучшение слабых сканов" : {
       "localizations" : {
         "en" : {
@@ -21396,6 +21386,216 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "What the ring shows: book progress, today's minutes against your goal, or today's plan for a book with a deadline."
+          }
+        }
+      }
+    },
+    "Оригинал и перевод" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Original and translation"
+          }
+        }
+      }
+    },
+    "Показать перевод" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show translation"
+          }
+        }
+      }
+    },
+    "Показать оригинал" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show original"
+          }
+        }
+      }
+    },
+    "Тап — оригинал или перевод, долгое нажатие — оба текста" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap for original or translation, long press for both"
+          }
+        }
+      }
+    },
+    "Распознаю текст страницы…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recognizing page text…"
+          }
+        }
+      }
+    },
+    "Перевожу страницу…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Translating page…"
+          }
+        }
+      }
+    },
+    "На странице не нашлось текста" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No text found on this page"
+          }
+        }
+      }
+    },
+    "Комикс уже на языке перевода" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The comic is already in the target language"
+          }
+        }
+      }
+    },
+    "Перевод страниц работает с iOS 18 и macOS 15: в них есть системный перевод на устройстве." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Page translation requires iOS 18 or macOS 15, which include on-device system translation."
+          }
+        }
+      }
+    },
+    "Языки не скачаны: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Languages not downloaded: %@"
+          }
+        }
+      }
+    },
+    "Системный перевод не знает пару %@ → %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System translation doesn’t support %1$@ → %2$@"
+          }
+        }
+      }
+    },
+    "Реплика в словарике" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Line added to vocabulary"
+          }
+        }
+      }
+    },
+    "Эта реплика уже в словарике" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This line is already in vocabulary"
+          }
+        }
+      }
+    },
+    "Скопировать оригинал" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy Original"
+          }
+        }
+      }
+    },
+    "Скопировать перевод" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy Translation"
+          }
+        }
+      }
+    },
+    "Оригинал" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Original"
+          }
+        }
+      }
+    },
+    "В словарик попадает реплика целиком вместе с переводом. Чтобы взять одно слово, выделите его в оригинале и скопируйте." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The whole line goes to vocabulary together with its translation. To take a single word, select it in the original and copy it."
+          }
+        }
+      }
+    },
+    "Реплика" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Speech Line"
+          }
+        }
+      }
+    },
+    "Страницу не удалось распознать: картинки нет или мало памяти." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t recognize the page: no image or not enough memory."
+          }
+        }
+      }
+    },
+    "Перевод комиксов" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comic Translation"
+          }
+        }
+      }
+    },
+    "Лента, обрезка полей, развороты, улучшение слабых сканов, перевод реплик" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Strip, margin cropping, spreads, weak scan enhancement, speech translation"
           }
         }
       }
