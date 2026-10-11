@@ -23,9 +23,11 @@ public enum WidgetPublisher {
         let books = await store.books()
         let sessions = await store.readingSessions()
         var highlights: [UUID: [Highlight]] = [:]
+        var words: [WordOfTheDay.Candidate] = []
         for book in books {
-            let list = await store.annotations(for: book.id).highlights
-            if !list.isEmpty { highlights[book.id] = list }
+            let annotations = await store.annotations(for: book.id)
+            if !annotations.highlights.isEmpty { highlights[book.id] = annotations.highlights }
+            words += annotations.words.map { WordOfTheDay.Candidate($0, title: book.title, bookID: book.id) }
         }
         var snapshot = WidgetSnapshot.make(books: books, sessions: sessions, highlights: highlights, goalMinutes: goalMinutes)
         var daily: [String: WidgetSnapshot.Quote] = [:]
@@ -35,15 +37,53 @@ public enum WidgetPublisher {
                                                   author: first.book.authorLine, bookID: first.book.id)
         }
         snapshot.daily = daily.isEmpty ? nil : daily
-        if let current = snapshot.current, let file = current.coverFile,
-           !FileManager.default.fileExists(atPath: directory.appendingPathComponent(file).path),
-           let record = books.first(where: { $0.id == current.id }), let data = await store.coverData(for: record) {
+        let plan = WordOfTheDay.plan(words, from: Date())
+        snapshot.dailyWords = plan.isEmpty ? nil : plan
+        // Обложки — у текущей и у недавних: их показывает виджет, если текущую скрыл фокус.
+        for book in [snapshot.current].compactMap({ $0 }) + (snapshot.recent ?? []) {
+            guard let file = book.coverFile, !FileManager.default.fileExists(atPath: directory.appendingPathComponent(file).path),
+                  let record = books.first(where: { $0.id == book.id }), let data = await store.coverData(for: record) else { continue }
             try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             try? thumbnail(data)?.write(to: directory.appendingPathComponent(file))
         }
+        let old = WidgetSnapshot.load(from: directory)
         guard (try? snapshot.save(to: directory)) == true else { return }
+        reload(WidgetSnapshot.changedKinds(from: old, to: snapshot))
+    }
+
+    /// Цель дня сменили в настройках: поправить снимок сразу, не собирая его заново,
+    /// и перерисовать только виджеты чтения. Степпер шагает по 5 минут — перезагрузка
+    /// одна, через секунду после последнего шага.
+    public static func updateGoal(_ minutes: Int) {
+        goalMinutes = minutes
+        pendingGoal?.cancel()
+        pendingGoal = Task {
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled, let directory = WidgetSnapshot.directory else { return }
+            var snapshot = WidgetSnapshot.load(from: directory)
+            guard snapshot.updatedAt != .distantPast, snapshot.goalMinutes != minutes else { return }
+            let old = snapshot
+            snapshot.goalMinutes = minutes
+            snapshot.updatedAt = Date()
+            guard (try? snapshot.save(to: directory)) == true else { return }
+            reload(WidgetSnapshot.changedKinds(from: old, to: snapshot))
+        }
+    }
+
+    private static var pendingGoal: Task<Void, Never>?
+
+    /// Сменился фильтр фокусировки (ADR-066): виджеты чтения сами выбирают книгу
+    /// под фильтр — перерисовать их, если поменялось то, что их касается.
+    public static func focusDidChange(from old: FocusFilter?, to new: FocusFilter?) {
+        guard FocusFilter.widgetsDiffer(old, new) else { return }
+        reload([.continueReading])
+    }
+
+    static func reload(_ kinds: Set<WidgetKind>) {
         #if canImport(WidgetKit)
-        WidgetCenter.shared.reloadAllTimelines()
+        for kind in WidgetKind.allCases where kinds.contains(kind) {
+            WidgetCenter.shared.reloadTimelines(ofKind: kind.rawValue)
+        }
         #endif
     }
 

@@ -59,7 +59,7 @@ struct ReadingGoalSection: View {
             Stepper(value: $goal, in: 5...180, step: 5) {
                 LabeledContent("Цель на день", value: String(localized: "\(goal) мин"))
             }
-            .onChange(of: goal) { _, value in WidgetPublisher.goalMinutes = value }
+            .onChange(of: goal) { _, value in WidgetPublisher.updateGoal(value) }
             Stepper(value: $yearGoal, in: 1...365) {
                 LabeledContent("Цель на год", value: String(localized: "\(yearGoal) книг"))
             }

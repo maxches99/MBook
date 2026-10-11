@@ -189,18 +189,23 @@ struct MBookFocusFilter: SetFocusFilterIntent {
     /// сейчас; если фокус не включён — вернуть всё как было.
     @MainActor
     static func refresh() async {
+        let old = FocusFilterState.shared.filter
         if let active = try? await MBookFocusFilter.current {
             FocusFilterState.shared.set(active.filter)
         } else {
             FocusFilterState.shared.set(nil)
         }
+        WidgetPublisher.focusDidChange(from: old, to: FocusFilterState.shared.filter)
     }
 
     @MainActor
     func perform() async throws -> some IntentResult {
         // Выключение фокуса приходит с настройками «по умолчанию» — пустой фильтр,
         // и он же стирает состояние: полка возвращается как была.
+        let old = FocusFilterState.shared.filter
         FocusFilterState.shared.set(filter)
+        // Виджеты чтения сами выбирают книгу под фильтр (ADR-080).
+        WidgetPublisher.focusDidChange(from: old, to: FocusFilterState.shared.filter)
         return .result()
     }
 }

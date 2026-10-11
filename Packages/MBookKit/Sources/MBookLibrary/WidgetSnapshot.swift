@@ -11,13 +11,54 @@ public struct WidgetSnapshot: Codable, Hashable, Sendable {
         public let progression: Double
         /// Обложка лежит рядом отдельным файлом — в снимке только его имя.
         public let coverFile: String?
+        /// Сколько читать до конца, секунд, — по темпу читателя в этой книге
+        /// (ADR-080). Мало данных — nil, и виджет оценку не показывает.
+        public var secondsLeft: Double?
+        /// Что о книге нужно фильтру фокусировки (ADR-066): виджет сам решает,
+        /// не скрыта ли она, — фокус включают, когда приложение не работает.
+        public var traits: Traits?
 
-        public init(id: UUID, title: String, author: String, progression: Double, coverFile: String?) {
+        public struct Traits: Codable, Hashable, Sendable {
+            public var article: Bool
+            public var fanfic: Bool
+            public var download: Bool
+
+            public init(article: Bool = false, fanfic: Bool = false, download: Bool = false) {
+                self.article = article
+                self.fanfic = fanfic
+                self.download = download
+            }
+        }
+
+        public init(id: UUID, title: String, author: String, progression: Double, coverFile: String?,
+                    secondsLeft: Double? = nil, traits: Traits? = nil) {
             self.id = id
             self.title = title
             self.author = author
             self.progression = progression
             self.coverFile = coverFile
+            self.secondsLeft = secondsLeft
+            self.traits = traits
+        }
+    }
+
+    /// Слово дня из словарика (ADR-039, ADR-080).
+    public struct Word: Codable, Hashable, Sendable {
+        public let id: UUID
+        public let term: String
+        public let translation: String?
+        /// Предложение, где слово встретилось.
+        public let context: String
+        public let title: String
+        public let bookID: UUID
+
+        public init(id: UUID, term: String, translation: String?, context: String, title: String, bookID: UUID) {
+            self.id = id
+            self.term = term
+            self.translation = translation
+            self.context = context
+            self.title = title
+            self.bookID = bookID
         }
     }
 
@@ -38,6 +79,9 @@ public struct WidgetSnapshot: Codable, Hashable, Sendable {
     }
 
     public var current: Book?
+    /// Другие недочитанные книги, открытые недавно, — на случай, если текущую
+    /// скрывает фильтр фокусировки. Не больше трёх.
+    public var recent: [Book]?
     public var todaySeconds: Double
     public var goalMinutes: Int
     public var streak: Int
@@ -46,11 +90,15 @@ public struct WidgetSnapshot: Codable, Hashable, Sendable {
     /// первая цитата подборки): виджет показывает то же, что экран подборки.
     /// Нет дня — старая ротация по `quotes`.
     public var daily: [String: Quote]?
+    /// Слово дня на неделю вперёд (день «yyyy-MM-dd» → слово), `WordOfTheDay.plan`.
+    public var dailyWords: [String: Word]?
     public var updatedAt: Date
 
     public init(current: Book?, todaySeconds: Double, goalMinutes: Int, streak: Int, quotes: [Quote],
-                daily: [String: Quote]? = nil, updatedAt: Date) {
+                daily: [String: Quote]? = nil, recent: [Book]? = nil, dailyWords: [String: Word]? = nil, updatedAt: Date) {
         self.current = current
+        self.recent = recent
+        self.dailyWords = dailyWords
         self.todaySeconds = todaySeconds
         self.goalMinutes = goalMinutes
         self.streak = streak
@@ -87,9 +135,18 @@ public struct WidgetSnapshot: Codable, Hashable, Sendable {
     ) -> WidgetSnapshot {
         // Читаю сейчас — последняя открытая недочитанная, иначе просто последняя.
         let byRecent = books.sorted { ($0.openedAt ?? .distantPast) > ($1.openedAt ?? .distantPast) }
-        let current = (byRecent.first { $0.openedAt != nil && !$0.isFinished } ?? byRecent.first { $0.openedAt != nil })
-            .map { Book(id: $0.id, title: $0.title, author: $0.authorLine, progression: $0.progression,
-                        coverFile: $0.hasCover ? "cover-\($0.id.uuidString).jpg" : nil) }
+        let currentRecord = byRecent.first { $0.openedAt != nil && !$0.isFinished } ?? byRecent.first { $0.openedAt != nil }
+        let bySession = Dictionary(grouping: sessions, by: \.bookID)
+        func entry(_ record: BookRecord) -> Book {
+            Book(id: record.id, title: record.title, author: record.authorLine, progression: record.progression,
+                 coverFile: record.hasCover ? "cover-\(record.id.uuidString).jpg" : nil,
+                 secondsLeft: secondsLeft(progression: record.progression, sessions: bySession[record.id] ?? []),
+                 traits: Book.Traits(article: record.isArticle == true, fanfic: FocusFilter.isFanfic(record),
+                                     download: record.sourceURL != nil))
+        }
+        let current = currentRecord.map(entry)
+        let others = byRecent.filter { $0.openedAt != nil && !$0.isFinished && $0.id != currentRecord?.id }
+            .prefix(3).map(entry)
         let today = ReadingStats.days(sessions, count: 1, now: now, calendar: calendar).first?.seconds ?? 0
         let titles = Dictionary(uniqueKeysWithValues: books.map { ($0.id, $0) })
         let quotes = highlights.flatMap { bookID, list -> [Quote] in
@@ -105,8 +162,25 @@ public struct WidgetSnapshot: Codable, Hashable, Sendable {
             goalMinutes: goalMinutes,
             streak: ReadingStats.streak(sessions, now: now, calendar: calendar),
             quotes: Array(quotes.prefix(300)),
+            recent: others.isEmpty ? nil : Array(others),
             updatedAt: now
         )
+    }
+
+    /// Сколько осталось читать, секунд, по темпу в этой книге: время недавних сессий
+    /// против пройденной ими доли книги. Символов книги библиотека не знает, а доля
+    /// известна всегда — и для PDF, и для комиксов. Меньше пяти минут чтения или
+    /// одного процента книги — nil: оценка была бы случайной.
+    public static func secondsLeft(progression: Double, sessions: [ReadingSession], recent: Int = 12) -> Double? {
+        guard progression < Shelf.finishedThreshold else { return nil }
+        let useful = sessions
+            .filter { $0.endProgression > $0.startProgression && $0.activeSeconds >= 30 }
+            .sorted { $0.endedAt > $1.endedAt }
+            .prefix(recent)
+        let seconds = useful.reduce(0) { $0 + $1.activeSeconds }
+        let covered = useful.reduce(0) { $0 + ($1.endProgression - $1.startProgression) }
+        guard seconds >= 300, covered >= 0.01 else { return nil }
+        return max(1 - progression, 0) * seconds / covered
     }
 
     // MARK: - Общий контейнер
