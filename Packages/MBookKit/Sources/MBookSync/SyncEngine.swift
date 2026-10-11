@@ -222,7 +222,8 @@ public actor SyncEngine {
             },
             spineVersion: record.spineVersion,
             deadline: record.deadlineUpdatedAt.map { SyncedDeadline(deadline: record.deadline, updatedAt: $0) },
-            chapters: await store.chapterMarkup(for: record.id), chaptersRevision: record.chaptersRevision
+            chapters: await store.chapterMarkup(for: record.id), chaptersRevision: record.chaptersRevision,
+            paperEdition: record.paperEdition
         )
     }
 
@@ -288,13 +289,21 @@ public actor SyncEngine {
             }
         }
 
+        // Бумажные страницы (ADR-097): объединение отметок, снятые не возвращаются.
+        // От нарезки на главы не зависят — оценка идёт по доле книги.
+        let paper = PaperEdition.merged([record.paperEdition].compactMap { $0 } + states.compactMap(\.paperEdition))
+        if let paper, paper != record.paperEdition {
+            await store.applySyncedPaperEdition(bookID: record.id, paper)
+            if Set(paper.calibrations.map(\.id)) != Set((record.paperEdition?.calibrations ?? []).map(\.id)) { changed = true }
+        }
+
         // Своя копия — со слитыми цитатами: устройство, которое давно не
         // включали, получит всё сразу, даже если другие уже убрали свои файлы.
         try await transport.push(BookSyncState(
             bookHash: record.contentHash, title: record.title, deviceID: device.id,
             deviceName: device.name, progress: progress, annotations: merged, review: review,
             spineVersion: record.spineVersion, deadline: deadline,
-            chapters: markup, chaptersRevision: record.chaptersRevision
+            chapters: markup, chaptersRevision: record.chaptersRevision, paperEdition: paper
         ))
         if changed {
             let id = record.id

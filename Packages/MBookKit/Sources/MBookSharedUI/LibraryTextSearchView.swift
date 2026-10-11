@@ -21,6 +21,8 @@ public struct LibraryTextSearchView: View {
     @State private var expanded: [UUID: [LibraryTextHit]] = [:]
     @State private var showsAllNotes = false
     @State private var covers: [UUID: CGImage] = [:]
+    /// «По бумажной странице» (ADR-097) — прямо из поиска.
+    @State private var showsPaperFinder = false
 
     public init(center: LibrarySearchCenter, query: String, books: [BookRecord], onOpen: @escaping (BookRecord) -> Void) {
         self.center = center
@@ -62,6 +64,9 @@ public struct LibraryTextSearchView: View {
             }
         }
         .overlay { placeholder }
+        .sheet(isPresented: $showsPaperFinder) {
+            LibraryPaperFinder(books: books, onOpen: onOpen)
+        }
         .task(id: Request(query: query.trimmed, revision: center.revision)) { await run() }
         .task { await center.refreshStatistics() }
     }
@@ -96,6 +101,8 @@ public struct LibraryTextSearchView: View {
                 Label("Поиск по тексту книг", systemImage: "text.magnifyingglass")
             } description: {
                 Text("Слова ищутся в любой форме: «Наташу» найдёт и «Наташа», и «Наташей». Фраза в кавычках — ровно такая. Заодно — в ваших цитатах и заметках.")
+            } actions: {
+                Button("Найти по бумажной странице", systemImage: "text.viewfinder") { showsPaperFinder = true }
             }
         } else if let results, results.isEmpty, !isSearching {
             ContentUnavailableView {

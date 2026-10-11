@@ -43,6 +43,8 @@ public struct ReaderScene: View {
     @State private var showsParallel = false
     /// Срок «дочитать к» (ADR-088).
     @State private var showsDeadline = false
+    /// «Найти по бумажной странице» (ADR-097).
+    @State private var showsPaperFinder = false
     @State private var parallel: ParallelReader?
     @State private var showsInterlinear = false
     @State private var showsWordWise = false
@@ -312,6 +314,19 @@ public struct ReaderScene: View {
             guard shown, let paired = model.record.pairedBookID else { return }
             if parallel == nil { parallel = ParallelReader(store: model.store, pairedID: paired) }
             followParallel()
+        }
+        .sheet(isPresented: $showsPaperFinder) {
+            PaperPageFinderView(
+                scope: .book(record: model.record, document: model.bookDocument, progression: model.progression),
+                edition: model.record.paperEdition,
+                onRemoveCalibration: { id in Task { await model.removePaperCalibration(id) } }
+            ) { match, page in
+                Task {
+                    await model.go(to: match.searchHit)
+                    if let page { await model.markPaperPage(page, spine: match.spineIndex, offset: match.characterOffset) }
+                }
+            }
+            .preferredColorScheme(model.settings.theme.isDarkContent ? .dark : .light)
         }
         .sheet(isPresented: $showsDeadline) {
             DeadlineEditor(store: model.store, book: model.record) { deadline in model.deadlineChanged(deadline) }
@@ -611,7 +626,7 @@ public struct ReaderScene: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityHint("Переключить: номер страницы, время до конца главы или книги, план к сроку")
+            .accessibilityHint("Переключить: номер страницы, время до конца главы или книги, план к сроку, страница бумажной книги")
         }
     }
 
@@ -623,6 +638,9 @@ public struct ReaderScene: View {
             }
             Button { showsSearch = true } label: {
                 Label("Поиск по книге", systemImage: "magnifyingglass")
+            }
+            Button { showsPaperFinder = true } label: {
+                Label("Найти по бумажной странице", systemImage: "text.viewfinder")
             }
             Button { showsTypography = true } label: {
                 Label("Оформление и листание", systemImage: "textformat.size")

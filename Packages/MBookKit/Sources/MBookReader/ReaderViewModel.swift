@@ -528,6 +528,8 @@ public final class ReaderViewModel {
         case page, chapterLeft, bookLeft
         /// План к сроку на сегодня (ADR-088) — только у книги со сроком.
         case deadline
+        /// Страница бумажного издания (ADR-097) — только у книги с отметками страниц.
+        case paperPage
     }
 
     public var footerMode: FooterMode = FooterMode(
@@ -537,7 +539,13 @@ public final class ReaderViewModel {
     }
 
     public func cycleFooterMode() {
-        let all = FooterMode.allCases.filter { $0 != .deadline || record.deadline != nil }
+        let all = FooterMode.allCases.filter { mode in
+            switch mode {
+            case .deadline: record.deadline != nil
+            case .paperPage: !(record.paperEdition?.isEmpty ?? true)
+            default: true
+            }
+        }
         footerMode = all[((all.firstIndex(of: footerMode) ?? -1) + 1) % all.count]
     }
 
@@ -590,7 +598,46 @@ public final class ReaderViewModel {
         case .deadline:
             guard let plan = deadlinePlan else { return footerLabel }
             return plan.isActive ? "\(plan.todayText) · \(plan.statusText)" : plan.summary
+        case .paperPage:
+            guard let estimate = paperPageEstimate else { return footerLabel }
+            return String(localized: "\(estimate.text) в бумажной книге")
         }
+    }
+
+    // MARK: - Бумажное издание (ADR-097)
+
+    /// Документ книги — для поиска места по бумажной странице без индекса.
+    public var bookDocument: any BookDocument { document }
+
+    /// Оценка страницы бумажного издания для места на экране; нет отметок — nil.
+    public var paperPageEstimate: PaperPageEstimate? {
+        record.paperEdition?.estimate(at: progression)
+    }
+
+    /// Доля книги для знака `offset` главы `spine` — так же, как её считает подвал
+    /// (`updateProgress`): по весам глав, внутри главы — по доле её текста.
+    public func bookProgression(spine: Int, offset: Int) -> Double {
+        guard document.spine.indices.contains(spine), characterTotals.indices.contains(spine) else { return progression }
+        let weight = max(document.spine[spine].characterCount, 1)
+        let length = chapter.flatMap { $0.typeset.spineIndex == spine ? $0.typeset.plainLength : nil } ?? weight
+        let inside = min(max(Double(offset) / Double(max(length, 1)), 0), 1)
+        return min(max((Double(characterTotals[spine]) + Double(weight) * inside) / Double(totalCharacters), 0), 1)
+    }
+
+    /// Отметить: место `spine`/`offset` — страница `page` бумажной книги.
+    public func markPaperPage(_ page: Int, spine: Int, offset: Int) async {
+        let calibration = PaperPageCalibration(
+            spineIndex: spine, characterOffset: offset, progression: bookProgression(spine: spine, offset: offset), page: page
+        )
+        if let edition = await store.addPaperCalibration(bookID: record.id, calibration) {
+            record.paperEdition = edition
+        }
+    }
+
+    public func removePaperCalibration(_ id: UUID) async {
+        guard let edition = await store.removePaperCalibration(bookID: record.id, id: id) else { return }
+        record.paperEdition = edition
+        if edition.isEmpty, footerMode == .paperPage { footerMode = .page }
     }
 
     public var chapterTitle: String { title(forSpineIndex: position.spineIndex) }

@@ -122,6 +122,8 @@ public struct BookSyncState: Codable, Hashable, Sendable {
     /// Ревизия нарезки, в которой места этой копии; nil — главы как в файле.
     /// Как и `spineVersion`: копии в разных нарезках местами не обмениваются.
     public var chaptersRevision: UUID?
+    /// Отметки бумажных страниц (ADR-097); у копий старых версий — нет.
+    public var paperEdition: PaperEdition?
 
     public init(
         bookHash: String,
@@ -134,8 +136,10 @@ public struct BookSyncState: Codable, Hashable, Sendable {
         spineVersion: Int? = nil,
         deadline: SyncedDeadline? = nil,
         chapters: ChapterMarkup? = nil,
-        chaptersRevision: UUID? = nil
+        chaptersRevision: UUID? = nil,
+        paperEdition: PaperEdition? = nil
     ) {
+        self.paperEdition = paperEdition
         self.chapters = chapters
         self.chaptersRevision = chaptersRevision
         self.bookHash = bookHash

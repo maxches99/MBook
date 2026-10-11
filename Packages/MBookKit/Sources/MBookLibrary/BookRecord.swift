@@ -91,6 +91,8 @@ public struct BookRecord: Sendable, Codable, Identifiable, Hashable {
     public var deadlineUpdatedAt: Date?
     /// Ревизия разметки глав, в которой сохранены места (ADR-085); nil — главы как в файле.
     public var chaptersRevision: UUID?
+    /// Бумажное издание (ADR-097): отметки «это место — страница N»; синхронизируется объединением.
+    public var paperEdition: PaperEdition?
 
     public init(
         id: UUID = UUID(),

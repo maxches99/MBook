@@ -332,6 +332,63 @@ public actor LibraryTextIndex {
         return result
     }
 
+    /// Куски, где может быть фрагмент бумажной страницы (ADR-097): любое из слов,
+    /// лучшие по BM25 первыми, с `radius` соседними кусками той же главы с каждой
+    /// стороны — страница бумажной книги длиннее абзаца. Пересекающиеся куски
+    /// одной главы склеиваются в один.
+    public func paperPassages(stems: [String], bookID: UUID? = nil, limit: Int = 30, radius: Int64 = 2) -> [PaperPassage] {
+        let words = stems.filter { !$0.isEmpty && $0.unicodeScalars.allSatisfy(SearchFolding.isWordScalar) }
+        guard !words.isEmpty, let db = try? db() else { return [] }
+        let expression = words.map { "\"\($0)\"*" }.joined(separator: " OR ")
+        var sql = "SELECT rowid FROM chunk_fts WHERE chunk_fts MATCH ?"
+        var arguments: [SQLiteDatabase.Value] = [.text(expression)]
+        if let bookID {
+            guard let key = try? key(of: bookID) else { return [] }
+            sql += " AND rowid BETWEEN ? AND ?"
+            arguments += [.int(key << 32), .int(key << 32 | 0xFFFF_FFFF)]
+        }
+        sql += " ORDER BY rank LIMIT ?"
+        arguments.append(.int(Int64(limit)))
+        var centers: [Int64] = []
+        do {
+            try db.rows(sql, arguments) { centers.append($0.int(0)) }
+        } catch {
+            return []
+        }
+        guard !centers.isEmpty else { return [] }
+        var ids: [Int64: UUID] = [:]
+        try? db.rows("SELECT key, id FROM book") { row in ids[row.int(0)] = UUID(uuidString: row.text(1)) }
+
+        // Диапазоны rowid вокруг найденного, слитые там, где касаются.
+        var ranges: [ClosedRange<Int64>] = []
+        for center in centers.sorted() {
+            let low = max(center - radius, center & ~0xFFFF_FFFF)
+            let range = low...(center + radius)
+            if let last = ranges.last, last.overlaps(range) || last.upperBound + 1 == range.lowerBound, last.lowerBound >> 32 == center >> 32 {
+                ranges[ranges.count - 1] = last.lowerBound...max(last.upperBound, range.upperBound)
+            } else {
+                ranges.append(range)
+            }
+        }
+        let rank = Dictionary(centers.enumerated().map { ($0.element, $0.offset) }, uniquingKeysWith: { first, _ in first })
+        var passages: [(order: Int, passage: PaperPassage)] = []
+        for range in ranges {
+            guard let book = ids[range.lowerBound >> 32] else { continue }
+            var rows: [(id: Int64, spine: Int, chunk: TextChunk)] = []
+            try? db.rows("SELECT id, spine, start, text FROM chunk WHERE id BETWEEN ? AND ? ORDER BY id",
+                         [.int(range.lowerBound), .int(range.upperBound)]) { row in
+                rows.append((row.int(0), Int(row.int(1)), TextChunk(start: Int(row.int(2)), text: row.text(3))))
+            }
+            // Глава у соседей может быть другой — куски режутся по главам.
+            for (spine, group) in Dictionary(grouping: rows, by: \.spine) {
+                let order = group.compactMap { rank[$0.id] }.min()
+                guard let order else { continue }
+                passages.append((order, PaperPassage(bookID: book, spineIndex: spine, segments: group.map(\.chunk))))
+            }
+        }
+        return passages.sorted { $0.order < $1.order }.map(\.passage)
+    }
+
     /// Места в одной книге по порядку чтения — «Показать все» в выдаче.
     public func hits(bookID: UUID, query: LibraryQuery, limit: Int = 200) -> [LibraryTextHit] {
         guard !query.isEmpty, let db = try? db(), let key = try? key(of: bookID) else { return [] }

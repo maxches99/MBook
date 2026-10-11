@@ -24,6 +24,8 @@ public struct LibraryScene: View {
     /// Книга по ссылке: что вставить в поле и качать ли сразу.
     @State private var linkImport: LinkRequest?
     @State private var showsDuplicates = false
+    /// Книга и место по бумажной странице (ADR-097).
+    @State private var showsPaperFinder = false
     @State private var showsCalibre = false
     @State private var showsFicbook = false
     @State private var showsComics = false
@@ -403,6 +405,9 @@ public struct LibraryScene: View {
         .onReceive(NotificationCenter.default.publisher(for: .wishlistChanged)) { _ in
             Task { await model.refresh() }
         }
+        .sheet(isPresented: $showsPaperFinder) {
+            LibraryPaperFinder(books: model.books) { record in open(record) }
+        }
         .sheet(isPresented: $showsDuplicates) {
             DuplicatesView(store: model.store) { Task { await model.refresh() } }
         }
@@ -731,6 +736,8 @@ public struct LibraryScene: View {
                 Button("Изменить «\(smart.name)»…", systemImage: "slider.horizontal.3") { editingSmart = SmartEdit(collection: smart) }
             }
             Button("Дубликаты…", systemImage: "square.on.square") { showsDuplicates = true }
+            Button("Найти по бумажной странице…", systemImage: "text.viewfinder") { showsPaperFinder = true }
+                .disabled(model.books.isEmpty)
             Button("Дополнить сведения…", systemImage: "text.magnifyingglass") {
                 metadataBatch = MetadataBatch(books: model.visibleBooks)
             }
