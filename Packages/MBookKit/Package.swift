@@ -54,7 +54,7 @@ let package = Package(
         // SwiftUI-экраны, одинаковые на iPhone и Mac: каталоги OPDS, загрузки, статистика.
         // Синхронизация места чтения и цитат между устройствами. И профиля (ADR-074):
         // каталоги, источники, подписки, пресеты — отсюда зависимость от их хранилищ.
-        .target(name: "MBookSync", dependencies: ["MBookDomain", "MBookLibrary", "MBookOPDS", "MBookUpdates", "MBookTypeset"]),
+        .target(name: "MBookSync", dependencies: ["MBookDomain", "MBookLibrary", "MBookOPDS", "MBookUpdates", "MBookTypeset", "MBookFormats"]),
         // Обновления: книги по их источнику, подписки на разделы каталогов, ленты RSS/Atom (ADR-067).
         .target(name: "MBookUpdates", dependencies: ["MBookDomain", "MBookLibrary", "MBookOPDS", "MBookXML", "MBookFormats"]),
         // Экспорт заметок: Obsidian (файл в папке хранилища), Notion (API).

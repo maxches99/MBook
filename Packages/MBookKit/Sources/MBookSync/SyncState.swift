@@ -1,5 +1,6 @@
 import Foundation
 import MBookDomain
+import MBookFormats
 import MBookLibrary
 
 /// Место чтения с одного устройства: где остановились, когда и на чём.
@@ -96,6 +97,11 @@ public struct BookSyncState: Codable, Hashable, Sendable {
     /// Нарезка на главы, в которой места этой копии (`BookRecord.spineVersion`):
     /// копии в разных нарезках места друг другу не передают (ADR-061).
     public var spineVersion: Int?
+    /// Разметка глав этого устройства (ADR-085) — правило целиком, побеждает свежая.
+    public var chapters: ChapterMarkup?
+    /// Ревизия нарезки, в которой места этой копии; nil — главы как в файле.
+    /// Как и `spineVersion`: копии в разных нарезках местами не обмениваются.
+    public var chaptersRevision: UUID?
 
     public init(
         bookHash: String,
@@ -105,8 +111,12 @@ public struct BookSyncState: Codable, Hashable, Sendable {
         progress: SyncedProgress?,
         annotations: BookAnnotations,
         review: SyncedReview? = nil,
-        spineVersion: Int? = nil
+        spineVersion: Int? = nil,
+        chapters: ChapterMarkup? = nil,
+        chaptersRevision: UUID? = nil
     ) {
+        self.chapters = chapters
+        self.chaptersRevision = chaptersRevision
         self.bookHash = bookHash
         self.title = title
         self.deviceID = deviceID
@@ -193,6 +203,11 @@ public enum SyncMerge {
             ($0.createdAt ?? .distantPast, $0.id.uuidString) < ($1.createdAt ?? .distantPast, $1.id.uuidString)
         }
         return (ordered, merged.deleted)
+    }
+
+    /// Самая свежая разметка глав среди копий (ADR-085).
+    public static func newestChapters(_ states: [BookSyncState]) -> ChapterMarkup? {
+        states.compactMap(\.chapters).max { $0.updatedAt < $1.updatedAt }
     }
 
     public static func annotations(_ states: [BookSyncState], local: BookAnnotations) -> BookAnnotations {

@@ -14,6 +14,7 @@ struct BookDetailView: View {
     @State private var showsAnnotation = false
     @State private var editing = false
     @State private var findsMetadata = false
+    @State private var marksChapters = false
     /// Слои чужих заметок: сколько их — для строки в карточке (ADR-063).
     @State private var layerCount = 0
     @State private var confirmsDelete = false
@@ -54,6 +55,9 @@ struct BookDetailView: View {
                         Task { await model.apply(edit) }
                     }
                 }
+            }
+            .sheet(isPresented: $marksChapters) {
+                if let record { ChapterMarkupView(store: model.store, bookID: record.id, title: record.title) }
             }
             .sheet(isPresented: $findsMetadata) {
                 if let record {
@@ -274,6 +278,15 @@ struct BookDetailView: View {
                     FamilyShelfPutButton(record: record)
                 } footer: {
                     Text("Копия файла ляжет в общую папку «\(family.folderName ?? "")» — книгу увидят все участники полки. Ваши места чтения и цитаты остаются вашими.")
+                }
+            }
+
+            // Разметка глав для TXT и самиздата без оглавления (ADR-085).
+            if LibraryStore.canMarkChapters(record) {
+                Section {
+                    Button("Разметить главы…", systemImage: "list.bullet.indent") { marksChapters = true }
+                } footer: {
+                    Text("Если оглавления нет или вся книга — одна глава: найти заголовки по подсказкам или своему выражению. Файл не меняется.")
                 }
             }
 

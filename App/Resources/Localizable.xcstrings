@@ -19055,6 +19055,546 @@
           }
         }
       }
+    },
+    "«Глава 1», «Глава первая»" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“Chapter 1”, “Chapter One”"
+          }
+        }
+      }
+    },
+    "«Часть II», «Книга вторая»" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“Part II”, “Book Two”"
+          }
+        }
+      }
+    },
+    "Пролог, эпилог, предисловие" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prologue, epilogue, preface"
+          }
+        }
+      }
+    },
+    "Римские цифры отдельной строкой" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Roman numerals on their own line"
+          }
+        }
+      }
+    },
+    "Номер отдельной строкой" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Number on its own line"
+          }
+        }
+      }
+    },
+    "Звёздочки «* * *»" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asterisks “* * *”"
+          }
+        }
+      }
+    },
+    "Строки заглавными буквами" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lines in capital letters"
+          }
+        }
+      }
+    },
+    "Короткие строки по центру" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Short centered lines"
+          }
+        }
+      }
+    },
+    "выражение не разбирается" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "the expression can’t be parsed"
+          }
+        }
+      }
+    },
+    "книги нет" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "the book is missing"
+          }
+        }
+      }
+    },
+    "нет файлов" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "no files"
+          }
+        }
+      }
+    },
+    "%@: склеиваются только TXT, Markdown, DOCX, RTF, ODT, HTML и DOC" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: only TXT, Markdown, DOCX, RTF, ODT, HTML and DOC files can be joined"
+          }
+        }
+      }
+    },
+    "Выражение не разбирается — проверьте скобки и спецсимволы." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The expression can’t be parsed — check brackets and special characters."
+          }
+        }
+      }
+    },
+    "Ищу заголовки…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Looking for headings…"
+          }
+        }
+      }
+    },
+    "Книга не открылась" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The book didn’t open"
+          }
+        }
+      }
+    },
+    "Разметить главы" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mark Up Chapters"
+          }
+        }
+      }
+    },
+    "Разметить главы…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mark Up Chapters…"
+          }
+        }
+      }
+    },
+    "Вернуть главы как в файле?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore chapters as in the file?"
+          }
+        }
+      }
+    },
+    "Вернуть" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore"
+          }
+        }
+      }
+    },
+    "Подсказки, выражение и ручные отметки сбросятся. Закладки и цитаты останутся на своих местах." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suggestions, the expression and manual marks will be reset. Bookmarks and highlights stay where they are."
+          }
+        }
+      }
+    },
+    "Строк, похожих на заголовки, не нашлось. Попробуйте своё выражение или отметьте строки в читалке." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No lines that look like headings were found. Try your own expression or mark lines in the reader."
+          }
+        }
+      }
+    },
+    "и ещё %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "and %lld more"
+          }
+        }
+      }
+    },
+    "Строк: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lines: %lld"
+          }
+        }
+      }
+    },
+    "Подсказки" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suggestions"
+          }
+        }
+      }
+    },
+    "Что нашлось в тексте. Включите то, что в этой книге действительно заголовки, — ниже видно, какие получатся главы." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What was found in the text. Turn on what really are headings in this book — the resulting chapters are shown below."
+          }
+        }
+      }
+    },
+    "Например: ^Глава \\d+" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For example: ^Chapter \\d+"
+          }
+        }
+      }
+    },
+    "Своё выражение" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Custom Expression"
+          }
+        }
+      }
+    },
+    "Регулярное выражение, регистр букв не важен. Проверяется каждая короткая строка книги, до 90 знаков." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A regular expression, case-insensitive. Every short line of the book, up to 90 characters, is checked."
+          }
+        }
+      }
+    },
+    "Оставить главы файла" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep the File’s Chapters"
+          }
+        }
+      }
+    },
+    "Глав в оглавлении файла: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chapters in the file’s contents: %lld"
+          }
+        }
+      }
+    },
+    "Строку можно сделать началом главы прямо в читалке: выделите её и выберите «Начать здесь главу»." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You can make a line the start of a chapter right in the reader: select it and choose “Start Chapter Here”."
+          }
+        }
+      }
+    },
+    "Отмечено вручную" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Marked manually"
+          }
+        }
+      }
+    },
+    "Снято вручную" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unmarked manually"
+          }
+        }
+      }
+    },
+    "Сбросить ручные отметки" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reset Manual Marks"
+          }
+        }
+      }
+    },
+    "Вручную" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manually"
+          }
+        }
+      }
+    },
+    "Продолжение" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continued"
+          }
+        }
+      }
+    },
+    "Получится глав: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resulting chapters: %lld"
+          }
+        }
+      }
+    },
+    "Файл книги не меняется: разметка хранится рядом с ним и переезжает на другие устройства. Место чтения, закладки и цитаты переедут в новые главы." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The book file isn’t changed: the markup is stored next to it and syncs to your other devices. Your reading position, bookmarks and highlights move to the new chapters."
+          }
+        }
+      }
+    },
+    "Вернуть главы как в файле" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore Chapters as in the File"
+          }
+        }
+      }
+    },
+    "%lld тыс. зн." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lldK chars"
+          }
+        }
+      }
+    },
+    "%lld зн." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld chars"
+          }
+        }
+      }
+    },
+    "Выберите несколько файлов TXT, Markdown или DOCX — например, главы романа, которые лежат отдельно." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose several TXT, Markdown or DOCX files — for example, chapters of a novel stored separately."
+          }
+        }
+      }
+    },
+    "Выбрать файлы…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose Files…"
+          }
+        }
+      }
+    },
+    "Добавить ещё…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add More…"
+          }
+        }
+      }
+    },
+    "По порядку имён" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sort by Name"
+          }
+        }
+      }
+    },
+    "Файлы — главы по порядку" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Files — Chapters in Order"
+          }
+        }
+      }
+    },
+    "Порядок можно поменять перетаскиванием." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag to change the order."
+          }
+        }
+      }
+    },
+    "Склеить файлы" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Join Files"
+          }
+        }
+      }
+    },
+    "Склеить" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Join"
+          }
+        }
+      }
+    },
+    "Склеить файлы в одну книгу…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Join Files into One Book…"
+          }
+        }
+      }
+    },
+    "Склеить файлы в одну книгу" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Join files into one book"
+          }
+        }
+      }
+    },
+    "Если оглавления нет или вся книга — одна глава: найти заголовки по подсказкам или своему выражению. Файл не меняется." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If there are no contents or the whole book is one chapter, find headings using suggestions or your own expression. The file isn’t changed."
+          }
+        }
+      }
+    },
+    "Убрать начало главы" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove Chapter Start"
+          }
+        }
+      }
+    },
+    "Начать здесь главу" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start Chapter Here"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

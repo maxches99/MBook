@@ -102,7 +102,7 @@ public final class RecapController {
             let interface = Bundle.main.preferredLocalizations.first.map(RecapLanguages.code)
             answerLanguage = language == interface ? nil : language
             if engine == nil {
-                let cache = RecapCache(book: reader.record.contentHash)
+                let cache = RecapCache(book: reader.record.layoutKey)
                 self.cache = cache
                 engine = RecapEngine(book: reader.recapBook(language: bookLanguage ?? language), model: model, cache: cache,
                                      answerLanguage: language)

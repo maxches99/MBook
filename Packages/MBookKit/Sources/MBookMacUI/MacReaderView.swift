@@ -45,6 +45,8 @@ public struct MacReaderView: View {
     @State private var listen: ListenAlongController
     @State private var canListenAlong = false
     @State private var showsAudioSync = false
+    /// Разметка глав (ADR-085).
+    @State private var showsChapterMarkup = false
     @Environment(ExportController.self) private var export: ExportController?
     @Environment(KOSyncController.self) private var kosync: KOSyncController?
     /// Доля книги, которую KOReader уже знает: отправляем, только если сдвинулись.
@@ -82,6 +84,11 @@ public struct MacReaderView: View {
 
     public var body: some View {
         window
+            .sheet(isPresented: $showsChapterMarkup) {
+                ChapterMarkupView(store: model.store, bookID: model.record.id, title: model.title) {
+                    await model.saveNow()
+                }
+            }
             .sheet(isPresented: $showsAudioSync) {
                 if let audioID = model.record.audiobookID { AudioSyncSheet(audiobookID: audioID, store: model.store) }
             }
@@ -752,6 +759,15 @@ public struct MacReaderView: View {
             }
             menu.addItem(.separator())
             actions = selectionActions(range: selection, text: text, rect: rect, in: view, close: {})
+            // Разметка глав вручную (ADR-085): строка выделения — начало главы.
+            if let isStart = model.chapterStart(at: selection) {
+                let title = isStart ? String(localized: "Убрать начало главы") : String(localized: "Начать здесь главу")
+                menu.addItem(ClosureMenuItem(title: title, image: NSImage(systemSymbolName: "list.bullet.indent", accessibilityDescription: nil)) {
+                    view.clearSelection()
+                    Task { try? await model.setChapterHeading(at: selection, isHeading: !isStart) }
+                })
+                menu.addItem(.separator())
+            }
         } else if let index = view.stringIndex(at: point), let quote = model.highlight(atTypesetIndex: index) {
             let rect = view.selectionRect(quote.range)
             for color in HighlightColor.allCases {
@@ -1127,6 +1143,10 @@ public struct MacReaderView: View {
                     Button("Текст и аудиокнига…", systemImage: "text.badge.checkmark") { showsAudioSync = true }
                 } label: { Image(systemName: "headphones.circle") }
                     .help("Аудиокнига")
+            }
+            if model.canMarkChapters {
+                Button { showsChapterMarkup = true } label: { Image(systemName: "list.bullet.indent") }
+                    .help("Разметить главы")
             }
             Button {
                 sidebar = .all
