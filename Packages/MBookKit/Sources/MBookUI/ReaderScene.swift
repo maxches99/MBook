@@ -49,6 +49,8 @@ public struct ReaderScene: View {
     @State private var relations: RelationsController
     @State private var showsRelations = false
     @State private var recapAutoStart = false
+    /// С какой подробности начать пересказ: с карточки после перерыва — «Подробно».
+    @State private var recapMode = RecapMode.brief
     @State private var question: QuestionSeed?
     /// «Читать и слушать»: аудиокнига играет, предложение подсвечивается (ADR-049).
     @State private var listen: ListenAlongController
@@ -143,6 +145,21 @@ public struct ReaderScene: View {
 
             if let message = model.errorMessage {
                 ContentUnavailableView("Не открывается", systemImage: "exclamationmark.triangle", description: Text(message))
+            }
+
+            // После перерыва — «Вы не открывали книгу 12 дней» (ADR-089).
+            if let card = recap.returnCard, !showsRecap {
+                ReturnRecapCardView(
+                    card: card,
+                    onMore: recap.isVisible ? {
+                        recap.dismissReturn()
+                        recapAutoStart = true
+                        recapMode = .detailed
+                        showsRecap = true
+                    } : nil,
+                    onContinue: { withAnimation(.easeOut(duration: 0.18)) { recap.dismissReturn() } }
+                )
+                .dynamicTypeSize(...DynamicTypeSize.accessibility2)
             }
 
             // Шапка и подвал — в полях страницы, которые вёрстка оставила пустыми
@@ -253,7 +270,7 @@ public struct ReaderScene: View {
             .preferredColorScheme(model.settings.theme.isDarkContent ? .dark : .light)
         }
         .sheet(isPresented: $showsRecap) {
-            RecapSheet(controller: recap, autoStart: recapAutoStart, onAsk: {
+            RecapSheet(controller: recap, autoStart: recapAutoStart, mode: recapMode, onAsk: {
                 showsRecap = false
                 Task {
                     try? await Task.sleep(for: .milliseconds(400))
@@ -332,9 +349,11 @@ public struct ReaderScene: View {
                 if minutes > 0 { readAloud.setSleepTimer(.minutes(minutes)) }
             }
             activity.start(bookID: model.record.id, title: model.title, author: model.record.authorLine, state: activityState)
-            // Модель и язык книги — когда книга открылась: плашка «Напомнить, что было?»
-            // и пункты меню зависят от них.
+            // Модель и язык книги — когда книга открылась: пункты меню зависят от них.
             Task { await recap.refresh() }
+            // Давно не читали — карточка; уведомление о книге больше не нужно.
+            ReturnReminder.cancel(bookID: model.record.id)
+            Task { await recap.prepareReturn() }
             Task { await relations.refresh() }
             // Handoff пришёл, пока книга открывалась.
             if let jump = IntentRouter.shared.takeHandoff(for: model.record.id) {
@@ -412,6 +431,9 @@ public struct ReaderScene: View {
             recap.stop()
             relations.stop()
             model.close()
+            var closed = model.record
+            closed.progression = model.progression
+            ReturnReminder.schedule(for: closed)
             if let export { Task { await export.autoExport(await model.notesDocument()) } }
             activity.end()
             pushKOReader()
@@ -607,6 +629,7 @@ public struct ReaderScene: View {
             if recap.isVisible {
                 Button {
                     recapAutoStart = false
+                    recapMode = .brief
                     showsRecap = true
                 } label: {
                     Label("Что было раньше", systemImage: "clock.arrow.circlepath")
@@ -759,7 +782,7 @@ public struct ReaderScene: View {
     // MARK: - Плашки
 
     private enum OverlayCapsule {
-        case speech, listen, autoPage, search, back(ReaderViewModel.BackEntry), remote(device: String, progression: Double), recap
+        case speech, listen, autoPage, search, back(ReaderViewModel.BackEntry), remote(device: String, progression: Double)
     }
 
     /// Одновременно — одна плашка: поиск важнее возврата. После закрытия поиска
@@ -772,7 +795,6 @@ public struct ReaderScene: View {
         if let remote = model.remoteProgress {
             return .remote(device: remote.device, progression: remote.locator.progression)
         }
-        if recap.offersRecap, recap.availability.isAvailable { return .recap }
         if let entry = model.backStack.last { return .back(entry) }
         return nil
     }
@@ -792,7 +814,6 @@ public struct ReaderScene: View {
         case .search: searchCapsule
         case .back(let entry): backCapsule(entry)
         case .remote(let device, let progression): remoteCapsule(device: device, progression: progression)
-        case .recap: recapCapsule
         }
     }
 
@@ -881,30 +902,6 @@ public struct ReaderScene: View {
 
             Button { model.dismissBack() } label: { Image(systemName: "xmark") }
                 .accessibilityLabel("Не возвращаться")
-        }
-        .font(.footnote.weight(.medium))
-        .padding(.horizontal, 14)
-        .padding(.vertical, 7)
-        .background(.regularMaterial, in: Capsule())
-        .transition(.opacity)
-    }
-
-    /// После долгого перерыва: «Напомнить, что было?» — ненавязчиво, одним тапом прочь.
-    private var recapCapsule: some View {
-        HStack(spacing: 12) {
-            Button {
-                recapAutoStart = true
-                showsRecap = true
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "clock.arrow.circlepath")
-                    Text("Напомнить, что было?")
-                        .lineLimit(1)
-                }
-            }
-            Divider().frame(height: 14)
-            Button { recap.dismissOffer() } label: { Image(systemName: "xmark") }
-                .accessibilityLabel("Не напоминать")
         }
         .font(.footnote.weight(.medium))
         .padding(.horizontal, 14)

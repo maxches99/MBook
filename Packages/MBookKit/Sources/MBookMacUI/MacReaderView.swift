@@ -40,6 +40,8 @@ public struct MacReaderView: View {
     @State private var relations: RelationsController
     @State private var showsRelations = false
     @State private var recapAutoStart = false
+    /// С какой подробности начать пересказ: с карточки после перерыва — «Подробно».
+    @State private var recapMode = RecapMode.brief
     @State private var question: MacQuestionSeed?
     /// «Читать и слушать»: аудиокнига играет, предложение подсвечивается (ADR-049).
     @State private var listen: ListenAlongController
@@ -107,6 +109,9 @@ public struct MacReaderView: View {
             guard !missing else { return }
             takeRouterTarget()
             Task { await recap.refresh() }
+            // Давно не читали — карточка; уведомление о книге больше не нужно (ADR-089).
+            ReturnReminder.cancel(bookID: model.record.id)
+            Task { await recap.prepareReturn() }
             Task { await relations.refresh() }
             // Handoff пришёл, пока окно открывалось.
             if let jump = IntentRouter.shared.takeHandoff(for: model.record.id) {
@@ -158,7 +163,7 @@ public struct MacReaderView: View {
         }
 
         .sheet(isPresented: $showsRecap) {
-            RecapSheet(controller: recap, autoStart: recapAutoStart, onAsk: {
+            RecapSheet(controller: recap, autoStart: recapAutoStart, mode: recapMode, onAsk: {
                 showsRecap = false
                 question = MacQuestionSeed(text: "", send: false)
             })
@@ -208,6 +213,9 @@ public struct MacReaderView: View {
             recap.stop()
             relations.stop()
             model.close()
+            var closed = model.record
+            closed.progression = model.progression
+            ReturnReminder.schedule(for: closed)
             if let export { Task { await export.autoExport(await model.notesDocument()) } }
             pushKOReader()
             Task { await model.saveNow() }
@@ -294,6 +302,21 @@ public struct MacReaderView: View {
                 await model.prepare(columnSize: layout.column, columns: layout.columns)
             }
         }
+        // После перерыва — «Вы не открывали книгу 12 дней» (ADR-089).
+        .overlay {
+            if let card = recap.returnCard, !showsRecap {
+                ReturnRecapCardView(
+                    card: card,
+                    onMore: recap.isVisible ? {
+                        recap.dismissReturn()
+                        recapAutoStart = true
+                        recapMode = .detailed
+                        showsRecap = true
+                    } : nil,
+                    onContinue: { withAnimation(.easeOut(duration: 0.18)) { recap.dismissReturn() } }
+                )
+            }
+        }
         .overlay {
             if model.chapter == nil, model.errorMessage == nil { ProgressView() }
             if let message = model.errorMessage {
@@ -356,19 +379,6 @@ public struct MacReaderView: View {
                     }
                     Button { model.dismissRemoteProgress() } label: { Image(systemName: "xmark") }
                         .help("Остаться здесь")
-                }
-                .buttonStyle(.borderless)
-                .font(.caption)
-            }
-            if recap.offersRecap, recap.availability.isAvailable, model.remoteProgress == nil {
-                // После долгого перерыва — ненавязчиво, в подвале.
-                HStack(spacing: 8) {
-                    Button("Напомнить, что было?", systemImage: "clock.arrow.circlepath") {
-                        recapAutoStart = true
-                        showsRecap = true
-                    }
-                    Button { recap.dismissOffer() } label: { Image(systemName: "xmark") }
-                        .help("Не напоминать")
                 }
                 .buttonStyle(.borderless)
                 .font(.caption)
@@ -1093,6 +1103,7 @@ public struct MacReaderView: View {
             if recap.isVisible {
                 Button {
                     recapAutoStart = false
+                    recapMode = .brief
                     showsRecap = true
                 } label: { Image(systemName: "clock.arrow.circlepath") }
                     .help("Что было раньше")

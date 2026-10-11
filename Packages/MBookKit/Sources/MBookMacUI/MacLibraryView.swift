@@ -291,6 +291,7 @@ public struct MacLibraryView: View {
                 await model.refresh()
                 if IntentRouter.shared.takeShowDigest() { pane = .digest }
                 if IntentRouter.shared.takeShowTextSearch() { pane = .textSearch }
+                if let id = IntentRouter.shared.takeOpenBook() { openWindow(value: id) }
                 // Подборка дня на неделю вперёд и уведомления о ней.
                 await WidgetPublisher.publish(model.store)
                 await SpotlightIndexer.reindex(model.store)
@@ -298,6 +299,10 @@ public struct MacLibraryView: View {
             // Нажали на уведомление «Подборка дня».
             .onChange(of: IntentRouter.shared.showDigest) { _, show in
                 if show, IntentRouter.shared.takeShowDigest() { pane = .digest }
+            }
+            // Нажали на уведомление «Давно не читали…» (ADR-089) — окно книги.
+            .onChange(of: IntentRouter.shared.openBook) { _, id in
+                if id != nil, let id = IntentRouter.shared.takeOpenBook() { openWindow(value: id) }
             }
             .onContinueUserActivity(CSSearchableItemActionType) { activity in
                 guard let id = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String,
@@ -926,6 +931,8 @@ public struct MacSettingsView: View {
             ThemeScheduleSection(settings: $store.settings)
             // Именованное оформление — общее для всех устройств (ADR-074).
             ReaderPresetsSection(settings: $store.settings)
+            // После перерыва — карточка «Вы не открывали книгу…» (ADR-089).
+            ReturnRecapSettingsSection()
         }
         .formStyle(.grouped)
         .frame(width: 420)

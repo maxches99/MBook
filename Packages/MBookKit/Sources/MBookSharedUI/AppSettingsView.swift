@@ -28,6 +28,7 @@ public struct AppSettingsView: View {
         NavigationStack {
             Form {
                 ReadingGoalSection()
+                ReturnRecapSettingsSection()
                 SharingSettingsSection()
                 Section("Подборка дня") { QuoteDigestSettingsSection(store: LibraryStore()) }
                 if let sync { SyncSettingsSection(sync: sync) }

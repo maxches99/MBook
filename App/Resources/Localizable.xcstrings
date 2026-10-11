@@ -5764,16 +5764,6 @@
         }
       }
     },
-    "Напомнить, что было?" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Recap what happened?"
-          }
-        }
-      }
-    },
     "Настройки" : {
       "localizations" : {
         "en" : {
@@ -19052,6 +19042,270 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "https://…/rules.json"
+          }
+        }
+      }
+    },
+    "Вы не открывали книгу %lld дней" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "You haven't opened this book for %lld day"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "You haven't opened this book for %lld days"
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Вы не открывали книгу %lld день"
+                }
+              },
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Вы не открывали книгу %lld дня"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Вы не открывали книгу %lld дней"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Вы не открывали книгу %lld дня"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "· %lld раз" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "· %lld time"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "· %lld times"
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "· %lld раз"
+                }
+              },
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "· %lld раза"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "· %lld раз"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "· %lld раза"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Готовлю короткий пересказ…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preparing a short recap…"
+          }
+        }
+      }
+    },
+    "Коротко о прочитанном" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What you've read, in short"
+          }
+        }
+      }
+    },
+    "Пересказ — модель на устройстве, она иногда путает детали." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The recap is written by the on-device model, which sometimes mixes up details."
+          }
+        }
+      }
+    },
+    "На чём остановились" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Where you stopped"
+          }
+        }
+      }
+    },
+    "Ищу, кто встречался недавно…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Looking for who appeared recently…"
+          }
+        }
+      }
+    },
+    "Кто встречался недавно" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Who appeared recently"
+          }
+        }
+      }
+    },
+    "Кто это: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Who is this: %@"
+          }
+        }
+      }
+    },
+    "Где имя встретилось впервые" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Where the name first appeared"
+          }
+        }
+      }
+    },
+    "Ваши цитаты рядом" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your highlights nearby"
+          }
+        }
+      }
+    },
+    "Подробнее" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "More"
+          }
+        }
+      }
+    },
+    "Напомнить, что было" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recap what happened"
+          }
+        }
+      }
+    },
+    "После %lld дней без книги" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "After %lld days away"
+          }
+        }
+      }
+    },
+    "Уведомление, если давно не читали" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notify if I haven't read for a while"
+          }
+        }
+      }
+    },
+    "Напомнить перед чтением" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recap before reading"
+          }
+        }
+      }
+    },
+    "Открываете книгу после перерыва — карточка: на чём остановились, кто встречался недавно, ваши цитаты рядом и короткий пересказ, если модель на устройстве понимает язык книги. Только прочитанное, ни слова дальше." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When you open a book after a break, a card shows where you stopped, who appeared recently, your highlights nearby and a short recap if the on-device model understands the book's language. Only what you've read, not a word further."
+          }
+        }
+      }
+    },
+    "Давно не читали «%@» — напомнить, на чём остановились?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You haven't read “%@” for a while — want a reminder of where you stopped?"
           }
         }
       }

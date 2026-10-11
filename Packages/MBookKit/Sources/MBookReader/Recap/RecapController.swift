@@ -29,9 +29,6 @@ public final class RecapController {
         public var id: Int { spine }
     }
 
-    /// Долгий перерыв — после него предлагаем вспомнить.
-    public static let longBreak: TimeInterval = 7 * 24 * 3600
-
     public private(set) var availability: RecapAvailability
     public private(set) var phase = Phase.idle
     /// Что пересказываем: «Что было раньше» или название главы.
@@ -42,15 +39,21 @@ public final class RecapController {
     /// Чем занят ответ: ищет выдержки или пишет.
     public private(set) var answerStage: RecapStage?
     public private(set) var readChapters: [ChapterItem] = []
-    /// Плашка «Напомнить, что было?» после долгого перерыва.
-    public private(set) var offersRecap: Bool
+    /// Карточка «Вы не открывали книгу 12 дней» (ADR-089); nil — не показываем.
+    public internal(set) var returnCard: ReturnRecapCard?
     /// Язык ответа, если он не совпадает с интерфейсом, — предупредить.
     public private(set) var answerLanguage: String?
 
-    private let reader: ReaderViewModel
+    let reader: ReaderViewModel
     private let model: (any RecapLanguageModel)?
-    private var engine: RecapEngine?
-    private var cache: RecapCache?
+    var engine: RecapEngine?
+    var cache: RecapCache?
+    /// Язык, на котором движок пишет пересказ, — часть ключа готового пересказа.
+    var engineLanguage: String?
+    /// Когда открыли книгу: сессии с этого момента — уже нынешнее чтение.
+    let openedNow: Date
+    var returnChecked = false
+    var returnTask: Task<Void, Never>?
     private var task: Task<Void, Never>?
     private var answerTask: Task<Void, Never>?
     private var backgroundTask: Task<Void, Never>?
@@ -61,9 +64,7 @@ public final class RecapController {
         self.reader = reader
         model = RecapModels.system()
         availability = RecapModels.systemAvailability
-        let record = reader.record
-        let away = record.openedAt.map { now.timeIntervalSince($0) > Self.longBreak } ?? false
-        offersRecap = away && record.locator != nil && record.progression > 0.01
+        openedNow = now
     }
 
     /// Пункт меню показываем, если на этом устройстве пересказ хоть когда-то возможен.
@@ -106,6 +107,7 @@ public final class RecapController {
                 self.cache = cache
                 engine = RecapEngine(book: reader.recapBook(language: bookLanguage ?? language), model: model, cache: cache,
                                      answerLanguage: language)
+                engineLanguage = language
             }
         }
     }
@@ -121,10 +123,6 @@ public final class RecapController {
             let count = seen[title] ?? 1
             return ChapterItem(spine: spine, title: count > 1 ? "\(title) · \(count)" : title)
         }
-    }
-
-    public func dismissOffer() {
-        offersRecap = false
     }
 
     // MARK: - Пересказ
@@ -158,7 +156,6 @@ public final class RecapController {
     private func run(
         _ body: @escaping @Sendable (RecapEngine, RecapLimit, @escaping RecapEngine.StageHandler, @escaping RecapEngine.PartialHandler) async throws -> String
     ) {
-        offersRecap = false
         task?.cancel()
         guard let engine, let limit = reader.recapLimit else {
             phase = .failed(availability.isAvailable ? String(localized: "Книга ещё не открылась.") : availability.message)
@@ -295,6 +292,8 @@ public final class RecapController {
 
     /// Закрыли книгу — работу бросаем.
     public func stop() {
+        precomputeReturnRecap()
+        returnTask?.cancel()
         task?.cancel()
         answerTask?.cancel()
         backgroundTask?.cancel()

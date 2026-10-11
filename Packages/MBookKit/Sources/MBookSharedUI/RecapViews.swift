@@ -5,16 +5,18 @@ import SwiftUI
 /// Модель на устройстве; только до текущей страницы.
 public struct RecapSheet: View {
     let controller: RecapController
-    /// Начать сразу — пришли с плашки «Напомнить, что было?».
+    /// Начать сразу — пришли с карточки «Вы не открывали книгу…» (ADR-089).
     let autoStart: Bool
     let onAsk: (() -> Void)?
-    @State private var mode = RecapMode.brief
+    @State private var mode: RecapMode
     @Environment(\.dismiss) private var dismiss
 
-    public init(controller: RecapController, autoStart: Bool = false, onAsk: (() -> Void)? = nil) {
+    /// `mode` — с какой подробности начать: с карточки после перерыва — «Подробно».
+    public init(controller: RecapController, autoStart: Bool = false, mode: RecapMode = .brief, onAsk: (() -> Void)? = nil) {
         self.controller = controller
         self.autoStart = autoStart
         self.onAsk = onAsk
+        _mode = State(initialValue: mode)
     }
 
     public var body: some View {

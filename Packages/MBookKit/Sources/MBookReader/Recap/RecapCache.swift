@@ -29,6 +29,9 @@ public actor RecapCache {
         case chapter = "ch"
         /// Несколько глав, сведённых вместе.
         case group = "g"
+        /// Короткий пересказ для карточки «Напомнить перед чтением» (ADR-089);
+        /// текст ключа — язык ответа и прочитанная часть главы с местом чтения.
+        case returnRecap = "r"
     }
 
     public static func key(_ kind: Kind, spine: Int, text: String) -> String {
