@@ -1,4 +1,5 @@
 import Foundation
+import MBookDomain
 import MBookLibrary
 import MBookUpdates
 import Observation
@@ -79,11 +80,16 @@ public final class ArticleFeedCenter {
         try await service.subscribe(found, mode: mode, settings: settings)
         await reload()
         revision += 1
+        ProfileFiles.announce()
     }
 
+    /// Правка пользователя: она же — правка для синхронизации профиля (ADR-074).
     public func update(_ feed: ArticleFeed) async {
+        var feed = feed
+        feed.modifiedAt = Date()
         try? await service.feeds.save(feed)
         await reload()
+        ProfileFiles.announce()
     }
 
     public func remove(_ id: UUID) async {
@@ -107,7 +113,10 @@ public final class ArticleFeedCenter {
         let result = await service.importOPML(data)
         await reload()
         // Новые подписки сразу подтянут по последним статьям.
-        if result.added > 0 { Task { await refresh(force: false) } }
+        if result.added > 0 {
+            ProfileFiles.announce()
+            Task { await refresh(force: false) }
+        }
         return result
     }
 }

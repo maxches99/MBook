@@ -1,4 +1,5 @@
 import Foundation
+import MBookDomain
 import MBookLibrary
 import MBookOPDS
 import MBookUpdates
@@ -26,7 +27,10 @@ public final class UpdateCenter {
 
     public let store: LibraryStore
     public let catalogStore: CatalogStore
-    private let feeds: FeedSubscriptionStore
+    /// Подписки на разделы и отметки «уведомили / видели», общие с другими
+    /// устройствами (ADR-074), — те же экземпляры отдаются синхронизации профиля.
+    public let feeds: FeedSubscriptionStore
+    public let marks: SubscriptionMarksStore
     /// Ленты RSS/Atom (ADR-067): обновляются вместе с остальным — при запуске и в фоне.
     public let articleFeeds: ArticleFeedCenter
     private let interval: TimeInterval = 6 * 3600
@@ -35,10 +39,23 @@ public final class UpdateCenter {
         self.store = store
         self.catalogStore = catalogStore
         feeds = FeedSubscriptionStore(root: root)
+        marks = SubscriptionMarksStore(root: root)
         articleFeeds = ArticleFeedCenter(store: store, root: root)
         lastCheck = UserDefaults.standard.object(forKey: "updates.lastCheck") as? Date
         Task { subscriptions = await feeds.all() }
+        // Подписки и ленты пришли с другого устройства или из файла профиля.
+        profileObserver = NotificationCenter.default.addObserver(forName: .profileDidSync, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                Task {
+                    self.subscriptions = await self.feeds.all()
+                    await self.articleFeeds.reload()
+                }
+            }
+        }
     }
+
+    @ObservationIgnored private var profileObserver: NSObjectProtocol?
 
     public var newInFeeds: Int { subscriptions.reduce(0) { $0 + $1.newEntries.count } }
 
@@ -79,13 +96,22 @@ public final class UpdateCenter {
             let credentials = await catalogStore.credentials(forCatalogID: subscription.catalogID)
             guard let feed = try? await OPDSClient(credentials: credentials).feed(at: subscription.url) else { continue }
             let fresh = subscription.absorb(feed.entries)
+            // Виденное на другом устройстве — уже не новое; о чём оно уже уведомило —
+            // не уведомляем второй раз (ADR-074).
+            let marks = await self.marks.marks(subscription.id)
+            subscription.markSeen(Set(marks.seen.keys))
             try? await feeds.save(subscription)
-            if !fresh.isEmpty { foundFeeds.append(String(localized: "«\(subscription.title)»: новых книг — \(fresh.count)")) }
+            let announce = await self.marks.unannounced(fresh.map(\.id).filter { marks.seen[$0] == nil }, subscription: subscription.id)
+            if !announce.isEmpty { foundFeeds.append(String(localized: "«\(subscription.title)»: новых книг — \(announce.count)")) }
         }
         subscriptions = await feeds.all()
 
         // Ленты: новые статьи и выпуски. В фоне уважаем сроки лент, вручную — обновляем всё.
-        let articles = await articleFeeds.refresh(force: force)
+        await articleFeeds.refresh(force: force)
+        var articles = 0
+        for (feedID, items) in articleFeeds.lastReport?.items ?? [:] {
+            articles += await marks.unannounced(items, subscription: feedID).count
+        }
         if articles > 0 { foundFeeds.append(String(localized: "Ленты: новых статей и выпусков — \(articles)")) }
 
         if notify {
@@ -126,19 +152,25 @@ public final class UpdateCenter {
     public func subscribe(catalogID: UUID, url: URL, title: String, current: [OPDSEntry]) async {
         let subscription = FeedSubscription(catalogID: catalogID, url: url, title: title, knownIDs: current.map(\.id))
         try? await feeds.save(subscription)
+        // Что в разделе уже есть — видели: на других устройствах оно тоже не новое.
+        await marks.see(subscription.knownIDs, subscription: subscription.id)
         subscriptions = await feeds.all()
+        ProfileFiles.announce()
         await Self.requestPermission()
     }
 
     public func unsubscribe(_ id: UUID) async {
         try? await feeds.remove(id)
+        await marks.remove(id)
         subscriptions = await feeds.all()
     }
 
     public func markSeen(_ url: URL) async {
         guard var subscription = subscription(for: url), !subscription.newEntries.isEmpty else { return }
+        let seen = subscription.newEntries.map(\.id)
         subscription.markSeen()
         try? await feeds.save(subscription)
+        await marks.see(seen, subscription: subscription.id)
         subscriptions = await feeds.all()
     }
 

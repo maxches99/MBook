@@ -1010,6 +1010,9 @@ struct TypographyView: View {
     var body: some View {
         NavigationStack {
             Form {
+                // Именованное оформление — общее для всех устройств (ADR-074).
+                ReaderPresetsSection(settings: $settings)
+
                 Section("Шрифт") {
                     FontFamilyRows(settings: $settings)
                     Stepper("Кегль: \(Int(settings.fontSize))", value: $settings.fontSize, in: 12...34, step: 1)

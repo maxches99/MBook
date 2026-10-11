@@ -2,6 +2,7 @@ import MBookLibrary
 import MBookOCR
 import MBookOPDS
 import MBookSharedUI
+import MBookSync
 import MBookTypeset
 import MBookUI
 import BackgroundTasks
@@ -24,6 +25,8 @@ struct MBookApp: App {
     private let versions: BookVersionCenter
     /// Присланная книга с заметками: спросить, что с ней делать (ADR-063).
     private let sharedNotes: SharedNotesCenter
+    /// Профиль одним файлом: выгрузить и слить с присланным (ADR-074).
+    private let profile: ProfileCenter
     private let export = ExportController()
     /// Папка «Входящие»: новые книги из выбранной папки — на полку (ADR-058).
     private let inboxFolder: InboxFolderController
@@ -46,6 +49,10 @@ struct MBookApp: App {
         updates = UpdateCenter(store: store, catalogStore: downloads.catalogStore)
         versions = BookVersionCenter(store: store)
         sharedNotes = SharedNotesCenter(store: store)
+        // Профиль — каталоги, источники, подписки, пресеты — синхронизируется вместе с книгами.
+        let profileStores = ProfileStores.app(store: store, catalogStore: downloads.catalogStore, updates: updates)
+        sync.attachProfile(profileStores)
+        profile = ProfileCenter(stores: profileStores, device: sync.currentDevice)
         AppDelegate.updates = updates
         let librarySearch = LibrarySearchCenter(store: store)
         self.librarySearch = librarySearch
@@ -67,6 +74,7 @@ struct MBookApp: App {
             .environment(updates)
             .environment(versions)
             .environment(sharedNotes)
+            .environment(profile)
             .environment(export)
             .environment(kosync)
             .environment(librarySearch)

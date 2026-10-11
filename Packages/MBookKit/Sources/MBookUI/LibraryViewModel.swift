@@ -134,6 +134,11 @@ public final class LibraryViewModel {
                 NotificationCenter.default.post(name: .sharePackageReceived, object: nil, userInfo: ["url": url])
                 continue
             }
+            // Файл профиля (ADR-074): слить с профилем этого устройства.
+            if ProfileFile.isProfile(url) {
+                ProfileFile.receive(url)
+                continue
+            }
             do {
                 _ = try await store.importBook(from: url)
             } catch {

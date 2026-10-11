@@ -6,6 +6,9 @@ import SwiftUI
 /// Комикс из каталога без скачивания (OPDS-PSE): страницы по одной с сервера,
 /// кэш на диске, соседние — заранее. Место чтения — номер страницы; помним его
 /// сами, а при первом открытии начинаем с того, что сообщил сервер (`pse:lastRead`).
+/// Своё место — в профиле (ADR-074) по id источника и адресу потока: переезжает
+/// на другие устройства. Старая закладка в UserDefaults читается, пока профиль
+/// о потоке ничего не знает.
 @MainActor
 @Observable
 final class PageStreamModel {
@@ -14,15 +17,21 @@ final class PageStreamModel {
     /// Текущая страница — она же позиция прокрутки.
     var position: Int?
     private let bookmarkKey: String
+    /// Ключ места в профиле: id каталога или источника и канонический адрес потока.
+    private let place: (source: String, url: String)?
+    private let places: StreamPlaceStore
 
-    convenience init(stream: OPDSPageStream, client: OPDSClient) {
-        self.init(cache: PageStreamCache(stream: stream, client: client))
+    convenience init(stream: OPDSPageStream, client: OPDSClient, catalogID: UUID) {
+        self.init(cache: PageStreamCache(stream: stream, client: client),
+                  place: (catalogID.uuidString, StreamPlace.canonical(stream.template)))
     }
 
     /// Любой постраничный поток — из каталога или глава источника по правилам.
-    init(cache: PageStreamCache) {
+    init(cache: PageStreamCache, place: (source: String, url: String)? = nil, places: StreamPlaceStore = .shared) {
         stream = cache.stream
         self.cache = cache
+        self.place = place
+        self.places = places
         bookmarkKey = "opds-pse." + cache.directory.lastPathComponent
         position = stream.startPage(local: Self.bookmark(bookmarkKey))
     }
@@ -31,6 +40,12 @@ final class PageStreamModel {
     var count: Int { stream.count }
 
     func open() async {
+        // Место из профиля — может быть, читали на другом устройстве.
+        if let place, let saved = await places.place(source: place.source, url: place.url), let page = saved.page {
+            let local = Self.bookmark(bookmarkKey)
+            let start = stream.startPage(local: local.map { $0.date > saved.updatedAt ? $0 : (page, saved.updatedAt) } ?? (page, saved.updatedAt))
+            if start != current { position = start }
+        }
         await cache.prepare()
         await cache.prefetch(around: current)
     }
@@ -44,6 +59,10 @@ final class PageStreamModel {
     func pageChanged() {
         let page = current
         UserDefaults.standard.set(["page": page, "date": Date().timeIntervalSince1970], forKey: bookmarkKey)
+        if let place {
+            let places = places
+            Task { await places.setPage(page, source: place.source, url: place.url) }
+        }
         Task { await cache.prefetch(around: page) }
     }
 
@@ -67,7 +86,7 @@ struct PageStreamReader: View {
         self.session = session
         self.downloads = downloads
         self.isInLibrary = isInLibrary
-        _model = State(wrappedValue: PageStreamModel(stream: stream, client: session.client))
+        _model = State(wrappedValue: PageStreamModel(stream: stream, client: session.client, catalogID: session.catalog.id))
     }
 
     var body: some View {

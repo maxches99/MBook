@@ -632,6 +632,12 @@ struct RuleSeriesView: View {
         do {
             let loaded = try await session.client.series(route.entry.url)
             series = loaded
+            // Последняя глава из профиля (ADR-074) — может быть, читали на другом устройстве.
+            if let place = await StreamPlaceStore.shared.place(source: session.source.id, url: StreamPlace.canonical(route.entry.url)),
+               let chapter = place.chapter,
+               let match = loaded.chapters.first(where: { StreamPlace.canonical($0.url) == chapter }) {
+                lastRead = match.url
+            }
         } catch {
             self.error = error.localizedDescription
             checkURL = browserCheckURL(error)
@@ -649,6 +655,8 @@ struct RuleSeriesView: View {
             let next = index.flatMap { $0 + 1 < series.chapters.count ? series.chapters[$0 + 1] : nil }
             UserDefaults.standard.set(chapter.url, forKey: lastReadKey)
             lastRead = chapter.url
+            await StreamPlaceStore.shared.setChapter(StreamPlace.canonical(chapter.url), source: session.source.id,
+                                                     url: StreamPlace.canonical(route.entry.url))
             reading = ChapterReading(chapter: chapter, images: images, next: next)
         } catch {
             checkURL = browserCheckURL(error)
@@ -697,7 +705,8 @@ struct RuleChapterReader: View {
     init(reading: RuleSeriesView.ChapterReading, client: RuleSourceClient, onNext: @escaping (RuleSourceChapter) -> Void) {
         self.reading = reading
         self.onNext = onNext
-        _model = State(wrappedValue: PageStreamModel(cache: client.pageCache(chapter: reading.chapter.url, images: reading.images)))
+        _model = State(wrappedValue: PageStreamModel(cache: client.pageCache(chapter: reading.chapter.url, images: reading.images),
+                                                     place: (client.rules.id, StreamPlace.canonical(reading.chapter.url))))
     }
 
     var body: some View {

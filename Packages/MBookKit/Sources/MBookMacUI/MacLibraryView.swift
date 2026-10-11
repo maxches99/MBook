@@ -105,6 +105,11 @@ public final class MacLibraryModel {
                 NotificationCenter.default.post(name: .sharePackageReceived, object: nil, userInfo: ["url": url])
                 continue
             }
+            // Файл профиля (ADR-074): слить с профилем этого Mac.
+            if ProfileFile.isProfile(url) {
+                ProfileFile.receive(url)
+                continue
+            }
             do { _ = try await store.importBook(from: url) } catch {
                 failures.append("\(url.lastPathComponent): \(error.localizedDescription)")
             }
@@ -219,6 +224,8 @@ public struct MacLibraryView: View {
     @Environment(BookVersionCenter.self) private var versions: BookVersionCenter?
     /// Пришла книга с заметками (ADR-063): спросить, что с ней делать.
     @Environment(SharedNotesCenter.self) private var sharedNotes: SharedNotesCenter?
+    /// Пришёл файл профиля (ADR-074): показать, что добавилось.
+    @Environment(ProfileCenter.self) private var profileCenter: ProfileCenter?
     @Environment(LibrarySearchCenter.self) private var librarySearch: LibrarySearchCenter?
     private let sampleBookURL: URL?
     private let downloads: DownloadCenter?
@@ -245,6 +252,7 @@ public struct MacLibraryView: View {
             .bookVersionOffers(versions, suspended: isPresentingOther)
             .onChange(of: versions?.revision) { _, _ in Task { await model.refresh() } }
             .sharedNotesOffer(sharedNotes, suspended: isPresentingOther || (versions?.isPresenting ?? false))
+            .profileImportReport(profileCenter)
             .onChange(of: sharedNotes?.revision) { _, _ in Task { await model.refresh() } }
             .task {
                 await model.refresh()
@@ -843,6 +851,8 @@ public struct MacSettingsView: View {
                 ForEach(ReaderTheme.allCases, id: \.self) { Text($0.title).tag($0) }
             }
             ThemeScheduleSection(settings: $store.settings)
+            // Именованное оформление — общее для всех устройств (ADR-074).
+            ReaderPresetsSection(settings: $store.settings)
         }
         .formStyle(.grouped)
         .frame(width: 420)

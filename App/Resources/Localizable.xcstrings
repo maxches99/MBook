@@ -5173,12 +5173,12 @@
         }
       }
     },
-    "Место чтения, закладки и цитаты переносятся между устройствами через общую папку — например, «MBook Sync» в iCloud Drive. Выберите одну и ту же папку на iPhone, iPad и Mac. Переносятся и оценки, отметка «прочитано» и коллекции. Файлы книг — если включить: тогда книга, добавленная на одном устройстве, появится на остальных (место в iCloud Drive они тоже займут). Это устройство подписано как «%@»." : {
+    "Место чтения, закладки и цитаты переносятся между устройствами через общую папку — например, «MBook Sync» в iCloud Drive. Выберите одну и ту же папку на iPhone, iPad и Mac. Переносятся и оценки, отметка «прочитано», коллекции, а ещё профиль: каталоги OPDS (без паролей), источники по правилам, подписки, пресеты оформления и места в комиксах из каталогов. Файлы книг — если включить: тогда книга, добавленная на одном устройстве, появится на остальных (место в iCloud Drive они тоже займут). Это устройство подписано как «%@»." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your place, bookmarks and highlights move between devices through a shared folder — for example, “MBook Sync” in iCloud Drive. Choose the same folder on iPhone, iPad and Mac. Ratings, the “finished” mark and collections sync too. Book files sync if you turn it on: a book added on one device then appears on the others (and takes space in iCloud Drive). This device is named “%@”."
+            "value" : "Your place, bookmarks and highlights move between devices through a shared folder — for example, “MBook Sync” in iCloud Drive. Choose the same folder on iPhone, iPad and Mac. Ratings, the “finished” mark and collections sync too, and so does your profile: OPDS catalogs (without passwords), rule-based sources, subscriptions, appearance presets and your place in catalog comics. Book files sync if you turn it on: a book added on one device then appears on the others (and takes space in iCloud Drive). This device is named “%@”."
           }
         }
       }
@@ -15429,6 +15429,316 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fonts"
+          }
+        }
+      }
+    },
+    "MBook — профиль %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MBook profile %@"
+          }
+        }
+      }
+    },
+    "«Хочу прочитать»: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Want to Read: %lld"
+          }
+        }
+      }
+    },
+    "Добавить из файла профиля…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add from Profile File…"
+          }
+        }
+      }
+    },
+    "Добавлено:" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Added:"
+          }
+        }
+      }
+    },
+    "Добавляю из файла…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adding from file…"
+          }
+        }
+      }
+    },
+    "Заменить текущими" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replace with Current"
+          }
+        }
+      }
+    },
+    "Из них ждут пароля: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for a password: %lld"
+          }
+        }
+      }
+    },
+    "Источники по правилам: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rule-based sources: %lld"
+          }
+        }
+      }
+    },
+    "Каталог пришёл с другого устройства, а пароли не синхронизируются: введите пароль на этом." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This catalog came from another device, and passwords don’t sync: enter the password on this one."
+          }
+        }
+      }
+    },
+    "Каталоги OPDS, источники по правилам, подписки и ленты, «Хочу прочитать», словарик, пресеты оформления и места в комиксах из каталогов — одним файлом .mbookprofile: резервная копия или перенос без iCloud. Пароли каталогов и cookies сайтов в файл не попадают. Файл не заменяет ваше, а добавляется к нему: удалённое здесь не вернётся. С включённой синхронизацией профиль и так переносится через ту же папку." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OPDS catalogs, rule-based sources, subscriptions and feeds, Want to Read, vocabulary, appearance presets and your place in catalog comics — in a single .mbookprofile file: a backup, or a way to move without iCloud. Catalog passwords and site cookies are never included. The file doesn’t replace what you have, it’s merged in: whatever you deleted here won’t come back. With sync turned on, your profile already travels through the same folder."
+          }
+        }
+      }
+    },
+    "Каталоги OPDS: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OPDS catalogs: %lld"
+          }
+        }
+      }
+    },
+    "Ленты RSS: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RSS feeds: %lld"
+          }
+        }
+      }
+    },
+    "Места в комиксах: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Places in comics: %lld"
+          }
+        }
+      }
+    },
+    "Нового в файле нет: всё это уже есть на этом устройстве." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing new in the file: this device already has all of it."
+          }
+        }
+      }
+    },
+    "Новый пресет" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Preset"
+          }
+        }
+      }
+    },
+    "Нужен пароль — нажмите, чтобы ввести" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Password needed — tap to enter"
+          }
+        }
+      }
+    },
+    "Подписки на разделы: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Section subscriptions: %lld"
+          }
+        }
+      }
+    },
+    "Пресеты" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Presets"
+          }
+        }
+      }
+    },
+    "Пресеты оформления: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appearance presets: %lld"
+          }
+        }
+      }
+    },
+    "Применён" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Applied"
+          }
+        }
+      }
+    },
+    "Профиль" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Profile"
+          }
+        }
+      }
+    },
+    "Профиль MBook" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MBook Profile"
+          }
+        }
+      }
+    },
+    "Профиль: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Profile: %@"
+          }
+        }
+      }
+    },
+    "Слов без книги на полке (пропущены): %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Words whose book isn’t on the shelf (skipped): %lld"
+          }
+        }
+      }
+    },
+    "Слова в словарике: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vocabulary words: %lld"
+          }
+        }
+      }
+    },
+    "Сохранить профиль в файл" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save Profile to File"
+          }
+        }
+      }
+    },
+    "Сохранить текущее как пресет…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save Current as Preset…"
+          }
+        }
+      }
+    },
+    "Файл профиля из более новой версии MBook — обновите приложение." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This profile file is from a newer version of MBook — please update the app."
+          }
+        }
+      }
+    },
+    "Хорошо" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OK"
+          }
+        }
+      }
+    },
+    "Шрифт, кегль, поля, абзацы и темы под именем. Листание и зоны касаний пресет не меняет." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Font, size, margins, paragraphs and themes under a name. A preset doesn’t change page turning or tap zones."
+          }
+        }
+      }
+    },
+    "Это не файл профиля MBook или он повреждён." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This isn’t an MBook profile file, or it’s damaged."
           }
         }
       }
