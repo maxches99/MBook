@@ -42,6 +42,8 @@ public struct MacReaderView: View {
     @State private var showsRecap = false
     @State private var relations: RelationsController
     @State private var showsRelations = false
+    /// «Пометки друзей» (ADR-098).
+    @State private var showsFriends = false
     @State private var recapAutoStart = false
     /// С какой подробности начать пересказ: с карточки после перерыва — «Подробно».
     @State private var recapMode = RecapMode.brief
@@ -189,6 +191,11 @@ public struct MacReaderView: View {
         .sheet(item: $question) { seed in
             BookQuestionsView(controller: recap, question: seed.text, autoSend: seed.send)
         }
+        .sheet(isPresented: $showsFriends) {
+            FriendLayersView(club: model.club, screenEnd: model.screenEndPoint) { note in
+                Task { await model.go(toFriendNote: note) }
+            }
+        }
         .inspector(isPresented: $showsParallel) {
             if let parallel { ParallelPanel(parallel: parallel).inspectorColumnWidth(min: 280, ideal: 380, max: 600) }
         }
@@ -239,7 +246,7 @@ public struct MacReaderView: View {
 
     /// Лист поверх страницы: заметка, карточка, «Что было раньше», конец книги.
     private var coversPage: Bool {
-        noteTarget != nil || tagTarget != nil || cardText != nil || showsRecap || showsRelations || showsVoices || question != nil || translating != nil || model.reachedEnd
+        noteTarget != nil || tagTarget != nil || cardText != nil || showsRecap || showsRelations || showsFriends || showsVoices || question != nil || translating != nil || model.reachedEnd
     }
 
     // MARK: - KOReader и Handoff
@@ -503,13 +510,22 @@ public struct MacReaderView: View {
         if let search = model.highlight {
             highlights.append(PageHighlight(range: search, color: theme.searchHighlight))
         }
+        // Пометки друзей (ADR-098): подчёркивание их цветом и значок на полях.
+        let club = model.clubMarks.filter { NSIntersectionRange($0.range, visible).length > 0 || NSLocationInRange($0.range.location, visible) }
+        highlights += club.filter(\.mark.underline)
+            .map { PageHighlight(range: $0.range, color: ClubPalette.color($0.mark.color, in: theme, alpha: 0.9), style: .underline) }
+        let marks = club.map {
+            MarginMark(id: $0.mark.threadID, range: $0.range, label: $0.mark.label, color: ClubPalette.color($0.mark.color, in: theme),
+                       replies: $0.mark.replies, underline: $0.mark.underline)
+        }
         let quotes = model.chapterHighlights.map(\.range).filter { NSIntersectionRange($0, visible).length > 0 }
         return MacPageView.Content(
             chapter: chapter.typeset, pages: model.currentPages, images: chapter.images, theme: theme,
             insets: layout.insets, gutter: layout.gutter, columns: model.columns, highlights: highlights, quotes: quotes,
             focusLine: model.settings.readingRuler ? model.currentRulerLine : nil,
             inks: model.inks(inSpine: chapter.typeset.spineIndex),
-            hints: { _ = model.wordWise.revision; return model.wordHints(in: chapter.typeset, range: visible) }()
+            hints: { _ = model.wordWise.revision; return model.wordHints(in: chapter.typeset, range: visible) }(),
+            marks: marks
         )
     }
 
@@ -543,6 +559,8 @@ public struct MacReaderView: View {
                 let text = await model.footnote(mark.id).map { TextNormalizer.normalize($0.plainText).trimmingCharacters(in: .whitespacesAndNewlines) }
                 showFootnote(text ?? String(localized: "Текст сноски в книге не найден."), label: mark.label, rect: rect, in: view)
             }
+        case .club(let threadID, let rect):
+            showClubThread(threadID, rect: rect, in: view)
         case .quote(let range, let rect):
             guard let highlight = model.chapterHighlights.first(where: { $0.range == range })?.highlight else { return }
             guard let page = view as? MacPageView else { return }
@@ -884,6 +902,14 @@ public struct MacReaderView: View {
     }
 
     /// Сноска — поповером у маркера, как на iPhone.
+    /// Ветка друзей поповером у значка: пометка, ответы, свой ответ и реакции (ADR-098).
+    private func showClubThread(_ threadID: UUID, rect: CGRect, in view: NSView) {
+        let popover = NSPopover()
+        popover.behavior = .transient
+        popover.contentViewController = NSHostingController(rootView: ClubThreadView(club: model.club, threadID: threadID))
+        popover.show(relativeTo: rect.insetBy(dx: -2, dy: -2), of: view, preferredEdge: .maxX)
+    }
+
     private func showFootnote(_ text: String, label: String, rect: CGRect, in view: NSView) {
         let popover = NSPopover()
         popover.behavior = .transient
@@ -1193,6 +1219,10 @@ public struct MacReaderView: View {
                     Button("Текст и аудиокнига…", systemImage: "text.badge.checkmark") { showsAudioSync = true }
                 } label: { Image(systemName: "headphones.circle") }
                     .help("Аудиокнига")
+            }
+            if model.club.isConfigured || model.club.hasLayers {
+                Button { showsFriends = true } label: { Image(systemName: "text.bubble") }
+                    .help("Пометки друзей")
             }
             if model.record.finishedAt == nil {
                 Button { showsDeadline = true } label: { Image(systemName: "calendar.badge.clock") }

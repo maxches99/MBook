@@ -28,6 +28,8 @@ final class MacPageView: NSView {
         var inks: [InkNote] = []
         /// Подсказки над словами (ADR-065).
         var hints: [WordHint] = []
+        /// Значки друзей на полях (ADR-098).
+        var marks: [MarginMark] = []
     }
 
     enum Click {
@@ -37,6 +39,8 @@ final class MacPageView: NSView {
         case link(LinkMark)
         /// Клик по цитате: её диапазон и где она нарисована.
         case quote(NSRange, rect: CGRect)
+        /// Клик по значку друга на полях или по его подчёркнутой цитате (ADR-098).
+        case club(UUID, rect: CGRect)
         /// Клик по вставленному переводу или значку «⋯» скрытого (ADR-050): исходный кусок.
         case translation(String)
         case turn(forward: Bool)
@@ -121,7 +125,32 @@ final class MacPageView: NSView {
                           focusLine: focus.map { $0.column == index ? $0.line : -2 }, hints: content.hints)
             context.restoreGState()
         }
+        drawMarks(content, in: context)
         drawInks(content, in: context)
+    }
+
+    /// Значки друзей экрана — в координатах колонки (как у CoreText) и вьюхи.
+    private func placedMarks(_ content: Content) -> [(mark: MarginMark, local: CGRect, column: Int, rect: CGRect)] {
+        guard !content.marks.isEmpty else { return [] }
+        ensureLayouts()
+        return layouts.enumerated().flatMap { index, layout in
+            // Разворот: левая страница — значки слева, правая — справа.
+            let side: MarginMark.Side = content.columns > 1 && index == 1 ? .right : .left
+            let margin = side == .left ? (index == 0 ? content.insets.left : content.gutter) : content.insets.right
+            return layout.marginPlacements(content.marks, side: side, margin: margin).map {
+                (mark: $0.mark, local: $0.rect, column: index, rect: $0.rect.offsetBy(dx: columnOriginX(index), dy: content.insets.bottom))
+            }
+        }
+    }
+
+    private func drawMarks(_ content: Content, in context: CGContext) {
+        let placed = placedMarks(content)
+        for column in Set(placed.map(\.column)) {
+            context.saveGState()
+            context.translateBy(x: columnOriginX(column), y: content.insets.bottom)
+            renderer.drawMarginMarks(placed.filter { $0.column == column }.map { ($0.mark, $0.local) }, in: context, theme: content.theme)
+            context.restoreGState()
+        }
     }
 
     /// Рукописные заметки — поверх текста, у своих строк. Система координат
@@ -273,6 +302,17 @@ final class MacPageView: NSView {
 
     private func click(at point: CGPoint) -> Click {
         ensureLayouts()
+        if let content, let hit = placedMarks(content).first(where: { $0.rect.insetBy(dx: -6, dy: -6).contains(point) }) {
+            return .club(hit.mark.id, rect: hit.rect)
+        }
+        if let content, let column = columnIndex(at: point) {
+            let local = CGPoint(x: point.x - columnOriginX(column), y: point.y - content.insets.bottom)
+            for mark in content.marks where mark.underline && mark.range.length > 0 {
+                if layouts[column].rects(for: mark.range).contains(where: { $0.insetBy(dx: -2, dy: -3).contains(local) }) {
+                    return .club(mark.id, rect: selectionRect(mark.range))
+                }
+            }
+        }
         if let content, let column = columnIndex(at: point) {
             let local = CGPoint(x: point.x - columnOriginX(column), y: point.y - content.insets.bottom)
             if !content.hints.isEmpty, let hint = layouts[column].hint(at: local, among: content.hints, in: content.chapter) {
@@ -413,7 +453,7 @@ struct MacPageRepresentable: NSViewRepresentable {
         return a.chapter === b.chapter && a.pages == b.pages && a.theme == b.theme && a.columns == b.columns
             && a.insets.left == b.insets.left && a.insets.top == b.insets.top && a.highlights.map(\.range) == b.highlights.map(\.range)
             && a.highlights.map(\.color) == b.highlights.map(\.color) && a.quotes == b.quotes && a.focusLine == b.focusLine
-            && a.images.count == b.images.count && a.inks == b.inks && a.hints == b.hints
+            && a.images.count == b.images.count && a.inks == b.inks && a.hints == b.hints && a.marks == b.marks
     }
 }
 #endif

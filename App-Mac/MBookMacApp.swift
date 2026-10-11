@@ -125,6 +125,11 @@ struct MBookMacApp: App {
                     .frame(width: 480)
                     .padding()
                     .tabItem { Label("Общая полка", systemImage: "person.2") }
+                Form { BookClubSettingsSection(store: store) }
+                    .formStyle(.grouped)
+                    .frame(width: 480)
+                    .padding()
+                    .tabItem { Label("Книжный клуб", systemImage: "text.bubble") }
                 Form {
                     Section {
                         DeadlineReminderSettings(store: store)

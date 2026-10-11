@@ -47,6 +47,8 @@ public struct AppSettingsView: View {
                 if let backup { BackupSettingsSection(center: backup) }
                 if let sync { StorageSettingsSection(sync: sync) }
                 if let family { FamilyShelfSettingsSection(family: family) }
+                // Пометки друзей на полях без спойлеров (ADR-098).
+                BookClubSettingsSection(store: family?.store ?? LibraryStore())
                 if let kosync { KOSyncSettingsSection(kosync: kosync) }
                 if let updates { UpdatesSettingsSection(updates: updates) }
                 if let inboxFolder { InboxFolderSettingsSection(inbox: inboxFolder) }

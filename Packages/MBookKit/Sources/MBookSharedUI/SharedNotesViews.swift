@@ -117,12 +117,13 @@ public final class SharedNotesCenter {
         isDraining = false
     }
 
-    public func apply(_ choice: SharedNotesChoice) async {
+    /// `asFriend` — заметки слоем друга: видны по мере чтения, без спойлеров (ADR-098).
+    public func apply(_ choice: SharedNotesChoice, asFriend: Bool = false) async {
         guard let offer, !isWorking else { return }
         isWorking = true
         defer { isWorking = false }
         do {
-            let result = try await SharedNotesImporter(store: store).apply(offer, choice: choice)
+            let result = try await SharedNotesImporter(store: store).apply(offer, choice: choice, asFriend: asFriend)
             self.offer = nil
             revision += 1
             report = Self.report(result, offer: offer)
@@ -153,6 +154,10 @@ public final class SharedNotesCenter {
             let name = offer.senderName.map { String(localized: "от \($0)") } ?? String(localized: "чужие")
             lines.append(String(localized: "Заметки (\(name)) в отдельном слое: \(result.added)"))
         }
+        if result.friendLayerID != nil {
+            let name = offer.senderName.map { String(localized: "от \($0)") } ?? String(localized: "чужие")
+            lines.append(String(localized: "Пометки (\(name)) — по мере чтения, без спойлеров: \(result.added)"))
+        }
         if result.lost > 0 {
             lines.append(String(localized: "Не нашлось места в тексте вашей копии: \(result.lost)"))
         }
@@ -176,6 +181,8 @@ extension View {
 
 struct SharedNotesSheet: View {
     let center: SharedNotesCenter
+    /// Заметки — слоем друга с гейтом спойлеров (ADR-098).
+    @State private var asFriend = false
 
     var body: some View {
         NavigationStack {
@@ -230,10 +237,17 @@ struct SharedNotesSheet: View {
                     Text("Заметки лягут отдельным слоем: их можно скрыть, удалить или перенести в свои — ваши цитаты и закладки при этом не меняются.")
                 }
             }
+            if offer.highlights + offer.bookmarks > 0 {
+                Section {
+                    Toggle("По мере чтения, без спойлеров", isOn: $asFriend)
+                } footer: {
+                    Text("Цитаты и заметки появятся на полях, только когда вы дочитаете до их места, — как пометки друга в книжном клубе. Рукописные заметки так не переносятся.")
+                }
+            }
             Section {
                 ForEach(offer.choices) { choice in
                     Button {
-                        Task { await center.apply(choice) }
+                        Task { await center.apply(choice, asFriend: asFriend) }
                     } label: {
                         Text(Self.title(choice, offer))
                             .frame(maxWidth: .infinity, alignment: .leading)

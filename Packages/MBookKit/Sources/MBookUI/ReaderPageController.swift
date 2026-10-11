@@ -2,6 +2,7 @@
 import MBookDomain
 import MBookLibrary
 import MBookReader
+import MBookSharedUI
 import MBookTypeset
 import SwiftUI
 import UIKit
@@ -248,6 +249,7 @@ public final class ReaderPageController: UIViewController {
             length: (pages.last.map { $0.range.location + $0.range.length } ?? 0) - (pages.first?.range.location ?? 0)
         )
         var highlights: [PageHighlight] = []
+        var marks: [MarginMark] = []
         if chapter.typeset === model.chapter?.typeset {
             highlights = model.chapterHighlights
                 .filter { NSIntersectionRange($0.range, range).length > 0 }
@@ -255,6 +257,14 @@ public final class ReaderPageController: UIViewController {
             highlights += model.layerRanges
                 .filter { NSIntersectionRange($0, range).length > 0 }
                 .map { PageHighlight(range: $0, color: NotesLayer.underline(in: theme), style: .underline) }
+            // Пометки друзей (ADR-098): подчёркивание их цветом и значок на полях.
+            let club = model.clubMarks.filter { NSIntersectionRange($0.range, range).length > 0 || NSLocationInRange($0.range.location, range) }
+            highlights += club.filter(\.mark.underline)
+                .map { PageHighlight(range: $0.range, color: ClubPalette.color($0.mark.color, in: theme, alpha: 0.9), style: .underline) }
+            marks = club.map {
+                MarginMark(id: $0.mark.threadID, range: $0.range, label: $0.mark.label, color: ClubPalette.color($0.mark.color, in: theme),
+                           replies: $0.mark.replies, underline: $0.mark.underline)
+            }
         }
         // Читаемое вслух предложение — мягкой подложкой цвета ссылок.
         if let speech = model.speechRange, speech.spineIndex == chapter.typeset.spineIndex,
@@ -281,7 +291,8 @@ public final class ReaderPageController: UIViewController {
             columns: model.columns,
             focusLine: model.settings.readingRuler ? (isCurrent ? model.currentRulerLine : 0) : nil,
             inks: inks,
-            hints: model.wordHints(in: chapter.typeset, range: range)
+            hints: model.wordHints(in: chapter.typeset, range: range),
+            marks: marks
         )
     }
 
@@ -314,6 +325,11 @@ public final class ReaderPageController: UIViewController {
         // Подсказка над словом — карточка слова; зона узкая и лежит в зазоре между строками.
         if let onWordHint, let hint = page.wordHint(at: gesture.location(in: page)) {
             onWordHint(hint)
+            return
+        }
+        // Значок друга на полях или его подчёркнутая цитата — ветка с ответами (ADR-098).
+        if let mark = page.marginMark(at: gesture.location(in: page)) {
+            showClubThread(mark.id, rect: mark.rect)
             return
         }
         // Сноска важнее зон листания: маркер часто стоит у края строки.
@@ -541,6 +557,23 @@ public final class ReaderPageController: UIViewController {
     }
 
     // MARK: - Сноски
+
+    /// Ветка друзей поповером у значка: пометка, ответы, свой ответ и реакции.
+    private func showClubThread(_ threadID: UUID, rect: CGRect) {
+        guard presentedViewController == nil else { return }
+        let settings = model.settings
+        let host = UIHostingController(rootView: ClubThreadView(club: model.club, threadID: threadID))
+        host.modalPresentationStyle = .popover
+        host.preferredContentSize = CGSize(width: min(view.bounds.width - 32, 380), height: 360)
+        host.overrideUserInterfaceStyle = settings.theme.isDarkContent ? .dark : .light
+        if let popover = host.popoverPresentationController {
+            popover.sourceView = page
+            popover.sourceRect = rect.insetBy(dx: -4, dy: -2)
+            popover.permittedArrowDirections = [.up, .down, .left, .right]
+            popover.delegate = self
+        }
+        present(host, animated: !UIAccessibility.isReduceMotionEnabled)
+    }
 
     private func showFootnote(_ hit: PageView.FootnoteHit) {
         guard presentedViewController == nil else { return }

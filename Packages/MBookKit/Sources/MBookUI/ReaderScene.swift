@@ -52,6 +52,8 @@ public struct ReaderScene: View {
     @State private var showsRecap = false
     @State private var relations: RelationsController
     @State private var showsRelations = false
+    /// «Пометки друзей» (ADR-098).
+    @State private var showsFriends = false
     @State private var recapAutoStart = false
     /// С какой подробности начать пересказ: с карточки после перерыва — «Подробно».
     @State private var recapMode = RecapMode.brief
@@ -295,6 +297,13 @@ public struct ReaderScene: View {
                 .presentationDetents([.large])
                 .preferredColorScheme(model.settings.theme.isDarkContent ? .dark : .light)
         }
+        .sheet(isPresented: $showsFriends) {
+            FriendLayersView(club: model.club, screenEnd: model.screenEndPoint) { note in
+                Task { await model.go(toFriendNote: note) }
+            }
+            .presentationDetents([.medium, .large])
+            .preferredColorScheme(model.settings.theme.isDarkContent ? .dark : .light)
+        }
         .sheet(item: $question) { seed in
             BookQuestionsView(controller: recap, question: seed.text, autoSend: seed.send)
                 .presentationDetents([.medium, .large])
@@ -467,7 +476,7 @@ public struct ReaderScene: View {
 
     /// Что-то закрыло страницу: лист, панели, меню, «Конец книги».
     private var coversPage: Bool {
-        showsChrome || showsTOC || showsSearch || showsTypography || showsRecap || showsRelations || showsParallel || showsVoices
+        showsChrome || showsTOC || showsSearch || showsTypography || showsRecap || showsRelations || showsParallel || showsVoices || showsFriends
             || translation != nil || question != nil || model.reachedEnd || wordCard != nil || showsWordWise
     }
 
@@ -644,6 +653,11 @@ public struct ReaderScene: View {
                 Label("Голос для чтения вслух", systemImage: "person.wave.2")
             }
             autoPageMenu
+            if model.club.isConfigured || model.club.hasLayers {
+                Button { showsFriends = true } label: {
+                    Label("Пометки друзей", systemImage: "text.bubble")
+                }
+            }
             if model.record.finishedAt == nil {
                 Button { showsDeadline = true } label: {
                     Label(model.record.deadline == nil ? String(localized: "Дочитать к сроку…") : String(localized: "Срок…"),
@@ -1041,6 +1055,8 @@ struct PageHostView: UIViewControllerRepresentable {
         _ = model.highlight
         _ = model.speechRange.map(\.range)
         _ = model.annotations
+        // Пришли пометки друзей или открылись новые — значки на полях (ADR-098).
+        _ = model.clubMarks
         // Пришли или изменились подсказки над словами — страница перерисуется без перевёрстки.
         _ = model.wordWise.revision
         _ = model.isInking
