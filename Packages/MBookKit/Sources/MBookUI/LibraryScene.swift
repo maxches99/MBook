@@ -279,6 +279,7 @@ public struct LibraryScene: View {
             // Книги добавили, удалили или заменили файл — индекс поиска по тексту догоняет.
             .onChange(of: model.contentRevision) { librarySearch?.libraryChanged() }
             .onOpenURL(perform: handleURL)
+            .dictionaryImportAlert()
             // Найденное в Spotlight: книга или цитата.
             .onContinueUserActivity(CSSearchableItemActionType) { activity in
                 guard let id = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String,

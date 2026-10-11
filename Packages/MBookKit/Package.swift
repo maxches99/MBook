@@ -8,7 +8,7 @@ let package = Package(
         .library(name: "MBookKit", targets: [
             "MBookDomain", "MBookFormatEPUB", "MBookFormatFB2",
             "MBookTypeset", "MBookLibrary", "MBookOPDS", "MBookSpeech", "MBookReader", "MBookSync", "MBookUpdates", "MBookExport", "MBookFormats", "MBookSharedUI", "MBookUI", "MBookMacUI",
-            "MBookAudio", "MBookSearch", "MBookTransfer", "MBookOCR",
+            "MBookAudio", "MBookSearch", "MBookTransfer", "MBookOCR", "MBookDictionary",
         ]),
         // Расширения Quick Look (миниатюры и предпросмотр в «Файлах» и Finder) — только
         // разбор форматов: без вёрстки, библиотеки и UI, у расширений мало памяти (ADR-070).
@@ -30,13 +30,16 @@ let package = Package(
         .target(name: "MBookFormats", dependencies: [
             "MBookDomain", "MBookXML", "MBookFormatEPUB", "MBookFormatFB2", "CLibArchive", "MBookDjVu",
         ]),
+        // Офлайн-словари StarDict и Lingvo DSL: свой индекс на диске, dictzip — системный zlib,
+        // архивы — libarchive, основа слова — та же, что у «Кто это?» (ADR-086).
+        .target(name: "MBookDictionary", dependencies: ["MBookTypeset", "CLibArchive"]),
         // Аудиокниги: метаданные и главы M4B/MP3 через AVFoundation.
         .target(name: "MBookAudio", dependencies: ["MBookDomain"]),
         // Вёрстка — ради текста глав: по нему места переносятся в новую нарезку FB2 (ADR-061).
         .target(name: "MBookLibrary", dependencies: ["MBookDomain", "MBookFormatEPUB", "MBookFormatFB2", "MBookFormats", "MBookAudio", "MBookTypeset"]),
         .target(name: "MBookOPDS", dependencies: ["MBookDomain", "MBookXML", "MBookFormatEPUB"]),
         // Передача книг по Wi-Fi: свой HTTP-сервер на Network.framework (ADR-057).
-        .target(name: "MBookTransfer", dependencies: ["MBookDomain", "MBookLibrary"]),
+        .target(name: "MBookTransfer", dependencies: ["MBookDomain", "MBookLibrary", "MBookDictionary"]),
         // Распознавание текста на сканах PDF и DjVu (Vision, на устройстве): очередь, кэш на диске (ADR-062).
         .target(name: "MBookOCR", dependencies: ["MBookDomain", "MBookLibrary", "MBookFormats", "MBookDjVu"]),
         // Поиск по всей библиотеке: индекс SQLite FTS5 (системный libsqlite3), цитаты и заметки.
@@ -62,16 +65,16 @@ let package = Package(
         .target(name: "MBookSharedUI", dependencies: [
             "MBookDomain", "MBookLibrary", "MBookOPDS", "MBookSync", "MBookTypeset", "MBookUpdates", "MBookExport",
             "MBookReader", "MBookFormats", "MBookAudio", "MBookDjVu", "MBookFormatEPUB", "MBookSearch", "MBookSpeech", "MBookOCR",
-            "MBookXML",
+            "MBookXML", "MBookDictionary",
         ]),
         .target(name: "MBookUI", dependencies: [
             "MBookDomain", "MBookTypeset", "MBookLibrary", "MBookOPDS", "MBookSpeech", "MBookFormatEPUB", "MBookReader",
-            "MBookSharedUI", "MBookAudio", "MBookSearch", "MBookTransfer",
+            "MBookSharedUI", "MBookAudio", "MBookSearch", "MBookTransfer", "MBookDictionary",
         ]),
         // Приложение для Mac: AppKit и SwiftUI поверх того же движка.
         .target(name: "MBookMacUI", dependencies: [
             "MBookDomain", "MBookTypeset", "MBookLibrary", "MBookSpeech", "MBookFormatEPUB", "MBookReader",
-            "MBookOPDS", "MBookSharedUI", "MBookAudio", "MBookSearch",
+            "MBookOPDS", "MBookSharedUI", "MBookAudio", "MBookSearch", "MBookDictionary",
         ]),
         .executableTarget(name: "mbook-dump", dependencies: [
             "MBookDomain", "MBookXML", "MBookFormatEPUB", "MBookFormatFB2", "MBookTypeset", "MBookLibrary", "MBookOPDS",
@@ -80,7 +83,7 @@ let package = Package(
         .testTarget(name: "MBookKitTests", dependencies: [
             "MBookDomain", "MBookXML", "MBookFormatEPUB", "MBookFormatFB2", "MBookTypeset", "MBookLibrary",
             "MBookOPDS", "MBookCheck", "MBookSpeech", "MBookMacUI", "MBookSync", "MBookReader", "MBookUpdates", "MBookSharedUI", "MBookExport", "MBookFormats",
-            "CLibArchive", "MBookAudio", "MBookDjVu", "MBookSearch", "MBookUI", "MBookTransfer", "MBookOCR",
+            "CLibArchive", "MBookAudio", "MBookDjVu", "MBookSearch", "MBookUI", "MBookTransfer", "MBookOCR", "MBookDictionary",
         ], resources: [.copy("Fixtures")]),
     ],
     swiftLanguageModes: [.v6]

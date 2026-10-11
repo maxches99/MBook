@@ -21,6 +21,7 @@ Packages/MBookKit/           локальный SPM-пакет
   ├── MBookOPDS              клиент OPDS 1.2 / 2.0
   ├── MBookTransfer          передача по Wi-Fi: свой HTTP-сервер на Network.framework
   ├── MBookOCR               текст на сканах PDF и DjVu: Vision на устройстве, очередь, кэш по хешу и странице
+  ├── MBookDictionary        офлайн-словари StarDict и Lingvo DSL: свой индекс на диске, dictzip (ADR-086)
   ├── MBookSharedUI          SwiftUI-экраны iOS и macOS: каталоги, загрузки, статистика
   └── MBookUI                вьюхи читалки (UIKit) и общие SwiftUI-компоненты
 ```

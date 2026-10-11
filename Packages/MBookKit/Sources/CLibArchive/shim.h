@@ -28,6 +28,9 @@ int archive_read_support_format_rar(struct archive *);
 int archive_read_support_format_rar5(struct archive *);
 int archive_read_support_format_7zip(struct archive *);
 int archive_read_support_format_tar(struct archive *);
+// Словари (ADR-086): ZIP читается потоком с диска, как и остальные.
+int archive_read_support_format_zip(struct archive *);
+int archive_read_open_filename(struct archive *, const char *filename, size_t block_size);
 int archive_read_open_memory(struct archive *, const void *buffer, size_t size);
 int archive_read_next_header(struct archive *, struct archive_entry **);
 ssize_t archive_read_data(struct archive *, void *buffer, size_t size);

@@ -123,6 +123,9 @@ struct MBookMacApp: App {
                     .frame(width: 460)
                     .padding()
                     .tabItem { Label("Заметки", systemImage: "quote.bubble") }
+                NavigationStack { DictionaryManagerView() }
+                    .frame(width: 480, height: 560)
+                    .tabItem { Label("Словари", systemImage: "character.book.closed") }
                 NavigationStack { StorageSettingsView(sync: sync) }
                     .frame(width: 460, height: 560)
                     .tabItem { Label("Хранилище", systemImage: "internaldrive") }

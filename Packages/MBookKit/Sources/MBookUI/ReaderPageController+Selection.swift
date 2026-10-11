@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import MBookDictionary
 import MBookLibrary
 import MBookSharedUI
 import MBookTypeset
@@ -278,7 +279,12 @@ extension ReaderPageController: UIGestureRecognizerDelegate, @preconcurrency UIE
         if words <= 4 {
             actions.append(UIAction(title: String(localized: "Словарь"), image: UIImage(systemName: "character.book.closed")) { [weak self] _ in
                 if isTerm, let range { self?.model.addWord(range: range) }
-                self?.showDictionary(for: text)
+                // Свои словари (ADR-086), если включены; иначе — системный.
+                if DictionaryCenter.shared.hasEnabled {
+                    self?.showOfflineDictionary(for: text, range: isTerm ? range : nil)
+                } else {
+                    self?.showDictionary(for: text)
+                }
             })
         }
         if onTranslate != nil {
@@ -372,6 +378,36 @@ extension ReaderPageController: UIGestureRecognizerDelegate, @preconcurrency UIE
             }
             present(host, animated: true)
         }
+    }
+
+    /// Офлайн-словари: статьи всех включённых словарей, у выделения поповером на
+    /// iPad и листом на iPhone. «В словарик» — слово с текстом статьи переводом.
+    private func showOfflineDictionary(for term: String, range: NSRange?) {
+        guard presentedViewController == nil else { return }
+        let rect = selection.flatMap { page.rects(for: $0).first } ?? CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
+        var onAddWord: (@MainActor (String, DictionaryArticle) -> Void)?
+        if let range {
+            onAddWord = { [weak self] summary, _ in
+                guard let self, let word = self.model.addWord(range: range) else { return }
+                self.model.setTranslation(summary, forWord: word.id)
+            }
+        }
+        let lookup = DictionaryLookupView(
+            term: term, language: model.textLanguage, onAddWord: onAddWord,
+            onDone: { [weak self] in self?.dismiss(animated: true) }
+        )
+        let host = UIHostingController(rootView: lookup)
+        host.modalPresentationStyle = .popover
+        host.preferredContentSize = CGSize(width: 420, height: 520)
+        if let popover = host.popoverPresentationController {
+            popover.sourceView = page
+            popover.sourceRect = rect
+            popover.permittedArrowDirections = [.up, .down]
+            let sheet = popover.adaptiveSheetPresentationController
+            sheet.detents = [.medium(), .large()]
+            sheet.prefersGrabberVisible = true
+        }
+        present(host, animated: true)
     }
 
     /// Системный словарь. Показывает и «Словарь не найден» с кнопкой загрузки —

@@ -30,6 +30,8 @@ public struct AppSettingsView: View {
                 ReadingGoalSection()
                 SharingSettingsSection()
                 Section("Подборка дня") { QuoteDigestSettingsSection(store: LibraryStore()) }
+                // Офлайн-словари StarDict и Lingvo DSL (ADR-086).
+                DictionarySettingsSection()
                 if let sync { SyncSettingsSection(sync: sync) }
                 if let profile { ProfileSettingsSection(center: profile) }
                 if let sync { StorageSettingsSection(sync: sync) }

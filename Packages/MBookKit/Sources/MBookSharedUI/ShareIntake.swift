@@ -1,4 +1,6 @@
 import Foundation
+import MBookDictionary
+import MBookDomain
 import MBookLibrary
 import MBookOPDS
 import MBookSync
@@ -74,6 +76,9 @@ public enum ShareIntake {
     public enum Kind: Sendable, Equatable {
         case book
         case own(MBookFileType)
+        /// Словарь StarDict или DSL (ADR-086): во входящие под своим именем — по
+        /// расширениям приложение узнает части и соберёт словарь.
+        case dictionary
     }
 
     static let bookTypes = ["org.idpf.epub-container", "ru.gribuser.fictionbook2", UTType.zip.identifier, UTType.xml.identifier]
@@ -91,6 +96,12 @@ public enum ShareIntake {
            let id = types.first(where: isPlainData) {
             return (id, .own(own))
         }
+        // Словарь: части StarDict, DSL, архив словаря — приходят как public.data,
+        // public.plain-text, public.tar-archive… Узнаём по имени.
+        if let name = suggestedName, isDictionaryName(name),
+           let id = types.first(where: { isPlainData($0) || UTType($0)?.conforms(to: .archive) == true }) {
+            return (id, .dictionary)
+        }
         let book = types.first { id in
             bookTypes.contains(id) || (isPlainData(id) && bookExtensions.contains(UTType(id)?.preferredFilenameExtension ?? ""))
         }
@@ -100,6 +111,12 @@ public enum ShareIntake {
     /// Имя файла во входящих: у своих типов MBook — с их расширением, даже если
     /// система отдала копию под временным именем или с `.json`. `nil` — оставить как есть.
     public static func inboxName(for loaded: URL, kind: Kind, suggestedName: String?) -> String? {
+        if kind == .dictionary {
+            // «Mueller7.dict.dz» должен остаться им: по двойному расширению узнаётся часть.
+            guard let name = suggestedName?.replacingOccurrences(of: "/", with: "-"), !name.isEmpty,
+                  name != loaded.lastPathComponent else { return nil }
+            return name
+        }
         guard case .own(let own) = kind else { return nil }
         let ext = own.fileExtension
         if loaded.pathExtension.lowercased() == ext { return nil }
@@ -114,6 +131,9 @@ public enum ShareIntake {
 
     /// Строка карточки расширения для своего файла MBook; `nil` — общая.
     public static func summary(of file: URL, kind: Kind, fileName: String) throws -> String? {
+        if kind == .dictionary {
+            return String(localized: "Словарь: \(fileName) — добавится в «Словари», когда вы откроете MBook.")
+        }
         guard case .own(let own) = kind, let describe = own.shareSummary else { return nil }
         return try describe(Data(contentsOf: file), fileName)
     }
@@ -128,6 +148,18 @@ public enum ShareIntake {
     /// Строка для карточки расширения: что в профиле.
     public static func profileSummary(_ profile: ProfileState) -> String {
         String(localized: "Профиль MBook: каталогов \(profile.catalogs.count), источников \(profile.ruleSources.count) — откроется в MBook.")
+    }
+
+    /// Имя файла словаря: часть StarDict или DSL; архив — если в имени есть
+    /// «dict», «stardict», «dsl» или «lingvo» (FB2 в ZIP — книга, не словарь).
+    static func isDictionaryName(_ name: String) -> Bool {
+        if DictionaryFiles.part(of: name) != nil { return true }
+        let lower = name.lowercased()
+        let ext = (lower as NSString).pathExtension
+        guard ["tgz", "gz", "bz2", "tbz2", "xz", "7z", "tar"].contains(ext) || (ext == "zip" && !BookFormat.isBookFile(URL(fileURLWithPath: lower))) else {
+            return false
+        }
+        return ["dict", "stardict", "dsl", "lingvo"].contains { lower.contains($0) }
     }
 
     private static func isPlainData(_ id: String) -> Bool {
