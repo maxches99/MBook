@@ -635,6 +635,10 @@ struct InlineAccumulator {
                 }
                 nodes[0] = .text(trimmed)
                 return nodes
+            case .inline(.anchor, _):
+                // Якорь в начале абзаца (`<p><span id="s1">…`) — пустой, но не лишний:
+                // на него ведут ссылки и фразы озвучки (ADR-078). Отступ срезаем после него.
+                return [first] + trimLeading(Array(nodes.dropFirst()))
             case .inline(let kind, let children):
                 let inner = trimLeading(children)
                 if inner.isEmpty {

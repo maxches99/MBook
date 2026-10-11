@@ -22,12 +22,17 @@ public final class EPUBDocument: BookDocument {
     /// Встроенные шрифты книги: регистрируются при первом упоминании в CSS,
     /// снимаются вместе с документом.
     private let fonts: BookFonts
+    /// Пакет — для разбора озвучки по требованию: SMIL читаются, только когда её включили.
+    private let package: EPUBPackage
+    /// Главы с озвучкой (`media-overlay`, ADR-078): spine → путь SMIL.
+    public let mediaOverlayFiles: [Int: String]
 
     public init(data: Data) throws {
         let archive = try ZIPArchive(data: data)
         self.archive = archive
 
         let package = try EPUBPackage(archive: archive)
+        self.package = package
         let root = package.root
         let manifest = package.manifest
 
@@ -49,6 +54,7 @@ public final class EPUBDocument: BookDocument {
         if hrefs.isEmpty { hrefs = package.looseChapters(in: archive) }
         guard !hrefs.isEmpty else { throw BookError.corrupted(String(localized: "пустой spine")) }
         hrefBySpineIndex = hrefs
+        mediaOverlayFiles = MediaOverlay.smilPaths(package: package, hrefs: hrefs)
 
         // Вес главы для прогресса берём из размера файла: разбирать всю книгу при
         // открытии нельзя, а точный `characterCount` проставит фоновая индексация.
@@ -86,6 +92,21 @@ public final class EPUBDocument: BookDocument {
     public func pageSize(of item: SpineItem) -> CGSize? {
         guard let href = href(of: item), let data = try? archive.data(for: href) else { return nil }
         return FixedLayout.viewport(in: XMLReader.parse(String(decoding: data.prefix(16_384), as: UTF8.self)))
+    }
+
+    /// Есть ли у книги встроенная озвучка — значок на полке и пункт «Слушать озвучку».
+    public var hasMediaOverlay: Bool { !mediaOverlayFiles.isEmpty }
+
+    /// Озвучка целиком: все SMIL разбираются здесь, при каждом вызове — держит её тот,
+    /// кто включил «Слушать озвучку».
+    public func mediaOverlay() -> MediaOverlay? {
+        guard hasMediaOverlay else { return nil }
+        return MediaOverlay.parse(package: package, hrefs: hrefBySpineIndex, archive: archive)
+    }
+
+    /// Файл архива (звук озвучки) — в файл на диске, без копии в памяти (ADR-078).
+    public func extractFile(_ path: String, to url: URL) throws {
+        try archive.extract(path, to: url)
     }
 
     /// Любой файл архива по пути — для загрузки страницы в WebKit.

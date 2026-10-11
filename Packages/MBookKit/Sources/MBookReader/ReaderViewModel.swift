@@ -3,6 +3,7 @@ import Foundation
 import MBookDomain
 import MBookLibrary
 import MBookExport
+import MBookFormatEPUB
 import MBookTypeset
 import Observation
 import os
@@ -232,6 +233,12 @@ public final class ReaderViewModel {
     }
 
     public var title: String { record.title }
+
+    /// EPUB 3 со встроенной озвучкой (ADR-078) — для «Слушать озвучку»; иначе nil.
+    /// Книга-макет (фиксированная вёрстка) открывается не здесь.
+    public var mediaOverlayDocument: EPUBDocument? {
+        (document as? EPUBDocument).flatMap { $0.hasMediaOverlay ? $0 : nil }
+    }
 
     /// Знаков по главам — для сопоставления с переводом.
     public var spineSizes: [Int] { document.spine.map(\.characterCount) }

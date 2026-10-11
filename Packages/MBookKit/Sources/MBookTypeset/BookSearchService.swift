@@ -73,6 +73,23 @@ public actor BookSearchService {
         await plainText(at: index)
     }
 
+    /// Текст главы и её якоря (`id` элементов) — в смещениях читателя, как у
+    /// `ReadingLocator`: по ним фразы озвучки EPUB встают на место в тексте (ADR-078).
+    /// Вёрстка та же, что у поиска; текст заодно ложится в кэш.
+    public func chapterAnchors(at index: Int) async -> (text: String, anchors: [String: Int]) {
+        guard document.spine.indices.contains(index),
+              let node = try? await document.content(of: document.spine[index]) else { return ("", [:]) }
+        let chapter = AttributedBuilder(settings: settings).build(.init(
+            node: node,
+            spineIndex: index,
+            columnWidth: 320,
+            columnHeight: 520,
+            bookLanguage: document.metadata.language,
+            textOnly: true
+        ))
+        return (chapter.plainString, chapter.anchors.mapValues(chapter.plainOffset(for:)))
+    }
+
     /// Имена по всей книге — для вкладки «Имена». Считается один раз.
     public func names() async -> [NameIndex.Entry] {
         if let cachedNames { return cachedNames }

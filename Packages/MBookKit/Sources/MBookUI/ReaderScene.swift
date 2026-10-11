@@ -606,10 +606,21 @@ public struct ReaderScene: View {
                     Label(showsParallel ? String(localized: "Скрыть перевод") : String(localized: "Параллельно с переводом"), systemImage: "rectangle.split.2x1")
                 }
             }
+            // Своя озвучка EPUB 3 (ADR-078): тот же режим «читать и слушать», звук — из книги.
+            if listen.isMediaOverlay {
+                Button {
+                    withAnimation(.easeOut(duration: 0.18)) { showsChrome = false }
+                    readAloud.stop()
+                    Task { await listen.start() }
+                } label: {
+                    Label("Слушать озвучку книги", systemImage: "waveform")
+                }
+                .disabled(listen.isActive || listen.isStarting)
+            }
             // Аудиоверсия книги: слушать прямо здесь с подсветкой, если текст с ней
             // сопоставлен, или продолжить её с этой страницы в проигрывателе.
             if model.record.audiobookID != nil {
-                if canListenAlong {
+                if canListenAlong, !listen.isMediaOverlay {
                     Button {
                         withAnimation(.easeOut(duration: 0.18)) { showsChrome = false }
                         readAloud.stop()

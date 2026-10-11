@@ -1072,9 +1072,18 @@ public struct MacReaderView: View {
                 Button { showsRelations = true } label: { Image(systemName: "point.3.connected.trianglepath.dotted") }
                     .help("Связи и события")
             }
+            // Своя озвучка EPUB 3 (ADR-078): тот же режим «читать и слушать», звук — из книги.
+            if listen.isMediaOverlay, !listen.isActive {
+                Button {
+                    readAloud.stop()
+                    Task { await listen.start() }
+                } label: { Image(systemName: listen.isStarting ? "hourglass" : "waveform") }
+                    .help("Слушать озвучку книги")
+                    .disabled(listen.isStarting)
+            }
             if model.record.audiobookID != nil {
                 Menu {
-                    if canListenAlong {
+                    if canListenAlong, !listen.isMediaOverlay {
                         Button("Читать и слушать", systemImage: "waveform") {
                             readAloud.stop()
                             Task { await listen.start() }

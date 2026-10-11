@@ -115,6 +115,7 @@ public actor LibraryStore {
         record.bookIdentifier = document.metadata.identifier
         record.spineVersion = Self.spineVersion(of: document)
         if document.pageProgression == .rightToLeft { record.rightToLeft = true }
+        if (document as? EPUBDocument)?.hasMediaOverlay == true { record.hasMediaOverlay = true }
         records.append(record)
         try save()
         if announce {
@@ -145,7 +146,18 @@ public actor LibraryStore {
         let data = try Data(contentsOf: url, options: .mappedIfSafe)
         let (document, _) = try await BookOpener.open(data: data, format: record.format)
         await upgradeSpine(bookID: record.id, document: document, data: data)
+        noteMediaOverlay(bookID: record.id, document: document)
         return document
+    }
+
+    /// Книга, добавленная до озвучки (ADR-078), узнаёт о ней при первом открытии —
+    /// и на полке появляется значок.
+    private func noteMediaOverlay(bookID: UUID, document: any BookDocument) {
+        let has = (document as? EPUBDocument)?.hasMediaOverlay == true
+        guard let index = records.firstIndex(where: { $0.id == bookID }),
+              (records[index].hasMediaOverlay == true) != has else { return }
+        records[index].hasMediaOverlay = has ? true : nil
+        try? save()
     }
 
     static func spineVersion(of document: any BookDocument) -> Int? {

@@ -4,6 +4,16 @@
     "" : {
 
     },
+    "Книга с озвучкой" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Book with narration"
+          }
+        }
+      }
+    },
     "Откройте MBook: присланное покажется для проверки, и ничего не изменится без вашего подтверждения." : {
       "localizations" : {
         "en" : {
@@ -40,6 +50,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Source rules: “%@”, sources: %lld — will open in MBook."
+          }
+        }
+      }
+    },
+    "Слушать озвучку книги" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Listen to the book’s narration"
           }
         }
       }

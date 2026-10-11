@@ -56,13 +56,26 @@ public final class AudiobookPlayer: SleepTimerHost {
     @ObservationIgnored private var isSeeking = false
     /// Место сдвигали — слушали или перематывали — с открытия книги.
     @ObservationIgnored private var moved = false
+    /// Своё место и статистика у записи — у аудиокниги. Озвучка EPUB (ADR-078) играет
+    /// для текстовой книги: место — в тексте, время чтения считает читалка.
+    @ObservationIgnored private let ownsPlace: Bool
+    /// Готов ли файл дорожки: звук озвучки EPUB извлекается из архива по одному
+    /// файлу. В очередь встают только готовые, остальные — по `fileBecameReady`.
+    @ObservationIgnored private let isFileReady: (Int) -> Bool
+    /// Последняя дорожка в очереди проигрывателя.
+    @ObservationIgnored private var queuedThrough = -1
 
-    public init(record: BookRecord, document: AudiobookDocument, store: LibraryStore) {
+    /// `ownsPlace: false` — проигрыватель озвучки текстовой книги: место и статистику
+    /// ведёт читалка, синхронизация места его не двигает, начинает он с нуля.
+    public init(record: BookRecord, document: AudiobookDocument, store: LibraryStore,
+                ownsPlace: Bool = true, isFileReady: @escaping (Int) -> Bool = { _ in true }) {
         self.record = record
         manifest = document.manifest
         files = document.files
         self.store = store
-        var start = record.locator.map(\.audioSeconds) ?? 0
+        self.ownsPlace = ownsPlace
+        self.isFileReady = isFileReady
+        var start = ownsPlace ? record.locator.map(\.audioSeconds) ?? 0 : 0
         // Дослушанную до конца книгу открываем с начала.
         if start >= manifest.duration - 1 { start = 0 }
         currentTime = min(max(start, 0), manifest.duration)
@@ -89,11 +102,11 @@ public final class AudiobookPlayer: SleepTimerHost {
         player.rate = Float(rate)
         isPlaying = true
         listeningSince = Date()
-        if session == nil {
+        if session == nil, ownsPlace {
             session = ReadingSession(bookID: record.id, startedAt: Date(), startProgression: progression, endProgression: progression)
         }
         updateNowPlaying()
-        Task { await store.markOpened(bookID: record.id) }
+        if ownsPlace { Task { await store.markOpened(bookID: record.id) } }
     }
 
     public func pause() {
@@ -205,6 +218,7 @@ public final class AudiobookPlayer: SleepTimerHost {
     }
 
     public func saveNow() async {
+        guard ownsPlace else { return }
         flushListening()
         if let session { await store.record(session) }
         // Открыть и закрыть, не слушая, — не повод перебить место с другого устройства.
@@ -215,7 +229,7 @@ public final class AudiobookPlayer: SleepTimerHost {
 
     /// Место пишем раз в несколько секунд прослушивания, а после перемотки — сразу.
     private func scheduleSave(force: Bool = false) {
-        guard force || abs(currentTime - lastSaved) >= 5 else { return }
+        guard ownsPlace, force || abs(currentTime - lastSaved) >= 5 else { return }
         lastSaved = currentTime
         let locator = locator
         let id = record.id
@@ -250,7 +264,10 @@ public final class AudiobookPlayer: SleepTimerHost {
         player.removeAllItems()
         items.removeAll()
         track = index
+        queuedThrough = index - 1
         for number in index..<files.count {
+            guard isFileReady(number) else { break }
+            queuedThrough = number
             let item = AVPlayerItem(url: files[number])
             item.audioTimePitchAlgorithm = .timeDomain
             items[ObjectIdentifier(item)] = number
@@ -275,11 +292,22 @@ public final class AudiobookPlayer: SleepTimerHost {
             let id = (note.object as AnyObject?).map { ObjectIdentifier($0) }
             MainActor.assumeIsolated {
                 guard let self, let id, let number = self.items[id] else { return }
-                if number + 1 >= self.files.count { self.finished() } else { self.track = number + 1 }
+                if number + 1 >= self.files.count {
+                    self.finished()
+                } else {
+                    self.track = number + 1
+                    // Следующий файл ещё извлекается — играем с его начала, как только будет.
+                    if number + 1 > self.queuedThrough {
+                        self.currentTime = self.manifest.trackStarts[number + 1]
+                        self.fileBecameReady(number + 1)
+                    }
+                }
             }
         })
         // Новое место пришло с другого устройства или из текста («Слушать с этого
-        // места» в уже открытое окно) — если здесь не слушают, переходим.
+        // места» в уже открытое окно) — если здесь не слушают, переходим. У озвучки
+        // текстовой книги место — текстовое: его ведёт читалка.
+        guard ownsPlace else { return }
         let bookID = record.id
         for name in [Notification.Name.syncDidUpdateBook, .libraryBookStateChanged] {
             observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
@@ -301,11 +329,34 @@ public final class AudiobookPlayer: SleepTimerHost {
         if let item = player.currentItem, let number = items[ObjectIdentifier(item)] { track = number }
         let starts = manifest.trackStarts
         guard starts.indices.contains(track) else { return }
-        currentTime = min(starts[track] + seconds, duration)
+        // Файл звучит дольше, чем записано (у озвучки EPUB длина дорожки — из SMIL), —
+        // хвост остаётся в своей дорожке, а не залезает в следующую.
+        currentTime = min(starts[track] + min(seconds, manifest.tracks[track].duration), duration)
         chapterMaybeChanged()
         if isPlaying {
             moved = true
             scheduleSave()
+        }
+    }
+
+    /// Файл дорожки извлечён: следующий по очереди — в хвост очереди; если ждали
+    /// именно его (очередь пуста) — очередь с него, и, если играло, играем дальше.
+    public func fileBecameReady(_ index: Int) {
+        guard files.indices.contains(index), isFileReady(index) else { return }
+        if player.items().isEmpty {
+            guard index == manifest.trackPosition(at: currentTime).track else { return }
+            loadQueue(at: currentTime)
+            if isPlaying { player.play(); player.rate = Float(rate) }
+            return
+        }
+        // Готовые раньше времени (извлекали ради перемотки) встают следом.
+        while queuedThrough + 1 < files.count, isFileReady(queuedThrough + 1) {
+            let number = queuedThrough + 1
+            let item = AVPlayerItem(url: files[number])
+            item.audioTimePitchAlgorithm = .timeDomain
+            items[ObjectIdentifier(item)] = number
+            player.insert(item, after: nil)
+            queuedThrough = number
         }
     }
 
