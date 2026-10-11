@@ -30,6 +30,8 @@ struct MBookApp: App {
     private let export = ExportController()
     /// Папка «Входящие»: новые книги из выбранной папки — на полку (ADR-058).
     private let inboxFolder: InboxFolderController
+    /// Общая семейная полка в общей папке (ADR-081).
+    private let family: FamilyShelfController
     /// Поиск по тексту всех книг: индекс строится в фоне, пока приложение на экране.
     private let librarySearch: LibrarySearchCenter
     @Environment(\.scenePhase) private var scenePhase
@@ -57,6 +59,7 @@ struct MBookApp: App {
         let librarySearch = LibrarySearchCenter(store: store)
         self.librarySearch = librarySearch
         inboxFolder = InboxFolderController(store: store)
+        family = FamilyShelfController(store: store)
         // Распознавание сканов (ADR-062): распознанное попадает в поиск по библиотеке.
         OCRCenter.shared.configure(store: store)
         OCRCenter.shared.onTextChanged = { librarySearch.libraryChanged() }
@@ -79,6 +82,7 @@ struct MBookApp: App {
             .environment(kosync)
             .environment(librarySearch)
             .environment(inboxFolder)
+            .environment(family)
             // Фокус с тёмной темой: полка тоже тёмная, пока он включён (ADR-066).
             .preferredColorScheme(FocusFilterState.shared.filter?.forceDark == true ? .dark : nil)
         }
@@ -88,6 +92,7 @@ struct MBookApp: App {
         .onChange(of: scenePhase, initial: true) { _, phase in
             if phase == .active { Task { await MBookFocusFilter.refresh() } }
             if phase == .active { sync.startPeriodic() } else { sync.stopPeriodic() }
+            if phase == .active { family.startPeriodic() } else { family.stopPeriodic() }
             if phase == .active { librarySearch.resume() }
             if phase == .background { librarySearch.suspend() }
             // Распознавание сканов — тоже только на экране; встало — продолжится с той же страницы.

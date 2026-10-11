@@ -27,6 +27,8 @@ struct MBookMacApp: App {
     private let export = ExportController()
     /// Папка «Входящие»: на Mac следим постоянно, пока приложение запущено (ADR-058).
     private let inboxFolder: InboxFolderController
+    /// Общая семейная полка в общей папке (ADR-081).
+    private let family: FamilyShelfController
     /// Поиск по тексту всех книг (⌘⇧F): индекс строится в фоне.
     private let librarySearch: LibrarySearchCenter
     @Environment(\.scenePhase) private var scenePhase
@@ -54,6 +56,7 @@ struct MBookMacApp: App {
         self.librarySearch = librarySearch
         inboxFolder = InboxFolderController(store: store)
         inboxFolder.activate()
+        family = FamilyShelfController(store: store)
         // Распознавание сканов (ADR-062): распознанное попадает в поиск по библиотеке.
         OCRCenter.shared.configure(store: store)
         OCRCenter.shared.onTextChanged = { librarySearch.libraryChanged() }
@@ -72,17 +75,20 @@ struct MBookMacApp: App {
                 .environment(export)
                 .environment(kosync)
                 .environment(librarySearch)
+                .environment(family)
         }
         .defaultSize(width: 1000, height: 700)
         .commands { LibrarySearchCommands() }
         .onChange(of: scenePhase, initial: true) { _, phase in
             if phase == .active {
                 sync.startPeriodic()
+                family.startPeriodic()
                 updates.checkIfDue()
                 librarySearch.resume()
                 OCRCenter.shared.resume()
             } else {
                 sync.stopPeriodic()
+                family.stopPeriodic()
             }
         }
 
@@ -107,6 +113,11 @@ struct MBookMacApp: App {
                     .frame(width: 460)
                     .padding()
                     .tabItem { Label("Синхронизация", systemImage: "arrow.triangle.2.circlepath") }
+                Form { FamilyShelfSettingsSection(family: family) }
+                    .formStyle(.grouped)
+                    .frame(width: 480)
+                    .padding()
+                    .tabItem { Label("Общая полка", systemImage: "person.2") }
                 Form { SharingSettingsSection() }
                     .formStyle(.grouped)
                     .frame(width: 460)

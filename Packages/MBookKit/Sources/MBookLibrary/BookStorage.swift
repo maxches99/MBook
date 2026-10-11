@@ -106,8 +106,16 @@ extension LibraryStore {
 
     private static let restorer = RestorerBox()
 
+    /// Второй источник — общая полка (ADR-081): книга с неё, убранная с устройства,
+    /// возвращается из `books/` общей папки, если в папке синхронизации её нет.
+    private static let familyRestorer = RestorerBox()
+
     public static func setCloudRestorer(_ restorer: CloudRestorer?) {
         self.restorer.set(restorer)
+    }
+
+    public static func setFamilyRestorer(_ restorer: CloudRestorer?) {
+        familyRestorer.set(restorer)
     }
 
     // MARK: - Место
@@ -192,9 +200,20 @@ extension LibraryStore {
         await load()
         // Запись могла устареть: смотрим свежую.
         guard let current = records.first(where: { $0.id == record.id }), current.isOffloaded else { return }
-        guard let restorer = Self.restorer.get() else { throw StorageError.noCloud }
+        let restorers = [Self.restorer.get(), Self.familyRestorer.get()].compactMap { $0 }
+        guard !restorers.isEmpty else { throw StorageError.noCloud }
         try FileManager.default.createDirectory(at: bookDirectory(record.id), withIntermediateDirectories: true)
-        try await restorer(current, file)
+        var lastError: Error = StorageError.noCloud
+        var restored = false
+        for restorer in restorers where !restored {
+            do {
+                try await restorer(current, file)
+                restored = true
+            } catch {
+                lastError = error
+            }
+        }
+        guard restored else { throw lastError }
         guard let index = records.firstIndex(where: { $0.id == record.id }) else { return }
         records[index].offloadedAt = nil
         try save()

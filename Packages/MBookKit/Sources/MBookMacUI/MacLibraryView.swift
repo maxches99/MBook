@@ -181,6 +181,8 @@ public struct MacLibraryView: View {
         case stats
         case digest, vocabulary
         case wishlist
+        /// Общая семейная полка (ADR-081).
+        case family
     }
 
     @State private var model: MacLibraryModel
@@ -220,6 +222,8 @@ public struct MacLibraryView: View {
     /// Пришёл файл профиля (ADR-074): показать, что добавилось.
     @Environment(ProfileCenter.self) private var profileCenter: ProfileCenter?
     @Environment(LibrarySearchCenter.self) private var librarySearch: LibrarySearchCenter?
+    /// Общая семейная полка (ADR-081).
+    @Environment(FamilyShelfController.self) private var family: FamilyShelfController?
     private let sampleBookURL: URL?
     private let downloads: DownloadCenter?
 
@@ -313,6 +317,11 @@ public struct MacLibraryView: View {
                     Label("Хочу прочитать", systemImage: "bookmark")
                         .badge(model.wishlistCount)
                         .tag(Pane.wishlist)
+                    if let family, family.isConfigured {
+                        Label("Общая полка", systemImage: "person.2")
+                            .badge(family.newCount)
+                            .tag(Pane.family)
+                    }
                 }
                 Section("Коллекции") {
                     ForEach(model.collections) { collection in
@@ -390,6 +399,17 @@ public struct MacLibraryView: View {
                 VocabularyScreen(store: model.store, isEmbedded: true) { entry in
                     IntentRouter.shared.word = entry.id
                     openWindow(value: entry.book.id)
+                }
+            case .family:
+                if let family {
+                    NavigationStack {
+                        FamilyShelfView(family: family, query: model.query) { record in
+                            Task {
+                                await model.refresh()
+                                openWindow(value: record.id)
+                            }
+                        }
+                    }
                 }
             case .wishlist:
                 NavigationStack {
@@ -629,6 +649,7 @@ public struct MacLibraryView: View {
         if !record.format.isAudio {
             Menu("Поделиться") { ShareWithNotesMenu(record: record, store: model.store) }
             Button("Заметки других…") { layersFor = record }
+            FamilyShelfPutButton(record: record)
         }
         Menu("Коллекции") {
             ForEach(model.collections) { collection in

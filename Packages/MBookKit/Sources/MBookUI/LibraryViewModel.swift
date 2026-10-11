@@ -66,6 +66,7 @@ public final class LibraryViewModel {
         case .series(let name): name
         case .smart(let id): smartCollections.first { $0.id == id }?.name ?? String(localized: "Умная коллекция")
         case .wishlist: String(localized: "Хочу прочитать")
+        case .familyShelf: String(localized: "Общая полка")
         }
     }
 

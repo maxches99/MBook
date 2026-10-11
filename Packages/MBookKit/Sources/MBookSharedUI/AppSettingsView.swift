@@ -12,6 +12,8 @@ public struct AppSettingsView: View {
     @Environment(InboxFolderController.self) private var inboxFolder: InboxFolderController?
     /// Профиль одним файлом (ADR-074).
     @Environment(ProfileCenter.self) private var profile: ProfileCenter?
+    /// Общая семейная полка (ADR-081).
+    @Environment(FamilyShelfController.self) private var family: FamilyShelfController?
     /// Встроен в боковую панель iPad, а не открыт листом: закрывать нечего.
     var isEmbedded = false
     @Environment(\.dismiss) private var dismiss
@@ -31,6 +33,7 @@ public struct AppSettingsView: View {
                 if let sync { SyncSettingsSection(sync: sync) }
                 if let profile { ProfileSettingsSection(center: profile) }
                 if let sync { StorageSettingsSection(sync: sync) }
+                if let family { FamilyShelfSettingsSection(family: family) }
                 if let kosync { KOSyncSettingsSection(kosync: kosync) }
                 if let updates { UpdatesSettingsSection(updates: updates) }
                 if let inboxFolder { InboxFolderSettingsSection(inbox: inboxFolder) }

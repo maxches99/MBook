@@ -26,6 +26,9 @@ public struct NotesLayer: Codable, Hashable, Identifiable, Sendable {
     public var highlights: [Highlight]
     public var bookmarks: [Bookmark]
     public var inks: [InkNote]
+    /// Слой участника общей полки (ADR-081), а не присланный файлом: его пишет
+    /// синхронизация полки и убирает, когда показ цитат семьи выключают.
+    public var familyMemberID: String?
 
     public init(
         id: UUID = UUID(), senderID: UUID? = nil, author: String? = nil, importedAt: Date = Date(),
@@ -42,8 +45,9 @@ public struct NotesLayer: Codable, Hashable, Identifiable, Sendable {
         self.inks = inks
     }
 
-    /// «Заметки от Анны» или, без имени, «Чужие заметки».
+    /// «Заметки от Анны» или, без имени, «Чужие заметки»; у слоя общей полки — «Цитаты: Анна».
     public var title: String {
+        if familyMemberID != nil, let author { return String(localized: "Цитаты: \(author)") }
         if let author { return String(localized: "Заметки от \(author)") }
         return String(localized: "Чужие заметки")
     }

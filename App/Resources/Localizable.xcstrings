@@ -16826,6 +16826,506 @@
           }
         }
       }
+    },
+    "Без имени" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unnamed"
+          }
+        }
+      }
+    },
+    "Цитаты: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quotes: %@"
+          }
+        }
+      }
+    },
+    "Папка общей полки недоступна — выберите её заново в настройках." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The shared shelf folder is unavailable — choose it again in Settings."
+          }
+        }
+      }
+    },
+    "Аудиокниги на общую полку не кладутся." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audiobooks can't be put on the shared shelf."
+          }
+        }
+      }
+    },
+    "Этой книги на общей полке уже нет." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This book is no longer on the shared shelf."
+          }
+        }
+      }
+    },
+    "Книга ещё загружается из общей папки — попробуйте чуть позже." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The book is still downloading from the shared folder — try again a bit later."
+          }
+        }
+      }
+    },
+    "Общая полка" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shared Shelf"
+          }
+        }
+      }
+    },
+    "Общая полка (%lld новых)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shared Shelf (%lld new)"
+          }
+        }
+      }
+    },
+    "Участник" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Member"
+          }
+        }
+      }
+    },
+    "%@: прочитано %lld%%" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@: %2$lld%% read"
+          }
+        }
+      }
+    },
+    "Общая полка не настроена" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shared Shelf Isn't Set Up"
+          }
+        }
+      }
+    },
+    "Выберите общую папку в настройках — например, папку iCloud Drive, которой вы поделились с семьёй. Книги, которые туда положат, увидят все." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose a shared folder in Settings — for example, an iCloud Drive folder you've shared with your family. Everyone will see the books put there."
+          }
+        }
+      }
+    },
+    "На общей полке пусто" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Shared Shelf Is Empty"
+          }
+        }
+      }
+    },
+    "Положите книгу из её карточки или меню — «Положить на общую полку». Её увидят все, кто выбрал эту папку." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Put a book here from its details or menu — “Put on Shared Shelf”. Everyone who chose this folder will see it."
+          }
+        }
+      }
+    },
+    "Обновить общую полку" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Refresh the shared shelf"
+          }
+        }
+      }
+    },
+    "Удалить для всех" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete for Everyone"
+          }
+        }
+      }
+    },
+    "Убрать с общей полки" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove from Shared Shelf"
+          }
+        }
+      }
+    },
+    "Открыть и добавить в библиотеку" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open and Add to Library"
+          }
+        }
+      }
+    },
+    "Удалить для всех…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete for Everyone…"
+          }
+        }
+      }
+    },
+    "Убрать с общей полки…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove from Shared Shelf…"
+          }
+        }
+      }
+    },
+    "Новое" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New"
+          }
+        }
+      }
+    },
+    "Уже в вашей библиотеке" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Already in your library"
+          }
+        }
+      }
+    },
+    "Откроется из общей папки" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opens from the shared folder"
+          }
+        }
+      }
+    },
+    "вы" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "you"
+          }
+        }
+      }
+    },
+    "кто-то" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "someone"
+          }
+        }
+      }
+    },
+    "Положил(а): %@ · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Added by %1$@ · %2$@"
+          }
+        }
+      }
+    },
+    "Удалить «%@» для всех?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete “%@” for everyone?"
+          }
+        }
+      }
+    },
+    "Убрать «%@» с общей полки?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove “%@” from the shared shelf?"
+          }
+        }
+      }
+    },
+    "другой участник" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "another member"
+          }
+        }
+      }
+    },
+    "Книгу положил(а) %@. Она пропадёт с общей полки у всей семьи; копии в личных библиотеках останутся." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ added this book. It will disappear from the shared shelf for the whole family; copies in personal libraries will stay."
+          }
+        }
+      }
+    },
+    "Книга пропадёт с общей полки у всей семьи; копии в личных библиотеках останутся." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The book will disappear from the shared shelf for the whole family; copies in personal libraries will stay."
+          }
+        }
+      }
+    },
+    "На общей полке — положил(а) %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On the shared shelf — added by %@"
+          }
+        }
+      }
+    },
+    "Кладу на общую полку…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Putting on Shared Shelf…"
+          }
+        }
+      }
+    },
+    "Положить на общую полку" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Put on Shared Shelf"
+          }
+        }
+      }
+    },
+    "Ваше имя на полке" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your name on the shelf"
+          }
+        }
+      }
+    },
+    "Цвет" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Color"
+          }
+        }
+      }
+    },
+    "Цвет %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Color %lld"
+          }
+        }
+      }
+    },
+    "Это я на другом устройстве…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That's Me on Another Device…"
+          }
+        }
+      }
+    },
+    "Делиться местом чтения" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share My Reading Position"
+          }
+        }
+      }
+    },
+    "Делиться моими цитатами с семьёй" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share My Highlights with Family"
+          }
+        }
+      }
+    },
+    "Показывать цитаты семьи" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Family Highlights"
+          }
+        }
+      }
+    },
+    "Уйти с общей полки" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leave Shared Shelf"
+          }
+        }
+      }
+    },
+    "Вторая библиотека в общей папке — например, в папке iCloud Drive, которой вы поделились с семьёй, или в Dropbox. Книги, положенные на полку, видят все; у каждого — свои места чтения и цитаты. Цитаты семьи показываются отдельным слоем с подписью, не вперемешку с вашими. Если у вас несколько устройств, на втором выберите ту же папку и «Это я на другом устройстве»." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A second library in a shared folder — for example, an iCloud Drive folder you've shared with your family, or Dropbox. Everyone sees the books put on the shelf; each person keeps their own reading positions and highlights. Family highlights appear as a separate, signed layer, not mixed with yours. If you have several devices, choose the same folder on the second one and tap “That's Me on Another Device”."
+          }
+        }
+      }
+    },
+    "Уйти с общей полки на этом устройстве?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leave the shared shelf on this device?"
+          }
+        }
+      }
+    },
+    "Уйти" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leave"
+          }
+        }
+      }
+    },
+    "Папка и книги в ней останутся, книги в вашей библиотеке — тоже. Цитаты семьи пропадут из книг." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The folder and its books will stay, and so will the books in your library. Family highlights will disappear from your books."
+          }
+        }
+      }
+    },
+    "Обновляю…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Refreshing…"
+          }
+        }
+      }
+    },
+    "%@ · книг: %lld, участников: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · books: %2$lld, members: %3$lld"
+          }
+        }
+      }
+    },
+    "Ещё не обновлялась" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not refreshed yet"
+          }
+        }
+      }
+    },
+    "Копия файла ляжет в общую папку «%@» — книгу увидят все участники полки. Ваши места чтения и цитаты остаются вашими." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A copy of the file goes to the shared folder “%@” — everyone on the shelf will see the book. Your reading positions and highlights stay yours."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
