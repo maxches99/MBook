@@ -5,7 +5,7 @@ import Foundation
 /// Знак на поле страницы у строки (ADR-099: «здесь вы остановились на 5 дн.» и заметки
 /// прошлого прочтения). Вёрстка знает только где строка и какой знак; что за ним стоит —
 /// у читалки, по `id`.
-public struct MarginMark: Hashable, Sendable {
+public struct PastMark: Hashable, Sendable {
     public let id: Int
     /// Позиция в строке главы: знак ставится у строки, где она.
     public let index: Int
@@ -20,22 +20,22 @@ public struct MarginMark: Hashable, Sendable {
 }
 
 /// Знаки у одной строки: рисуется первый, раскрываются все.
-public struct MarginPlacement: Sendable {
-    public let marks: [MarginMark]
+public struct PastMarkPlacement: Sendable {
+    public let marks: [PastMark]
     /// Прямоугольник знака в координатах колонки CoreText (ось Y вверх), слева от неё.
     public let rect: CGRect
 }
 
 extension PageLayout {
     /// Сторона знака на поле.
-    public static let marginMarkSize: CGFloat = 14
+    public static let pastMarkSize: CGFloat = 14
 
     /// Где стоят знаки этой страницы: на левом поле (`margin` — его ширина) против
     /// строки, на которую приходится позиция; несколько на одной строке — один знак.
     /// Позиции вне страницы пропускаются.
-    public func marginPlacements(_ marks: [MarginMark], margin: CGFloat) -> [MarginPlacement] {
+    public func pastMarkPlacements(_ marks: [PastMark], margin: CGFloat) -> [PastMarkPlacement] {
         let visible = visibleRange
-        var lines: [(rect: CGRect, marks: [MarginMark])] = []
+        var lines: [(rect: CGRect, marks: [PastMark])] = []
         for mark in marks.sorted(by: { ($0.index, $0.id) < ($1.index, $1.id) }) where NSLocationInRange(mark.index, visible) {
             guard let line = rects(for: NSRange(location: mark.index, length: 1)).first else { continue }
             if let at = lines.firstIndex(where: { abs($0.rect.midY - line.midY) < 2 }) {
@@ -44,11 +44,11 @@ extension PageLayout {
                 lines.append((line, [mark]))
             }
         }
-        let size = Self.marginMarkSize
+        let size = Self.pastMarkSize
         // Середина поля, но не ближе к краю экрана, чем полсимвола.
         let center = -min(max(margin / 2, size / 2), max(margin, size / 2))
         return lines.map { line in
-            MarginPlacement(
+            PastMarkPlacement(
                 marks: line.marks,
                 rect: CGRect(x: center - size / 2, y: line.rect.midY - size / 2, width: size, height: size)
             )
@@ -56,15 +56,15 @@ extension PageLayout {
     }
 
     /// Знак под точкой колонки — с запасом под палец.
-    public func marginMark(at point: CGPoint, among marks: [MarginMark], margin: CGFloat) -> MarginPlacement? {
-        marginPlacements(marks, margin: margin).first { $0.rect.insetBy(dx: -10, dy: -8).contains(point) }
+    public func pastMark(at point: CGPoint, among marks: [PastMark], margin: CGFloat) -> PastMarkPlacement? {
+        pastMarkPlacements(marks, margin: margin).first { $0.rect.insetBy(dx: -10, dy: -8).contains(point) }
     }
 }
 
 extension PageRenderer {
     /// Знаки на полях — цветом текста, но бледнее: заметки карандашом на полях.
     /// Контекст — в координатах колонки CoreText.
-    public func drawMarginMarks(_ placements: [MarginPlacement], in context: CGContext, color: CGColor) {
+    public func drawPastMarks(_ placements: [PastMarkPlacement], in context: CGContext, color: CGColor) {
         guard !placements.isEmpty else { return }
         let font = CTFontCreateUIFontForLanguage(.system, 11, nil) ?? CTFontCreateWithName("Helvetica" as CFString, 11, nil)
         context.saveGState()

@@ -248,7 +248,7 @@ public final class ReaderPageController: UIViewController {
             length: (pages.last.map { $0.range.location + $0.range.length } ?? 0) - (pages.first?.range.location ?? 0)
         )
         var highlights: [PageHighlight] = []
-        var marks: [MarginMark] = []
+        var marks: [PastMark] = []
         if chapter.typeset === model.chapter?.typeset {
             // Прошлое прочтение (ADR-099) — снизу, бледно: нынешняя цитата на том же месте поверх.
             highlights = model.pastRanges
@@ -288,7 +288,7 @@ public final class ReaderPageController: UIViewController {
             focusLine: model.settings.readingRuler ? (isCurrent ? model.currentRulerLine : 0) : nil,
             inks: inks,
             hints: model.wordHints(in: chapter.typeset, range: range),
-            marginMarks: marks
+            pastMarks: marks
         )
     }
 
@@ -324,7 +324,7 @@ public final class ReaderPageController: UIViewController {
             return
         }
         // Отметка прошлого прочтения на поле (ADR-099) — что тогда было здесь.
-        if let hit = page.marginMark(at: gesture.location(in: page)) {
+        if let hit = page.pastMark(at: gesture.location(in: page)) {
             showPastMarks(hit)
             return
         }
@@ -554,7 +554,7 @@ public final class ReaderPageController: UIViewController {
 
     // MARK: - Прошлое прочтение (ADR-099)
 
-    private func showPastMarks(_ hit: PageView.MarginHit) {
+    private func showPastMarks(_ hit: PageView.PastMarkHit) {
         guard presentedViewController == nil else { return }
         let settings = model.settings
         let marks = model.pastReadingMarks(hit.marks)

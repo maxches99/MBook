@@ -542,7 +542,7 @@ public struct MacReaderView: View {
             focusLine: model.settings.readingRuler ? model.currentRulerLine : nil,
             inks: model.inks(inSpine: chapter.typeset.spineIndex),
             hints: { _ = model.wordWise.revision; return model.wordHints(in: chapter.typeset, range: visible) }(),
-            marginMarks: model.pastMarks
+            pastMarks: model.pastMarks
         )
     }
 

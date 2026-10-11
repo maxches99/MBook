@@ -29,13 +29,13 @@ final class MacPageView: NSView {
         /// Подсказки над словами (ADR-065).
         var hints: [WordHint] = []
         /// Отметки прошлого прочтения на полях (ADR-099).
-        var marginMarks: [MarginMark] = []
+        var pastMarks: [PastMark] = []
     }
 
     enum Click {
         case footnote(FootnoteMark, rect: CGRect)
         /// Клик по отметке прошлого прочтения на поле (ADR-099): отметки строки и где знак.
-        case pastMarks([MarginMark], rect: CGRect)
+        case pastMarks([PastMark], rect: CGRect)
         /// Клик по подсказке над словом (ADR-065): подсказка и где она нарисована.
         case hint(WordHint, rect: CGRect)
         case link(LinkMark)
@@ -129,9 +129,9 @@ final class MacPageView: NSView {
             renderer.draw(layout: layout, chapter: content.chapter, in: context, theme: content.theme,
                           images: content.images, highlights: highlights,
                           focusLine: focus.map { $0.column == index ? $0.line : -2 }, hints: content.hints)
-            if !content.marginMarks.isEmpty {
-                renderer.drawMarginMarks(
-                    layout.marginPlacements(content.marginMarks, margin: margin(ofColumn: index)),
+            if !content.pastMarks.isEmpty {
+                renderer.drawPastMarks(
+                    layout.pastMarkPlacements(content.pastMarks, margin: margin(ofColumn: index)),
                     in: context, color: content.theme.foreground.copy(alpha: 0.5) ?? content.theme.foreground
                 )
             }
@@ -290,10 +290,10 @@ final class MacPageView: NSView {
     private func click(at point: CGPoint) -> Click {
         ensureLayouts()
         // Знак на поле (ADR-099) — раньше зон листания: поле и есть край страницы.
-        if let content, !content.marginMarks.isEmpty {
+        if let content, !content.pastMarks.isEmpty {
             for (index, layout) in layouts.enumerated() {
                 let local = CGPoint(x: point.x - columnOriginX(index), y: point.y - content.insets.bottom)
-                if let placement = layout.marginMark(at: local, among: content.marginMarks, margin: margin(ofColumn: index)) {
+                if let placement = layout.pastMark(at: local, among: content.pastMarks, margin: margin(ofColumn: index)) {
                     return .pastMarks(placement.marks,
                                       rect: placement.rect.offsetBy(dx: columnOriginX(index), dy: content.insets.bottom))
                 }
@@ -440,7 +440,7 @@ struct MacPageRepresentable: NSViewRepresentable {
             && a.insets.left == b.insets.left && a.insets.top == b.insets.top && a.highlights.map(\.range) == b.highlights.map(\.range)
             && a.highlights.map(\.color) == b.highlights.map(\.color) && a.quotes == b.quotes && a.focusLine == b.focusLine
             && a.images.count == b.images.count && a.inks == b.inks && a.hints == b.hints
-            && a.marginMarks == b.marginMarks && a.highlights.map(\.style) == b.highlights.map(\.style)
+            && a.pastMarks == b.pastMarks && a.highlights.map(\.style) == b.highlights.map(\.style)
     }
 }
 #endif

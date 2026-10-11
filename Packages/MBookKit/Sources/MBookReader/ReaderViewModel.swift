@@ -72,7 +72,7 @@ public final class ReaderViewModel {
     /// Цитаты прошлых прочтений в текущей главе — приглушённым стилем, если слой включён.
     public private(set) var pastRanges: [(highlight: Highlight, range: NSRange)] = []
     /// Отметки прошлого прочтения на полях текущей главы.
-    public private(set) var pastMarks: [MarginMark] = []
+    public private(set) var pastMarks: [PastMark] = []
     /// Предложить «Начать перечитывание?»: книга дочитана, а читатель — в её начале.
     public private(set) var offersReread = false
     /// Нынешнее прочтение уже дочитано (отметкой или до конца книги).
@@ -1707,12 +1707,12 @@ extension ReaderViewModel {
         let inChapter = layer.marks.filter { $0.spineIndex == position.spineIndex }
         let indices = typeset.indices(forPlainOffsets: inChapter.map(\.offset))
         pastMarks = inChapter.enumerated().map { number, mark in
-            MarginMark(id: mark.id, index: indices[number], glyph: mark.glyph)
+            PastMark(id: mark.id, index: indices[number], glyph: mark.glyph)
         }
     }
 
     /// Что стоит за знаками на поле — для поповера.
-    public func pastReadingMarks(_ marks: [MarginMark]) -> [PastReadingMark] {
+    public func pastReadingMarks(_ marks: [PastMark]) -> [PastReadingMark] {
         let ids = Set(marks.map(\.id))
         return pastLayer?.marks.filter { ids.contains($0.id) } ?? []
     }
