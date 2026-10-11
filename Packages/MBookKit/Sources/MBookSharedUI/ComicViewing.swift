@@ -126,6 +126,9 @@ public struct ComicStripView: View {
     @State private var discovered: [Int: CGSize] = [:]
     @State private var reported: StripLocation?
     @State private var restored = false
+    /// Точное место на каждый кадр прокрутки — без перерисовки ленты; отдаётся, когда
+    /// лента уходит с экрана (закрыли книгу, сменили режим).
+    @State private var latest = LatestLocation()
     @Environment(\.displayScale) private var displayScale
 
     private static let space = "comic-strip"
@@ -188,6 +191,9 @@ public struct ComicStripView: View {
                         scroll(proxy, to: start, viewport: viewport)
                     }
                 }
+                .onDisappear {
+                    if let last = latest.value, last != reported { onLocation(last) }
+                }
                 .onChange(of: jump) { _, target in
                     guard let target else { return }
                     scroll(proxy, to: target, viewport: geometry.size)
@@ -203,15 +209,52 @@ public struct ComicStripView: View {
         let anchor = ComicStrip.anchor(fraction: location.fraction, pageHeight: height, viewportHeight: viewport.height)
         proxy.scrollTo(location.page, anchor: UnitPoint(x: 0.5, y: anchor))
         reported = location
+        // Якорь прокрутки считает от видимой области без безопасных зон, а место — от
+        // верха экрана: после прокрутки сверяемся и один раз поправляем.
+        latest.pending = nil
+        guard location.fraction > 0, height > viewport.height else { return }
+        let holder = latest
+        Task { @MainActor in
+            await Task.yield()
+            holder.pending = .init(target: location, anchor: anchor, pageHeight: height, viewportHeight: viewport.height,
+                                   proxy: proxy)
+        }
     }
 
     private func update(_ frames: [StripFrame]) {
+        if let pending = latest.pending, let frame = frames.first(where: { $0.page == pending.target.page }) {
+            latest.pending = nil
+            let actual = Double(-frame.minY / max(frame.height, 1))
+            let k = Double(1 - pending.viewportHeight / pending.pageHeight)
+            if k > 0, abs(actual - pending.target.fraction) * Double(frame.height) > 2 {
+                let shift = actual - Double(pending.anchor) * k
+                let corrected = min(max((pending.target.fraction - shift) / k, 0), 1)
+                pending.proxy.scrollTo(pending.target.page, anchor: UnitPoint(x: 0.5, y: corrected))
+                return
+            }
+        }
         guard restored, let location = ComicStrip.location(frames: frames.map { ($0.page, $0.minY, $0.height) }, top: 0)
         else { return }
+        latest.value = location
         if let reported, reported.page == location.page, abs(reported.fraction - location.fraction) < 0.05 { return }
         reported = location
         onLocation(location)
     }
+}
+
+/// Последнее место в ленте — в обычном классе: запись не перерисовывает ленту.
+@MainActor
+final class LatestLocation {
+    var value: StripLocation?
+    /// Переход, который ещё надо сверить с тем, где лента встала на самом деле.
+    struct Pending {
+        var target: StripLocation
+        var anchor: CGFloat
+        var pageHeight: CGFloat
+        var viewportHeight: CGFloat
+        var proxy: ScrollViewProxy
+    }
+    var pending: Pending?
 }
 
 struct StripFrame: Equatable {
