@@ -361,6 +361,16 @@ public enum ProfileArchive {
 
     public static func isProfile(_ url: URL) -> Bool { url.pathExtension.lowercased() == fileExtension }
 
+    /// Профиль из файла. Разделы необязательны, поэтому любой JSON-объект разобрался
+    /// бы «пустым профилем» — профиль узнаётся по устройству, которое его выгрузило.
+    public static func read(_ data: Data) throws -> ProfileState {
+        let file: ProfileState
+        do { file = try ProfileState.decode(data) } catch { throw ProfileError.unreadable }
+        guard !file.deviceID.isEmpty else { throw ProfileError.unreadable }
+        guard file.format <= ProfileState.currentFormat else { throw ProfileError.newerFormat }
+        return file
+    }
+
     /// Выгрузить профиль во временный файл «MBook — профиль 2026-10-10.mbookprofile».
     public static func export(_ stores: ProfileStores, device: SyncDevice, now: Date = Date()) async throws -> URL {
         var state = await stores.snapshot(device: device, full: true)
@@ -378,10 +388,7 @@ public enum ProfileArchive {
     public static func importFile(_ url: URL, into stores: ProfileStores, device: SyncDevice) async throws -> ProfileSummary {
         let accessed = url.startAccessingSecurityScopedResource()
         defer { if accessed { url.stopAccessingSecurityScopedResource() } }
-        let data = try Data(contentsOf: url)
-        let file: ProfileState
-        do { file = try ProfileState.decode(data) } catch { throw ProfileError.unreadable }
-        guard file.format <= ProfileState.currentFormat else { throw ProfileError.newerFormat }
+        let file = try read(Data(contentsOf: url))
         let own = await stores.snapshot(device: device, full: true)
         let merged = ProfileMerge.merged([own, file], deviceID: device.id, deviceName: device.name)
         let summary = try await stores.apply(merged, over: own)

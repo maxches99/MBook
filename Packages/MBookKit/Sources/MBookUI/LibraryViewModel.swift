@@ -129,21 +129,9 @@ public final class LibraryViewModel {
         var failures: [String] = []
         for (index, url) in urls.enumerated() {
             if Task.isCancelled { break }
-            // Книга с заметками (ADR-063): не на полку, а в окно с вопросом.
-            if SharePackage.isPackage(url) {
-                NotificationCenter.default.post(name: .sharePackageReceived, object: nil, userInfo: ["url": url])
-                continue
-            }
-            // Файл профиля (ADR-074): слить с профилем этого устройства.
-            if ProfileFile.isProfile(url) {
-                ProfileFile.receive(url)
-                continue
-            }
-            // Правила источников комиксов (ADR-075): не на полку, а в предпросмотр.
-            if RuleImportCenter.isRulesFile(url) {
-                RuleImportCenter.shared.receive(file: url)
-                continue
-            }
+            // Свои файлы MBook — не на полку, а своему обработчику: книга с заметками —
+            // в окно с вопросом (ADR-063), правила источников — в предпросмотр (ADR-075), профиль — в слияние (ADR-074).
+            if MBookFileType.receive(url) { continue }
             do {
                 _ = try await store.importBook(from: url)
             } catch {

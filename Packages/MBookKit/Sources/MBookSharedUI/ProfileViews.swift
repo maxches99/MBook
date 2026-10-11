@@ -36,15 +36,6 @@ extension ProfileStores {
     }
 }
 
-public enum ProfileFile {
-    /// Файл профиля среди того, что открыли или перетащили: его — не на полку, а в слияние.
-    public static func isProfile(_ url: URL) -> Bool { ProfileArchive.isProfile(url) }
-
-    public static func receive(_ url: URL) {
-        NotificationCenter.default.post(name: .profileFileReceived, object: nil, userInfo: ["url": url])
-    }
-}
-
 /// Профиль одним файлом (ADR-074): выгрузить для «Поделиться» и «Сохранить в Файлы»,
 /// принять открытый файл и показать, что добавилось.
 @MainActor

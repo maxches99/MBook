@@ -4,12 +4,42 @@
     "" : {
 
     },
+    "Откройте MBook: присланное покажется для проверки, и ничего не изменится без вашего подтверждения." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open MBook: what you sent will be shown for review, and nothing changes until you confirm."
+          }
+        }
+      }
+    },
+    "Отправлено в MBook" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sent to MBook"
+          }
+        }
+      }
+    },
     "По кадрам" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Panel View"
+          }
+        }
+      }
+    },
+    "Правила источников: «%@», источников: %lld — откроются в MBook." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Source rules: “%@”, sources: %lld — will open in MBook."
           }
         }
       }
@@ -16479,6 +16509,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Read chapter marks: %lld"
+          }
+        }
+      }
+    },
+    "Профиль MBook: каталогов %lld, источников %lld — откроется в MBook." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MBook profile: %1$lld catalogs, %2$lld sources — will open in MBook."
           }
         }
       }
