@@ -65,6 +65,17 @@ public final class ReaderViewModel {
     public private(set) var layerRanges: [NSRange] = []
     public var visibleLayers: [NotesLayer] { layers.filter { !$0.isHidden } }
 
+    /// Пометки друзей на полях без спойлеров (ADR-098).
+    public let club: BookClubReader
+    /// Значок ветки друзей и диапазон её текста в строке вёрстки текущей главы.
+    public struct ClubMarkRange: Hashable, Sendable {
+        public let mark: BookClubReader.Mark
+        public let range: NSRange
+    }
+
+    /// Видимые значки друзей в текущей главе.
+    public private(set) var clubMarks: [ClubMarkRange] = []
+
     /// Дочитали: листнули дальше последней страницы — пора показать «Конец книги».
     public private(set) var reachedEnd = false
 
@@ -191,6 +202,7 @@ public final class ReaderViewModel {
             diskCache: PaginationCache()
         )
         search = BookSearchService(document: document, settings: settings)
+        club = BookClubReader(store: store, record: record)
         interlinear = InterlinearController(
             bookID: record.id,
             bookKey: record.layoutKey,
@@ -212,6 +224,10 @@ public final class ReaderViewModel {
             return running
         }
         totalCharacters = max(running, 1)
+        club.sizes = document.spine.map(\.characterCount)
+        club.chapterText = { [search] index in await search.chapterText(at: index) }
+        club.ownHighlights = { [weak self] in self?.annotations.highlights ?? [] }
+        club.onChange = { [weak self] in self?.recomputeChapterHighlights() }
 
         interlinear.onChapterUpdated = { [weak self] spine in
             // Пришёл перевод главы на экране: перевёрстка держится за якорь чтения.
@@ -362,6 +378,7 @@ public final class ReaderViewModel {
     /// Книгу закрыли: фоновая работа больше не нужна.
     public func close() {
         isClosed = true
+        club.close()
         interlinear.stop()
         wordWise.stop()
         if let syncObserver { NotificationCenter.default.removeObserver(syncObserver) }
@@ -662,6 +679,8 @@ public final class ReaderViewModel {
             annotations = await store.annotations(for: record.id)
             layers = await store.layers(for: record.id)
             wordWise.setVocabulary(annotations.words)
+            let start = (await store.book(id: record.id) ?? record).locator
+            await club.load(initial: start.map { ReadPoint(spineIndex: $0.spineIndex, offset: $0.characterOffset) })
         }
         if chapter == nil {
             if let fresh = await store.book(id: record.id), fresh.locator != record.locator {
@@ -937,6 +956,9 @@ public final class ReaderViewModel {
         // цитате держится за саму цель, а листание переносит якорь на новую страницу.
         let screenEnd = visibleRange.map { $0.location + $0.length } ?? (page.range.location + page.range.length)
         let pageEnd = chapter.typeset.plainOffset(for: screenEnd)
+        // Экран показан — граница дочитанного для пометок друзей (ADR-098).
+        club.shown(start: ReadPoint(spineIndex: position.spineIndex, offset: inChapter),
+                   end: ReadPoint(spineIndex: position.spineIndex, offset: pageEnd))
         if let anchor = readingAnchor, anchor.spineIndex == position.spineIndex,
            anchor.characterOffset >= inChapter, anchor.characterOffset < pageEnd {
             // якорь на странице — не трогаем
@@ -1095,6 +1117,19 @@ public final class ReaderViewModel {
         }
         if relayoutDepth == 0 { readingAnchor = target }
         updateProgress()
+    }
+
+    /// Конец текущего экрана — для «Я уже прочитал(а) до этого места» (ADR-098).
+    public var screenEndPoint: ReadPoint? {
+        guard let chapter, let page = currentPage else { return nil }
+        let end = visibleRange.map { $0.location + $0.length } ?? (page.range.location + page.range.length)
+        return ReadPoint(spineIndex: position.spineIndex, offset: chapter.typeset.plainOffset(for: end))
+    }
+
+    /// К пометке друга — с возвратом «Назад».
+    public func go(toFriendNote note: FriendNote) async {
+        rememberPosition()
+        await reveal(spine: note.spineIndex, plainOffset: note.startOffset)
     }
 
     /// Текущее место чтения — для Handoff: якорь, а не начало страницы.
@@ -1547,6 +1582,7 @@ public final class ReaderViewModel {
         guard let chapter else {
             chapterHighlights = []
             layerRanges = []
+            clubMarks = []
             return
         }
         let foreign = visibleLayers.flatMap(\.highlights).filter { $0.spineIndex == position.spineIndex }
@@ -1554,6 +1590,12 @@ public final class ReaderViewModel {
         layerRanges = foreign.indices.compactMap { number in
             let start = foreignIndices[number * 2], end = foreignIndices[number * 2 + 1]
             return end > start ? NSRange(location: start, length: end - start) : nil
+        }
+        let marks = club.marks(inSpine: position.spineIndex)
+        let markIndices = chapter.typeset.indices(forPlainOffsets: marks.flatMap { [$0.startOffset, $0.endOffset] })
+        clubMarks = marks.enumerated().map { number, mark in
+            let start = markIndices[number * 2], end = markIndices[number * 2 + 1]
+            return ClubMarkRange(mark: mark, range: NSRange(location: start, length: max(end - start, 0)))
         }
         let own = annotations.highlights.filter { $0.spineIndex == position.spineIndex }
         let offsets = own.flatMap { [$0.startOffset, $0.endOffset] }
@@ -1611,6 +1653,8 @@ public final class ReaderViewModel {
             // читалки — в старых главах, хранилище их не примет.
             try? await store.save(snapshot, for: id, chaptersRevision: chapters)
         }
+        // Цитаты и заметки уходят в клуб одним проходом чуть позже (ADR-098).
+        club.publishSoon()
     }
 
     private var annotationsSave: Task<Void, Never>?

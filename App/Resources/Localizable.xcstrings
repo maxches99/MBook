@@ -2,6 +2,336 @@
   "sourceLanguage" : "ru",
   "strings" : {
     "" : {},
+    "Ваше имя в клубе" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your name in the club"
+          }
+        }
+      }
+    },
+    "Видно: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Visible: %lld"
+          }
+        }
+      }
+    },
+    "Вы" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You"
+          }
+        }
+      }
+    },
+    "Делиться моими цитатами и заметками" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share my highlights and notes"
+          }
+        }
+      }
+    },
+    "Друг" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Friend"
+          }
+        }
+      }
+    },
+    "Книг: %lld, участников: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Books: %1$lld, members: %2$lld"
+          }
+        }
+      }
+    },
+    "Книжный клуб" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Book Club"
+          }
+        }
+      }
+    },
+    "Обновлено в %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Updated at %@"
+          }
+        }
+      }
+    },
+    "Общая папка — например, папка iCloud Drive, которой вы поделились с друзьями, или Dropbox. Цитаты и заметки друзей появляются у вас на полях книги, только когда вы дочитали до этого места, — спойлеров нет. Каждый пишет только свой файл. Если у вас несколько устройств, на втором выберите ту же папку и «Это я на другом устройстве»." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A shared folder — for example, an iCloud Drive folder you shared with friends, or Dropbox. Friends’ highlights and notes appear in your book’s margins only once you’ve read up to that point — no spoilers. Everyone writes only their own file. If you have several devices, pick the same folder on the second one and choose “This is me on another device”."
+          }
+        }
+      }
+    },
+    "Ответить…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reply…"
+          }
+        }
+      }
+    },
+    "Отправить" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send"
+          }
+        }
+      }
+    },
+    "Папка и файлы в ней останутся. Пометки друзей, которые уже пришли, останутся в книгах, новые приходить перестанут." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The folder and its files will stay. Friends’ notes that have already arrived stay in your books; new ones will stop coming."
+          }
+        }
+      }
+    },
+    "По мере чтения, без спойлеров" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "As you read, no spoilers"
+          }
+        }
+      }
+    },
+    "Показывать на полях" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show in margins"
+          }
+        }
+      }
+    },
+    "Пометка больше не видна." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This note is no longer visible."
+          }
+        }
+      }
+    },
+    "Пометка друга видна, только когда вы дочитали до её места — сами, страница за страницей. Отлистали назад — увиденное остаётся. Впереди — только число, без текста." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A friend’s note appears only once you’ve read up to it yourself, page by page. Going back doesn’t hide what you’ve seen. For what’s ahead you see only a count, never the text."
+          }
+        }
+      }
+    },
+    "Пометки (%@) — по мере чтения, без спойлеров: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notes (%1$@) — as you read, no spoilers: %2$lld"
+          }
+        }
+      }
+    },
+    "Пометки друзей" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Friends’ Notes"
+          }
+        }
+      }
+    },
+    "Пометок друзей у этой книги нет. Вступите в клуб в настройках («Книжный клуб») или откройте присланный файл «книга с заметками» и выберите «по мере чтения»." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This book has no friends’ notes. Join a club in Settings (“Book Club”) or open a received “book with notes” file and choose “as you read”."
+          }
+        }
+      }
+    },
+    "Реакция %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reaction %@"
+          }
+        }
+      }
+    },
+    "У этой книги пока нет пометок друзей. Они появятся, когда кто-то из клуба откроет её у себя." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No friends’ notes for this book yet. They’ll appear once someone in the club opens it."
+          }
+        }
+      }
+    },
+    "Удалить ответ" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete Reply"
+          }
+        }
+      }
+    },
+    "Уйти из клуба" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leave the Club"
+          }
+        }
+      }
+    },
+    "Уйти из клуба на этом устройстве?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leave the club on this device?"
+          }
+        }
+      }
+    },
+    "Участник клуба" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Club member"
+          }
+        }
+      }
+    },
+    "Участников: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Members: %lld"
+          }
+        }
+      }
+    },
+    "Цитата без заметки" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Highlight without a note"
+          }
+        }
+      }
+    },
+    "Цитаты и заметки появятся на полях, только когда вы дочитаете до их места, — как пометки друга в книжном клубе. Рукописные заметки так не переносятся." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Highlights and notes will appear in the margins only once you’ve read up to them — like a friend’s notes in a book club. Handwritten notes aren’t carried over this way."
+          }
+        }
+      }
+    },
+    "Я уже прочитал(а) до этого места" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I’ve Already Read Up to Here"
+          }
+        }
+      }
+    },
+    "впереди пометок от %@: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%2$lld more notes from %1$@ ahead"
+          }
+        }
+      }
+    },
+    "другое издание — места найдены по тексту" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "different edition — places found by text"
+          }
+        }
+      }
+    },
+    "из присланного файла" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "from a received file"
+          }
+        }
+      }
+    },
+    "не нашлось места в вашей копии: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "not found in your copy: %lld"
+          }
+        }
+      }
+    },
     "Книга с озвучкой" : {
       "localizations" : {
         "en" : {

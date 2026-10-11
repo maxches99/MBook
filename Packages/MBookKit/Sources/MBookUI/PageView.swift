@@ -33,6 +33,8 @@ final class PageView: UIView {
         var inks: [InkNote] = []
         /// Подсказки над словами (ADR-065): рисуются в зазоре между строками.
         var hints: [WordHint] = []
+        /// Значки друзей на полях (ADR-098).
+        var marks: [MarginMark] = []
 
         var page: PageBox { pages[0] }
 
@@ -42,7 +44,7 @@ final class PageView: UIView {
             chapter === other.chapter && pages == other.pages && theme == other.theme
                 && insets == other.insets && gutter == other.gutter && columns == other.columns
                 && highlights == other.highlights && images.count == other.images.count
-                && focusLine == other.focusLine && inks == other.inks && hints == other.hints
+                && focusLine == other.focusLine && inks == other.inks && hints == other.hints && marks == other.marks
         }
     }
 
@@ -126,7 +128,51 @@ final class PageView: UIView {
             )
             context.restoreGState()
         }
+        drawMarks(content)
         drawInks(content)
+    }
+
+    // MARK: - Значки друзей на полях
+
+    /// Где стоят значки экрана — в координатах вьюхи; для отрисовки и попадания.
+    private func placedMarks(_ content: Content) -> [(mark: MarginMark, rect: CGRect, column: Int, local: CGRect)] {
+        guard !content.marks.isEmpty else { return [] }
+        return ensureLayouts().enumerated().flatMap { index, layout in
+            // Разворот: левая страница — значки слева, правая — справа, как поля книги.
+            let side: MarginMark.Side = content.columns > 1 && index == 1 ? .right : .left
+            let margin = side == .left ? (index == 0 ? content.insets.left : content.gutter) : content.insets.right
+            return layout.marginPlacements(content.marks, side: side, margin: margin).map {
+                (mark: $0.mark, rect: viewRect($0.rect, column: index), column: index, local: $0.rect)
+            }
+        }
+    }
+
+    private func drawMarks(_ content: Content) {
+        let placed = placedMarks(content)
+        guard !placed.isEmpty, let context = UIGraphicsGetCurrentContext() else { return }
+        for column in Set(placed.map(\.column)) {
+            context.saveGState()
+            context.translateBy(x: 0, y: bounds.height)
+            context.scaleBy(x: 1, y: -1)
+            context.translateBy(x: columnOriginX(column), y: content.insets.bottom)
+            renderer.drawMarginMarks(placed.filter { $0.column == column }.map { ($0.mark, $0.local) }, in: context, theme: content.theme)
+            context.restoreGState()
+        }
+    }
+
+    /// Значок или подчёркнутая цитата друга под пальцем — id ветки и где показать поповер.
+    func marginMark(at point: CGPoint) -> (id: UUID, rect: CGRect)? {
+        guard let content, !content.marks.isEmpty else { return nil }
+        if let hit = placedMarks(content).first(where: { $0.rect.insetBy(dx: -10, dy: -10).contains(point) }) {
+            return (hit.mark.id, hit.rect)
+        }
+        for mark in content.marks where mark.underline && mark.range.length > 0 {
+            let rects = rects(for: mark.range)
+            if rects.contains(where: { $0.insetBy(dx: -2, dy: -3).contains(point) }) {
+                return (mark.id, rects.first ?? CGRect(origin: point, size: .zero))
+            }
+        }
+        return nil
     }
 
     /// Рукописные заметки — поверх текста, у своих строк.

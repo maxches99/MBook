@@ -138,11 +138,13 @@ public struct SharedNotesResult: Sendable, Equatable {
     public var lost = 0
     public var layerID: UUID?
     public var addedBook = false
+    /// Заметки легли слоем друга с гейтом спойлеров (ADR-098), а не слоем ADR-063.
+    public var friendLayerID: String?
 }
 
 /// Разбор присланного файла и вливание заметок отдельным слоем (ADR-063).
 public struct SharedNotesImporter: Sendable {
-    private let store: LibraryStore
+    let store: LibraryStore
 
     public init(store: LibraryStore) {
         self.store = store
@@ -204,7 +206,8 @@ public struct SharedNotesImporter: Sendable {
         return texts.isEmpty ? nil : texts
     }
 
-    public func apply(_ offer: SharedNotesOffer, choice: SharedNotesChoice) async throws -> SharedNotesResult {
+    /// `asFriend` — заметки слоем друга: видны по мере чтения, без спойлеров (ADR-098).
+    public func apply(_ offer: SharedNotesOffer, choice: SharedNotesChoice, asFriend: Bool = false) async throws -> SharedNotesResult {
         let package = try SharePackage(contentsOf: offer.fileURL)
         defer { discard(offer) }
         var addedBook = false
@@ -231,6 +234,13 @@ public struct SharedNotesImporter: Sendable {
         }
         var result = SharedNotesResult(book: record, addedBook: addedBook)
         guard choice != .bookOnly, package.notes.count > 0 else { return result }
+        if asFriend {
+            let attached = try await attachAsFriend(package, to: record)
+            result.added = attached.layer.notes.count
+            result.lost = attached.lost
+            result.friendLayerID = attached.layer.id
+            return result
+        }
         let attached = try await attach(package, to: record)
         result.added = attached.layer.count
         result.lost = attached.lost
