@@ -22,13 +22,16 @@ extension Notification.Name {
 
 extension ProfileStores {
     /// Хранилища профиля приложения — те же экземпляры, что у экранов: каталоги — у
-    /// загрузок, подписки и ленты — у центра обновлений.
+    /// загрузок, подписки, ленты, наборы правил и серии — у центра обновлений,
+    /// прочитанные главы — у `ChapterReadCenter`.
     @MainActor
     public static func app(store: LibraryStore, catalogStore: CatalogStore, updates: UpdateCenter) -> ProfileStores {
         ProfileStores(
-            library: store, catalogs: catalogStore, ruleSources: RuleSourceStore(root: catalogStore.root),
+            library: store, catalogs: catalogStore, ruleSources: updates.ruleSources,
             subscriptions: updates.feeds, marks: updates.marks, articleFeeds: updates.articleFeeds.service.feeds,
-            presets: .shared, places: .shared, digestURL: QuoteDigestService.historyURL
+            presets: .shared, places: .shared, ruleSubscriptions: updates.ruleSubscriptionStore,
+            seriesSubscriptions: updates.seriesStore, chapterReads: ChapterReadCenter.shared.store,
+            digestURL: QuoteDigestService.historyURL
         )
     }
 }

@@ -35,8 +35,16 @@ public struct ProfileState: Codable, Hashable, Sendable {
     public var subscriptionsDeleted: [UUID: Date] = [:]
     public var articleFeeds: [SyncedArticleFeed] = []
     public var articleFeedsDeleted: [UUID: Date] = [:]
-    /// Отметки подписок (уведомили, видели) — по id подписки.
+    /// Подписки на наборы правил и колокольчики на сериях источников по правилам (ADR-075).
+    public var ruleSubscriptions: [SyncedRuleSubscription] = []
+    public var ruleSubscriptionsDeleted: [UUID: Date] = [:]
+    public var seriesSubscriptions: [SyncedSeriesSubscription] = []
+    public var seriesSubscriptionsDeleted: [UUID: Date] = [:]
+    /// Отметки подписок (уведомили, видели) — по id подписки: разделы каталогов,
+    /// ленты и серии.
     public var marks: [String: SubscriptionMarks] = [:]
+    /// Прочитанные главы потоковых комиксов (ADR-075).
+    public var chapterReads: [ChapterReadMark] = []
     public var presets: [ReaderPreset] = []
     public var presetsDeleted: [UUID: Date] = [:]
     public var streamPlaces: [StreamPlace] = []
@@ -57,6 +65,7 @@ public struct ProfileState: Codable, Hashable, Sendable {
         case format, deviceID, deviceName, exportedAt
         case catalogs, catalogsDeleted, ruleSources, ruleSourcesDeleted, subscriptions, subscriptionsDeleted
         case articleFeeds, articleFeedsDeleted, marks, presets, presetsDeleted, streamPlaces, digest
+        case ruleSubscriptions, ruleSubscriptionsDeleted, seriesSubscriptions, seriesSubscriptionsDeleted, chapterReads
         case wishlist, wishlistDeleted, words
     }
 
@@ -76,6 +85,11 @@ public struct ProfileState: Codable, Hashable, Sendable {
         articleFeeds = try c.decodeIfPresent([SyncedArticleFeed].self, forKey: .articleFeeds) ?? []
         articleFeedsDeleted = try c.decodeIfPresent([UUID: Date].self, forKey: .articleFeedsDeleted) ?? [:]
         marks = try c.decodeIfPresent([String: SubscriptionMarks].self, forKey: .marks) ?? [:]
+        ruleSubscriptions = try c.decodeIfPresent([SyncedRuleSubscription].self, forKey: .ruleSubscriptions) ?? []
+        ruleSubscriptionsDeleted = try c.decodeIfPresent([UUID: Date].self, forKey: .ruleSubscriptionsDeleted) ?? [:]
+        seriesSubscriptions = try c.decodeIfPresent([SyncedSeriesSubscription].self, forKey: .seriesSubscriptions) ?? []
+        seriesSubscriptionsDeleted = try c.decodeIfPresent([UUID: Date].self, forKey: .seriesSubscriptionsDeleted) ?? [:]
+        chapterReads = try c.decodeIfPresent([ChapterReadMark].self, forKey: .chapterReads) ?? []
         presets = try c.decodeIfPresent([ReaderPreset].self, forKey: .presets) ?? []
         presetsDeleted = try c.decodeIfPresent([UUID: Date].self, forKey: .presetsDeleted) ?? [:]
         streamPlaces = try c.decodeIfPresent([StreamPlace].self, forKey: .streamPlaces) ?? []
@@ -179,6 +193,58 @@ public struct SyncedArticleFeed: Codable, Hashable, Sendable {
     }
 }
 
+/// Подписка на набор правил: адрес, название и что из набора взято (`origins`) —
+/// без того, что своё у устройства (когда проверяли, ETag, ошибка). Взятое из набора
+/// синхронизируется вместе с правилами: иначе другое устройство приняло бы правленый
+/// источник за свой собственный, а удалённый — вернуло бы из набора.
+public struct SyncedRuleSubscription: Codable, Hashable, Sendable {
+    public var id: UUID
+    public var url: URL
+    public var title: String
+    public var origins: [String: RuleSubscription.Origin]
+    public var modifiedAt: Date
+
+    public init(_ subscription: RuleSubscription) {
+        id = subscription.id
+        url = subscription.url
+        title = subscription.title
+        origins = subscription.origins
+        modifiedAt = subscription.modifiedAt ?? ProfileMerge.epoch
+    }
+
+    public func applied(to local: RuleSubscription?) -> RuleSubscription {
+        var subscription = local ?? RuleSubscription(id: id, url: url, title: title, at: modifiedAt)
+        subscription.url = url
+        subscription.title = title
+        subscription.origins = origins
+        subscription.modifiedAt = modifiedAt
+        if local == nil { subscription.checkedAt = nil }
+        return subscription
+    }
+}
+
+/// Колокольчик на серии источника по правилам — без своего у устройства: новые
+/// главы и виденное едут отметками (`ProfileState.marks`).
+public struct SyncedSeriesSubscription: Codable, Hashable, Sendable {
+    public var id: UUID
+    public var sourceID: String
+    public var seriesURL: URL
+    public var title: String
+    public var cover: URL?
+    public var autoDownload: Bool
+    public var modifiedAt: Date
+
+    public init(_ subscription: RuleSeriesSubscription) {
+        id = subscription.id
+        sourceID = subscription.sourceID
+        seriesURL = subscription.seriesURL
+        title = subscription.title
+        cover = subscription.cover
+        autoDownload = subscription.autoDownload
+        modifiedAt = subscription.modifiedAt ?? ProfileMerge.epoch
+    }
+}
+
 // MARK: - Слияние
 
 /// Слияние копий профиля. Каждый список — объединение по id, при совпадении
@@ -221,11 +287,31 @@ public enum ProfileMerge {
         result.articleFeeds = feedList
         result.articleFeedsDeleted = feeds.deleted
 
+        // Наборы правил: адрес и название — у свежей правки, взятое из набора — по
+        // всем копиям (`RuleSubscription.mergedOrigins`); дубликаты — по адресу.
+        let ruleSubscriptions = lww(states.map(\.ruleSubscriptions), deleted: states.map(\.ruleSubscriptionsDeleted),
+                                    id: \.id, updatedAt: \.modifiedAt)
+        let originCopies = Dictionary(grouping: states.flatMap(\.ruleSubscriptions), by: \.id)
+        let withOrigins = ruleSubscriptions.items.map { winner -> SyncedRuleSubscription in
+            var item = winner
+            item.origins = (originCopies[winner.id] ?? []).map(\.origins).reduce(winner.origins, RuleSubscription.mergedOrigins)
+            return item
+        }
+        (result.ruleSubscriptions, _) = collapse(withOrigins, id: \.id) { StreamPlace.canonical($0.url) }
+        result.ruleSubscriptionsDeleted = ruleSubscriptions.deleted
+
+        let series = lww(states.map(\.seriesSubscriptions), deleted: states.map(\.seriesSubscriptionsDeleted),
+                         id: \.id, updatedAt: \.modifiedAt)
+        let (seriesList, seriesAliases) = collapse(series.items, id: \.id) { "\($0.sourceID)|\(StreamPlace.canonical($0.seriesURL))" }
+        result.seriesSubscriptions = seriesList
+        result.seriesSubscriptionsDeleted = series.deleted
+
         // Отметки: по максимуму дат; отметки слитой подписки — к оставшейся. Отметки
         // отписанных не храним.
         let aliases = Dictionary(uniqueKeysWithValues: (subscriptionAliases.map { ($0.key.uuidString, $0.value.uuidString) }
-            + feedAliases.map { ($0.key.uuidString, $0.value.uuidString) }))
-        let alive = Set(subscriptionList.map(\.id.uuidString) + feedList.map(\.id.uuidString))
+            + feedAliases.map { ($0.key.uuidString, $0.value.uuidString) }
+            + seriesAliases.map { ($0.key.uuidString, $0.value.uuidString) }))
+        let alive = Set(subscriptionList.map(\.id.uuidString) + feedList.map(\.id.uuidString) + seriesList.map(\.id.uuidString))
         var marks: [String: SubscriptionMarks] = [:]
         for state in states {
             for (key, value) in state.marks {
@@ -243,6 +329,9 @@ public enum ProfileMerge {
         // Места в потоках: позднее место побеждает, меток удаления нет.
         let places = lww(states.map(\.streamPlaces), deleted: [], id: \.key, updatedAt: \.updatedAt)
         result.streamPlaces = places.items
+
+        // Прочитанные главы — слиянием из ADR-075: по каждой отметке поздняя правка.
+        result.chapterReads = states.map(\.chapterReads).reduce([], ChapterReadMarks.merge)
 
         let digests = states.compactMap(\.digest)
         result.digest = digests.isEmpty ? nil : digests.dropFirst().reduce(digests[0]) { QuoteDigest.History.merged($0, $1) }

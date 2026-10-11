@@ -17,12 +17,17 @@ public struct ProfileStores: Sendable {
     public let articleFeeds: ArticleFeedStore
     public let presets: ReaderPresetStore
     public let places: StreamPlaceStore
+    /// Наборы правил, колокольчики на сериях и прочитанные главы (ADR-075).
+    public let ruleSubscriptions: RuleSubscriptionStore
+    public let seriesSubscriptions: RuleSeriesSubscriptionStore
+    public let chapterReads: ChapterReadStore
     /// История «Подборки дня» (`QuoteDigestService.historyURL`).
     public let digestURL: URL
 
     public init(
         library: LibraryStore, catalogs: CatalogStore, ruleSources: RuleSourceStore, subscriptions: FeedSubscriptionStore,
         marks: SubscriptionMarksStore, articleFeeds: ArticleFeedStore, presets: ReaderPresetStore, places: StreamPlaceStore,
+        ruleSubscriptions: RuleSubscriptionStore, seriesSubscriptions: RuleSeriesSubscriptionStore, chapterReads: ChapterReadStore,
         digestURL: URL
     ) {
         self.library = library
@@ -33,16 +38,20 @@ public struct ProfileStores: Sendable {
         self.articleFeeds = articleFeeds
         self.presets = presets
         self.places = places
+        self.ruleSubscriptions = ruleSubscriptions
+        self.seriesSubscriptions = seriesSubscriptions
+        self.chapterReads = chapterReads
         self.digestURL = digestURL
     }
 
     /// Всё в одной папке — для тестов и для устройства без интерфейса.
     public init(root: URL, library: LibraryStore, keychain: KeychainStore = KeychainStore(service: "MBook.OPDS")) {
         self.init(
-            library: library, catalogs: CatalogStore(root: root, keychain: keychain), ruleSources: RuleSourceStore(root: root),
+            library: library, catalogs: CatalogStore(root: root, keychain: keychain), ruleSources: RuleSourceStore.shared(root: root),
             subscriptions: FeedSubscriptionStore(root: root), marks: SubscriptionMarksStore(root: root),
             articleFeeds: ArticleFeedStore(root: root), presets: ReaderPresetStore(root: root), places: StreamPlaceStore(root: root),
-            digestURL: root.appendingPathComponent("quote-digest.json")
+            ruleSubscriptions: RuleSubscriptionStore(root: root), seriesSubscriptions: RuleSeriesSubscriptionStore(root: root),
+            chapterReads: ChapterReadStore(root: root), digestURL: root.appendingPathComponent("quote-digest.json")
         )
     }
 
@@ -90,7 +99,22 @@ public struct ProfileStores: Sendable {
             mark.notify(missing, at: feed.checkedAt ?? ProfileMerge.epoch)
             marks[feed.id.uuidString] = mark
         }
+        // Серии: свои известные главы — в виденное, как у разделов каталогов.
+        let series = await seriesSubscriptions.all()
+        for subscription in series {
+            var mark = marks[subscription.id.uuidString] ?? SubscriptionMarks()
+            let missing = subscription.knownChapters.filter { mark.seen[$0] == nil }
+            guard !missing.isEmpty else { continue }
+            mark.see(missing, at: subscription.checkedAt ?? ProfileMerge.epoch)
+            marks[subscription.id.uuidString] = mark
+        }
         state.marks = marks
+        state.seriesSubscriptions = series.map(SyncedSeriesSubscription.init).sorted { $0.id.uuidString < $1.id.uuidString }
+        state.seriesSubscriptionsDeleted = await seriesSubscriptions.deleted()
+        state.ruleSubscriptions = await ruleSubscriptions.all().map(SyncedRuleSubscription.init)
+            .sorted { $0.id.uuidString < $1.id.uuidString }
+        state.ruleSubscriptionsDeleted = await ruleSubscriptions.deleted()
+        state.chapterReads = await chapterReads.all().sorted { $0.id < $1.id }
 
         state.presets = await presets.presets().sorted { $0.id.uuidString < $1.id.uuidString }
         state.presetsDeleted = await presets.deleted()
@@ -171,6 +195,56 @@ public struct ProfileStores: Sendable {
             summary.subscriptions = list.filter { byID[$0.id] == nil }.count
             summary.changed = true
         }
+        // Колокольчики на сериях — так же: своё (известные главы, новое) остаётся своим.
+        let localSeries = await seriesSubscriptions.all()
+        let seriesByID = Dictionary(localSeries.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let seriesOrder = Dictionary(localSeries.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let seriesList = merged.seriesSubscriptions.map { synced -> RuleSeriesSubscription in
+            let marks = merged.marks[synced.id.uuidString] ?? SubscriptionMarks()
+            var subscription: RuleSeriesSubscription
+            if let local = seriesByID[synced.id] {
+                subscription = local
+            } else {
+                subscription = RuleSeriesSubscription(id: synced.id, sourceID: synced.sourceID, seriesURL: synced.seriesURL,
+                                                      title: synced.title, cover: synced.cover, chapters: [], at: synced.modifiedAt)
+                subscription.knownChapters = marks.seen.merging(marks.notified) { max($0, $1) }
+                    .sorted { ($0.value, $0.key) < ($1.value, $1.key) }.map(\.key)
+                subscription.checkedAt = nil
+            }
+            subscription.sourceID = synced.sourceID
+            subscription.seriesURL = synced.seriesURL
+            subscription.title = synced.title
+            subscription.cover = synced.cover
+            subscription.autoDownload = synced.autoDownload
+            subscription.modifiedAt = synced.modifiedAt
+            subscription.markSeen(Set(marks.seen.keys))
+            return subscription
+        }
+        .sorted { (seriesOrder[$0.id] ?? .max, $0.id.uuidString) < (seriesOrder[$1.id] ?? .max, $1.id.uuidString) }
+        if seriesList != localSeries || merged.seriesSubscriptionsDeleted != local.seriesSubscriptionsDeleted {
+            try await seriesSubscriptions.replace(seriesList, deleted: merged.seriesSubscriptionsDeleted)
+            summary.series = seriesList.filter { seriesByID[$0.id] == nil }.count
+            summary.changed = true
+        }
+
+        if merged.ruleSubscriptions != local.ruleSubscriptions || merged.ruleSubscriptionsDeleted != local.ruleSubscriptionsDeleted {
+            let localSets = await ruleSubscriptions.all()
+            let setsByID = Dictionary(localSets.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            let setOrder = Dictionary(localSets.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { a, _ in a })
+            let list = merged.ruleSubscriptions.map { $0.applied(to: setsByID[$0.id]) }
+                .sorted { (setOrder[$0.id] ?? .max, $0.id.uuidString) < (setOrder[$1.id] ?? .max, $1.id.uuidString) }
+            try await ruleSubscriptions.replace(list, deleted: merged.ruleSubscriptionsDeleted)
+            summary.ruleSubscriptions = list.filter { setsByID[$0.id] == nil }.count
+            summary.changed = true
+        }
+
+        if merged.chapterReads != local.chapterReads {
+            let known = Dictionary(local.chapterReads.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            await chapterReads.replace(merged.chapterReads)
+            summary.chapterReads = merged.chapterReads.filter { known[$0.id] != $0 }.count
+            summary.changed = true
+        }
+
         if merged.marks != local.marks {
             try await marks.replace(merged.marks)
             summary.changed = true
@@ -244,6 +318,10 @@ public struct ProfileSummary: Sendable, Equatable {
     public var subscriptions = 0
     public var feeds = 0
     public var presets = 0
+    public var ruleSubscriptions = 0
+    public var series = 0
+    /// Отметки прочитанных глав — новые и изменившиеся.
+    public var chapterReads = 0
     /// Места в потоковых комиксах — новые и сдвинутые.
     public var places = 0
     public var wishlist = 0
@@ -263,7 +341,10 @@ public struct ProfileSummary: Sendable, Equatable {
         if ruleSources > 0 { lines.append(String(localized: "Источники по правилам: \(ruleSources)")) }
         if subscriptions > 0 { lines.append(String(localized: "Подписки на разделы: \(subscriptions)")) }
         if feeds > 0 { lines.append(String(localized: "Ленты RSS: \(feeds)")) }
+        if ruleSubscriptions > 0 { lines.append(String(localized: "Подписки на наборы правил: \(ruleSubscriptions)")) }
+        if series > 0 { lines.append(String(localized: "Подписки на серии: \(series)")) }
         if presets > 0 { lines.append(String(localized: "Пресеты оформления: \(presets)")) }
+        if chapterReads > 0 { lines.append(String(localized: "Отметки прочитанных глав: \(chapterReads)")) }
         if places > 0 { lines.append(String(localized: "Места в комиксах: \(places)")) }
         if wishlist > 0 { lines.append(String(localized: "«Хочу прочитать»: \(wishlist)")) }
         if words > 0 { lines.append(String(localized: "Слова в словарике: \(words)")) }

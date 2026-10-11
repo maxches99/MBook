@@ -403,6 +403,9 @@ public struct LibraryScene: View {
             .bookVersionOffers(versions, suspended: isPresentingOther)
             .onChange(of: versions?.revision) { Task { await model.refresh() } }
             .sharedNotesOffer(sharedNotes, suspended: isPresentingOther || (versions?.isPresenting ?? false))
+            .ruleImportOffer(
+                suspended: isPresentingOther || (versions?.isPresenting ?? false) || (sharedNotes?.isPresenting ?? false)
+            )
             .profileImportReport(profileCenter)
             .onChange(of: sharedNotes?.revision) { Task { await model.refresh() } }
     }
@@ -697,9 +700,14 @@ public struct LibraryScene: View {
         .accessibilityLabel("Добавить книгу")
     }
 
-    /// Ссылки в приложение: mbook://open, mbook://import, файлы из «Открыть в…».
+    /// Ссылки в приложение: mbook://open, mbook://import, mbook://rules, файлы из «Открыть в…».
     private func handleURL(_ url: URL) {
         let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        // mbook://rules?url=https://… — правила источников комиксов: предпросмотр, потом добавить (ADR-075).
+        if RuleImportCenter.isRulesLink(url) {
+            RuleImportCenter.shared.receive(link: url)
+            return
+        }
         // mbook://open?book=… — из виджета и Live Activity: тем же путём, что Команды.
         if url.scheme == "mbook", url.host() == "open" {
             IntentRouter.shared.openBook = query.first { $0.name == "book" }?.value.flatMap(UUID.init)

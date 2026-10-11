@@ -139,6 +139,11 @@ public final class LibraryViewModel {
                 ProfileFile.receive(url)
                 continue
             }
+            // Правила источников комиксов (ADR-075): не на полку, а в предпросмотр.
+            if RuleImportCenter.isRulesFile(url) {
+                RuleImportCenter.shared.receive(file: url)
+                continue
+            }
             do {
                 _ = try await store.importBook(from: url)
             } catch {

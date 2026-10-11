@@ -82,7 +82,8 @@
         <string>UIInterfaceOrientationLandscapeLeft</string>
         <string>UIInterfaceOrientationLandscapeRight</string>
     </array>
-    <!-- mbook://import?url=… — книга по ссылке из Команд и закладок. -->
+    <!-- mbook://import?url=… — книга по ссылке из Команд и закладок;
+         mbook://rules?url=… — правила источников комиксов (ADR-075). -->
     <key>CFBundleURLTypes</key>
     <array>
         <dict>
@@ -192,6 +193,29 @@
     </array>
     <key>UTExportedTypeDeclarations</key>
     <array>
+        <!-- Правила источников комиксов (ADR-075): JSON, но свой тип — чтобы файл
+             открывался в MBook, а не в текстовом редакторе. -->
+        <dict>
+            <key>UTTypeIdentifier</key>
+            <string>com.maxchesnikov.mbook.rules</string>
+            <key>UTTypeDescription</key>
+            <string>Правила источников комиксов MBook</string>
+            <key>UTTypeConformsTo</key>
+            <array>
+                <string>public.json</string>
+            </array>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key>
+                <array>
+                    <string>mbookrules</string>
+                </array>
+                <key>public.mime-type</key>
+                <array>
+                    <string>application/x-mbookrules+json</string>
+                </array>
+            </dict>
+        </dict>
         <dict>
             <key>UTTypeIdentifier</key>
             <string>com.maxchesnikov.mbook.profile</string>
@@ -260,6 +284,18 @@
     </array>
     <key>CFBundleDocumentTypes</key>
     <array>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>Правила источников комиксов MBook</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Owner</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>com.maxchesnikov.mbook.rules</string>
+            </array>
+        </dict>
         <dict>
             <key>CFBundleTypeName</key>
             <string>Профиль MBook</string>

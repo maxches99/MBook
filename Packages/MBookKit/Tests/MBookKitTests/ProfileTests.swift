@@ -49,7 +49,7 @@ struct ProfileTests {
         c.catalogs = [catalog(UUID(), "Флибуста", url: "https://flibusta.example/opds", at: t0 + 1)]
         c.presets = [ReaderPreset(name: "Крупно", settings: ReaderSettings(fontSize: 30), modifiedAt: t0)]
         c.presetsDeleted = [preset: t0 + 1]
-        c.streamPlaces = [StreamPlace(source: "s", url: "https://c.example/2", chapter: "https://c.example/2/ch5", updatedAt: t0)]
+        c.streamPlaces = [StreamPlace(source: "s", url: "https://c.example/2", page: 2, fraction: 0.4, updatedAt: t0)]
         return [a, b, c]
     }
 
@@ -111,7 +111,8 @@ struct ProfileTests {
     @Test("Канонический адрес потока: регистр хоста, порт по умолчанию, фрагмент")
     func streamKeys() {
         #expect(StreamPlace.canonical("HTTPS://Comics.Example:443/c/1#mbook-page={pageNumber}") == "https://comics.example/c/1")
-        #expect(StreamPlace.canonical("http://example.org:80") == "http://example.org/")
+        #expect(StreamPlace.canonical("http://example.org:80/") == "http://example.org/")
+        #expect(StreamPlace.canonical("https://x.example/c/1/") == ChapterReadMarks.canonical("https://x.example/c/1"), "ключ — как у прочитанных глав")
         #expect(StreamPlace.canonical("https://example.org/opds/stream/{pageNumber}?w={maxWidth}")
                 == "https://example.org/opds/stream/{pageNumber}?w={maxWidth}", "шаблон PSE разбирается строкой")
         // Один адрес у двух источников — два разных места.
@@ -131,10 +132,10 @@ struct ProfileTests {
         let store = StreamPlaceStore(root: root)
         let url = StreamPlace.canonical("https://pse.example/stream/{pageNumber}")
         await store.setPage(4, source: "cat", url: url, at: Self.t0)
-        await store.setChapter("https://r.example/ch/2", source: "rules", url: "https://r.example/series", at: Self.t0)
+        await store.setPage(7, fraction: 0.25, source: "rules:x", url: "https://r.example/ch/2", at: Self.t0)
         let reopened = StreamPlaceStore(root: root)
         #expect(await reopened.place(source: "cat", url: url)?.page == 4)
-        #expect(await reopened.place(source: "rules", url: "https://r.example/series")?.chapter == "https://r.example/ch/2")
+        #expect(await reopened.place(source: "rules:x", url: "https://r.example/ch/2")?.fraction == 0.25, "доля ленты (ADR-076)")
     }
 
     // MARK: - Пароли
@@ -325,6 +326,70 @@ struct ProfileTests {
         #expect(await phone.ruleSources.sources().isEmpty)
         _ = try await macEngine.syncProfile()
         #expect(await mac.ruleSources.sources().isEmpty)
+    }
+
+    @Test("Источники комиксов (ADR-075): прочитанные главы, серии с отметками и набор правил без потери своих правок")
+    func comicSourceState() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("profile-075-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let folder = FolderSyncTransport(root: root.appendingPathComponent("drive"))
+        func device(_ name: String) -> (ProfileStores, SyncEngine) {
+            let library = LibraryStore(root: root.appendingPathComponent(name))
+            let stores = ProfileStores(root: root.appendingPathComponent(name), library: library,
+                                       keychain: KeychainStore(service: "MBook.Tests.\(UUID().uuidString)"))
+            return (stores, SyncEngine(store: library, transport: folder, device: SyncDevice(id: name, name: name), profile: stores))
+        }
+        let (phone, phoneEngine) = device("phone")
+        let (mac, macEngine) = device("mac")
+
+        // Прочитанные главы: на iPhone дочитали первую, на Mac — позже открыли вторую.
+        let source = ChapterReadMarks.ruleSource("example")
+        await phone.chapterReads.record(source: source, chapter: "https://x.example/c/1", page: 9, pageCount: 10, at: Self.t0)
+        await mac.chapterReads.record(source: source, chapter: "https://x.example/c/2", page: 2, pageCount: 10, at: Self.t0 + 60)
+
+        // Серия: подписались на iPhone, о новой главе iPhone уже уведомил.
+        let chapters = [RuleSourceChapter(title: "1", url: URL(string: "https://x.example/c/1")!)]
+        let series = RuleSeriesSubscription(sourceID: "example", seriesURL: URL(string: "https://x.example/s")!, title: "Серия",
+                                            chapters: chapters)
+        try await phone.seriesSubscriptions.save(series)
+        _ = await phone.marks.unannounced(["https://x.example/c/2"], subscription: series.id)
+
+        // Набор правил: источник взят из набора, на Mac его правили.
+        let v1 = RuleExchangeTests.rules(version: 1)
+        var set = RuleSubscription(url: URL(string: "https://rules.example/set.json")!, title: "Набор")
+        _ = set.absorb(RuleExchangeTests.package([v1]), local: [])
+        try await phone.ruleSources.save(v1, at: Self.t0)
+        try await phone.ruleSubscriptions.save(set)
+
+        _ = try await phoneEngine.syncProfile()
+        _ = try await macEngine.syncProfile()
+        _ = try await phoneEngine.syncProfile()
+
+        let macReads = await mac.chapterReads.marks(source: source)
+        #expect(macReads[ChapterReadMarks.canonical("https://x.example/c/1")]?.finished == true)
+        #expect(await phone.chapterReads.marks(source: source).count == 2)
+        let macSeries = try #require(await mac.seriesSubscriptions.all().first)
+        #expect(macSeries.knownChapters.contains(ChapterReadMarks.canonical("https://x.example/c/1")))
+        #expect(await mac.marks.unannounced(["https://x.example/c/2"], subscription: series.id).isEmpty,
+                "о главе, о которой уведомил iPhone, Mac молчит")
+        let macSet = try #require(await mac.ruleSubscriptions.all().first)
+        #expect(macSet.origins["example"]?.fingerprint == v1.fingerprint)
+
+        // Mac правит источник; новая версия набора не перезаписывает правку, а ждёт решения.
+        var mine = v1
+        mine.requestDelay = 3
+        try await mac.ruleSources.save(mine, at: Self.t0 + 600)
+        var macCopy = macSet
+        let v2 = RuleExchangeTests.rules(version: 2)
+        let changes = macCopy.absorb(RuleExchangeTests.package([v2]), local: await mac.ruleSources.sources())
+        #expect(changes.save.isEmpty)
+        #expect(changes.pending == ["Пример"])
+        // А правка приезжает на iPhone — и там набор её тоже не затрёт.
+        _ = try await macEngine.syncProfile()
+        _ = try await phoneEngine.syncProfile()
+        var phoneSet = try #require(await phone.ruleSubscriptions.all().first)
+        #expect(await phone.ruleSources.source(id: "example")?.requestDelay == 3)
+        #expect(phoneSet.absorb(RuleExchangeTests.package([v2]), local: await phone.ruleSources.sources()).save.isEmpty)
     }
 
     @Test("Экспорт → импорт: всё переносится, повторный импорт ничего не добавляет, удалённое не воскресает")

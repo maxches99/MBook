@@ -34,7 +34,7 @@ public struct CatalogsView: View {
         self.downloads = downloads
         self.libraryTitles = libraryTitles
         self.isEmbedded = isEmbedded
-        ruleStore = RuleSourceStore(root: catalogStore.root)
+        ruleStore = RuleSourceStore.shared(root: catalogStore.root)
     }
 
     let ruleStore: RuleSourceStore
@@ -117,6 +117,9 @@ public struct CatalogsView: View {
                         }
                     }
                 }
+                if let updates, !updates.seriesSubscriptions.isEmpty {
+                    seriesSubscriptions(updates)
+                }
                 RuleSourcesSection(store: ruleStore, reloadToken: ruleReload) { ruleEditing = $0 }
             }
             .navigationTitle("Каталоги")
@@ -148,9 +151,13 @@ public struct CatalogsView: View {
                 }
             }
             .sheet(item: $ruleEditing) { target in
-                RuleSourceEditor(target: target, store: ruleStore) {
-                    ruleEditing = nil
-                    ruleReload += 1
+                if case .subscribe = target {
+                    RuleSubscribeView { ruleReload += 1 }
+                } else {
+                    RuleSourceEditor(target: target, store: ruleStore) {
+                        ruleEditing = nil
+                        ruleReload += 1
+                    }
                 }
             }
             .safeAreaInset(edge: .bottom) {
@@ -176,6 +183,40 @@ public struct CatalogsView: View {
             ruleReload += 1
             Task { await reload(opening: nil) }
         }
+    }
+
+    /// Колокольчики на сериях источников по правилам: «+N» новых глав, переход к серии.
+    private func seriesSubscriptions(_ updates: UpdateCenter) -> some View {
+        Section("Серии") {
+            ForEach(updates.seriesSubscriptions) { subscription in
+                Button { Task { await open(subscription) } } label: {
+                    HStack {
+                        Label(subscription.title, systemImage: "bell")
+                        Spacer()
+                        if !subscription.newChapters.isEmpty {
+                            Text("+\(subscription.newChapters.count)")
+                                .font(.caption.weight(.semibold))
+                                .padding(.horizontal, 7).padding(.vertical, 2)
+                                .background(Color.accentColor.opacity(0.15), in: Capsule())
+                                .accessibilityLabel("Новых глав: \(subscription.newChapters.count)")
+                        }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .swipeActions {
+                    Button(role: .destructive) {
+                        Task { await updates.unsubscribeSeries(subscription.id) }
+                    } label: { Label("Не следить", systemImage: "bell.slash") }
+                }
+            }
+        }
+    }
+
+    private func open(_ subscription: RuleSeriesSubscription) async {
+        guard let source = await ruleStore.source(id: subscription.sourceID) else { return }
+        let entry = RuleSourceEntry(title: subscription.title, url: subscription.seriesURL, cover: subscription.cover)
+        path.append(RuleSeriesRoute(session: RuleSourceSession(source: source), entry: entry))
     }
 
     private func catalogRow(_ catalog: OPDSCatalog) -> some View {

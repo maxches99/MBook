@@ -15433,6 +15433,716 @@
         }
       }
     },
+    "JSON со списком правил, у каждого — версия и дата. Набор проверяется вместе с остальными обновлениями. Только https." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A JSON list of rules, each with a version and date. The set is checked together with other updates. HTTPS only."
+          }
+        }
+      }
+    },
+    "«%@»: новых глав — %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%1$@”: %2$lld new chapters"
+          }
+        }
+      }
+    },
+    "Адрес набора правил" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rule Set Address"
+          }
+        }
+      }
+    },
+    "В правилах нет ленты (latest) — проверять нечем." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The rules have no feed (latest), so there is nothing to check."
+          }
+        }
+      }
+    },
+    "В ссылке нет адреса правил." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The link has no rules address."
+          }
+        }
+      }
+    },
+    "Версия %lld%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Version %1$lld%2$@"
+          }
+        }
+      }
+    },
+    "Вы правили эти правила, а в наборе вышла новая версия. Если применить её, ваши правки пропадут." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You edited these rules, and the set has a new version. Applying it will discard your edits."
+          }
+        }
+      }
+    },
+    "Вы следите за новыми главами" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You follow new chapters"
+          }
+        }
+      }
+    },
+    "Добавлено источников: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sources added: %lld"
+          }
+        }
+      }
+    },
+    "Есть обновление правил" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rules Update Available"
+          }
+        }
+      }
+    },
+    "Есть обновление правил «%@»" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rules update for “%@”"
+          }
+        }
+      }
+    },
+    "Загрузить" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Load"
+          }
+        }
+      }
+    },
+    "Заменено: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replaced: %lld"
+          }
+        }
+      }
+    },
+    "Заменить" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replace"
+          }
+        }
+      }
+    },
+    "Запросы пойдут на: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Requests will go to: %@"
+          }
+        }
+      }
+    },
+    "Книги, добавленные по ссылке, проверяются по своему адресу — если их допишут, MBook предложит новую версию, а место чтения и цитаты останутся. Колокольчик в разделе каталога — подписка на новые книги в нём, на странице серии источника комиксов — на новые главы. Проверка — не чаще раза в 6 часов, исправность источников комиксов — раз в сутки." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Books added from a link are checked at their address — if more is written, MBook offers the new version and keeps your place and highlights. The bell in a catalog section subscribes to new books there; on a comic source’s series page, to new chapters. Checks run at most every 6 hours; comic source health, once a day."
+          }
+        }
+      }
+    },
+    "Лента открылась, серий: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Feed opened, series: %lld"
+          }
+        }
+      }
+    },
+    "На странице ленты не нашлось ни одной серии — возможно, сайт сменил вёрстку." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No series found on the feed page — the site may have changed its layout."
+          }
+        }
+      }
+    },
+    "Набор правил" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rule Set"
+          }
+        }
+      }
+    },
+    "Набор правил будет обновляться вместе с остальными обновлениями." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The rule set will be updated together with other updates."
+          }
+        }
+      }
+    },
+    "Набор правил, проверен %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rule set, checked %@"
+          }
+        }
+      }
+    },
+    "Не объект с правилами." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not a rules object."
+          }
+        }
+      }
+    },
+    "Не следить за «%@»" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop following “%@”"
+          }
+        }
+      }
+    },
+    "Не следить за серией" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop Following Series"
+          }
+        }
+      }
+    },
+    "Нет соединения с интернетом." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No internet connection."
+          }
+        }
+      }
+    },
+    "Ничего не добавлено." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing was added."
+          }
+        }
+      }
+    },
+    "Новые версии правил будут применяться сами, если вы их не правили; поправленные — только с вашего согласия." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New rule versions are applied automatically unless you edited the rules; edited ones only with your consent."
+          }
+        }
+      }
+    },
+    "Новые главы — на полку по Wi-Fi" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Chapters to Shelf over Wi-Fi"
+          }
+        }
+      }
+    },
+    "Новых глав: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New chapters: %lld"
+          }
+        }
+      }
+    },
+    "Обновить правила" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Update Rules"
+          }
+        }
+      }
+    },
+    "Оставить мои" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep Mine"
+          }
+        }
+      }
+    },
+    "Оставить оба" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep Both"
+          }
+        }
+      }
+    },
+    "Отметить непрочитанной" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mark as Unread"
+          }
+        }
+      }
+    },
+    "Отписаться — источники останутся" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unsubscribe — Sources Stay"
+          }
+        }
+      }
+    },
+    "Поделиться всеми правилами" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share All Rules"
+          }
+        }
+      }
+    },
+    "Поделиться правилами" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share Rules"
+          }
+        }
+      }
+    },
+    "Подписаться на набор правил…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Subscribe to Rule Set…"
+          }
+        }
+      }
+    },
+    "Подписка на серию" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Series Subscription"
+          }
+        }
+      }
+    },
+    "Похоже, сломался с %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seems broken since %@"
+          }
+        }
+      }
+    },
+    "Правила берутся только по защищённому адресу (https)." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rules are only loaded from a secure (https) address."
+          }
+        }
+      }
+    },
+    "Правила говорят приложению, какие страницы открывать на сайте и где на них картинки. Добавляйте правила только из источников, которым доверяете." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rules tell the app which pages to open on a site and where the images are. Only add rules from sources you trust."
+          }
+        }
+      }
+    },
+    "Правила записаны более новой версией MBook — обновите приложение." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "These rules were saved by a newer version of MBook — update the app."
+          }
+        }
+      }
+    },
+    "Правила источников" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Source Rules"
+          }
+        }
+      }
+    },
+    "Правила источников комиксов" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comic Source Rules"
+          }
+        }
+      }
+    },
+    "Правила не открылись" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rules Didn’t Open"
+          }
+        }
+      }
+    },
+    "Правила не проходят проверку: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The rules fail validation: %@"
+          }
+        }
+      }
+    },
+    "Правила разбираются" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rules are valid"
+          }
+        }
+      }
+    },
+    "Правило %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rule %lld"
+          }
+        }
+      }
+    },
+    "Применить новые правила" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apply New Rules"
+          }
+        }
+      }
+    },
+    "Продолжить: %@, стр. %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continue: %1$@, p. %2$lld"
+          }
+        }
+      }
+    },
+    "Просмотрено" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seen"
+          }
+        }
+      }
+    },
+    "Сайт просит пройти проверку «не робот»." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The site asks to pass a “not a robot” check."
+          }
+        }
+      }
+    },
+    "Сайт с комиксами, описанный правилами в JSON: где список серий, главы и картинки страниц. Формат — в docs/RULE-SOURCES.md. Файл .mbookrules добавляется, если его открыть." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A comics site described by JSON rules: where the series list, chapters and page images are. The format is in docs/RULE-SOURCES.md. Open a .mbookrules file to add it."
+          }
+        }
+      }
+    },
+    "Серия — в «Каталоги → Серии»" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The series is in Catalogs → Series"
+          }
+        }
+      }
+    },
+    "Следить за новыми главами" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Follow New Chapters"
+          }
+        }
+      }
+    },
+    "Следить за обновлениями набора" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Follow Set Updates"
+          }
+        }
+      }
+    },
+    "Такие же правила уже есть" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Identical rules already exist"
+          }
+        }
+      }
+    },
+    "Уже есть «%@»" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” already exists"
+          }
+        }
+      }
+    },
+    "Файл правил слишком большой." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The rules file is too large."
+          }
+        }
+      }
+    },
+    "Это не правила источника: в файле нет ни одного правила." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "These aren’t source rules: the file contains no rules."
+          }
+        }
+      }
+    },
+    "Правила источников комиксов MBook" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MBook Comic Source Rules"
+          }
+        }
+      }
+    },
+    "Лентой" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vertical Scroll"
+          }
+        }
+      }
+    },
+    "Обрезать поля" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Crop Margins"
+          }
+        }
+      }
+    },
+    "Улучшать слабые сканы" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enhance Low-Res Scans"
+          }
+        }
+      }
+    },
+    "Разворот половинами" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Split Spreads in Half"
+          }
+        }
+      }
+    },
+    "Обложка отдельно" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cover on Its Own"
+          }
+        }
+      }
+    },
+    "Сдвинуть пары" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shift Page Pairs"
+          }
+        }
+      }
+    },
+    "Похоже на вебтун. Читать лентой?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Looks like a webtoon. Read as a vertical scroll?"
+          }
+        }
+      }
+    },
+    "Вид" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "View"
+          }
+        }
+      }
+    },
+    "Лента, обрезка полей, развороты, улучшение слабых сканов" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vertical scroll, margin cropping, spreads, low-res scan enhancement"
+          }
+        }
+      }
+    },
+    "Лента, обрезка полей, улучшение слабых сканов" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vertical scroll, margin cropping, low-res scan enhancement"
+          }
+        }
+      }
+    },
     "MBook — профиль %@" : {
       "localizations" : {
         "en" : {
@@ -15739,6 +16449,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "This isn’t an MBook profile file, or it’s damaged."
+          }
+        }
+      }
+    },
+    "Подписки на наборы правил: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rule set subscriptions: %lld"
+          }
+        }
+      }
+    },
+    "Подписки на серии: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Series subscriptions: %lld"
+          }
+        }
+      }
+    },
+    "Отметки прочитанных глав: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read chapter marks: %lld"
           }
         }
       }

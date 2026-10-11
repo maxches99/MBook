@@ -6,7 +6,8 @@ import MBookUpdates
 import Observation
 import UserNotifications
 
-/// Обновления: книги по их источнику и подписки на разделы каталогов.
+/// Обновления: книги по их источнику, подписки на разделы каталогов и на серии
+/// источников по правилам, наборы правил и исправность источников (ADR-075).
 /// Проверка — при открытии приложения, если с прошлой прошло 6 часов, по кнопке
 /// и в фоне (iOS). Нашлось новое в фоне — уведомление.
 @MainActor
@@ -15,6 +16,14 @@ public final class UpdateCenter {
     /// Найденные новые версии книг: ждут «Обновить».
     public private(set) var bookUpdates: [UUID: BookUpdate] = [:]
     public private(set) var subscriptions: [FeedSubscription] = []
+    /// Колокольчики на сериях источников по правилам.
+    public internal(set) var seriesSubscriptions: [RuleSeriesSubscription] = []
+    /// Подписки на наборы правил.
+    public internal(set) var ruleSubscriptions: [RuleSubscription] = []
+    /// Исправность источников по `id` правил.
+    public internal(set) var ruleHealth: [String: RuleSourceHealth] = [:]
+    /// Растёт, когда обновление поменяло список источников, — экраны перечитывают его.
+    public internal(set) var ruleRevision = 0
     public private(set) var isChecking = false
     public private(set) var lastCheck: Date? {
         didSet { UserDefaults.standard.set(lastCheck, forKey: "updates.lastCheck") }
@@ -34,22 +43,40 @@ public final class UpdateCenter {
     /// Ленты RSS/Atom (ADR-067): обновляются вместе с остальным — при запуске и в фоне.
     public let articleFeeds: ArticleFeedCenter
     private let interval: TimeInterval = 6 * 3600
+    /// Источники по правилам — то же хранилище, что у экрана каталогов.
+    public let ruleSources: RuleSourceStore
+    let seriesStore: RuleSeriesSubscriptionStore
+    let ruleSubscriptionStore: RuleSubscriptionStore
+    let healthStore: RuleSourceHealthStore
+    /// Очередь глав на полку — для новых глав подписанных серий (только по Wi-Fi).
+    let downloads: DownloadCenter?
 
-    public init(store: LibraryStore, catalogStore: CatalogStore, root: URL = LibraryStore.defaultRoot()) {
+    public init(
+        store: LibraryStore, catalogStore: CatalogStore, root: URL = LibraryStore.defaultRoot(), downloads: DownloadCenter? = nil
+    ) {
         self.store = store
         self.catalogStore = catalogStore
+        self.downloads = downloads
         feeds = FeedSubscriptionStore(root: root)
         marks = SubscriptionMarksStore(root: root)
         articleFeeds = ArticleFeedCenter(store: store, root: root)
+        ruleSources = RuleSourceStore.shared(root: catalogStore.root)
+        seriesStore = RuleSeriesSubscriptionStore(root: root)
+        ruleSubscriptionStore = RuleSubscriptionStore(root: root)
+        healthStore = RuleSourceHealthStore(root: root)
         lastCheck = UserDefaults.standard.object(forKey: "updates.lastCheck") as? Date
-        Task { subscriptions = await feeds.all() }
-        // Подписки и ленты пришли с другого устройства или из файла профиля.
+        Task {
+            subscriptions = await feeds.all()
+            await reloadRuleState()
+        }
+        // Подписки, ленты и серии пришли с другого устройства или из файла профиля.
         profileObserver = NotificationCenter.default.addObserver(forName: .profileDidSync, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
                 Task {
                     self.subscriptions = await self.feeds.all()
                     await self.articleFeeds.reload()
+                    await self.reloadRuleState()
                 }
             }
         }
@@ -113,6 +140,9 @@ public final class UpdateCenter {
             articles += await marks.unannounced(items, subscription: feedID).count
         }
         if articles > 0 { foundFeeds.append(String(localized: "Ленты: новых статей и выпусков — \(articles)")) }
+
+        // Источники по правилам: наборы правил, новые главы серий, исправность (ADR-075).
+        foundFeeds += await checkRuleSources(force: force)
 
         if notify {
             if !found.isEmpty { await Self.notify(found, kind: .bookUpdates) }

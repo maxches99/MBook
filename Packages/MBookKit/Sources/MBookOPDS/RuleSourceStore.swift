@@ -8,8 +8,9 @@ public actor RuleSourceStore {
     private let fileURL: URL
     private let syncURL: URL
     private var cache: [RuleSource]?
-    /// Когда файл читали: экземпляров хранилища несколько (экран каталогов, синхронизация),
-    /// и чужая запись должна быть видна, а не прятаться за кэшем.
+    /// Когда файл читали: экземпляр на папку один (`shared`), но файл бывает переписан в
+    /// обход него (тесты, старый экземпляр) — такая запись должна быть видна, а не
+    /// прятаться за кэшем.
     private var cacheDate: Date?
 
     /// Даты правок и удалений по id источника.
@@ -26,6 +27,34 @@ public actor RuleSourceStore {
     public init(root: URL) {
         fileURL = root.appendingPathComponent("rule-sources.json")
         syncURL = root.appendingPathComponent("rule-sources-sync.json")
+    }
+
+    private static let registry = Registry()
+
+    /// Одно хранилище на папку: список источников правят экран каталогов, импорт
+    /// `.mbookrules` и подписка на набор правил (ADR-075) — у каждого своя копия
+    /// списка в памяти разошлась бы с файлом.
+    public static func shared(root: URL) -> RuleSourceStore {
+        registry.store(for: root)
+    }
+
+    private final class Registry: @unchecked Sendable {
+        private let lock = NSLock()
+        private var stores: [String: RuleSourceStore] = [:]
+
+        func store(for root: URL) -> RuleSourceStore {
+            lock.withLock {
+                let key = root.standardizedFileURL.path
+                if let store = stores[key] { return store }
+                let store = RuleSourceStore(root: root)
+                stores[key] = store
+                return store
+            }
+        }
+    }
+
+    public func source(id: String) -> RuleSource? {
+        sources().first { $0.id == id }
     }
 
     public func sources() -> [RuleSource] {
@@ -52,6 +81,23 @@ public actor RuleSourceStore {
         try write(list)
         var info = syncInfo()
         info.modified[source.id] = date
+        try ProfileFiles.write(info, to: syncURL)
+        ProfileFiles.announce()
+    }
+
+    /// Несколько источников разом — импорт набора: один раз на диск.
+    public func save(_ sources: [RuleSource], at date: Date = Date()) throws {
+        var list = self.sources()
+        for source in sources {
+            if let index = list.firstIndex(where: { $0.id == source.id }) {
+                list[index] = source
+            } else {
+                list.append(source)
+            }
+        }
+        try write(list)
+        var info = syncInfo()
+        for source in sources { info.modified[source.id] = date }
         try ProfileFiles.write(info, to: syncURL)
         ProfileFiles.announce()
     }
