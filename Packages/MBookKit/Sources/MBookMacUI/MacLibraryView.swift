@@ -228,6 +228,8 @@ public struct MacLibraryView: View {
     @State private var showsLinkImport = false
     @State private var editing: BookRecord?
     @State private var showsDuplicates = false
+    /// Книга и место по бумажной странице (ADR-097).
+    @State private var showsPaperFinder = false
     @State private var showsCalibre = false
     @State private var showsFicbook = false
     @State private var showsComics = false
@@ -538,6 +540,8 @@ public struct MacLibraryView: View {
                 .disabled(model.visibleBooks.isEmpty)
                 Button { showsDuplicates = true } label: { Label("Дубликаты", systemImage: "square.on.square") }
                     .help("Найти дубликаты")
+                Button { showsPaperFinder = true } label: { Label("По бумажной странице", systemImage: "text.viewfinder") }
+                    .help("Найти книгу и место по снимку или тексту страницы бумажной книги")
             }
             ToolbarItem {
                 HStack(spacing: 0) {
@@ -653,6 +657,9 @@ public struct MacLibraryView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .wishlistChanged)) { _ in
             Task { await model.refresh() }
+        }
+        .sheet(isPresented: $showsPaperFinder) {
+            LibraryPaperFinder(books: model.books) { record in openWindow(value: record.id) }
         }
         .sheet(isPresented: $showsDuplicates) {
             DuplicatesView(store: model.store) { Task { await model.refresh() } }

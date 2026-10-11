@@ -33,6 +33,8 @@ public struct MacReaderView: View {
     @State private var showsParallel = false
     /// Срок «дочитать к» (ADR-088).
     @State private var showsDeadline = false
+    /// «Найти по бумажной странице» (ADR-097): на Mac — снимок из файла, «Фото» или текст.
+    @State private var showsPaperFinder = false
     @State private var parallel: ParallelReader?
     @State private var showsInterlinear = false
     @State private var showsWordWise = false
@@ -200,6 +202,18 @@ public struct MacReaderView: View {
         .sheet(isPresented: Binding(get: { cardText != nil }, set: { if !$0 { cardText = nil } })) {
             QuoteCardSheet(text: cardText ?? "", title: model.title, author: model.record.authors.joined(separator: ", "),
                            fontFamily: model.settings.fontFamily)
+        }
+        .sheet(isPresented: $showsPaperFinder) {
+            PaperPageFinderView(
+                scope: .book(record: model.record, document: model.bookDocument, progression: model.progression),
+                edition: model.record.paperEdition,
+                onRemoveCalibration: { id in Task { await model.removePaperCalibration(id) } }
+            ) { match, page in
+                Task {
+                    await model.go(to: match.searchHit)
+                    if let page { await model.markPaperPage(page, spine: match.spineIndex, offset: match.characterOffset) }
+                }
+            }
         }
         .sheet(isPresented: $showsDeadline) {
             DeadlineEditor(store: model.store, book: model.record) { deadline in model.deadlineChanged(deadline) }
@@ -1204,6 +1218,8 @@ public struct MacReaderView: View {
                 Button { showsDeadline = true } label: { Image(systemName: "calendar.badge.clock") }
                     .help(model.record.deadline == nil ? String(localized: "Дочитать к сроку") : String(localized: "Срок"))
             }
+            Button { showsPaperFinder = true } label: { Image(systemName: "text.viewfinder") }
+                .help("Найти по бумажной странице")
             if model.canMarkChapters {
                 Button { showsChapterMarkup = true } label: { Image(systemName: "list.bullet.indent") }
                     .help("Разметить главы")

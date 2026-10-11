@@ -21340,16 +21340,6 @@
         }
       }
     },
-    "Переключить: номер страницы, время до конца главы или книги, план к сроку" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Switch: page number, time left in the chapter or book, deadline plan"
-          }
-        }
-      }
-    },
     "Если у книги стоит срок, а сегодняшний план не выполнен." : {
       "localizations" : {
         "en" : {
@@ -23970,6 +23960,316 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Keen — 10 min"
+          }
+        }
+      }
+    },
+    "%@ в бумажной книге" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ in the paper book"
+          }
+        }
+      }
+    },
+    "Бумажное издание" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paper Edition"
+          }
+        }
+      }
+    },
+    "В этой книге такого текста не нашлось." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This text wasn’t found in this book."
+          }
+        }
+      }
+    },
+    "Или введите несколько строк со страницы" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Or type a few lines from the page"
+          }
+        }
+      }
+    },
+    "Ищется по книгам, которые уже в индексе поиска по библиотеке." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only books already in the library search index are searched."
+          }
+        }
+      }
+    },
+    "Наведите камеру на страницу бумажной книги — MBook найдёт книгу на полке и то же место в ней. Текст распознаётся на устройстве." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Point the camera at a page of the paper book and MBook will find the book on your shelf and the same place in it. Text is recognized on your device."
+          }
+        }
+      }
+    },
+    "Наведите камеру на страницу бумажной книги — MBook откроет то же место здесь. Текст распознаётся на устройстве." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Point the camera at a page of the paper book and MBook will open the same place here. Text is recognized on your device."
+          }
+        }
+      }
+    },
+    "Найти книгу и место по снимку или тексту страницы бумажной книги" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Find the book and place from a photo or text of a paper book page"
+          }
+        }
+      }
+    },
+    "Найти по бумажной странице" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Find by Paper Page"
+          }
+        }
+      }
+    },
+    "Найти по бумажной странице…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Find by Paper Page…"
+          }
+        }
+      }
+    },
+    "Нашлось" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Found"
+          }
+        }
+      }
+    },
+    "Необязательно. По одному-двум номерам MBook подскажет страницу бумажного издания для любого места книги." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Optional. With one or two page numbers MBook can tell the paper edition’s page for any place in the book."
+          }
+        }
+      }
+    },
+    "Ни в одной книге на полке такого текста не нашлось." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This text wasn’t found in any book on your shelf."
+          }
+        }
+      }
+    },
+    "Номер страницы оценивается по доле текста между отметками. Показать его можно в подвале читалки: нажмите на номер страницы." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The page number is estimated from the share of text between marks. To show it in the reader’s footer, tap the page number there."
+          }
+        }
+      }
+    },
+    "Номер этой страницы" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This page’s number"
+          }
+        }
+      }
+    },
+    "Переключить: номер страницы, время до конца главы или книги, план к сроку, страница бумажной книги" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switch: page number, time left in chapter or book, deadline plan, paper book page"
+          }
+        }
+      }
+    },
+    "По бумажной странице" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "From a Paper Page"
+          }
+        }
+      }
+    },
+    "Похоже на одно из этих мест" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Probably one of these places"
+          }
+        }
+      }
+    },
+    "Распознаю текст…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recognizing text…"
+          }
+        }
+      }
+    },
+    "Слишком мало текста — нужно хотя бы шесть слов." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Too little text — at least six words are needed."
+          }
+        }
+      }
+    },
+    "Снимок из «Фото»" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photo from Photos"
+          }
+        }
+      }
+    },
+    "Снимок из файла…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photo from a File…"
+          }
+        }
+      }
+    },
+    "Снимок не открылся." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The photo couldn’t be opened."
+          }
+        }
+      }
+    },
+    "Снять страницу" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Take a Photo of the Page"
+          }
+        }
+      }
+    },
+    "Совпадение %lld %%" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld%% match"
+          }
+        }
+      }
+    },
+    "Стр. %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "P. %lld"
+          }
+        }
+      }
+    },
+    "Текст на снимке не распознался. Снимите страницу ближе и при хорошем свете." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No text was recognized in the photo. Take it closer and in good light."
+          }
+        }
+      }
+    },
+    "Уверенного совпадения нет — выберите своё место. Снимок поровнее и покрупнее помогает." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No confident match — pick your place. A straighter, closer photo helps."
+          }
+        }
+      }
+    },
+    "Удалить отметку" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove Mark"
+          }
+        }
+      }
+    },
+    "Хватит двух-трёх строк. Ошибки распознавания, переносы и другое издание не мешают." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Two or three lines are enough. Recognition errors, hyphenation and a different edition don’t get in the way."
+          }
+        }
+      }
+    },
+    "≈ стр. %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "≈ p. %lld"
           }
         }
       }
