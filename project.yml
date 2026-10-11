@@ -203,6 +203,8 @@ targets:
         GENERATE_INFOPLIST_FILE: NO
         # Для разработки — подпись «для запуска локально», без песочницы:
         # библиотека лежит в ~/Library/Application Support/MBook.
+        # Разрешения Group Activities (SharePlay, ADR-100) здесь нет: оно ограниченное, и
+        # без профиля система не запустит приложение с ним. Нужно — подписать командой.
         CODE_SIGN_IDENTITY: "-"
         ENABLE_HARDENED_RUNTIME: NO
         ENABLE_APP_SANDBOX: NO

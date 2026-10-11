@@ -33,6 +33,8 @@ struct MBookMacApp: App {
     private let family: FamilyShelfController
     /// Поиск по тексту всех книг (⌘⇧F): индекс строится в фоне.
     private let librarySearch: LibrarySearchCenter
+    /// «Читать вместе» через SharePlay (ADR-100).
+    private let readTogether: ReadTogetherCenter
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
@@ -65,6 +67,8 @@ struct MBookMacApp: App {
         OCRCenter.shared.onTextChanged = { librarySearch.libraryChanged() }
         // Нажатие на уведомление «Подборка дня».
         NotificationRouter.install()
+        readTogether = ReadTogetherCenter(store: store)
+        readTogether.listen()
     }
 
     var body: some Scene {
@@ -81,6 +85,7 @@ struct MBookMacApp: App {
                 .environment(kosync)
                 .environment(librarySearch)
                 .environment(family)
+                .environment(readTogether)
         }
         .defaultSize(width: 1000, height: 700)
         .commands { LibrarySearchCommands() }
@@ -104,6 +109,7 @@ struct MBookMacApp: App {
             MacBookWindow(bookID: bookID, store: store, settingsStore: settingsStore)
                 .environment(export)
                 .environment(kosync)
+                .environment(readTogether)
         }
         .defaultSize(width: 1100, height: 800)
 

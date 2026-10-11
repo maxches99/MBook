@@ -235,7 +235,50 @@ extension ReaderPageController: UIGestureRecognizerDelegate, @preconcurrency UIE
             self.clearSelection()
             self.showQuoteCard(text)
         }
-        return UIMenu(children: [quote, note, copy, card] + lookupActions(for: selectedText, range: selection) + chapterActions())
+        return UIMenu(children: [quote, note, copy, card] + togetherActions() + lookupActions(for: selectedText, range: selection) + chapterActions())
+    }
+
+    /// Выделение общего выделения сессии — его меню (ADR-100).
+    func showTogetherMenu(range: NSRange) {
+        setSelection(range)
+        presentSelectionMenu()
+    }
+
+    /// «Читать вместе» (ADR-100): показать выделение всем, отметить «я здесь»,
+    /// сохранить себе чужое общее выделение или убрать своё.
+    private func togetherActions() -> [UIMenuElement] {
+        guard let selection, model.together.isActive else { return [] }
+        let marks = model.togetherHighlights(overlapping: selection)
+        var actions: [UIMenuElement] = []
+        let others = marks.filter { !$0.isMine }
+        if !others.isEmpty {
+            actions.append(UIAction(title: String(localized: "Сохранить себе"), image: UIImage(systemName: "square.and.arrow.down")) { [weak self] _ in
+                guard let self else { return }
+                for mark in others { self.model.saveTogetherHighlight(mark) }
+                self.clearSelection()
+            })
+        }
+        let mine = marks.filter(\.isMine)
+        if !mine.isEmpty {
+            actions.append(UIAction(title: String(localized: "Убрать у всех"), image: UIImage(systemName: "eye.slash")) { [weak self] _ in
+                guard let self else { return }
+                for mark in mine { self.model.together.actions?.unshare(mark.id) }
+                self.clearSelection()
+            })
+        }
+        if marks.isEmpty {
+            actions.append(UIAction(title: String(localized: "Показать всем"), image: UIImage(systemName: "shareplay")) { [weak self] _ in
+                guard let self else { return }
+                self.model.shareSelection(selection)
+                self.clearSelection()
+            })
+        }
+        actions.append(UIAction(title: String(localized: "Я здесь"), image: UIImage(systemName: "hand.point.up.left")) { [weak self] _ in
+            guard let self else { return }
+            self.model.pointSelection(selection)
+            self.clearSelection()
+        })
+        return actions
     }
 
     /// Разметка глав вручную (ADR-085): строка выделения — начало главы или нет.

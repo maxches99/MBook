@@ -12,5 +12,8 @@
     <true/>
     <key>com.apple.developer.healthkit.access</key>
     <array/>
+    <!-- «Читать вместе» через SharePlay (ADR-100): сессия GroupActivities в звонке FaceTime. -->
+    <key>com.apple.developer.group-session</key>
+    <true/>
 </dict>
 </plist>

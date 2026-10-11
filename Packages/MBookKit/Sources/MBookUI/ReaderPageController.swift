@@ -271,6 +271,8 @@ public final class ReaderPageController: UIViewController {
                 MarginMark(id: $0.mark.threadID, range: $0.range, label: $0.mark.label, color: ClubPalette.color($0.mark.color, in: theme),
                            replies: $0.mark.replies, underline: $0.mark.underline)
             }
+            // «Читать вместе» (ADR-100): общие выделения, указка, строка ведущего.
+            highlights += model.togetherHighlights(in: chapter.typeset, range: range, theme: theme)
         }
         // Читаемое вслух предложение — мягкой подложкой цвета ссылок.
         if let speech = model.speechRange, speech.spineIndex == chapter.typeset.spineIndex,
@@ -363,6 +365,13 @@ public final class ReaderPageController: UIViewController {
            let hit = model.highlight(atTypesetIndex: index),
            page.rects(for: hit.range).contains(where: { $0.insetBy(dx: -2, dy: -2).contains(gesture.location(in: page)) }) {
             showMenu(for: hit.highlight, range: hit.range)
+            return
+        }
+        // Тап по общему выделению сессии (ADR-100) — меню: сохранить себе, убрать.
+        if !model.together.isPointing, let index = page.stringIndex(at: gesture.location(in: page)),
+           let hit = model.togetherHighlight(atTypesetIndex: index),
+           page.rects(for: hit.range).contains(where: { $0.insetBy(dx: -2, dy: -2).contains(gesture.location(in: page)) }) {
+            showTogetherMenu(range: hit.range)
             return
         }
         let x = gesture.location(in: view).x

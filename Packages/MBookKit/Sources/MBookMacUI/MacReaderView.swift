@@ -60,6 +60,8 @@ public struct MacReaderView: View {
     @State private var showsPassComparison = false
     @Environment(ExportController.self) private var export: ExportController?
     @Environment(KOSyncController.self) private var kosync: KOSyncController?
+    /// «Читать вместе» через SharePlay (ADR-100).
+    @Environment(ReadTogetherCenter.self) private var together: ReadTogetherCenter?
     /// Доля книги, которую KOReader уже знает: отправляем, только если сдвинулись.
     @State private var kosyncSent: Double?
     @Environment(\.scenePhase) private var scenePhase
@@ -107,6 +109,10 @@ public struct MacReaderView: View {
             .task(id: model.record.audiobookID.map { AudioSyncCenter.shared.phase(for: $0) }) {
                 canListenAlong = await listen.isAvailable()
             }
+            // «Читать вместе» (ADR-100): сессия этой книги связывается с окном.
+            .onAppear { together?.attach(model) }
+            .onDisappear { together?.detach(model) }
+            .modifier(ReadTogetherPrompts(center: together, place: .reader))
     }
 
     private var window: some View {
@@ -123,6 +129,8 @@ public struct MacReaderView: View {
         .onAppear { settingsStore.startClock() }
         .onChange(of: model.chapter == nil) { _, missing in
             guard !missing else { return }
+            // Сессия «Читать вместе» ждала, пока книга откроется: встать к ведущему.
+            together?.attach(model)
             takeRouterTarget()
             Task { await recap.refresh() }
             // Давно не читали — карточка; уведомление о книге больше не нужно (ADR-089).
@@ -441,6 +449,12 @@ public struct MacReaderView: View {
                 .buttonStyle(.borderless)
                 .font(.caption)
             }
+            if let together, together.isActive(for: model) {
+                ReadTogetherCapsule(center: together, model: model)
+                    .buttonStyle(.borderless)
+                    .menuStyle(.borderlessButton)
+                    .font(.caption)
+            }
             if let remote = model.remoteProgress {
                 HStack(spacing: 8) {
                     Button("\(remote.device): \(remote.locator.progression.formatted(.percent.precision(.fractionLength(0)))) · Перейти",
@@ -570,6 +584,8 @@ public struct MacReaderView: View {
             MarginMark(id: $0.mark.threadID, range: $0.range, label: $0.mark.label, color: ClubPalette.color($0.mark.color, in: theme),
                        replies: $0.mark.replies, underline: $0.mark.underline)
         }
+        // «Читать вместе» (ADR-100): общие выделения, указка, строка ведущего.
+        highlights += model.togetherHighlights(in: chapter.typeset, range: visible, theme: theme)
         let quotes = model.chapterHighlights.map(\.range).filter { NSIntersectionRange($0, visible).length > 0 }
         return MacPageView.Content(
             chapter: chapter.typeset, pages: model.currentPages, images: chapter.images, theme: theme,
@@ -621,7 +637,11 @@ public struct MacReaderView: View {
             guard let page = view as? MacPageView else { return }
             showQuoteBar(highlight, rect: rect, in: page)
         case .text(let index):
-            if listen.isActive { listen.seek(toTypesetIndex: index) }
+            if listen.isActive {
+                listen.seek(toTypesetIndex: index)
+            } else if model.together.isPointing {
+                model.point(atTypesetIndex: index)
+            }
         case .translation(let source):
             let spine = model.position.spineIndex
             Task { await model.interlinear.toggleHidden(source, spine: spine) }
@@ -880,6 +900,7 @@ public struct MacReaderView: View {
                 })
             }
             menu.addItem(.separator())
+            if addTogetherItems(to: menu, selection: selection, in: view) { menu.addItem(.separator()) }
             actions = selectionActions(range: selection, text: text, rect: rect, in: view, close: {})
             // Разметка глав вручную (ADR-085): строка выделения — начало главы.
             if let isStart = model.chapterStart(at: selection) {
@@ -890,6 +911,10 @@ public struct MacReaderView: View {
                 })
                 menu.addItem(.separator())
             }
+        } else if let index = view.stringIndex(at: point), let shared = model.togetherHighlight(atTypesetIndex: index) {
+            // Общее выделение сессии (ADR-100): сохранить себе или убрать у всех.
+            _ = addTogetherItems(to: menu, selection: shared.range, in: view)
+            return menu
         } else if let index = view.stringIndex(at: point), let quote = model.highlight(atTypesetIndex: index) {
             let rect = view.selectionRect(quote.range)
             for color in HighlightColor.allCases {
@@ -910,6 +935,38 @@ public struct MacReaderView: View {
             menu.addItem(ClosureMenuItem(title: action.title, image: NSImage(systemSymbolName: action.symbol, accessibilityDescription: nil), action: action.run))
         }
         return menu
+    }
+
+    /// «Читать вместе» (ADR-100) в контекстном меню: показать всем, «я здесь»,
+    /// сохранить себе чужое общее выделение, убрать своё. Было что добавить — true.
+    private func addTogetherItems(to menu: NSMenu, selection: NSRange, in view: MacPageView) -> Bool {
+        guard model.together.isActive else { return false }
+        let marks = model.togetherHighlights(overlapping: selection)
+        let others = marks.filter { !$0.isMine }
+        if !others.isEmpty {
+            menu.addItem(ClosureMenuItem(title: String(localized: "Сохранить себе"), image: NSImage(systemSymbolName: "square.and.arrow.down", accessibilityDescription: nil)) {
+                for mark in others { model.saveTogetherHighlight(mark) }
+                view.clearSelection()
+            })
+        }
+        let mine = marks.filter(\.isMine)
+        if !mine.isEmpty {
+            menu.addItem(ClosureMenuItem(title: String(localized: "Убрать у всех"), image: NSImage(systemSymbolName: "eye.slash", accessibilityDescription: nil)) {
+                for mark in mine { model.together.actions?.unshare(mark.id) }
+                view.clearSelection()
+            })
+        }
+        if marks.isEmpty {
+            menu.addItem(ClosureMenuItem(title: String(localized: "Показать всем"), image: NSImage(systemSymbolName: "shareplay", accessibilityDescription: nil)) {
+                model.shareSelection(selection)
+                view.clearSelection()
+            })
+        }
+        menu.addItem(ClosureMenuItem(title: String(localized: "Я здесь"), image: NSImage(systemSymbolName: "hand.point.up.left", accessibilityDescription: nil)) {
+            model.pointSelection(selection)
+            view.clearSelection()
+        })
+        return true
     }
 
     private func copy(_ text: String) {
@@ -1236,6 +1293,14 @@ public struct MacReaderView: View {
             }
             .help(autoPage.isActive ? String(localized: "Выключить автолистание") : String(localized: "Автолистание"))
             .keyboardShortcut("a", modifiers: [.command, .shift])
+            if let together {
+                Menu {
+                    ReadTogetherMenu(center: together, model: model)
+                } label: {
+                    Image(systemName: together.isActive(for: model) ? "shareplay" : "person.2")
+                }
+                .help("Читать вместе")
+            }
             Button {
                 Task { rapid.isActive ? await rapid.stop() : await rapid.start() }
             } label: {

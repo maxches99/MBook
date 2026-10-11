@@ -25239,6 +25239,396 @@
           }
         }
       }
+    },
+    "%@ · другая редакция" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · different edition"
+          }
+        }
+      }
+    },
+    "%@ · нет книги" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · doesn’t have the book"
+          }
+        }
+      }
+    },
+    "%@: у них нет этой книги. Отправить файл через SharePlay? Его получат участники, у которых книги нет." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ doesn’t have this book. Send the file over SharePlay? Participants without the book will receive it."
+          }
+        }
+      }
+    },
+    "SharePlay выключен. Начните звонок FaceTime или включите SharePlay в настройках." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SharePlay is turned off. Start a FaceTime call or turn on SharePlay in Settings."
+          }
+        }
+      }
+    },
+    "SharePlay не запустился: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SharePlay didn’t start: %@"
+          }
+        }
+      }
+    },
+    "«Я здесь» тапом по фразе" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap a Sentence to Say “I’m Here”"
+          }
+        }
+      }
+    },
+    "Ведёт %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is leading"
+          }
+        }
+      }
+    },
+    "Ведёте вы" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You’re leading"
+          }
+        }
+      }
+    },
+    "Вести мне" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lead"
+          }
+        }
+      }
+    },
+    "Вместе читаются книги с текстом: EPUB, FB2, TXT и похожие. Сканы, комиксы и аудиокниги — нет." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only text books can be read together: EPUB, FB2, TXT and similar. Not scans, comics or audiobooks."
+          }
+        }
+      }
+    },
+    "Вы листаете сами. «К ведущему» вернёт к его странице." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You’re turning pages on your own. “Go to Leader” takes you back to their page."
+          }
+        }
+      }
+    },
+    "Выйти из «Читать вместе»" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leave Read Together"
+          }
+        }
+      }
+    },
+    "Её нет на вашей полке — ни этим файлом, ни под этим названием. Участник может отправить файл через SharePlay, если книга в открытом формате и не больше 30 МБ; иначе — через «Поделиться книгой с заметками», AirDrop или Почту. Как только книга появится на полке, вы присоединитесь." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It isn’t on your shelf — neither this file nor this title. A participant can send the file over SharePlay if the book is in an open format and no larger than 30 MB; otherwise via Share Book with Notes, AirDrop or Mail. You’ll join as soon as the book is on your shelf."
+          }
+        }
+      }
+    },
+    "Ждём файл…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for the file…"
+          }
+        }
+      }
+    },
+    "К ведущему" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Go to Leader"
+          }
+        }
+      }
+    },
+    "К ведущему · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Go to Leader · %@"
+          }
+        }
+      }
+    },
+    "Не отправлять" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Don’t Send"
+          }
+        }
+      }
+    },
+    "Нужна та же книга" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Same Book Is Needed"
+          }
+        }
+      }
+    },
+    "Передать ведущего" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hand Over Leading"
+          }
+        }
+      }
+    },
+    "Показать всем" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Everyone"
+          }
+        }
+      }
+    },
+    "Попросить файл" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask for the File"
+          }
+        }
+      }
+    },
+    "Пригласить читать вместе…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invite to Read Together…"
+          }
+        }
+      }
+    },
+    "Просят файл книги" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Book File Requested"
+          }
+        }
+      }
+    },
+    "Следовать за ведущим" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Follow the Leader"
+          }
+        }
+      }
+    },
+    "Сохранено цитат: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Highlights saved: %lld"
+          }
+        }
+      }
+    },
+    "Сохранить себе" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save to My Highlights"
+          }
+        }
+      }
+    },
+    "Сохранить себе общие выделения главы" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save Chapter’s Shared Highlights"
+          }
+        }
+      }
+    },
+    "Такую книгу через SharePlay не отправить." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This book can’t be sent over SharePlay."
+          }
+        }
+      }
+    },
+    "Тап по фразе отмечает её у всех" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tapping a sentence marks it for everyone"
+          }
+        }
+      }
+    },
+    "У вас другая редакция этой книги — место будет по доле книги, без общих выделений." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You have a different edition of this book — the place will follow the percentage of the book, without shared highlights."
+          }
+        }
+      }
+    },
+    "Убрать у всех" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove for Everyone"
+          }
+        }
+      }
+    },
+    "Файл книги не принят: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The book file wasn’t accepted: %@"
+          }
+        }
+      }
+    },
+    "Файл не отправился: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The file wasn’t sent: %@"
+          }
+        }
+      }
+    },
+    "Файл слишком большой для SharePlay. Отправьте книгу через «Поделиться книгой с заметками», AirDrop или Почту." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The file is too large for SharePlay. Send the book via Share Book with Notes, AirDrop or Mail."
+          }
+        }
+      }
+    },
+    "Читаем вместе" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reading Together"
+          }
+        }
+      }
+    },
+    "Читать вместе" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read Together"
+          }
+        }
+      }
+    },
+    "Читать вместе (SharePlay)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read Together (SharePlay)"
+          }
+        }
+      }
+    },
+    "Читать вместе: «%@»" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read Together: “%@”"
+          }
+        }
+      }
+    },
+    "Я здесь" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I’m Here"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

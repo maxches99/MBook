@@ -37,6 +37,8 @@ public struct ReaderScene: View {
     @State private var endHeatmap: BookHeatmap?
     @Environment(ExportController.self) private var export: ExportController?
     @Environment(KOSyncController.self) private var kosync: KOSyncController?
+    /// «Читать вместе» через SharePlay (ADR-100).
+    @Environment(ReadTogetherCenter.self) private var together: ReadTogetherCenter?
     /// Доля книги, которую KOReader уже знает: отправляем, только если сдвинулись.
     @State private var kosyncSent: Double?
     @State private var activity = ReadingActivityController()
@@ -137,7 +139,8 @@ public struct ReaderScene: View {
                     let seed = RecapController.question(about: text)
                     question = QuestionSeed(text: seed.text, send: seed.send)
                 } : nil,
-                onTextTap: listen.isActive ? { listen.seek(toTypesetIndex: $0) } : nil,
+                onTextTap: listen.isActive ? { listen.seek(toTypesetIndex: $0) }
+                    : model.together.isPointing ? { model.point(atTypesetIndex: $0) } : nil,
                 onWordHint: { hint in wordCard = model.wordHintCard(for: hint) },
                 onClose: close,
                 autoPage: autoPage,
@@ -375,8 +378,12 @@ public struct ReaderScene: View {
         }
         .onChange(of: settingsStore.effective) { _, new in model.settings = new }
         .onAppear { settingsStore.startClock() }
+        .onAppear { together?.attach(model) }
+        .modifier(ReadTogetherPrompts(center: together, place: .reader))
         .onChange(of: model.chapter == nil) { _, missing in
             guard !missing else { return }
+            // Сессия «Читать вместе» ждала, пока книга откроется: встать к ведущему.
+            together?.attach(model)
             // Цитата из Spotlight — перейти к ней.
             if let id = IntentRouter.shared.takeHighlight(),
                let highlight = model.annotations.highlights.first(where: { $0.id == id }) {
@@ -483,6 +490,7 @@ public struct ReaderScene: View {
             autoPage.positionChanged()
         }
         .onDisappear {
+            together?.detach(model)
             readAloud.stop()
             listen.stop()
             autoPage.stop()
@@ -709,6 +717,13 @@ public struct ReaderScene: View {
                     Label("Начать перечитывание", systemImage: "arrow.counterclockwise")
                 }
             }
+            if let together {
+                Menu {
+                    ReadTogetherMenu(center: together, model: model)
+                } label: {
+                    Label("Читать вместе", systemImage: "shareplay")
+                }
+            }
             if model.record.finishedAt == nil {
                 Button { showsDeadline = true } label: {
                     Label(model.record.deadline == nil ? String(localized: "Дочитать к сроку…") : String(localized: "Срок…"),
@@ -875,7 +890,7 @@ public struct ReaderScene: View {
     // MARK: - Плашки
 
     private enum OverlayCapsule {
-        case speech, listen, autoPage, search, back(ReaderViewModel.BackEntry), remote(device: String, progression: Double)
+        case speech, listen, autoPage, search, together, back(ReaderViewModel.BackEntry), remote(device: String, progression: Double)
         /// «Вы уснули около 23:40 · Вернуть» (ADR-096).
         case sleep(SleepOffer)
         /// «Начать перечитывание?» (ADR-099).
@@ -889,6 +904,7 @@ public struct ReaderScene: View {
         if listen.isActive { return .listen }
         if autoPage.isActive { return .autoPage }
         if model.currentHitIndex != nil, !model.searchHits.isEmpty { return .search }
+        if let together, together.isActive(for: model) { return .together }
         if let offer = SleepCenter.shared.offer(for: model.record.id) { return .sleep(offer) }
         if let remote = model.remoteProgress {
             return .remote(device: remote.device, progression: remote.locator.progression)
@@ -911,6 +927,15 @@ public struct ReaderScene: View {
                 .transition(.opacity)
         case .autoPage: autoPageCapsule
         case .search: searchCapsule
+        case .together:
+            if let together {
+                ReadTogetherCapsule(center: together, model: model)
+                    .font(.footnote.weight(.medium))
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 7)
+                    .background(.regularMaterial, in: Capsule())
+                    .transition(.opacity)
+            }
         case .back(let entry): backCapsule(entry)
         case .remote(let device, let progression): remoteCapsule(device: device, progression: progression)
         case .sleep(let offer):
@@ -1155,6 +1180,9 @@ struct PageHostView: UIViewControllerRepresentable {
         // Слой прошлого прочтения включили или выключили, пришли его отметки (ADR-099).
         _ = model.showsPastReading
         _ = model.pastMarks
+        // Отметки «Читать вместе» (ADR-100): чужое выделение, указка, строка ведущего.
+        _ = model.together.marks
+        _ = model.together.isActive
         // Пересборка может сменить главу, оставив тот же номер страницы, — перерисовка нужна и тогда.
         _ = model.chapter?.typeset
         controller.onTextTap = onTextTap
