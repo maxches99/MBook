@@ -33,11 +33,12 @@ public enum SharedInbox {
     }
 
     /// Файл — копией в свою папку: имя сохраняем, по нему определяется формат.
-    public static func add(file: URL, in root: URL? = directory) throws {
+    /// `name` — другое имя, если у копии от системы временное или не то расширение.
+    public static func add(file: URL, named name: String? = nil, in root: URL? = directory) throws {
         guard let root else { return }
         let folder = root.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try FileManager.default.copyItem(at: file, to: folder.appendingPathComponent(file.lastPathComponent))
+        try FileManager.default.copyItem(at: file, to: folder.appendingPathComponent(name ?? file.lastPathComponent))
     }
 
     /// Всё, что лежит во входящих. Разобранное удаляется `remove(_:)`.

@@ -1,10 +1,13 @@
 import MBookLibrary
+import MBookOPDS
+import MBookSharedUI
 import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
-/// «Поделиться → MBook»: ссылка из Safari или файл книги из «Файлов» и почты
-/// ложатся во входящие общего контейнера. Приложение заберёт их, когда его
+/// «Поделиться → MBook»: ссылка из Safari, файл книги, книга с заметками
+/// (`.mbookshare`) или правила источников (`.mbookrules`) из «Файлов», почты и
+/// мессенджеров ложатся во входящие общего контейнера. Приложение заберёт их, когда его
 /// откроют, — расширению не дают ни времени, ни памяти на разбор книги.
 final class ShareViewController: UIViewController {
     private let status = ShareStatus()
@@ -55,7 +58,12 @@ final class ShareViewController: UIViewController {
             status.state = .choose
             return
         }
-        status.state = added > 0 ? .added(added, wish: false) : .failed(String(localized: "Здесь нет ни ссылки, ни файла книги."))
+        // Пришли только правила — карточка про них: что в файле и что дальше.
+        if added > 0, rules.count == added {
+            status.state = .rules(rules)
+        } else {
+            status.state = added > 0 ? .added(added, wish: false) : .failed(String(localized: "Здесь нет ни ссылки, ни файла книги."))
+        }
         if added > 0 {
             try? await Task.sleep(for: .seconds(1.4))
             finish()
@@ -64,6 +72,8 @@ final class ShareViewController: UIViewController {
 
     private var links: [URL] = []
     private var filesAdded = 0
+    /// Строки карточки о присланных правилах — по одной на файл.
+    private var rules: [String] = []
 
     /// Выбор на карточке: на полку (как раньше) или в «Хочу прочитать».
     private func store(wish: Bool) {
@@ -82,27 +92,32 @@ final class ShareViewController: UIViewController {
         }
     }
 
-    /// Файл книги: копируем, пока система держит его для нас.
+    /// Файл книги, книги с заметками или правил: копируем, пока система держит
+    /// его для нас. Свои типы MBook узнаются и по имени (ShareIntake).
     private func addFile(from provider: NSItemProvider) async throws -> Bool {
-        // Книга с заметками (.mbookshare, ADR-063) — тоже файл для приложения.
-        let bookTypes = ["org.idpf.epub-container", "ru.gribuser.fictionbook2", SharePackage.typeIdentifier,
-                         UTType.zip.identifier, UTType.xml.identifier]
-        guard let type = provider.registeredTypeIdentifiers.first(where: { id in
-            bookTypes.contains(id) || (UTType(id)?.conforms(to: .data) == true && !(UTType(id)?.conforms(to: .url) ?? false)
-                && ["epub", "fb2", "fbz", "zip", SharePackage.fileExtension].contains(UTType(id)?.preferredFilenameExtension ?? ""))
-        }) else { return false }
-        return try await withCheckedThrowingContinuation { continuation in
-            _ = provider.loadFileRepresentation(forTypeIdentifier: type) { url, error in
+        let name = provider.suggestedName
+        guard let match = ShareIntake.type(among: provider.registeredTypeIdentifiers, suggestedName: name) else { return false }
+        let kind = match.kind
+        let (added, summary): (Bool, String?) = try await withCheckedThrowingContinuation { continuation in
+            _ = provider.loadFileRepresentation(forTypeIdentifier: match.identifier) { url, error in
                 if let error { continuation.resume(throwing: error); return }
-                guard let url else { continuation.resume(returning: false); return }
+                guard let url else { continuation.resume(returning: (false, nil)); return }
                 do {
-                    try SharedInbox.add(file: url)
-                    continuation.resume(returning: true)
+                    // Правила разбираются сразу: не правила — честная ошибка здесь, а не в приложении.
+                    var summary: String?
+                    if kind == .rules {
+                        let package = try RuleSourcePackage.parse(Data(contentsOf: url))
+                        summary = ShareIntake.rulesSummary(package, fileName: name ?? url.lastPathComponent)
+                    }
+                    try SharedInbox.add(shared: url, kind: kind, suggestedName: name)
+                    continuation.resume(returning: (true, summary))
                 } catch {
                     continuation.resume(throwing: error)
                 }
             }
         }
+        if let summary { rules.append(summary) }
+        return added
     }
 
     /// Ссылка: страница книги или прямая ссылка на файл — разберётся приложение.
@@ -125,6 +140,8 @@ final class ShareStatus {
         /// Пришла ссылка: скачать на полку или в «Хочу прочитать».
         case choose
         case added(Int, wish: Bool)
+        /// Пришли правила источников: добавятся в приложении после предпросмотра.
+        case rules([String])
         case failed(String)
     }
 
@@ -163,6 +180,15 @@ struct ShareCard: View {
                      ? String(localized: "Книга появится в «Хочу прочитать», когда вы откроете приложение.")
                      : String(localized: "Книга или статья появится на полке, когда вы откроете приложение."))
                     .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            case .rules(let lines):
+                Image(systemName: "puzzlepiece.extension.fill").font(.system(size: 36)).foregroundStyle(Color.accentColor)
+                Text("Отправлено в MBook").font(.headline)
+                ForEach(lines, id: \.self) { line in
+                    Text(line).font(.footnote).multilineTextAlignment(.center)
+                }
+                Text("Откройте MBook: правила покажутся для проверки и добавятся только после подтверждения.")
+                    .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                Button("Готово", action: onClose).buttonStyle(.borderedProminent)
             case .failed(let message):
                 Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 36)).foregroundStyle(.orange)
                 Text(message).multilineTextAlignment(.center)

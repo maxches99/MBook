@@ -4,12 +4,42 @@
     "" : {
 
     },
+    "Откройте MBook: правила покажутся для проверки и добавятся только после подтверждения." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open MBook: the rules will be shown for review and added only after you confirm."
+          }
+        }
+      }
+    },
+    "Отправлено в MBook" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sent to MBook"
+          }
+        }
+      }
+    },
     "По кадрам" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Panel View"
+          }
+        }
+      }
+    },
+    "Правила источников: «%@», источников: %lld — откроются в MBook." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Source rules: “%@”, sources: %lld — will open in MBook."
           }
         }
       }
