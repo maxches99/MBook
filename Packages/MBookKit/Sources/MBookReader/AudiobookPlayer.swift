@@ -101,6 +101,7 @@ public final class AudiobookPlayer: SleepTimerHost {
         player.play()
         player.rate = Float(rate)
         isPlaying = true
+        PlaybackCenter.shared.activate(self)
         listeningSince = Date()
         if session == nil, ownsPlace {
             session = ReadingSession(bookID: record.id, startedAt: Date(), startProgression: progression, endProgression: progression)
@@ -185,6 +186,7 @@ public final class AudiobookPlayer: SleepTimerHost {
         case nil:
             break
         }
+        PlaybackCenter.shared.changed(self)
     }
 
     private func fallAsleep() {
@@ -204,6 +206,7 @@ public final class AudiobookPlayer: SleepTimerHost {
         observers.removeAll()
         for (command, target) in remoteTargets { command.removeTarget(target) }
         remoteTargets.removeAll()
+        PlaybackCenter.shared.resign(self)
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
         player.removeAllItems()
         #if os(iOS)
@@ -455,6 +458,7 @@ public final class AudiobookPlayer: SleepTimerHost {
     }
 
     private func updateNowPlaying() {
+        PlaybackCenter.shared.changed(self)
         guard !remoteTargets.isEmpty else { return }
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: chapter?.title ?? manifest.title,

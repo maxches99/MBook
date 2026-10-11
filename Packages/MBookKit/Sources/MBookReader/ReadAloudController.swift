@@ -34,6 +34,7 @@ public final class ReadAloudController {
         sleepTask = nil
         sleepTimer = timer
         sleepDeadline = nil
+        defer { PlaybackCenter.shared.changed(self) }
         guard case .minutes(let minutes)? = timer else { return }
         let deadline = Date().addingTimeInterval(TimeInterval(minutes * 60))
         sleepDeadline = deadline
@@ -46,6 +47,8 @@ public final class ReadAloudController {
 
     @ObservationIgnored private let speaker = Speaker()
     @ObservationIgnored private weak var model: ReaderViewModel?
+    /// Книга и глава — для пульта на часах (ADR-093).
+    var remoteModel: ReaderViewModel? { model }
     /// Куда читалка пришла сама. Любая другая позиция — читатель перелистнул
     /// или прыгнул по оглавлению: читаем оттуда.
     @ObservationIgnored private var expectedPosition: ReaderViewModel.Position?
@@ -74,6 +77,7 @@ public final class ReadAloudController {
         activateAudio()
         registerRemoteCommands()
         speakFromVisible()
+        PlaybackCenter.shared.activate(self)
     }
 
     public func togglePause() {
@@ -93,6 +97,7 @@ public final class ReadAloudController {
         model?.speechRange = nil
         expectedPosition = nil
         unregisterRemoteCommands()
+        PlaybackCenter.shared.resign(self)
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
         #if os(iOS)
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
@@ -105,10 +110,16 @@ public final class ReadAloudController {
 
     public func cycleRate() {
         let index = Self.rates.firstIndex { $0 >= rate - 0.01 } ?? 0
-        rate = Self.rates[(index + 1) % Self.rates.count]
+        setRate(Self.rates[(index + 1) % Self.rates.count])
+    }
+
+    /// Скорость прямо — с часов выбирают из списка, а не по кругу.
+    public func setRate(_ value: Double) {
+        rate = min(max(value, 0.5), 3)
         UserDefaults.standard.set(rate, forKey: "readAloud.rate")
         speaker.rate = rate
         speaker.applyRate()
+        PlaybackCenter.shared.changed(self)
     }
 
     /// Читатель выбрал другой голос для языка книги — продолжаем им же.
@@ -234,6 +245,7 @@ public final class ReadAloudController {
     }
 
     private func updateNowPlaying() {
+        PlaybackCenter.shared.changed(self)
         guard let model, isActive else { return }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = [
             MPMediaItemPropertyTitle: model.chapterTitle,

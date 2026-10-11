@@ -3,19 +3,25 @@ import PackageDescription
 
 let package = Package(
     name: "MBookKit",
-    platforms: [.iOS(.v17), .macOS(.v14)],
+    platforms: [.iOS(.v17), .macOS(.v14), .watchOS(.v10)],
     products: [
         .library(name: "MBookKit", targets: [
             "MBookDomain", "MBookFormatEPUB", "MBookFormatFB2",
             "MBookTypeset", "MBookLibrary", "MBookOPDS", "MBookSpeech", "MBookReader", "MBookSync", "MBookUpdates", "MBookExport", "MBookFormats", "MBookSharedUI", "MBookUI", "MBookMacUI",
-            "MBookAudio", "MBookSearch", "MBookTransfer", "MBookOCR",
+            "MBookAudio", "MBookSearch", "MBookTransfer", "MBookOCR", "MBookWatchLink",
         ]),
         // Расширения Quick Look (миниатюры и предпросмотр в «Файлах» и Finder) — только
         // разбор форматов: без вёрстки, библиотеки и UI, у расширений мало памяти (ADR-070).
         .library(name: "MBookGlance", targets: ["MBookFormats"]),
+        // Приложение для часов и его виджеты — только снимок и сообщения, без
+        // библиотеки и вёрстки: остальные модули под watchOS не собираются (ADR-093).
+        .library(name: "MBookWatchLink", targets: ["MBookWatchLink"]),
     ],
     targets: [
         .target(name: "MBookDomain"),
+        // Часы ↔ iPhone: снимок, команды пульта, ответы на слово дня, подписи (ADR-093).
+        // Без зависимостей — собирается для watchOS.
+        .target(name: "MBookWatchLink"),
         .target(name: "MBookXML", dependencies: ["MBookDomain"]),
         .target(name: "MBookFormatFB2", dependencies: ["MBookDomain", "MBookXML"]),
         .target(name: "MBookFormatEPUB", dependencies: ["MBookDomain", "MBookXML"]),
@@ -49,7 +55,7 @@ let package = Package(
         // Частотные списки слов для подсказок над строкой (ADR-065) — в Resources/WordFrequency.
         .target(name: "MBookReader", dependencies: [
             "MBookDomain", "MBookTypeset", "MBookLibrary", "MBookSpeech", "MBookFormatEPUB", "MBookExport",
-            "MBookAudio",
+            "MBookAudio", "MBookWatchLink",
         ], resources: [.copy("Resources/WordFrequency")]),
         // SwiftUI-экраны, одинаковые на iPhone и Mac: каталоги OPDS, загрузки, статистика.
         // Синхронизация места чтения и цитат между устройствами. И профиля (ADR-074):
@@ -81,6 +87,7 @@ let package = Package(
             "MBookDomain", "MBookXML", "MBookFormatEPUB", "MBookFormatFB2", "MBookTypeset", "MBookLibrary",
             "MBookOPDS", "MBookCheck", "MBookSpeech", "MBookMacUI", "MBookSync", "MBookReader", "MBookUpdates", "MBookSharedUI", "MBookExport", "MBookFormats",
             "CLibArchive", "MBookAudio", "MBookDjVu", "MBookSearch", "MBookUI", "MBookTransfer", "MBookOCR",
+            "MBookWatchLink",
         ], resources: [.copy("Fixtures")]),
     ],
     swiftLanguageModes: [.v6]

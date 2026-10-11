@@ -5,6 +5,7 @@ options:
   deploymentTarget:
     iOS: "17.0"
     macOS: "14.0"
+    watchOS: "10.0"
   createIntermediateGroups: true
   groupSortPosition: top
 
@@ -48,6 +49,58 @@ targets:
       - target: MBookWidgets
       - target: MBookThumbnail
       - target: MBookPreview
+      # Приложение для часов вкладывается в приложение iPhone (Watch/) — ставится вместе с ним.
+      - target: MBookWatch
+      - package: MBookKit
+        product: MBookWatchLink
+
+  # Часы (ADR-093): пульт аудиокниги и чтения вслух, цель дня, слово и цитата дня.
+  # Только снимок и сообщения (MBookWatchLink) — остальные модули под watchOS не собираются.
+  MBookWatch:
+    type: application
+    platform: watchOS
+    sources:
+      - path: Watch/App
+        excludes:
+          - "*.entitlements"
+      - path: Watch/Shared
+      - path: Watch/Localizable.xcstrings
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.maxchesnikov.mbook.watchkitapp
+        INFOPLIST_FILE: Watch/App/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_ENTITLEMENTS: Watch/App/MBookWatch.entitlements
+        TARGETED_DEVICE_FAMILY: "4"
+    dependencies:
+      - package: MBookKit
+        product: MBookWatchLink
+      - target: MBookWatchWidgets
+
+  # Виджеты циферблата и смарт-стопки часов: цель, книга, слово дня.
+  MBookWatchWidgets:
+    type: app-extension
+    platform: watchOS
+    sources:
+      - path: Watch/Widgets
+        excludes:
+          - "*.entitlements"
+      - path: Watch/Shared
+      - path: Watch/Localizable.xcstrings
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.maxchesnikov.mbook.watchkitapp.widgets
+        INFOPLIST_FILE: Watch/Widgets/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_ENTITLEMENTS: Watch/Widgets/MBookWatchWidgets.entitlements
+        TARGETED_DEVICE_FAMILY: "4"
+    dependencies:
+      - package: MBookKit
+        product: MBookWatchLink
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
 
   # Виджеты «Продолжить чтение», «Цитата дня» и Live Activity «Читаю».
   MBookWidgets:

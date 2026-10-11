@@ -8,6 +8,8 @@
 
 ```
 MBook.xcodeproj              приложение (App target, ресурсы, Info.plist, entitlements)
+Watch/                       приложение для часов и виджеты циферблата: снимок с iPhone и пульт через
+                             WatchConnectivity; связаны только с продуктом MBookWatchLink (ADR-093)
 QuickLook/                   расширения Quick Look iOS и Mac: обложки и предпросмотр книг в «Файлах»
                              и Finder; связаны только с продуктом MBookGlance (ADR-070)
 Packages/MBookKit/           локальный SPM-пакет
@@ -21,6 +23,7 @@ Packages/MBookKit/           локальный SPM-пакет
   ├── MBookOPDS              клиент OPDS 1.2 / 2.0
   ├── MBookTransfer          передача по Wi-Fi: свой HTTP-сервер на Network.framework
   ├── MBookOCR               текст на сканах PDF и DjVu: Vision на устройстве, очередь, кэш по хешу и странице
+  ├── MBookWatchLink         часы ↔ iPhone: снимок, команды пульта, подписи; без зависимостей, есть watchOS
   ├── MBookSharedUI          SwiftUI-экраны iOS и macOS: каталоги, загрузки, статистика
   └── MBookUI                вьюхи читалки (UIKit) и общие SwiftUI-компоненты
 ```

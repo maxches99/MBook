@@ -15,6 +15,10 @@ public enum WidgetPublisher {
         set { UserDefaults.standard.set(newValue, forKey: "goal.minutes") }
     }
 
+    /// Снимок собран — его же берёт мост к часам (ADR-093): книга, цель, серия,
+    /// цитаты и слова дня у часов те же, что у виджетов.
+    public static var didPublish: (@MainActor (WidgetSnapshot) -> Void)?
+
     public static func publish(_ store: LibraryStore) async {
         // Подборка дня: сегодняшняя и неделя вперёд — для «Цитаты дня» и уведомлений
         // (они нужны и там, где виджетов нет, — на Mac).
@@ -47,6 +51,7 @@ public enum WidgetPublisher {
             try? thumbnail(data)?.write(to: directory.appendingPathComponent(file))
         }
         let old = WidgetSnapshot.load(from: directory)
+        didPublish?(snapshot)
         guard (try? snapshot.save(to: directory)) == true else { return }
         reload(WidgetSnapshot.changedKinds(from: old, to: snapshot))
     }
@@ -65,6 +70,7 @@ public enum WidgetPublisher {
             let old = snapshot
             snapshot.goalMinutes = minutes
             snapshot.updatedAt = Date()
+            didPublish?(snapshot)
             guard (try? snapshot.save(to: directory)) == true else { return }
             reload(WidgetSnapshot.changedKinds(from: old, to: snapshot))
         }

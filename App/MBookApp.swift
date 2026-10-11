@@ -63,6 +63,9 @@ struct MBookApp: App {
         // Распознавание сканов (ADR-062): распознанное попадает в поиск по библиотеке.
         OCRCenter.shared.configure(store: store)
         OCRCenter.shared.onTextChanged = { librarySearch.libraryChanged() }
+        // Часы (ADR-093): сессия — сразу, чтобы дошли ответы из очереди; следить за
+        // проигрывателем мост начнёт, только если часы сопряжены.
+        WatchBridge.shared.start(store: store)
     }
 
     var body: some Scene {
