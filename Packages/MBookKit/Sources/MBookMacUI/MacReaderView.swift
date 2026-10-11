@@ -42,6 +42,8 @@ public struct MacReaderView: View {
     @State private var showsRecap = false
     @State private var relations: RelationsController
     @State private var showsRelations = false
+    @State private var atlas: AtlasController
+    @State private var showsAtlas = false
     @State private var recapAutoStart = false
     /// С какой подробности начать пересказ: с карточки после перерыва — «Подробно».
     @State private var recapMode = RecapMode.brief
@@ -83,6 +85,7 @@ public struct MacReaderView: View {
         _rapid = State(wrappedValue: rapid)
         _recap = State(wrappedValue: RecapController(reader: model))
         _relations = State(wrappedValue: RelationsController(reader: model))
+        _atlas = State(wrappedValue: AtlasController(reader: model))
         _listen = State(wrappedValue: listen)
         self.settingsStore = settingsStore
     }
@@ -186,6 +189,9 @@ public struct MacReaderView: View {
                 sidebarTab = .search
             })
         }
+        .sheet(isPresented: $showsAtlas) {
+            AtlasSheet(controller: atlas, onClose: { showsAtlas = false })
+        }
         .sheet(item: $question) { seed in
             BookQuestionsView(controller: recap, question: seed.text, autoSend: seed.send)
         }
@@ -227,6 +233,7 @@ public struct MacReaderView: View {
             rapid.abandon()
             recap.stop()
             relations.stop()
+            atlas.stop()
             model.close()
             var closed = model.record
             closed.progression = model.progression
@@ -239,7 +246,7 @@ public struct MacReaderView: View {
 
     /// Лист поверх страницы: заметка, карточка, «Что было раньше», конец книги.
     private var coversPage: Bool {
-        noteTarget != nil || tagTarget != nil || cardText != nil || showsRecap || showsRelations || showsVoices || question != nil || translating != nil || model.reachedEnd
+        noteTarget != nil || tagTarget != nil || cardText != nil || showsRecap || showsRelations || showsAtlas || showsVoices || question != nil || translating != nil || model.reachedEnd
     }
 
     // MARK: - KOReader и Handoff
@@ -950,7 +957,8 @@ public struct MacReaderView: View {
                         query = entry.stem
                         sidebarTab = .search
                         model.runSearch(entry.stem)
-                    }
+                    },
+                    onAtlas: { showsAtlas = true }
                 )
             }
         }
@@ -1167,6 +1175,10 @@ public struct MacReaderView: View {
                 Button { showsRelations = true } label: { Image(systemName: "point.3.connected.trianglepath.dotted") }
                     .help("Связи и события")
             }
+            // Атлас — без модели: словарь имён и геокодер (ADR-101).
+            Button { showsAtlas = true } label: { Image(systemName: "map") }
+                .help("Атлас книги")
+                .disabled(model.chapter == nil)
             // Своя озвучка EPUB 3 (ADR-078): тот же режим «читать и слушать», звук — из книги.
             if listen.isMediaOverlay, !listen.isActive {
                 Button {

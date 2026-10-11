@@ -451,6 +451,17 @@ public final class ReaderViewModel {
         return try? await service.chapter(at: index).typeset
     }
 
+    /// Дерево главы — атлас ищет в нём рисунок-карту (ADR-101).
+    func chapterNode(at index: Int) async -> DocumentNode? {
+        guard document.spine.indices.contains(index) else { return nil }
+        return try? await document.content(of: document.spine[index])
+    }
+
+    /// Байты картинки книги — рисунок-карта атласа.
+    public func resourceData(_ identifier: String) async -> Data? {
+        try? await document.resource(ResourceRef(identifier))
+    }
+
     /// Быстрое чтение началось: время дальше — активное с пометкой режима, но не
     /// участкам книги (тепловая карта) и не темпу.
     public func beginRapidReading() {

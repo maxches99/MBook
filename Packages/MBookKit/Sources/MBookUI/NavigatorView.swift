@@ -27,6 +27,8 @@ struct NavigatorView: View {
     let onClose: () -> Void
     /// Открыть поиск — для «все упоминания имени».
     var onFind: (() -> Void)?
+    /// Открыть атлас книги — места из «Имён» на карте (ADR-101).
+    var onAtlas: (() -> Void)?
 
     @State private var tab: Tab = .contents
     @State private var editingNote: EditingNote?
@@ -77,7 +79,8 @@ struct NavigatorView: View {
                             onClose()
                             model.runSearch(entry.stem)
                             onFind?()
-                        }
+                        },
+                        onAtlas: onAtlas
                     )
                 }
             }

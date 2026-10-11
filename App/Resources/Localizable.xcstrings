@@ -23735,6 +23735,416 @@
           }
         }
       }
+    },
+    "%lld. %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld. %2$@"
+          }
+        }
+      }
+    },
+    "Атлас книги" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Book Atlas"
+          }
+        }
+      }
+    },
+    "Атлас книги: места на карте" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Book Atlas: places on the map"
+          }
+        }
+      }
+    },
+    "Атлас покажет места и пути персонажей дальше того, что вы прочитали. Это спойлеры." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The atlas will show places and character journeys beyond what you have read. These are spoilers."
+          }
+        }
+      }
+    },
+    "Без маршрута" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Route"
+          }
+        }
+      }
+    },
+    "Без точки: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not on map: %lld"
+          }
+        }
+      }
+    },
+    "В книге не нашлось названий, похожих на места. Место можно добавить вручную — кнопка «Места»." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No names in this book look like places. You can add a place yourself with the Places button."
+          }
+        }
+      }
+    },
+    "Вернуть как было" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore Original"
+          }
+        }
+      }
+    },
+    "Добавить место из «Имён»" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add a place from Names"
+          }
+        }
+      }
+    },
+    "Имя, которое по тексту не похоже на место, — например, вымышленный город. Потом поставьте ему точку." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A name that does not look like a place in the text, such as an invented town. Then give it a point."
+          }
+        }
+      }
+    },
+    "Ищу места на карте: %lld из %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finding places on the map: %1$lld of %2$lld"
+          }
+        }
+      }
+    },
+    "Коснитесь карты, где «%@»" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap the map where “%@” is"
+          }
+        }
+      }
+    },
+    "Маршрут" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Route"
+          }
+        }
+      }
+    },
+    "Маршрут персонажа" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Character Route"
+          }
+        }
+      }
+    },
+    "Мест пока нет" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Places Yet"
+          }
+        }
+      }
+    },
+    "Места" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Places"
+          }
+        }
+      }
+    },
+    "Места появляются по ходу чтения — когда вы до них дошли." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Places appear as you read — once you reach them."
+          }
+        }
+      }
+    },
+    "На карте" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On the map"
+          }
+        }
+      }
+    },
+    "На карте мира не найдено." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not found on the world map."
+          }
+        }
+      }
+    },
+    "Нет сети — часть мест не найдена." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No connection — some places were not found."
+          }
+        }
+      }
+    },
+    "Переходов пока нет" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Transitions Yet"
+          }
+        }
+      }
+    },
+    "Показано всё — и то, до чего вы ещё не дочитали." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Showing everything — including what you have not read yet."
+          }
+        }
+      }
+    },
+    "Показать все места книги?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show all places in the book?"
+          }
+        }
+      }
+    },
+    "Показать всё" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show All"
+          }
+        }
+      }
+    },
+    "Поправить точку" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adjust Point"
+          }
+        }
+      }
+    },
+    "Поставить точку" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Place Point"
+          }
+        }
+      }
+    },
+    "Расставить:" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Place:"
+          }
+        }
+      }
+    },
+    "Рисунок не открылся" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could Not Open the Image"
+          }
+        }
+      }
+    },
+    "Схема" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diagram"
+          }
+        }
+      }
+    },
+    "Схема связывает места, которые идут в тексте одно за другим." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The diagram links places that follow one another in the text."
+          }
+        }
+      }
+    },
+    "Только прочитанное" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read So Far Only"
+          }
+        }
+      }
+    },
+    "Только прочитанное — до самого дальнего места, где вы были. Точки ищет геокодер Apple по названиям; он может ошибаться — точку можно поправить." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only what you have read — up to the furthest point you reached. Apple’s geocoder finds points by name; it can be wrong, and you can adjust any point."
+          }
+        }
+      }
+    },
+    "Убранные" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Removed"
+          }
+        }
+      }
+    },
+    "Убрать с атласа" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove from Atlas"
+          }
+        }
+      }
+    },
+    "Упоминания" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mentions"
+          }
+        }
+      }
+    },
+    "Упоминания: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mentions: %lld"
+          }
+        }
+      }
+    },
+    "Читаю книгу и ищу места…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reading the book and looking for places…"
+          }
+        }
+      }
+    },
+    "без точки" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "not on map"
+          }
+        }
+      }
+    },
+    "на рисунке" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "on the image"
+          }
+        }
+      }
+    },
+    "точка вручную" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "point set manually"
+          }
+        }
+      }
+    },
+    "точка поставлена вручную" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "point set manually"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

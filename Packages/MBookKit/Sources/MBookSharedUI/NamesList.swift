@@ -8,6 +8,8 @@ public struct NamesList: View {
     let chapterTitle: (Int) -> String
     let onGo: (NameIndex.Entry) -> Void
     let onAll: (NameIndex.Entry) -> Void
+    /// «Атлас книги»: места из этого списка на карте (ADR-101).
+    let onAtlas: (() -> Void)?
 
     @State private var names: [NameIndex.Entry]?
     @State private var filter = ""
@@ -16,12 +18,14 @@ public struct NamesList: View {
         load: @escaping () async -> [NameIndex.Entry],
         chapterTitle: @escaping (Int) -> String,
         onGo: @escaping (NameIndex.Entry) -> Void,
-        onAll: @escaping (NameIndex.Entry) -> Void
+        onAll: @escaping (NameIndex.Entry) -> Void,
+        onAtlas: (() -> Void)? = nil
     ) {
         self.load = load
         self.chapterTitle = chapterTitle
         self.onGo = onGo
         self.onAll = onAll
+        self.onAtlas = onAtlas
     }
 
     private var visible: [NameIndex.Entry] {
@@ -38,6 +42,11 @@ public struct NamesList: View {
                                            description: Text("В книге нет слов, которые пишутся с заглавной посреди фразы."))
                 } else {
                     List {
+                        if let onAtlas {
+                            Button(action: onAtlas) {
+                                Label("Атлас книги: места на карте", systemImage: "map")
+                            }
+                        }
                         TextField("Найти имя", text: $filter)
                         ForEach(visible) { entry in
                             HStack {
