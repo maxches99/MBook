@@ -61,8 +61,10 @@ public struct YearRecapView: View {
             progress(cards)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
+            // Карточек не больше девяти — обычный стек: ленивый при переходе кнопкой
+            // к ещё не созданной карточке успевает показать пустую страницу.
             ScrollView(.horizontal) {
-                LazyHStack(spacing: 0) {
+                HStack(spacing: 0) {
                     ForEach(cards) { card in
                         RecapCardView(card: card, recap: recap, store: store)
                             .containerRelativeFrame(.horizontal)
@@ -488,7 +490,9 @@ struct RecapCardView: View {
                         .font(.largeTitle.weight(.bold))
                     Text("знаков в минуту").font(.title3).foregroundStyle(.secondary)
                     Text("Около \(Int((pace * 3600 / Double(YearRecap.charactersPerPage)).rounded())) условных страниц в час")
-                    if let fastest = recap.monthlyPace.max(by: { $0.pace < $1.pace }), recap.monthlyPace.count > 1 {
+                    // «Быстрее всего» — только если месяцы заметно разные, как ±8 % на карте книги.
+                    if let fastest = recap.monthlyPace.max(by: { $0.pace < $1.pace }),
+                       let slowest = recap.monthlyPace.min(by: { $0.pace < $1.pace }), fastest.pace >= slowest.pace * 1.08 {
                         Text("Быстрее всего — в \(YearRecapView.monthName(fastest.month - 1, prepositional: true))")
                     }
                 }
@@ -721,15 +725,20 @@ public struct RecapShareCard: View {
 
     private var lines: [String] {
         var lines: [String] = []
-        if let author = recap.topAuthors.first { lines.append(String(localized: "Автор года — \(author.name)")) }
+        if let author = recap.topAuthors.first, author.books > 1 { lines.append(String(localized: "Автор года — \(author.name)")) }
         if !hidesTitles, let top = recap.topBook { lines.append(String(localized: "Книга года — «\(top.book.title)»")) }
         if let time = recap.busiestTimeOfDay { lines.append(RecapCardView.timeOfDay(time)) }
         return lines
     }
 
+    /// Цитата на сторис — последняя, если она не длинная: место внизу пустует.
+    private var storyQuote: YearRecap.Quote? {
+        [recap.lastQuote, recap.longestQuote].compactMap { $0 }.first { $0.text.count <= 220 }
+    }
+
     /// То же, что на картинке, — текстом для VoiceOver.
     var spokenSummary: String {
-        ([heading] + stats.map { "\($0.value) \($0.label)" } + lines).joined(separator: ". ")
+        ([heading] + stats.map { "\($0.value) \($0.label)" } + lines + [(shape == .story ? storyQuote : nil).map { "«\($0.text)»" }].compactMap { $0 }).joined(separator: ". ")
     }
 
     public var body: some View {
@@ -763,6 +772,17 @@ public struct RecapShareCard: View {
                     ForEach(lines, id: \.self) { line in
                         Text(line).font(.system(size: 15, weight: .medium)).lineLimit(2)
                     }
+                }
+                if let quote = storyQuote, shape == .story {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("«\(quote.text)»")
+                            .font(.system(size: 17, design: .serif))
+                            .lineLimit(7)
+                        if !hidesTitles, !quote.book.isEmpty {
+                            Text(quote.book).font(.system(size: 12)).opacity(0.7)
+                        }
+                    }
+                    .padding(.top, 6)
                 }
                 Spacer(minLength: 0)
             }
@@ -811,16 +831,20 @@ public struct RecapShareCard: View {
 /// за этот год больше не показывается; если за год нечего показать — её нет.
 public struct YearRecapBanner: View {
     let store: LibraryStore
+    let insets: EdgeInsets
     @AppStorage("recap.bannerDismissedYear") private var dismissedYear = 0
     @State private var year: Int?
     @State private var showsRecap = false
 
-    public init(store: LibraryStore) {
+    /// Отступы — внутри: пустая плашка места на полке не занимает.
+    public init(store: LibraryStore, insets: EdgeInsets = EdgeInsets()) {
         self.store = store
+        self.insets = insets
     }
 
     public var body: some View {
-        Group {
+        // Стек есть всегда, даже пустой: у пустого `Group` задача проверки не запустилась бы.
+        VStack(spacing: 0) {
             if let year, year != dismissedYear {
                 HStack(spacing: 12) {
                     Image(systemName: "sparkles")
@@ -846,6 +870,7 @@ public struct YearRecapBanner: View {
                 }
                 .padding(12)
                 .background(Color.orange.opacity(0.10), in: RoundedRectangle(cornerRadius: 12))
+                .padding(insets)
                 .sheet(isPresented: $showsRecap) {
                     NavigationStack {
                         YearRecapView(store: store, period: .year(year))
