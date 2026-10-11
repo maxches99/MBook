@@ -100,6 +100,19 @@ public struct StatsView: View {
                     }
                 }
             }
+            // Дневник чтения и экспорт (ADR-094).
+            Section {
+                NavigationLink {
+                    ReadingDiaryView(store: store, books: books)
+                } label: {
+                    Label("Дневник чтения", systemImage: "book.closed")
+                }
+                NavigationLink {
+                    StatsExportView(store: store)
+                } label: {
+                    Label("Экспорт статистики", systemImage: "square.and.arrow.up")
+                }
+            }
             Section {
                 Picker("Период", selection: $range.animation()) {
                     ForEach(Range.allCases) { Text($0.title).tag($0) }

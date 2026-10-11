@@ -145,6 +145,8 @@ public struct MacReaderView: View {
         .onChange(of: routerTargets) { if model.chapter != nil { takeRouterTarget() } }
         .modifier(SystemTranslation(text: $translating))
         .modifier(InterlinearTranslationHost(controller: model.interlinear))
+        // Время чтения вслух — с пометкой в статистике (ADR-094).
+        .onChange(of: readAloud.isActive) { _, active in model.setReadingAloud(active) }
         .onChange(of: model.position) { _, position in
             readAloud.positionChanged(to: position)
             listen.positionChanged(to: position)

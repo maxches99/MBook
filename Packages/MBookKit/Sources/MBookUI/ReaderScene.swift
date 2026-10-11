@@ -384,7 +384,10 @@ public struct ReaderScene: View {
             activity.update(activityState)
             if showsParallel { followParallel() }
         }
-        .onChange(of: readAloud.isActive) { activity.update(activityState, force: true) }
+        .onChange(of: readAloud.isActive) { _, active in
+            activity.update(activityState, force: true)
+            model.setReadingAloud(active)
+        }
         .sheet(isPresented: $showsVoices) {
             VoicePickerView(language: model.bookLanguage) { readAloud.voiceChanged() }
                 .presentationDetents([.medium, .large])

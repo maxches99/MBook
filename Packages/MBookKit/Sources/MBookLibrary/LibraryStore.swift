@@ -456,7 +456,8 @@ public actor LibraryStore {
             sessions[index] = ReadingSession(
                 id: old.id, bookID: newID, startedAt: old.startedAt, endedAt: old.endedAt,
                 activeSeconds: old.activeSeconds, pagesForward: old.pagesForward, charactersRead: old.charactersRead,
-                startProgression: old.startProgression, endProgression: old.endProgression, spans: old.spans
+                startProgression: old.startProgression, endProgression: old.endProgression, spans: old.spans,
+                rapidSeconds: old.rapidSeconds, aloudSeconds: old.aloudSeconds
             )
         }
         sessionsCache = sessions

@@ -22,7 +22,9 @@ public final class LibrarySearchCenter {
         public let query: LibraryQuery
         public let books: [LibraryTextResult]
         public let notes: [NoteMatch]
-        public var isEmpty: Bool { books.isEmpty && notes.isEmpty }
+        /// Записи дневника чтения (ADR-094).
+        public var diary: [DiaryMatch] = []
+        public var isEmpty: Bool { books.isEmpty && notes.isEmpty && diary.isEmpty }
     }
 
     /// Идёт индексация: какая книга и сколько осталось. nil — индекс в порядке.
@@ -147,7 +149,8 @@ public final class LibrarySearchCenter {
         let books = await index.search(query)
         let records = await store.books()
         let notes = await NoteSearch.search(query, store: store, books: records)
-        return Results(query: query, books: books, notes: notes)
+        let diary = NoteSearch.diaryMatches(query, in: await store.dayNotes())
+        return Results(query: query, books: books, notes: notes, diary: diary)
     }
 
     /// Книги, где нашёлся запрос, — для условия умной полки «Слова в тексте» (ADR-082).
