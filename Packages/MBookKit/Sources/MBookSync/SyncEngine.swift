@@ -240,12 +240,22 @@ public actor SyncEngine {
             changed = true
         }
 
+        // Срок «дочитать к» (ADR-088): свежая правка побеждает, начало дня сливается.
+        let localDeadline = record.deadlineUpdatedAt.map { SyncedDeadline(deadline: record.deadline, updatedAt: $0) }
+        let deadline = SyncMerge.deadline(local: localDeadline, remote: states)
+        if let deadline, deadline != localDeadline {
+            await store.applySyncedDeadline(bookID: record.id, deadline.deadline, at: deadline.updatedAt)
+            if deadline.updatedAt != localDeadline?.updatedAt || deadline.deadline?.day != localDeadline?.deadline?.day {
+                changed = true
+            }
+        }
+
         // Своя копия — со слитыми цитатами: устройство, которое давно не
         // включали, получит всё сразу, даже если другие уже убрали свои файлы.
         try await transport.push(BookSyncState(
             bookHash: record.contentHash, title: record.title, deviceID: device.id,
             deviceName: device.name, progress: progress, annotations: merged, review: review,
-            spineVersion: record.spineVersion
+            spineVersion: record.spineVersion, deadline: deadline
         ))
         if changed {
             let id = record.id

@@ -86,6 +86,9 @@ public struct BookRecord: Sendable, Codable, Identifiable, Hashable {
     /// Откуда скачана, если по записи этого не видно: каталог OPDS или источник по
     /// правилам (ADR-082). nil — по `sourceURL` и отметкам статьи, см. `source`.
     public var origin: BookSource?
+    /// «Дочитать к дате» (ADR-088) и когда его ставили, меняли или снимали — для синхронизации.
+    public var deadline: ReadingDeadline?
+    public var deadlineUpdatedAt: Date?
 
     public init(
         id: UUID = UUID(),

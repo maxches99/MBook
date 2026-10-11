@@ -23,6 +23,8 @@ struct BookDetailView: View {
     /// Тепловая карта (ADR-060) и главы для переходов из неё.
     @State private var heatmap: BookHeatmap?
     @State private var outline: BookOutline?
+    /// Срок «дочитать к» (ADR-088).
+    @State private var editsDeadline = false
     @Environment(UpdateCenter.self) private var updates: UpdateCenter?
     /// Общая семейная полка (ADR-081): положить книгу туда.
     @Environment(FamilyShelfController.self) private var family: FamilyShelfController?
@@ -53,6 +55,11 @@ struct BookDetailView: View {
                     BookMetadataEditor(record: record, currentCover: model.covers.cached(record.id)) { edit in
                         Task { await model.apply(edit) }
                     }
+                }
+            }
+            .sheet(isPresented: $editsDeadline) {
+                if let record {
+                    DeadlineEditor(store: model.store, book: record) { _ in Task { await model.refresh() } }
                 }
             }
             .sheet(isPresented: $findsMetadata) {
@@ -96,6 +103,8 @@ struct BookDetailView: View {
                 actions(record)
             }
             .listRowSeparator(.hidden)
+
+            deadline(record)
 
             if let annotation = record.annotation?.trimmingCharacters(in: .whitespacesAndNewlines), !annotation.isEmpty {
                 Section("Аннотация") {
@@ -303,6 +312,25 @@ struct BookDetailView: View {
 
             Section {
                 Button("Удалить книгу", systemImage: "trash", role: .destructive) { confirmsDelete = true }
+            }
+        }
+    }
+
+    /// Срок «дочитать к» (ADR-088): план и статус или кнопка «поставить».
+    @ViewBuilder
+    private func deadline(_ record: BookRecord) -> some View {
+        if record.deadline != nil {
+            Section {
+                DeadlineSummaryView(store: model.store, book: record) { _ in Task { await model.refresh() } }
+                Button("Изменить срок…", systemImage: "calendar") { editsDeadline = true }
+            } header: {
+                Text("Дочитать к сроку")
+            }
+        } else if !record.isFinished {
+            Section {
+                Button("Дочитать к сроку…", systemImage: "calendar.badge.clock") { editsDeadline = true }
+            } footer: {
+                Text("Сколько читать в день — по вашему темпу; план пересчитывается каждый день.")
             }
         }
     }

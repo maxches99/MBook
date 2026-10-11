@@ -234,7 +234,7 @@ struct RuleRow: View {
             Text("Книги на иностранном языке — по вашему уровню и знакомым словам. Легко — незнакомых до 2 % слов, в самый раз — до 5 %.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
-        case .hasQuotes, .hasUpdate, .offloaded:
+        case .hasQuotes, .hasUpdate, .offloaded, .hasDeadline:
             EmptyView()
         }
     }

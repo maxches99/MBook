@@ -163,6 +163,11 @@ public final class NotificationRouter: NSObject, UNUserNotificationCenterDelegat
             await MainActor.run { IntentRouter.shared.openBook = id }
             return
         }
+        // Напоминание о сроке (ADR-088): открыть книгу, которую ещё не дочитали сегодня.
+        if let id = (info["deadlineBook"] as? String).flatMap(UUID.init(uuidString:)) {
+            await MainActor.run { IntentRouter.shared.openBook = id }
+            return
+        }
         let isDigest = info["digest"] as? Bool == true
         guard isDigest else { return }
         await MainActor.run { IntentRouter.shared.showDigest = true }

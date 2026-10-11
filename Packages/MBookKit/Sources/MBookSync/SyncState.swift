@@ -30,6 +30,18 @@ public struct SyncedReview: Codable, Hashable, Sendable {
     }
 }
 
+/// Срок «дочитать к» (ADR-088): свежая правка побеждает, снятый срок — тоже правка
+/// (`deadline == nil`), поэтому снятое на одном устройстве не возвращается с другого.
+public struct SyncedDeadline: Codable, Hashable, Sendable {
+    public var deadline: ReadingDeadline?
+    public var updatedAt: Date
+
+    public init(deadline: ReadingDeadline?, updatedAt: Date) {
+        self.deadline = deadline
+        self.updatedAt = updatedAt
+    }
+}
+
 /// Коллекция в синхронизации: состав — хешами книг, id в библиотеках разные.
 public struct SyncedCollection: Codable, Hashable, Sendable {
     public var id: UUID
@@ -102,6 +114,8 @@ public struct BookSyncState: Codable, Hashable, Sendable {
     /// Нарезка на главы, в которой места этой копии (`BookRecord.spineVersion`):
     /// копии в разных нарезках места друг другу не передают (ADR-061).
     public var spineVersion: Int?
+    /// Срок «дочитать к» (ADR-088); у копий старых версий — нет.
+    public var deadline: SyncedDeadline?
 
     public init(
         bookHash: String,
@@ -111,7 +125,8 @@ public struct BookSyncState: Codable, Hashable, Sendable {
         progress: SyncedProgress?,
         annotations: BookAnnotations,
         review: SyncedReview? = nil,
-        spineVersion: Int? = nil
+        spineVersion: Int? = nil,
+        deadline: SyncedDeadline? = nil
     ) {
         self.bookHash = bookHash
         self.title = title
@@ -121,6 +136,7 @@ public struct BookSyncState: Codable, Hashable, Sendable {
         self.annotations = annotations
         self.review = review
         self.spineVersion = spineVersion
+        self.deadline = deadline
     }
 }
 
@@ -152,6 +168,18 @@ public enum SyncMerge {
 
     public static func newestReview(_ states: [BookSyncState]) -> SyncedReview? {
         states.compactMap(\.review).max { $0.updatedAt < $1.updatedAt }
+    }
+
+    /// Срок книги: свежая правка побеждает; начало дня — общее у копий с тем же
+    /// сроком (`createdAt`): за один день берётся место, что раньше по книге.
+    public static func deadline(local: SyncedDeadline?, remote: [BookSyncState]) -> SyncedDeadline? {
+        let all = [local].compactMap { $0 } + remote.compactMap(\.deadline)
+        guard var newest = all.max(by: { $0.updatedAt < $1.updatedAt }) else { return nil }
+        if let current = newest.deadline {
+            let same = all.compactMap(\.deadline).filter { $0.createdAt == current.createdAt }
+            newest.deadline?.dayStart = ReadingDeadline.mergedDayStart(same.map(\.dayStart))
+        }
+        return newest
     }
 
     /// Коллекции всех устройств: по id, свежая правка побеждает, удалённая

@@ -30,6 +30,8 @@ public struct MacReaderView: View {
     @State private var endHeatmap: BookHeatmap?
     @State private var cardText: String?
     @State private var showsParallel = false
+    /// Срок «дочитать к» (ADR-088).
+    @State private var showsDeadline = false
     @State private var parallel: ParallelReader?
     @State private var showsInterlinear = false
     @State private var showsWordWise = false
@@ -190,6 +192,9 @@ public struct MacReaderView: View {
         .sheet(isPresented: Binding(get: { cardText != nil }, set: { if !$0 { cardText = nil } })) {
             QuoteCardSheet(text: cardText ?? "", title: model.title, author: model.record.authors.joined(separator: ", "),
                            fontFamily: model.settings.fontFamily)
+        }
+        .sheet(isPresented: $showsDeadline) {
+            DeadlineEditor(store: model.store, book: model.record) { deadline in model.deadlineChanged(deadline) }
         }
         .sheet(isPresented: Binding(get: { model.reachedEnd }, set: { if !$0 { model.dismissEnd() } })) {
             BookEndView(
@@ -1140,6 +1145,10 @@ public struct MacReaderView: View {
                     Button("Текст и аудиокнига…", systemImage: "text.badge.checkmark") { showsAudioSync = true }
                 } label: { Image(systemName: "headphones.circle") }
                     .help("Аудиокнига")
+            }
+            if model.record.finishedAt == nil {
+                Button { showsDeadline = true } label: { Image(systemName: "calendar.badge.clock") }
+                    .help(model.record.deadline == nil ? String(localized: "Дочитать к сроку") : String(localized: "Срок"))
             }
             Button {
                 sidebar = .all
