@@ -51,6 +51,9 @@ public enum Shelf {
         /// «Хочу прочитать» — не книги полки, а список записей без файлов: на iPhone
         /// это отбор полки, на iPad и Mac — раздел боковой панели.
         case wishlist
+        /// Общая семейная полка (ADR-081): тоже не книги полки, а книги общей папки;
+        /// на iPhone — отбор, на iPad и Mac — раздел боковой панели.
+        case familyShelf
     }
 
     /// Прочитанной считаем книгу, дочитанную почти до конца: последние страницы —
@@ -151,7 +154,7 @@ public enum Shelf {
         case .unread: book.progression <= 0.001
         case .collection(let id): collections.first { $0.id == id }?.bookIDs.contains(book.id) ?? false
         case .series(let name): book.series?.trimmingCharacters(in: .whitespaces) == name
-        case .smart, .wishlist: false
+        case .smart, .wishlist, .familyShelf: false
         }
     }
 
