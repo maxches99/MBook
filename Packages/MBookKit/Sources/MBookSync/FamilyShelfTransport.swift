@@ -162,9 +162,11 @@ struct FamilyMemberSyncTransport: SyncTransport {
         try await base.push(FamilyShelfMerge.published(state, privacy: privacy))
     }
 
-    // Коллекции и файлы книг у общей полки свои — через этот транспорт не ходят.
+    // Коллекции, профиль и файлы книг у общей полки свои — через этот транспорт не ходят.
     func libraryStates() async throws -> [LibrarySyncState] { [] }
     func push(_ state: LibrarySyncState) async throws {}
+    func profileStates() async throws -> [ProfileState] { [] }
+    func push(_ state: ProfileState) async throws {}
     func bookHashes() async throws -> [String] { [] }
     func bookFile(for hash: String) async -> URL? { nil }
     func pushBookFile(_ file: URL, hash: String) async throws {}
