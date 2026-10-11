@@ -70,6 +70,8 @@ struct ReadingGoalSection: View {
                 LabeledContent("Цель на год", value: String(localized: "\(yearGoal) книг"))
             }
             .onChange(of: yearGoal) { _, value in YearGoal.books = value }
+            // Уровень текста и новые слова на обложках книг на иностранном языке (ADR-087).
+            BookDifficultyBadgeToggle()
             #if os(iOS)
             Toggle("Live Activity при чтении", isOn: $liveActivity)
                 .onChange(of: liveActivity) { _, value in ReadingActivityController.isEnabled = value }

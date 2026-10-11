@@ -76,6 +76,9 @@ public struct SmartCollection: Codable, Hashable, Identifiable, Sendable {
         case readingTimeBelow(hours: Int)
         /// Полнотекстовый запрос по индексу ADR-051: ответ приходит асинхронно.
         case fullText(String)
+        /// Сложность книги на иностранном языке для читателя (ADR-087): по его уровню
+        /// и знакомым словам; книги на родном языке не подходят.
+        case difficulty(ReadingDifficulty)
 
         public var title: String {
             switch self {
@@ -102,6 +105,7 @@ public struct SmartCollection: Codable, Hashable, Identifiable, Sendable {
             case .offloaded: String(localized: "Выгружена в iCloud")
             case .readingTimeBelow(let hours): String(localized: "Читать меньше \(hours) ч")
             case .fullText(let query): String(localized: "В тексте: \(query)")
+            case .difficulty(let level): String(localized: "Для меня: \(level.title)")
             }
         }
 
@@ -130,6 +134,7 @@ public struct SmartCollection: Codable, Hashable, Identifiable, Sendable {
             case .offloaded: .offloaded
             case .readingTimeBelow: .readingTime
             case .fullText: .fullText
+            case .difficulty: .difficulty
             }
         }
 
@@ -179,6 +184,8 @@ public struct SmartCollection: Codable, Hashable, Identifiable, Sendable {
                 return left < Double(hours)
             case .fullText(let query):
                 return context.fullText[SmartShelfContext.key(query)]?.contains(book.id) ?? false
+            case .difficulty(let level):
+                return context.difficulty[book.id] == level
             }
         }
     }
@@ -187,7 +194,7 @@ public struct SmartCollection: Codable, Hashable, Identifiable, Sendable {
     public enum Condition: String, CaseIterable, Identifiable, Sendable {
         case kind, source, status, progressBelow, progressAbove, notOpenedFor, addedWithin, rating
         case author, series, collection, tag, language, format, fromLink
-        case hasQuotes, hasUpdate, fileSizeAbove, fileSizeBelow, offloaded, readingTime, fullText
+        case hasQuotes, hasUpdate, fileSizeAbove, fileSizeBelow, offloaded, readingTime, fullText, difficulty
 
         public var id: String { rawValue }
 
@@ -215,6 +222,7 @@ public struct SmartCollection: Codable, Hashable, Identifiable, Sendable {
             case .offloaded: String(localized: "Выгружена в iCloud")
             case .readingTime: String(localized: "Короткая по темпу")
             case .fullText: String(localized: "Слова в тексте")
+            case .difficulty: String(localized: "По сложности для меня")
             }
         }
 
@@ -242,6 +250,7 @@ public struct SmartCollection: Codable, Hashable, Identifiable, Sendable {
             case .offloaded: .offloaded
             case .readingTime: .readingTimeBelow(hours: 2)
             case .fullText: .fullText("")
+            case .difficulty: .difficulty(.fit)
             }
         }
     }
@@ -304,6 +313,7 @@ public struct SmartCollection: Codable, Hashable, Identifiable, Sendable {
     /// Что нужно посчитать вне записей книг, прежде чем правила дадут ответ.
     public var needsQuotes: Bool { rules.contains(.hasQuotes) }
     public var needsReading: Bool { rules.contains { $0.condition == .readingTime } }
+    public var needsDifficulty: Bool { rules.contains { $0.condition == .difficulty } }
     public var fullTextQueries: [String] {
         rules.compactMap {
             guard case .fullText(let query) = $0 else { return nil }

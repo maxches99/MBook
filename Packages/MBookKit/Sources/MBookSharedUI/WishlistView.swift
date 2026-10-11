@@ -1,6 +1,7 @@
 import ImageIO
 import MBookLibrary
 import MBookOPDS
+import MBookReader
 import Observation
 import SwiftUI
 
@@ -254,6 +255,10 @@ public struct WishlistView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.title).font(.subheadline).lineLimit(1)
                 Text(item.authorLine).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                // Книга уже на полке — текст есть, сложность посчитана (ADR-087).
+                if let hash = item.shelvedHash, let difficulty = BookDifficultyCenter.shared.difficulty(hash: hash) {
+                    Text(difficulty.summary).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
             }
             Spacer()
             if let hash = item.shelvedHash, let onOpenBook {

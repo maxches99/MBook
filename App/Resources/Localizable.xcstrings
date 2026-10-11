@@ -1,9 +1,7 @@
 {
   "sourceLanguage" : "ru",
   "strings" : {
-    "" : {
-
-    },
+    "" : {},
     "Книга с озвучкой" : {
       "localizations" : {
         "en" : {
@@ -19052,6 +19050,448 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "https://…/rules.json"
+          }
+        }
+      }
+    },
+    "легко" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "easy"
+          }
+        }
+      }
+    },
+    "в самый раз" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "just right"
+          }
+        }
+      }
+    },
+    "трудно" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "hard"
+          }
+        }
+      }
+    },
+    "Для меня: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For me: %@"
+          }
+        }
+      }
+    },
+    "По сложности для меня" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Difficulty for me"
+          }
+        }
+      }
+    },
+    "почти без новых слов" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "almost no new words"
+          }
+        }
+      }
+    },
+    "Для вас: %@, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For you: %@, %@"
+          }
+        }
+      }
+    },
+    "Для меня" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For me"
+          }
+        }
+      }
+    },
+    "Книги на иностранном языке — по вашему уровню и знакомым словам. Легко — незнакомых до 2 % слов, в самый раз — до 5 %." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Foreign-language books, by your level and the words you know. Easy — up to 2% unfamiliar words, just right — up to 5%."
+          }
+        }
+      }
+    },
+    "Сложность для меня" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Difficulty for me"
+          }
+        }
+      }
+    },
+    "Считаю слова книги…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Counting the book's words…"
+          }
+        }
+      }
+    },
+    "Сложность посчитается в фоне" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Difficulty will be calculated in the background"
+          }
+        }
+      }
+    },
+    "Незнакомых слов" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unfamiliar words"
+          }
+        }
+      }
+    },
+    "Разных незнакомых" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Distinct unfamiliar"
+          }
+        }
+      }
+    },
+    "Уровень текста" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text level"
+          }
+        }
+      }
+    },
+    "Слов в предложении" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Words per sentence"
+          }
+        }
+      }
+    },
+    "Мой уровень" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "My level"
+          }
+        }
+      }
+    },
+    "По частотному словарю языка, вашему уровню, словам «Знаю» и выученным словам словарика. Страница — 2 000 знаков." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Based on the language's frequency list, your level, words marked “I know” and learned vocabulary words. A page is 2,000 characters."
+          }
+        }
+      }
+    },
+    "Легко: можно читать без словаря" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Easy: readable without a dictionary"
+          }
+        }
+      }
+    },
+    "В самый раз: со словарём, но связно" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Just right: with a dictionary, but fluently"
+          }
+        }
+      }
+    },
+    "Трудно: незнакомых слов больше 5 %" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hard: more than 5% unfamiliar words"
+          }
+        }
+      }
+    },
+    "По главам" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "By chapter"
+          }
+        }
+      }
+    },
+    "Глава" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chapter"
+          }
+        }
+      }
+    },
+    "Незнакомых" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unfamiliar"
+          }
+        }
+      }
+    },
+    "%" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%"
+          }
+        }
+      }
+    },
+    "Доля незнакомых слов по главам" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share of unfamiliar words by chapter"
+          }
+        }
+      }
+    },
+    "Ещё слова" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "More words"
+          }
+        }
+      }
+    },
+    "Чаще всего встретятся" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You'll meet most often"
+          }
+        }
+      }
+    },
+    "«Знаю» — слово перестанет считаться новым во всех книгах этого языка." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“I know” — the word stops counting as new in all books in this language."
+          }
+        }
+      }
+    },
+    "×%lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "×%lld"
+          }
+        }
+      }
+    },
+    "Добавить в словарик" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add to vocabulary"
+          }
+        }
+      }
+    },
+    "Сложность на обложках" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Difficulty on covers"
+          }
+        }
+      }
+    },
+    "Уровень текста и новых слов на страницу у книг на иностранном языке" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text level and new words per page for foreign-language books"
+          }
+        }
+      }
+    },
+    "Слов" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Words"
+          }
+        }
+      }
+    },
+    "Знакомых слов" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Known words"
+          }
+        }
+      }
+    },
+    "За этот месяц" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This month"
+          }
+        }
+      }
+    },
+    "Словарный запас" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vocabulary size"
+          }
+        }
+      }
+    },
+    "Выученные слова словарика и слова, отмеченные «Знаю» в подсказках над строкой." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Learned vocabulary words and words marked “I know” in inline hints."
+          }
+        }
+      }
+    },
+    "Сложность для меня…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Difficulty for Me…"
+          }
+        }
+      }
+    },
+    "~%lld новых слов на страницу" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "~%lld new word per page"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "~%lld new words per page"
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "~%lld новых слова на страницу"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "~%lld новых слов на страницу"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "~%lld новое слово на страницу"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "~%lld нового слова на страницу"
+                }
+              }
+            }
           }
         }
       }

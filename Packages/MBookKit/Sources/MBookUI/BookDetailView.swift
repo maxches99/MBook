@@ -123,6 +123,9 @@ struct BookDetailView: View {
                 )
             }
 
+            // Книга на иностранном языке: насколько она трудна мне (ADR-087); на родном — блока нет.
+            BookDifficultySection(record: record, store: model.store)
+
             // Сканы PDF и DjVu: распознавание текста (ADR-062) — блок виден только у них.
             OCRBookSection(record: record)
 

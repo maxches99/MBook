@@ -227,6 +227,13 @@ struct RuleRow: View {
             Text("По индексу поиска по тексту: книги, которые ещё не проиндексированы, не попадут.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+        case .difficulty(let level):
+            Picker("Для меня", selection: Binding(get: { level }, set: { rule = .difficulty($0) })) {
+                ForEach(ReadingDifficulty.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            Text("Книги на иностранном языке — по вашему уровню и знакомым словам. Легко — незнакомых до 2 % слов, в самый раз — до 5 %.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
         case .hasQuotes, .hasUpdate, .offloaded:
             EmptyView()
         }

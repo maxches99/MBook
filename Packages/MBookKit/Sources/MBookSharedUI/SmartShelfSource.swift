@@ -1,5 +1,6 @@
 import Foundation
 import MBookLibrary
+import MBookReader
 
 /// Сведения для умных полок (ADR-082) у модели полки — одна на iPhone, iPad и Mac.
 /// Дешёвое (коллекции, найденные обновления) — сразу; дорогое — в фоне и только если
@@ -23,7 +24,23 @@ public final class SmartShelfSource {
         date.map { Date().timeIntervalSince($0) > interval } ?? true
     }
 
-    public init() {}
+    private var difficultyObserver: NSObjectProtocol?
+
+    public init() {
+        // Сложность книг для читателя (ADR-087): считается центром в фоне, пришла — полка пересчитывается.
+        difficultyObserver = NotificationCenter.default.addObserver(
+            forName: BookDifficultyCenter.didChange, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.difficultyChanged() }
+        }
+    }
+
+    private func difficultyChanged() {
+        let verdicts = BookDifficultyCenter.shared.verdicts
+        guard verdicts != context.difficulty else { return }
+        context.difficulty = verdicts
+        onChange?()
+    }
 
     /// Книги, у которых нашлось обновление (`UpdateCenter.bookUpdates`).
     public func setUpdated(_ ids: Set<UUID>) {
@@ -37,6 +54,9 @@ public final class SmartShelfSource {
     /// заметок при частых обновлениях (индексация) не дала бы ему кончиться никогда.
     public func reload(store: LibraryStore, books: [BookRecord], collections: [BookCollection], shelves: [SmartCollection]) {
         context.collectionNames = SmartShelfContext(collections: collections).collectionNames
+        // Сложность книг (ADR-087) нужна и полке (метки), и карточке — считается всегда.
+        BookDifficultyCenter.shared.sync(store: store, books: books)
+        context.difficulty = BookDifficultyCenter.shared.verdicts
         let request = Request(store: store, books: books, shelves: shelves)
         guard request.isNeeded else { return }
         if task != nil {
@@ -109,6 +129,7 @@ public final class SmartShelfSource {
             self.context.reading = reading
             readingAt = Date()
         }
+        if shelf.needsDifficulty { context.difficulty = BookDifficultyCenter.shared.verdicts }
         for query in shelf.fullTextQueries where context.fullText[query] == nil {
             context.fullText[query] = await textSearch?.bookIDs(matching: query) ?? []
         }
