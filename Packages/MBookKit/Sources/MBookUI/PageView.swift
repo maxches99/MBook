@@ -35,6 +35,8 @@ final class PageView: UIView {
         var hints: [WordHint] = []
         /// Значки друзей на полях (ADR-098).
         var marks: [MarginMark] = []
+        /// Отметки прошлого прочтения на полях (ADR-099).
+        var pastMarks: [PastMark] = []
 
         var page: PageBox { pages[0] }
 
@@ -45,6 +47,7 @@ final class PageView: UIView {
                 && insets == other.insets && gutter == other.gutter && columns == other.columns
                 && highlights == other.highlights && images.count == other.images.count
                 && focusLine == other.focusLine && inks == other.inks && hints == other.hints && marks == other.marks
+                && pastMarks == other.pastMarks
         }
     }
 
@@ -126,6 +129,12 @@ final class PageView: UIView {
                 focusLine: focus.map { $0.column == index ? $0.line : -2 },
                 hints: content.hints
             )
+            if !content.pastMarks.isEmpty {
+                renderer.drawPastMarks(
+                    layout.pastMarkPlacements(content.pastMarks, margin: margin(ofColumn: index)),
+                    in: context, color: content.theme.foreground.copy(alpha: 0.5) ?? content.theme.foreground
+                )
+            }
             context.restoreGState()
         }
         drawMarks(content)
@@ -256,6 +265,33 @@ final class PageView: UIView {
             width: rect.width,
             height: rect.height
         )
+    }
+
+    /// Поле слева от колонки: у первой — отступ страницы, у второй — половина промежутка.
+    private func margin(ofColumn index: Int) -> CGFloat {
+        guard let content else { return 0 }
+        return index == 0 ? content.insets.left : content.gutter / 2
+    }
+
+    // MARK: - Отметки на полях (ADR-099)
+
+    struct PastMarkHit {
+        let marks: [PastMark]
+        /// Где знак — в координатах вьюхи, для стрелки поповера.
+        let rect: CGRect
+    }
+
+    /// Знак на поле под пальцем: ближайшая колонка — та, чьё поле слева от точки.
+    func pastMark(at point: CGPoint) -> PastMarkHit? {
+        guard let content, !content.pastMarks.isEmpty else { return nil }
+        let layouts = ensureLayouts()
+        for (index, layout) in layouts.enumerated() {
+            let local = columnPoint(point, column: index)
+            if let placement = layout.pastMark(at: local, among: content.pastMarks, margin: margin(ofColumn: index)) {
+                return PastMarkHit(marks: placement.marks, rect: viewRect(placement.rect, column: index))
+            }
+        }
+        return nil
     }
 
     // MARK: - Сноски и ссылки

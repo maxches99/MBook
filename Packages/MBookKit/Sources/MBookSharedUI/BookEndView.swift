@@ -11,6 +11,8 @@ public struct BookEndView: View {
     let onClose: () -> Void
     /// Мини-карта прочитанного (ADR-060): где шло медленнее, где останавливались.
     let heatmap: BookHeatmap?
+    /// Перечитывание дочитано (ADR-099): «Сравнить с прошлым прочтением».
+    let onCompare: (() -> Void)?
 
     @State private var rating: Int?
     @State private var review = ""
@@ -21,8 +23,10 @@ public struct BookEndView: View {
         onFinish: @escaping (_ rating: Int?, _ review: String?) -> Void,
         onOpenNext: ((BookRecord) -> Void)?,
         onClose: @escaping () -> Void,
-        heatmap: BookHeatmap? = nil
+        heatmap: BookHeatmap? = nil,
+        onCompare: (() -> Void)? = nil
     ) {
+        self.onCompare = onCompare
         self.record = record
         self.next = next
         self.onFinish = onFinish
@@ -64,6 +68,17 @@ public struct BookEndView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
+                if let onCompare {
+                    Button {
+                        onFinish(rating, review)
+                        onCompare()
+                    } label: {
+                        Label("Сравнить с прошлым прочтением", systemImage: "rectangle.split.2x1")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+                }
                 if let next, let onOpenNext {
                     Button {
                         onFinish(rating, review)

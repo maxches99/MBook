@@ -292,13 +292,35 @@ public struct YearRecap: Sendable {
             .map(\.endedAt).min()
     }
 
+    /// Все разы, когда книгу дочитывали (ADR-099): концы прежних прочтений и нынешний.
+    /// Прочтение до MBook с той же датой, что запись истории, не повторяется — история
+    /// считается сама.
+    public static func finishDates(_ book: BookRecord, sessions: [ReadingSession], history: [ReadingHistoryEntry] = []) -> [Date] {
+        let historyDates = history.compactMap(\.finishedAt)
+        var dates: [Date] = []
+        func add(_ date: Date) {
+            guard !dates.contains(where: { abs($0.timeIntervalSince(date)) < ReadingPasses.outsideMargin }) else { return }
+            dates.append(date)
+        }
+        for pass in book.readingPasses ?? [] {
+            guard let date = pass.finishedAt else { continue }
+            if pass.isOutside, historyDates.contains(where: { abs($0.timeIntervalSince(date)) < ReadingPasses.outsideMargin }) { continue }
+            add(date)
+        }
+        // Нынешнее прочтение — по его сессиям: сессия до конца книги из прошлого не в счёт.
+        let since = book.readingPasses?.compactMap(\.startedAt).max()
+        let current = since.map { start in sessions.filter { $0.startedAt >= start } } ?? sessions
+        if let date = finishDate(book, sessions: current) { add(date) }
+        return dates.sorted()
+    }
+
     /// Сколько книг дочитано за год — с книгами без файла. Для цели на год.
     public static func finishedCount(
         year: Int, books: [BookRecord], sessions: [ReadingSession], history: [ReadingHistoryEntry],
         calendar: Calendar = .current
     ) -> Int {
         let inYear = { (date: Date) in calendar.component(.year, from: date) == year }
-        return books.filter { finishDate($0, sessions: sessions).map(inYear) ?? false }.count
+        return books.filter { finishDates($0, sessions: sessions, history: history).contains(where: inYear) }.count
             + history.filter { $0.finishedAt.map(inYear) ?? false }.count
     }
 
@@ -317,7 +339,7 @@ public struct YearRecap: Sendable {
         for session in sessions where calendar.component(.year, from: session.startedAt) == year {
             months.insert(calendar.component(.month, from: session.startedAt))
         }
-        let finishes = books.compactMap { finishDate($0, sessions: sessions) } + history.compactMap(\.finishedAt)
+        let finishes = books.flatMap { finishDates($0, sessions: sessions, history: history) } + history.compactMap(\.finishedAt)
         for date in finishes where calendar.component(.year, from: date) == year {
             months.insert(calendar.component(.month, from: date))
         }
@@ -434,7 +456,9 @@ public struct YearRecap: Sendable {
 
         // Книги. Прочитанное без файла — в книги года, но не во время: его никто не мерил.
         let finished = (books.compactMap { book -> FinishedBook? in
-            guard let date = finishDate(book, sessions: sessionsByBook[book.id] ?? []), inPeriod(date) else { return nil }
+            // Перечитанная книга — в каждом периоде, где её дочитывали (ADR-099), один раз.
+            guard let date = finishDates(book, sessions: sessionsByBook[book.id] ?? [], history: history)
+                .filter(inPeriod).max() else { return nil }
             return FinishedBook(book: book, finishedAt: date)
         } + history.compactMap { entry -> FinishedBook? in
             guard let date = entry.finishedAt, inPeriod(date) else { return nil }

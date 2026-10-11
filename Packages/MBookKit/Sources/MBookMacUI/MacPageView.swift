@@ -30,10 +30,14 @@ final class MacPageView: NSView {
         var hints: [WordHint] = []
         /// Значки друзей на полях (ADR-098).
         var marks: [MarginMark] = []
+        /// Отметки прошлого прочтения на полях (ADR-099).
+        var pastMarks: [PastMark] = []
     }
 
     enum Click {
         case footnote(FootnoteMark, rect: CGRect)
+        /// Клик по отметке прошлого прочтения на поле (ADR-099): отметки строки и где знак.
+        case pastMarks([PastMark], rect: CGRect)
         /// Клик по подсказке над словом (ADR-065): подсказка и где она нарисована.
         case hint(WordHint, rect: CGRect)
         case link(LinkMark)
@@ -97,6 +101,12 @@ final class MacPageView: NSView {
         return content.insets.left + CGFloat(index) * (columnSize.width + content.gutter)
     }
 
+    /// Поле слева от колонки: у первой — отступ страницы, у второй — половина промежутка.
+    private func margin(ofColumn index: Int) -> CGFloat {
+        guard let content else { return 0 }
+        return index == 0 ? content.insets.left : content.gutter / 2
+    }
+
     override func draw(_ dirtyRect: NSRect) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
         guard let content else {
@@ -123,6 +133,12 @@ final class MacPageView: NSView {
             renderer.draw(layout: layout, chapter: content.chapter, in: context, theme: content.theme,
                           images: content.images, highlights: highlights,
                           focusLine: focus.map { $0.column == index ? $0.line : -2 }, hints: content.hints)
+            if !content.pastMarks.isEmpty {
+                renderer.drawPastMarks(
+                    layout.pastMarkPlacements(content.pastMarks, margin: margin(ofColumn: index)),
+                    in: context, color: content.theme.foreground.copy(alpha: 0.5) ?? content.theme.foreground
+                )
+            }
             context.restoreGState()
         }
         drawMarks(content, in: context)
@@ -313,6 +329,16 @@ final class MacPageView: NSView {
                 }
             }
         }
+        // Знак на поле (ADR-099) — раньше зон листания: поле и есть край страницы.
+        if let content, !content.pastMarks.isEmpty {
+            for (index, layout) in layouts.enumerated() {
+                let local = CGPoint(x: point.x - columnOriginX(index), y: point.y - content.insets.bottom)
+                if let placement = layout.pastMark(at: local, among: content.pastMarks, margin: margin(ofColumn: index)) {
+                    return .pastMarks(placement.marks,
+                                      rect: placement.rect.offsetBy(dx: columnOriginX(index), dy: content.insets.bottom))
+                }
+            }
+        }
         if let content, let column = columnIndex(at: point) {
             let local = CGPoint(x: point.x - columnOriginX(column), y: point.y - content.insets.bottom)
             if !content.hints.isEmpty, let hint = layouts[column].hint(at: local, among: content.hints, in: content.chapter) {
@@ -454,6 +480,7 @@ struct MacPageRepresentable: NSViewRepresentable {
             && a.insets.left == b.insets.left && a.insets.top == b.insets.top && a.highlights.map(\.range) == b.highlights.map(\.range)
             && a.highlights.map(\.color) == b.highlights.map(\.color) && a.quotes == b.quotes && a.focusLine == b.focusLine
             && a.images.count == b.images.count && a.inks == b.inks && a.hints == b.hints && a.marks == b.marks
+            && a.pastMarks == b.pastMarks && a.highlights.map(\.style) == b.highlights.map(\.style)
     }
 }
 #endif

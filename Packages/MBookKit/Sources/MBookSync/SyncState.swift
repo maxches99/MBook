@@ -43,6 +43,19 @@ public struct SyncedDeadline: Codable, Hashable, Sendable {
     }
 }
 
+/// Прочтения книги (ADR-099): у каждого устройства свои, сливаются объединением —
+/// начатое перечитывание не теряется ни на одном устройстве. `updatedAt` — когда
+/// прочтения на этом устройстве меняли в последний раз.
+public struct SyncedPasses: Codable, Hashable, Sendable {
+    public var passes: [ReadingPass]
+    public var updatedAt: Date
+
+    public init(passes: [ReadingPass], updatedAt: Date) {
+        self.passes = passes
+        self.updatedAt = updatedAt
+    }
+}
+
 /// Коллекция в синхронизации: состав — хешами книг, id в библиотеках разные.
 public struct SyncedCollection: Codable, Hashable, Sendable {
     public var id: UUID
@@ -124,6 +137,9 @@ public struct BookSyncState: Codable, Hashable, Sendable {
     public var chaptersRevision: UUID?
     /// Отметки бумажных страниц (ADR-097); у копий старых версий — нет.
     public var paperEdition: PaperEdition?
+    /// Прочтения книги (ADR-099); у копий старых версий и у книг, которые явно не
+    /// перечитывали, — нет: тогда прочтения выводятся из дат на каждом устройстве.
+    public var passes: SyncedPasses?
 
     public init(
         bookHash: String,
@@ -137,9 +153,11 @@ public struct BookSyncState: Codable, Hashable, Sendable {
         deadline: SyncedDeadline? = nil,
         chapters: ChapterMarkup? = nil,
         chaptersRevision: UUID? = nil,
-        paperEdition: PaperEdition? = nil
+        paperEdition: PaperEdition? = nil,
+        passes: SyncedPasses? = nil
     ) {
         self.paperEdition = paperEdition
+        self.passes = passes
         self.chapters = chapters
         self.chaptersRevision = chaptersRevision
         self.bookHash = bookHash
@@ -247,6 +265,15 @@ public enum SyncMerge {
     /// последней правки не возвращается (ADR-094).
     public static func dayNotes(_ states: [LibrarySyncState]) -> (notes: [DayNote], deleted: [UUID: Date]) {
         ReadingDiary.merged(states.map { $0.dayNotes ?? [] }, deleted: states.map { $0.dayNotesDeleted ?? [:] })
+    }
+
+    /// Прочтения всех копий (ADR-099): объединение, время правки — самое позднее.
+    /// nil — прочтений не сохранял никто.
+    public static func passes(local: SyncedPasses?, remote: [BookSyncState]) -> SyncedPasses? {
+        let all = [local].compactMap { $0 } + remote.compactMap(\.passes)
+        guard let newest = all.map(\.updatedAt).max() else { return nil }
+        let merged = all.map(\.passes).reduce([], ReadingPasses.merged)
+        return SyncedPasses(passes: merged, updatedAt: newest)
     }
 
     /// Самая свежая разметка глав среди копий (ADR-085).

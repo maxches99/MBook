@@ -23,7 +23,9 @@ public struct LinkMark: Sendable, Hashable {
 
 /// Подсветка куска текста на странице: цитата, выделение или найденное.
 public struct PageHighlight: @unchecked Sendable, Equatable {
-    public enum Style: Sendable { case fill, underline }
+    /// `faded` — цитата прошлого прочтения (ADR-099): бледная заливка и пунктир снизу,
+    /// чтобы не спутать с нынешними цитатами и с чужим подчёркиванием.
+    public enum Style: Sendable { case fill, underline, faded }
 
     public let range: NSRange
     public let color: CGColor
@@ -589,6 +591,15 @@ public struct PageRenderer: Sendable {
                         context.fill(rect.insetBy(dx: -1, dy: 0))
                     case .underline:
                         context.fill(CGRect(x: rect.minX, y: rect.minY - 1, width: rect.width, height: 2))
+                    case .faded:
+                        context.setFillColor(highlight.color.copy(alpha: highlight.color.alpha * 0.35) ?? highlight.color)
+                        context.fill(rect.insetBy(dx: -1, dy: 0))
+                        context.setFillColor(highlight.color.copy(alpha: min(highlight.color.alpha * 2, 1)) ?? highlight.color)
+                        var x = rect.minX
+                        while x < rect.maxX {
+                            context.fill(CGRect(x: x, y: rect.minY - 1, width: min(2.5, rect.maxX - x), height: 1.2))
+                            x += 5
+                        }
                     }
                 }
             }

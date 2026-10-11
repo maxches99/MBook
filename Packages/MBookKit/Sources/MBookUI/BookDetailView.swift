@@ -110,6 +110,14 @@ struct BookDetailView: View {
 
             deadline(record)
 
+            // Прочтения книги, перечитывание и сравнение (ADR-099).
+            ReadingPassesSection(record: record, store: model.store) {
+                Task {
+                    await model.refresh()
+                    heatmap = await model.store.heatmap(for: bookID)
+                }
+            }
+
             if let annotation = record.annotation?.trimmingCharacters(in: .whitespacesAndNewlines), !annotation.isEmpty {
                 Section("Аннотация") {
                     Text(annotation)

@@ -408,12 +408,23 @@ extension LibraryStore {
     }
 
     /// Тепловая карта книги из того, что лежит на диске. nil — книгу не читали.
-    public func heatmap(for bookID: UUID) -> BookHeatmap? {
+    /// Перечитанной книги — нынешнего прочтения (ADR-099); прошлые — в сравнении прочтений.
+    public func heatmap(for bookID: UUID) async -> BookHeatmap? {
         let all = readingSessions()
-        let sessions = all.filter { $0.bookID == bookID }
+        var sessions = all.filter { $0.bookID == bookID }
+        var notes = annotations(for: bookID)
+        let passes = await readingPasses(for: bookID)
+        if passes.count > 1 {
+            let current = passes.count - 1
+            // Нынешнее только началось — показываем прошлое, а не пустую карту.
+            let own = ReadingPasses.sessions(sessions, pass: current, in: passes)
+            let pass = own.isEmpty ? current - 1 : current
+            sessions = ReadingPasses.sessions(sessions, pass: pass, in: passes)
+            notes = ReadingPasses.annotations(notes, pass: pass, in: passes)
+        }
         guard !sessions.isEmpty else { return nil }
         let heatmap = BookHeatmap.build(
-            sessions: sessions, outline: outline(for: bookID), annotations: annotations(for: bookID),
+            sessions: sessions, outline: outline(for: bookID), annotations: notes,
             usualPace: ReadingStats.charactersPerSecond(all)
         )
         return heatmap.hasData ? heatmap : nil
