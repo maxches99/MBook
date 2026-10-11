@@ -10,6 +10,8 @@ public struct AppSettingsView: View {
     @Environment(KOSyncController.self) private var kosync: KOSyncController?
     /// Папка «Входящие» (ADR-058).
     @Environment(InboxFolderController.self) private var inboxFolder: InboxFolderController?
+    /// Общая семейная полка (ADR-081).
+    @Environment(FamilyShelfController.self) private var family: FamilyShelfController?
     /// Встроен в боковую панель iPad, а не открыт листом: закрывать нечего.
     var isEmbedded = false
     @Environment(\.dismiss) private var dismiss
@@ -28,6 +30,7 @@ public struct AppSettingsView: View {
                 Section("Подборка дня") { QuoteDigestSettingsSection(store: LibraryStore()) }
                 if let sync { SyncSettingsSection(sync: sync) }
                 if let sync { StorageSettingsSection(sync: sync) }
+                if let family { FamilyShelfSettingsSection(family: family) }
                 if let kosync { KOSyncSettingsSection(kosync: kosync) }
                 if let updates { UpdatesSettingsSection(updates: updates) }
                 if let inboxFolder { InboxFolderSettingsSection(inbox: inboxFolder) }

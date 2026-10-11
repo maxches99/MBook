@@ -56,6 +56,8 @@ public struct LibraryScene: View {
     @Environment(SharedNotesCenter.self) private var sharedNotes: SharedNotesCenter?
     /// Поиск по тексту всех книг (ADR-051) — общий на приложение.
     @Environment(LibrarySearchCenter.self) private var librarySearch: LibrarySearchCenter?
+    /// Общая семейная полка (ADR-081).
+    @Environment(FamilyShelfController.self) private var family: FamilyShelfController?
     /// Что ищет поле полки: названия или текст книг.
     @State private var searchScope = SearchScope.titles
 
@@ -123,6 +125,8 @@ public struct LibraryScene: View {
         case shelf, catalogs, stats, settings
         case digest, vocabulary
         case wishlist
+        /// Общая семейная полка (ADR-081) — в боковой панели, когда папка выбрана.
+        case family
         case collection(UUID)
         case smart(UUID)
 
@@ -137,6 +141,7 @@ public struct LibraryScene: View {
             case .digest: String(localized: "Подборка дня")
             case .vocabulary: String(localized: "Словарик")
             case .wishlist: String(localized: "Хочу прочитать")
+            case .family: String(localized: "Общая полка")
             case .collection, .smart: ""
             }
         }
@@ -150,6 +155,7 @@ public struct LibraryScene: View {
             case .digest: "quote.bubble"
             case .vocabulary: "character.book.closed"
             case .wishlist: "bookmark"
+            case .family: "person.2"
             case .collection: "rectangle.stack"
             case .smart: "gearshape.2"
             }
@@ -291,7 +297,7 @@ public struct LibraryScene: View {
                 case .smart(let id): model.filter = .smart(id)
                 case .shelf:
                     switch model.filter {
-                    case .collection, .smart, .wishlist: model.filter = .all
+                    case .collection, .smart, .wishlist, .familyShelf: model.filter = .all
                     default: break
                     }
                 default: break
@@ -453,7 +459,7 @@ public struct LibraryScene: View {
     private var splitView: some View {
         NavigationSplitView {
             List(selection: $section) {
-                ForEach(Section.main, id: \.self) { item in
+                ForEach(sidebarSections, id: \.self) { item in
                     Label(item.title, systemImage: item.icon)
                         .badge(badge(for: item))
                         .tag(item)
@@ -507,6 +513,8 @@ public struct LibraryScene: View {
                 VocabularyScreen(store: model.store, isEmbedded: true) { entry in openInBook(entry.book.id, word: entry.id) }
             case .wishlist:
                 NavigationStack { wishlist(query: "") }
+            case .family:
+                NavigationStack { familyShelf(query: "") }
             case .settings:
                 AppSettingsView(sync: sync, updates: updates, isEmbedded: true)
             }
@@ -529,8 +537,17 @@ public struct LibraryScene: View {
         case .shelf: model.books.count
         case .catalogs: downloads.activeCount
         case .wishlist: model.wishlistCount
+        case .family: family?.newCount ?? 0
         case .stats, .settings, .digest, .vocabulary, .collection, .smart: 0
         }
+    }
+
+    /// Разделы боковой панели: «Общая полка» — после «Хочу прочитать», если папка выбрана.
+    private var sidebarSections: [Section] {
+        guard family?.isConfigured == true else { return Section.main }
+        var list = Section.main
+        list.insert(.family, at: (list.firstIndex(of: .wishlist) ?? 0) + 1)
+        return list
     }
 
     @ViewBuilder
@@ -551,6 +568,8 @@ public struct LibraryScene: View {
             if model.filter == .wishlist {
                 // iPhone: «Хочу прочитать» — отбор полки, поиск — по списку.
                 wishlist(query: model.query)
+            } else if model.filter == .familyShelf {
+                familyShelf(query: model.query)
             } else if model.books.isEmpty {
                 emptyState
             } else if searchScope == .text, !model.query.isEmpty, let librarySearch {
@@ -629,6 +648,10 @@ public struct LibraryScene: View {
                 Text("Прочитанные").tag(Shelf.Filter.finished)
                 if sizeClass != .regular {
                     Label("Хочу прочитать", systemImage: "bookmark").tag(Shelf.Filter.wishlist)
+                    if family?.isConfigured == true {
+                        Label(family?.newCount ?? 0 > 0 ? String(localized: "Общая полка (\(family?.newCount ?? 0) новых)") : String(localized: "Общая полка"),
+                              systemImage: "person.2").tag(Shelf.Filter.familyShelf)
+                    }
                 }
             }
             if !model.collections.isEmpty {
@@ -849,6 +872,19 @@ public struct LibraryScene: View {
         WishlistView(store: model.store, downloads: downloads, query: query) { hash in
             guard let record = model.books.first(where: { $0.contentHash == hash }) else { return }
             open(record)
+        }
+    }
+
+    /// Общая полка: книга открывается из общей папки и ложится в библиотеку.
+    @ViewBuilder
+    private func familyShelf(query: String) -> some View {
+        if let family {
+            FamilyShelfView(family: family, query: query) { record in
+                Task {
+                    await model.refresh()
+                    open(record)
+                }
+            }
         }
     }
 

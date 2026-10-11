@@ -24,6 +24,8 @@ struct BookDetailView: View {
     @State private var heatmap: BookHeatmap?
     @State private var outline: BookOutline?
     @Environment(UpdateCenter.self) private var updates: UpdateCenter?
+    /// Общая семейная полка (ADR-081): положить книгу туда.
+    @Environment(FamilyShelfController.self) private var family: FamilyShelfController?
     @Environment(\.dismiss) private var dismiss
 
     /// Запись берём из модели каждый раз: после правки карточка показывает новое.
@@ -264,6 +266,14 @@ struct BookDetailView: View {
                     Text("Книга с заметками")
                 } footer: {
                     Text("Файл .mbookshare: книга и ваши цитаты, закладки и рукописные заметки. Получатель увидит их отдельным слоем — не вперемешку со своими.")
+                }
+            }
+
+            if let family, family.isConfigured, !record.format.isAudio {
+                Section {
+                    FamilyShelfPutButton(record: record)
+                } footer: {
+                    Text("Копия файла ляжет в общую папку «\(family.folderName ?? "")» — книгу увидят все участники полки. Ваши места чтения и цитаты остаются вашими.")
                 }
             }
 
