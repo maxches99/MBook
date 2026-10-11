@@ -4,12 +4,15 @@ import MBookDomain
 import MBookFormats
 import MBookLibrary
 import MBookReader
+import MBookSharedUI
 import SwiftUI
 
 /// Комикс на Mac: картинка на всё окно, в широком окне — разворот, широкая
 /// картинка — одна. Манга листается зеркально: ←, клик слева — вперёд, а первая
 /// страница разворота — правая. По кадрам (ADR-071): стрелки и клик у края ведут от
 /// кадра к кадру с плавным приближением, двойной клик и Esc — страница целиком.
+/// Лента, обрезка полей, пары разворотов и улучшение слабых сканов — ADR-076; разворот
+/// пополам на Mac не делится: окно и так вмещает его целиком.
 public struct MacComicView: View {
     let record: BookRecord
     let document: ComicDocument
@@ -32,6 +35,14 @@ public struct MacComicView: View {
     @State private var zoom: CGFloat = 1
     @State private var offset: CGSize = .zero
 
+    /// Лента, обрезка, пары, улучшение — у книги и серии (ADR-076).
+    @State private var settings: ComicViewSettings
+    /// Найденные поля страниц (доли картинки); нет ключа — ещё не искали или полей нет.
+    @State private var crops: [Int: CGRect] = [:]
+    @State private var stripJump: StripLocation?
+    @State private var stripStart: StripLocation
+    @Environment(\.displayScale) private var displayScale
+
     public init(record: BookRecord, document: ComicDocument, store: LibraryStore) {
         self.record = record
         self.document = document
@@ -40,76 +51,61 @@ public struct MacComicView: View {
         _page = State(initialValue: start)
         _step = State(initialValue: GuidedStep(page: start))
         _rightToLeft = State(initialValue: record.rightToLeft ?? (document.pageProgression == .rightToLeft))
+        _settings = State(initialValue: ComicSettingsStore().settings(book: record.contentHash, series: record.series))
+        _stripStart = State(initialValue: record.locator.map { StripLocation(locator: $0, pageCount: document.spine.count) }
+            ?? StripLocation(page: start))
     }
+
+    private var isStrip: Bool { settings.strip ?? false }
 
     private func screens(for size: CGSize) -> [[Int]] {
         // По кадрам — страница одна: в развороте кадры двух страниц не разобрать.
-        PageSpreads.screens(sizes: document.pageSizes, spread: !guided && PageSpreads.wantsSpread(in: size))
+        let options = ComicSpreads.Options(spread: !guided && PageSpreads.wantsSpread(in: size), coverAlone: settings.coverAlone,
+                                           shift: settings.shiftPairs, rightToLeft: rightToLeft)
+        return ComicSpreads.screens(sizes: document.pageSizes, options: options).map { $0.map(\.page) }
+    }
+
+    /// Что показывать от страницы: без полей, если их обрезают.
+    private func source(_ index: Int) -> CGRect {
+        (settings.cropMargins ? crops[index] : nil) ?? CGRect(x: 0, y: 0, width: 1, height: 1)
     }
 
     public var body: some View {
         VStack(spacing: 0) {
-            GeometryReader { geometry in
-                let screens = screens(for: geometry.size)
-                let area = pages(screens[PageSpreads.screen(containing: page, in: screens)])
-                    .frame(width: geometry.size.width, height: geometry.size.height)
-                    .scaleEffect(guided ? zoom : 1)
-                    .offset(guided ? offset : .zero)
-                    .frame(width: geometry.size.width, height: geometry.size.height)
-                    .clipped()
-                    .contentShape(Rectangle())
-                Group {
-                    if guided {
-                        area
-                            .onTapGesture(count: 2) { showWholePage() }
-                            .onTapGesture(coordinateSpace: .local) { location in
-                                // По кадрам: левая и правая трети — шаг.
-                                if location.x < geometry.size.width / 3 { guidedTurn(forward: rightToLeft) }
-                                if location.x > geometry.size.width * 2 / 3 { guidedTurn(forward: !rightToLeft) }
-                            }
-                    } else {
-                        area.onTapGesture(coordinateSpace: .local) { location in
-                            // Края окна листают, как в читалке; у манги — зеркально.
-                            if location.x < geometry.size.width * 0.25 { turn(forward: rightToLeft) }
-                            if location.x > geometry.size.width * 0.75 { turn(forward: !rightToLeft) }
-                        }
-                    }
+            if isStrip {
+                ComicStripView(count: document.spine.count, sizes: document.pageSizes, key: record.contentHash,
+                               load: { [document] index in document.image(at: index) }, enhance: settings.enhance,
+                               start: stripStart, jump: $stripJump) { location in
+                    page = location.page
+                    save(location.locator(pageCount: document.spine.count))
                 }
-                .onAppear { size = geometry.size }
-                .onChange(of: geometry.size) { _, new in
-                    size = new
-                    refocus(animated: false)
-                }
+                .background(Color.black)
+            } else {
+                pagedArea
             }
-            .background(Color.black)
-            HStack {
-                Button { turn(forward: rightToLeft) } label: { Image(systemName: "chevron.left") }
-                    .disabled(!guided && target(forward: rightToLeft) == nil)
-                Text("\(page + 1) из \(document.spine.count)").monospacedDigit()
-                if guided, let panel = step.panel, step.page == page {
-                    Text("кадр \(panel + 1) из \(panelList(page).count)")
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                }
-                Button { turn(forward: !rightToLeft) } label: { Image(systemName: "chevron.right") }
-                    .disabled(!guided && target(forward: !rightToLeft) == nil)
-                Spacer()
-                Toggle(isOn: $guided) { Label("По кадрам", systemImage: "rectangle.split.2x2") }
-                    .toggleStyle(.button)
-                    .help("Листать по кадрам с приближением (G); двойной клик или Esc — страница целиком")
-                Toggle("Справа налево", isOn: $rightToLeft)
-                    .toggleStyle(.checkbox)
-                    .help("Манга: листать справа налево, в развороте первая страница — правая")
+            bottomBar
+        }
+        .overlay(alignment: .top) {
+            if settings.strip == nil, ComicStrip.looksLikeWebtoon(document.pageSizes) {
+                WebtoonSuggestion(onAccept: { setStrip(true) }, onDecline: { setStrip(false) })
             }
-            .buttonStyle(.borderless)
-            .padding(8)
         }
         .focusable()
         .focusEffectDisabled()
         .focused($focused)
         .onAppear { focused = true }
-        .onKeyPress(.rightArrow) { turn(forward: !rightToLeft); return .handled }
-        .onKeyPress(.leftArrow) { turn(forward: rightToLeft); return .handled }
+        .onKeyPress(.rightArrow) { turn(forward: isStrip || !rightToLeft); return .handled }
+        .onKeyPress(.leftArrow) { turn(forward: !isStrip && rightToLeft); return .handled }
+        .onKeyPress(.downArrow) {
+            guard isStrip else { return .ignored }
+            turn(forward: true)
+            return .handled
+        }
+        .onKeyPress(.upArrow) {
+            guard isStrip else { return .ignored }
+            turn(forward: false)
+            return .handled
+        }
         .onKeyPress(.space) { turn(forward: true); return .handled }
         .onKeyPress(.escape) {
             guard guided, step.panel != nil else { return .ignored }
@@ -118,6 +114,7 @@ public struct MacComicView: View {
         }
         // G (и та же клавиша в русской раскладке) — включить или выключить кадры.
         .onKeyPress(characters: CharacterSet(charactersIn: "gGпП")) { _ in
+            guard !isStrip else { return .ignored }
             guided.toggle()
             return .handled
         }
@@ -132,27 +129,123 @@ public struct MacComicView: View {
             zoom = 1
             offset = .zero
         }
-        .task(id: guided ? page : -1) {
+        .onChange(of: settings) { old, new in
+            ComicSettingsStore().save(new, book: record.contentHash, series: record.series)
+            // Из ленты в листание и обратно — то же место.
+            if old.strip != new.strip { stripStart = StripLocation(page: page) }
+            refocus(animated: false)
+        }
+        .task(id: guided && !isStrip ? page : -1) {
             // Кадры текущей страницы и соседних — заранее, в фоне.
-            guard guided else { return }
+            guard guided, !isStrip else { return }
             for index in [page, page + 1, page - 1] where document.spine.indices.contains(index) {
                 await ensurePanels(index)
+            }
+        }
+        .task(id: settings.cropMargins && !isStrip ? page : -1) {
+            guard settings.cropMargins, !isStrip else { return }
+            for index in [page, page + 1, page - 1, page + 2] where document.spine.indices.contains(index) {
+                await ensureCrop(index)
             }
         }
         .navigationTitle(record.title)
     }
 
+    private var pagedArea: some View {
+        GeometryReader { geometry in
+            let screens = screens(for: geometry.size)
+            let area = pages(screens[PageSpreads.screen(containing: page, in: screens)], in: geometry.size)
+                .frame(width: geometry.size.width, height: geometry.size.height)
+                .scaleEffect(guided ? zoom : 1)
+                .offset(guided ? offset : .zero)
+                .frame(width: geometry.size.width, height: geometry.size.height)
+                .clipped()
+                .contentShape(Rectangle())
+            Group {
+                if guided {
+                    area
+                        .onTapGesture(count: 2) { showWholePage() }
+                        .onTapGesture(coordinateSpace: .local) { location in
+                            // По кадрам: левая и правая трети — шаг.
+                            if location.x < geometry.size.width / 3 { guidedTurn(forward: rightToLeft) }
+                            if location.x > geometry.size.width * 2 / 3 { guidedTurn(forward: !rightToLeft) }
+                        }
+                } else {
+                    area.onTapGesture(coordinateSpace: .local) { location in
+                        // Края окна листают, как в читалке; у манги — зеркально.
+                        if location.x < geometry.size.width * 0.25 { turn(forward: rightToLeft) }
+                        if location.x > geometry.size.width * 0.75 { turn(forward: !rightToLeft) }
+                    }
+                }
+            }
+            .onAppear { size = geometry.size }
+            .onChange(of: geometry.size) { _, new in
+                size = new
+                refocus(animated: false)
+            }
+        }
+        .background(Color.black)
+    }
+
+    private var bottomBar: some View {
+        HStack {
+            Button { turn(forward: isStrip ? false : rightToLeft) } label: {
+                Image(systemName: isStrip ? "chevron.up" : "chevron.left")
+            }
+            .disabled(!guided && !isStrip && target(forward: rightToLeft) == nil)
+            Text("\(page + 1) из \(document.spine.count)").monospacedDigit()
+            if guided, !isStrip, let panel = step.panel, step.page == page {
+                Text("кадр \(panel + 1) из \(panelList(page).count)")
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+            }
+            Button { turn(forward: isStrip ? true : !rightToLeft) } label: {
+                Image(systemName: isStrip ? "chevron.down" : "chevron.right")
+            }
+            .disabled(!guided && !isStrip && target(forward: !rightToLeft) == nil)
+            Spacer()
+            if !isStrip {
+                Toggle(isOn: $guided) { Label("По кадрам", systemImage: "rectangle.split.2x2") }
+                    .toggleStyle(.button)
+                    .help("Листать по кадрам с приближением (G); двойной клик или Esc — страница целиком")
+            }
+            Menu {
+                ComicSettingsToggles(settings: $settings, showsSplit: false)
+            } label: {
+                Label("Вид", systemImage: "slider.horizontal.3")
+            }
+            .fixedSize()
+            .help("Лента, обрезка полей, развороты, улучшение слабых сканов")
+            Toggle("Справа налево", isOn: $rightToLeft)
+                .toggleStyle(.checkbox)
+                .help("Манга: листать справа налево, в развороте первая страница — правая")
+        }
+        .buttonStyle(.borderless)
+        .padding(8)
+    }
+
     /// Страницы экрана рядом, одной высоты; у манги первая — справа.
-    private func pages(_ screen: [Int]) -> some View {
-        HStack(spacing: 0) {
+    private func pages(_ screen: [Int], in area: CGSize) -> some View {
+        let viewport = CGSize(width: area.width * displayScale / CGFloat(max(screen.count, 1)), height: area.height * displayScale)
+        return HStack(spacing: 0) {
             ForEach(rightToLeft ? screen.reversed() : screen, id: \.self) { index in
                 if let image = images.image(index, in: document) {
-                    Image(nsImage: image)
-                        .resizable()
-                        .aspectRatio(contentMode: .fit)
+                    MacComicPage(image: image, source: source(index), key: "\(record.contentHash)/\(index)",
+                                 load: { [document] in document.image(at: index) },
+                                 enhance: settings.enhance, viewport: viewport)
                 }
             }
         }
+    }
+
+    private func setStrip(_ value: Bool) {
+        settings.strip = value
+    }
+
+    private func save(_ locator: ReadingLocator) {
+        let store = store
+        let id = record.id
+        Task { await store.updateProgress(bookID: id, locator: locator) }
     }
 
     /// Первая страница соседнего экрана по книге; nil — дальше некуда.
@@ -163,6 +256,13 @@ public struct MacComicView: View {
     }
 
     private func turn(forward: Bool) {
+        if isStrip {
+            // Лента: на страницу вперёд или к началу текущей (назад).
+            let next = forward ? page + 1 : page - 1
+            guard document.spine.indices.contains(next) else { return }
+            stripJump = StripLocation(page: next)
+            return
+        }
         if guided { return guidedTurn(forward: forward) }
         guard let target = target(forward: forward) else { return }
         setPage(target)
@@ -172,9 +272,7 @@ public struct MacComicView: View {
         page = target
         var locator = ReadingLocator(spineIndex: target, characterOffset: 0)
         locator.progression = document.spine.count > 1 ? Double(target) / Double(document.spine.count - 1) : 1
-        let store = store
-        let id = record.id
-        Task { await store.updateProgress(bookID: id, locator: locator) }
+        save(locator)
     }
 
     // MARK: - По кадрам
@@ -220,15 +318,17 @@ public struct MacComicView: View {
         refocus(animated: true)
     }
 
-    /// Приблизить кадр шага к центру окна; без кадра — страница целиком.
+    /// Приблизить кадр шага к центру окна; без кадра — страница целиком. На странице
+    /// без полей кадр пересчитывается в доли того, что видно.
     private func refocus(animated: Bool) {
         guard guided else { return }
         var target: (zoom: CGFloat, offset: CGSize) = (1, .zero)
         if let panel = step.panel, step.page == page, let found = panels[page] {
             let list = found.panels(rightToLeft: rightToLeft)
             if list.indices.contains(panel) {
-                let imageSize = document.pageSizes[page] ?? found.imageSize
-                target = GuidedNavigation.focus(on: list[panel], imageSize: imageSize, in: size)
+                let shown = source(page)
+                let imageSize = ComicCrop.size(document.pageSizes[page] ?? found.imageSize, showing: shown)
+                target = GuidedNavigation.focus(on: ComicCrop.map(list[panel], into: shown), imageSize: imageSize, in: size)
             }
         }
         withAnimation(animated ? .easeInOut(duration: 0.35) : nil) {
@@ -245,19 +345,55 @@ public struct MacComicView: View {
         panels[index] = result
         unavailable.remove(index)
     }
+
+    private func ensureCrop(_ index: Int) async {
+        guard crops[index] == nil else { return }
+        let document = document
+        let result = await ComicCaches.margins.value(book: record.contentHash, page: index) { document.image(at: index) }
+        if let crop = result?.crop {
+            crops[index] = crop
+            if index == page { refocus(animated: false) }
+        }
+    }
 }
 
-/// Несколько последних раскодированных страниц: `NSImage` держит раскодированное у себя,
-/// и смена увеличения (каждый шаг по кадрам) не раскодирует страницу заново.
+/// Страница на Mac: раскодированная сразу (из кэша последних), без полей, если их
+/// обрезают; улучшенный скан подменяет исходный, когда будет готов.
+struct MacComicPage: View {
+    let image: CGImage
+    let source: CGRect
+    let key: String
+    let load: @Sendable () -> Data?
+    let enhance: Bool
+    let viewport: CGSize
+
+    @State private var enhanced: CGImage?
+
+    var body: some View {
+        Image(decorative: ComicImageIO.crop(enhanced ?? image, to: source), scale: 1)
+            .resizable()
+            .aspectRatio(contentMode: .fit)
+            .task(id: enhance ? "\(key)|\(Int(viewport.width))x\(Int(viewport.height))" : "") {
+                enhanced = nil
+                guard enhance, viewport.width > 0, let data = load() else { return }
+                let full = CGSize(width: viewport.width / max(source.width, 0.1), height: viewport.height / max(source.height, 0.1))
+                let result = await EnhancedPageCache.shared.image(data: data, viewport: full)
+                if !Task.isCancelled { enhanced = result }
+            }
+    }
+}
+
+/// Несколько последних раскодированных страниц: смена увеличения (каждый шаг по кадрам)
+/// не раскодирует страницу заново.
 @MainActor
 final class ComicImageCache {
-    private var images: [Int: NSImage] = [:]
+    private var images: [Int: CGImage] = [:]
     private var order: [Int] = []
     private let limit = 4
 
-    func image(_ index: Int, in document: ComicDocument) -> NSImage? {
+    func image(_ index: Int, in document: ComicDocument) -> CGImage? {
         if let image = images[index] { return image }
-        guard let data = document.image(at: index), let image = NSImage(data: data) else { return nil }
+        guard let data = document.image(at: index), let image = ComicImageIO.decode(data, maxSide: 8192) else { return nil }
         images[index] = image
         order.append(index)
         while order.count > limit { images[order.removeFirst()] = nil }

@@ -16042,6 +16042,106 @@
           }
         }
       }
+    },
+    "Лентой" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vertical Scroll"
+          }
+        }
+      }
+    },
+    "Обрезать поля" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Crop Margins"
+          }
+        }
+      }
+    },
+    "Улучшать слабые сканы" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enhance Low-Res Scans"
+          }
+        }
+      }
+    },
+    "Разворот половинами" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Split Spreads in Half"
+          }
+        }
+      }
+    },
+    "Обложка отдельно" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cover on Its Own"
+          }
+        }
+      }
+    },
+    "Сдвинуть пары" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shift Page Pairs"
+          }
+        }
+      }
+    },
+    "Похоже на вебтун. Читать лентой?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Looks like a webtoon. Read as a vertical scroll?"
+          }
+        }
+      }
+    },
+    "Вид" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "View"
+          }
+        }
+      }
+    },
+    "Лента, обрезка полей, развороты, улучшение слабых сканов" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vertical scroll, margin cropping, spreads, low-res scan enhancement"
+          }
+        }
+      }
+    },
+    "Лента, обрезка полей, улучшение слабых сканов" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vertical scroll, margin cropping, low-res scan enhancement"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

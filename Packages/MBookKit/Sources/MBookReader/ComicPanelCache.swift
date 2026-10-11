@@ -172,7 +172,10 @@ public actor ComicPanelCache {
     @Sendable
     public static func systemAvailable() -> UInt64? {
         #if os(iOS)
-        return UInt64(max(os_proc_available_memory(), 0))
+        // В симуляторе (и вне ограничений jetsam) функция отвечает нулём — это «не знаю»,
+        // а не «памяти нет»: иначе в симуляторе не разбиралась бы ни одна страница.
+        let free = os_proc_available_memory()
+        return free > 0 ? UInt64(free) : nil
         #else
         return nil
         #endif
