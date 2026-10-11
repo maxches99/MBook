@@ -1,4 +1,5 @@
 import ImageIO
+import MBookFormats
 import MBookLibrary
 import SwiftUI
 
@@ -37,7 +38,8 @@ struct MetadataCoverImage: View {
 }
 
 /// «Найти сведения»: поиск книги в FantLab или Open Library → выбор → экран
-/// «было / станет». Источник — по языку книги, переключается вручную.
+/// «было / станет». Источник — по языку книги, переключается вручную. Комиксы и
+/// манга — Metron, ComicVine, MangaUpdates, AniList, источник — по типу (ADR-092).
 public struct MetadataLookupView: View {
     let record: BookRecord
     let store: LibraryStore
@@ -50,35 +52,71 @@ public struct MetadataLookupView: View {
     @State private var isSearching = false
     @State private var error: String?
     @State private var searched = false
+    /// ComicInfo.xml из файла комикса — читается один раз, до первого поиска.
+    @State private var info: ComicInfo?
+    @State private var infoLoaded = false
     @Environment(\.dismiss) private var dismiss
-    private let lookup = MetadataLookup()
+    private let lookup: MetadataLookup
 
     public init(record: BookRecord, store: LibraryStore, currentCover: CGImage?, onApplied: @escaping (UUID) -> Void) {
         self.record = record
         self.store = store
         self.currentCover = currentCover
         self.onApplied = onApplied
-        _source = State(initialValue: MetadataSource.preferred(for: record))
-        _query = State(initialValue: MetadataLookup.query(for: record))
+        let lookup = MetadataLookup()
+        self.lookup = lookup
+        _source = State(initialValue: Self.initialSource(record, info: nil, lookup: lookup))
+        _query = State(initialValue: MetadataLookup.query(for: record, info: nil))
+        _infoLoaded = State(initialValue: !record.isComic)
     }
+
+    /// Комикс: манга — MangaUpdates; западный — Metron, а без его токена — ComicVine, если есть ключ.
+    static func initialSource(_ record: BookRecord, info: ComicInfo?, lookup: MetadataLookup) -> MetadataSource {
+        guard record.isComic else { return MetadataSource.preferred(for: record) }
+        let comic = ComicQuery(record: record, info: info)
+        return lookup.comicSources(for: comic).first ?? (comic.isManga ? .mangaUpdates : .metron)
+    }
+
+    private var choices: [MetadataSource] { MetadataSource.choices(for: record) }
+
+    private var defaultQuery: String { MetadataLookup.query(for: record, info: info) }
+
+    private var lacksCredentials: Bool { source.needsCredentials && !lookup.credentials.has(source) }
 
     public var body: some View {
         NavigationStack {
             List {
                 Section {
-                    Picker("Источник", selection: $source) {
-                        ForEach(MetadataSource.allCases) { Text($0.title).tag($0) }
+                    if choices.count > 2 {
+                        Picker("Источник", selection: $source) {
+                            ForEach(choices) { Text($0.title).tag($0) }
+                        }
+                        .pickerStyle(.menu)
+                    } else {
+                        Picker("Источник", selection: $source) {
+                            ForEach(choices) { Text($0.title).tag($0) }
+                        }
+                        .pickerStyle(.segmented)
                     }
-                    .pickerStyle(.segmented)
                     HStack {
-                        TextField("Название и автор", text: $query)
+                        TextField(record.isComic ? String(localized: "Серия и номер") : String(localized: "Название и автор"), text: $query)
                             .onSubmit { Task { await search() } }
                             .autocorrectionDisabled()
                         Button("Найти") { Task { await search() } }
                             .disabled(query.trimmingCharacters(in: .whitespaces).isEmpty || isSearching)
                     }
                 } footer: {
-                    Text("Для книг на русском — FantLab, для остальных — Open Library. Ничего не изменится, пока вы не отметите поля и не нажмёте «Применить».")
+                    if record.isComic {
+                        Text("Западные комиксы — Metron и ComicVine (нужны токен и ключ: Настройки → «Сведения о комиксах»), манга и манхва — MangaUpdates и AniList. Ничего не изменится, пока вы не отметите поля и не нажмёте «Применить».")
+                    } else {
+                        Text("Для книг на русском — FantLab, для остальных — Open Library. Ничего не изменится, пока вы не отметите поля и не нажмёте «Применить».")
+                    }
+                }
+                if lacksCredentials {
+                    Section {
+                        Label(MetadataError.missingCredentials(source).localizedDescription, systemImage: "key")
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 if let error {
                     Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
@@ -88,7 +126,7 @@ public struct MetadataLookupView: View {
             .navigationTitle("Найти сведения")
             .inlineNavigationTitle()
             .navigationDestination(for: MetadataCandidate.self) { candidate in
-                MetadataCompareView(record: record, candidate: candidate, store: store, currentCover: currentCover) { id in
+                MetadataCompareView(record: record, candidate: candidate, store: store, currentCover: currentCover, info: info) { id in
                     onApplied(id)
                     dismiss()
                 }
@@ -96,8 +134,11 @@ public struct MetadataLookupView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } }
             }
-            .task { await search() }
-            .onChange(of: source) { _, _ in Task { await search() } }
+            .task { await prepare() }
+            .onChange(of: source) { _, _ in
+                guard infoLoaded else { return }
+                Task { await search() }
+            }
         }
         #if os(macOS)
         .frame(minWidth: 520, minHeight: 600)
@@ -125,7 +166,26 @@ public struct MetadataLookupView: View {
         }
     }
 
+    /// Комикс: сначала ComicInfo.xml — по нему точнее серия, номер и манга ли это.
+    private func prepare() async {
+        if !infoLoaded {
+            let untouchedQuery = query == defaultQuery
+            let untouchedSource = source == Self.initialSource(record, info: nil, lookup: lookup)
+            info = await store.comicInfo(for: record)
+            if untouchedQuery { query = defaultQuery }
+            if untouchedSource { source = Self.initialSource(record, info: info, lookup: lookup) }
+            infoLoaded = true
+        }
+        await search()
+    }
+
     private func search() async {
+        guard !lacksCredentials else {
+            candidates = []
+            error = nil
+            searched = false
+            return
+        }
         isSearching = true
         error = nil
         defer {
@@ -134,8 +194,8 @@ public struct MetadataLookupView: View {
         }
         do {
             // Запрос не трогали — ищем по книге: в Open Library ещё и по ISBN.
-            if query == MetadataLookup.query(for: record) {
-                candidates = try await lookup.search(for: record, in: source)
+            if query == defaultQuery {
+                candidates = try await lookup.search(for: record, in: source, info: info)
             } else {
                 candidates = try await lookup.search(query, in: source)
             }
@@ -161,8 +221,10 @@ struct CandidateRow: View {
                 if !candidate.authors.isEmpty {
                     Text(candidate.authors.joined(separator: ", ")).font(.subheadline).foregroundStyle(.secondary)
                 }
-                let facts = [candidate.kind, candidate.year.map(String.init),
-                             candidate.series.map { MetadataMerge.seriesLine($0, candidate.seriesIndex) }].compactMap { $0 }
+                let facts = [candidate.kind, candidate.year.map(String.init), candidate.publisher,
+                             candidate.seriesYear.map { String(localized: "серия с \(String($0))") },
+                             candidate.source.isComic ? nil : candidate.series.map { MetadataMerge.seriesLine($0, candidate.seriesIndex) }]
+                    .compactMap { $0 }
                 if !facts.isEmpty {
                     Text(facts.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
                 }
@@ -182,6 +244,7 @@ struct MetadataCompareView: View {
     let candidate: MetadataCandidate
     let store: LibraryStore
     let currentCover: CGImage?
+    var info: ComicInfo?
     let onApplied: (UUID) -> Void
 
     @State private var details: MetadataDetails?
@@ -206,7 +269,11 @@ struct MetadataCompareView: View {
                         Label("Открыть на \(details.source.title)", systemImage: "safari")
                     }
                 } footer: {
-                    Text("Отмеченное заменит то, что сейчас в книге. Пустые поля отмечены сразу, заполненные — нет.")
+                    if ComicMetadataSettings.writesComicInfo, ComicInfoExport.canWrite(record) {
+                        Text("Отмеченное заменит то, что сейчас в книге, и запишется в ComicInfo.xml внутри файла. Пустые поля отмечены сразу, заполненные — нет.")
+                    } else {
+                        Text("Отмеченное заменит то, что сейчас в книге. Пустые поля отмечены сразу, заполненные — нет.")
+                    }
                 }
                 if changes.isEmpty {
                     Section { Text("Всё, что знает \(details.source.title), у книги уже есть.").foregroundStyle(.secondary) }
@@ -216,6 +283,13 @@ struct MetadataCompareView: View {
                     }
                 }
                 seriesSection
+                if !details.links.isEmpty {
+                    Section("Ещё") {
+                        ForEach(details.links) { link in
+                            Link(destination: link.url) { Label(link.title, systemImage: "link") }
+                        }
+                    }
+                }
             } else if error == nil {
                 Section { HStack { Spacer(); ProgressView(); Spacer() } }
             }
@@ -284,7 +358,6 @@ struct MetadataCompareView: View {
         if let series, !series.entries.isEmpty {
             let shelved = series.shelved(in: books)
             let missing = series.missing(books: books, wishlist: wishlist)
-            let wished = wishlist.map(\.matchKey)
             Section {
                 ForEach(series.entries) { entry in
                     HStack(spacing: 10) {
@@ -295,7 +368,8 @@ struct MetadataCompareView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(entry.title)
                                 .fontWeight(entry.remoteID == candidate.remoteID ? .semibold : .regular)
-                            let facts = [entry.kind, entry.year.map(String.init), entry.isExtra && entry.source == .fantLab ? String(localized: "вне основной нумерации") : nil]
+                            let facts = [entry.kind, entry.year.map(String.init), entry.isExtra && entry.source == .fantLab ? String(localized: "вне основной нумерации") : nil,
+                                         entry.isExtra && entry.source.isComic ? String(localized: "без номера") : nil]
                                 .compactMap { $0 }
                             if !facts.isEmpty { Text(facts.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary) }
                         }
@@ -305,7 +379,7 @@ struct MetadataCompareView: View {
                                 .accessibilityLabel("На полке")
                         } else if entry.isUnpublished {
                             Text("Не издана").font(.caption).foregroundStyle(.secondary)
-                        } else if wished.contains(where: { BookMatching.matches(entry.matchKey, $0) }) {
+                        } else if series.isWished(entry, in: wishlist) {
                             Label("Хочу прочитать", systemImage: "bookmark.fill").labelStyle(.iconOnly).foregroundStyle(.tint)
                                 .accessibilityLabel("В списке «Хочу прочитать»")
                         } else {
@@ -321,7 +395,7 @@ struct MetadataCompareView: View {
                     Text("Добавлено в «Хочу прочитать»: \(addedToWishlist)").foregroundStyle(.secondary)
                 }
             } header: {
-                Text("Цикл «\(series.ref.name)»")
+                Text(series.ref.source.isComic ? String(localized: "Серия «\(series.ref.name)»") : String(localized: "Цикл «\(series.ref.name)»"))
             } footer: {
                 Text("На полке — \(shelved.count) из \(series.entries.count). Порядок — как у \(series.ref.source.title).")
             }
@@ -331,7 +405,7 @@ struct MetadataCompareView: View {
     private func load() async {
         guard details == nil else { return }
         do {
-            let loaded = try await lookup.details(candidate)
+            let loaded = try await lookup.details(candidate, for: record, info: info)
             details = loaded
             changes = MetadataMerge.changes(for: record, details: loaded)
             selected = MetadataMerge.defaultSelection(changes)
@@ -355,6 +429,14 @@ struct MetadataCompareView: View {
                 let data = try await lookup.image(url)
                 guard let cover = BookMetadataEditor.prepareCover(data) else { throw MetadataError.badResponse }
                 try await store.setCover(bookID: record.id, data: cover)
+            }
+            if ComicMetadataSettings.writesComicInfo, ComicInfoExport.canWrite(record), let saved = await store.book(id: record.id) {
+                do {
+                    try await ComicInfoExport.write(saved, store: store)
+                } catch {
+                    self.error = String(localized: "Сведения сохранены в книге, но ComicInfo.xml не записан: \(error.localizedDescription)")
+                    return
+                }
             }
             onApplied(record.id)
         } catch {
@@ -459,11 +541,11 @@ public struct MetadataBatchView: View {
     private var chooser: some View {
         Section {
             Picker("Источник", selection: $choice) {
-                Text("По языку книги").tag(Choice.byLanguage)
+                Text("По языку и типу книги").tag(Choice.byLanguage)
                 ForEach(MetadataSource.allCases) { Text($0.title).tag(Choice.only($0)) }
             }
         } footer: {
-            Text("Заполняются только пустые поля — обложка, авторы, серия и номер, год, аннотация, жанры — и только если книга узнана уверенно: по ISBN или по названию и автору. Остальные попадут в список, где книгу можно выбрать вручную.")
+            Text("Заполняются только пустые поля — обложка, авторы, серия и номер, год, аннотация, жанры — и только если книга узнана уверенно: по ISBN или по названию и автору. Комиксы — по серии и номеру выпуска (Metron, ComicVine), манга — по названию серии (MangaUpdates, AniList); у них ещё участники, издатель и рейтинг. Остальные попадут в список, где книгу можно выбрать вручную.")
         }
         Section {
             ForEach(books) { book in
@@ -567,7 +649,8 @@ public struct MetadataBatchView: View {
                 break
             }
             progress = (index, list.count, book.title)
-            switch await lookup.autoFill(book, source: source) {
+            let info = book.isComic ? await store.comicInfo(for: book) : nil
+            switch await lookup.autoFill(book, source: source, info: info) {
             case .filled(let updated, var fields, let details):
                 do {
                     if fields.contains(.cover), let url = details.coverURL {
@@ -580,6 +663,13 @@ public struct MetadataBatchView: View {
                     try await store.update(updated)
                     changed.append(book.id)
                     result.filled.append((book, fields))
+                    if ComicMetadataSettings.writesComicInfo, ComicInfoExport.canWrite(book), let saved = await store.book(id: book.id) {
+                        do {
+                            try await ComicInfoExport.write(saved, store: store)
+                        } catch {
+                            result.failed.append((book, String(localized: "Сведения сохранены, но ComicInfo.xml не записан: \(error.localizedDescription)")))
+                        }
+                    }
                 } catch {
                     result.failed.append((book, error.localizedDescription))
                 }

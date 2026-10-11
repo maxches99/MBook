@@ -1,0 +1,5 @@
+{"count": 3, "next": null, "previous": null, "results": [
+  {"id": 1101, "series": {"id": 11, "name": "Batman", "volume": 1, "year_began": 1940}, "number": "50", "issue": "Batman (1940) #50", "cover_date": "1948-12-01", "store_date": null, "image": null, "cover_hash": "", "modified": "2023-01-01T00:00:00-05:00"},
+  {"id": 2202, "series": {"id": 22, "name": "Batman", "volume": 2, "year_began": 2011}, "number": "50", "issue": "Batman (2011) #50", "cover_date": "2016-06-01", "store_date": "2016-04-27", "image": null, "cover_hash": "", "modified": "2023-01-01T00:00:00-05:00"},
+  {"id": 3303, "series": {"id": 33, "name": "Batman", "volume": 3, "year_began": 2016}, "number": "50", "issue": "Batman (2016) #50", "cover_date": "2018-09-01", "store_date": "2018-07-04", "image": null, "cover_hash": "", "modified": "2023-01-01T00:00:00-05:00"}
+]}

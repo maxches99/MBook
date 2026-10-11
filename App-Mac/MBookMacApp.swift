@@ -141,6 +141,11 @@ struct MBookMacApp: App {
                     .frame(width: 480)
                     .padding()
                     .tabItem { Label("Сканы", systemImage: "text.viewfinder") }
+                Form { ComicMetadataSettingsSection() }
+                    .formStyle(.grouped)
+                    .frame(width: 480)
+                    .padding()
+                    .tabItem { Label("Комиксы", systemImage: "books.vertical") }
                 Form { ExportSettingsSection(export: export) }
                     .formStyle(.grouped)
                     .frame(width: 480)

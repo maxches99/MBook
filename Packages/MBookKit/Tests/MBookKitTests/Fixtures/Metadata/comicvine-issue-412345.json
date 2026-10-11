@@ -1,0 +1,12 @@
+{"error": "OK", "limit": 1, "offset": 0, "number_of_page_results": 1, "number_of_total_results": 1, "status_code": 1, "results":
+  {"cover_date": "2013-06-30", "deck": null, "description": "<p>The smash-hit series continues! <em>Prince Robot IV</em> pays a visit to D. Oswald Heist.</p>", "id": 412345,
+   "image": {"small_url": "https://comicvine.gamespot.com/a/uploads/scale_small/6/67663/3046771-12.jpg", "super_url": "https://comicvine.gamespot.com/a/uploads/scale_large/6/67663/3046771-12.jpg"},
+   "issue_number": "12", "name": "Chapter Twelve",
+   "person_credits": [
+     {"api_detail_url": "https://comicvine.gamespot.com/api/person/4040-40439/", "id": 40439, "name": "Brian K. Vaughan", "site_detail_url": "https://comicvine.gamespot.com/brian-k-vaughan/4040-40439/", "role": "writer"},
+     {"api_detail_url": "https://comicvine.gamespot.com/api/person/4040-48616/", "id": 48616, "name": "Fiona Staples", "site_detail_url": "https://comicvine.gamespot.com/fiona-staples/4040-48616/", "role": "artist, colorist, cover"},
+     {"api_detail_url": "https://comicvine.gamespot.com/api/person/4040-60463/", "id": 60463, "name": "Steven Finch", "site_detail_url": "https://comicvine.gamespot.com/fonografiks/4040-60463/", "role": "letterer"}
+   ],
+   "site_detail_url": "https://comicvine.gamespot.com/saga-12-chapter-twelve/4000-412345/",
+   "volume": {"api_detail_url": "https://comicvine.gamespot.com/api/volume/4050-49901/", "id": 49901, "name": "Saga", "site_detail_url": "https://comicvine.gamespot.com/saga/4050-49901/"}},
+ "version": "1.0"}

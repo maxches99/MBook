@@ -513,7 +513,7 @@ public struct MacLibraryView: View {
                 Button { metadataBatch = MetadataBatch(books: model.visibleBooks) } label: {
                     Label("Дополнить сведения", systemImage: "text.magnifyingglass")
                 }
-                .help("Дополнить сведения книг на полке из FantLab и Open Library")
+                .help("Дополнить сведения книг на полке из FantLab и Open Library, комиксов — из Metron, ComicVine, MangaUpdates и AniList")
                 .disabled(model.visibleBooks.isEmpty)
                 Button { showsDuplicates = true } label: { Label("Дубликаты", systemImage: "square.on.square") }
                     .help("Найти дубликаты")
