@@ -512,6 +512,8 @@ public final class ReaderViewModel {
     /// Что показывает подвал: переключается тапом по нему, как в Apple Books.
     public enum FooterMode: String, CaseIterable {
         case page, chapterLeft, bookLeft
+        /// План к сроку на сегодня (ADR-088) — только у книги со сроком.
+        case deadline
     }
 
     public var footerMode: FooterMode = FooterMode(
@@ -521,8 +523,37 @@ public final class ReaderViewModel {
     }
 
     public func cycleFooterMode() {
-        let all = FooterMode.allCases
-        footerMode = all[(all.firstIndex(of: footerMode)! + 1) % all.count]
+        let all = FooterMode.allCases.filter { $0 != .deadline || record.deadline != nil }
+        footerMode = all[((all.firstIndex(of: footerMode) ?? -1) + 1) % all.count]
+    }
+
+    // MARK: - Срок (ADR-088)
+
+    /// План к сроку с текущей сессией: темп — тот же, что у «до конца книги»,
+    /// знаки — всей книги, место — сейчас. Нет срока — nil.
+    public var deadlinePlan: DeadlinePlan? {
+        guard let deadline = record.deadline else { return nil }
+        var sessions = allSessions
+        if let current = tracker?.session {
+            sessions.removeAll { $0.id == current.id }
+            sessions.append(current)
+        }
+        var book = record
+        book.progression = progression
+        let characters = document.spine.reduce(0) { $0 + $1.characterCount }
+        return DeadlinePlan.make(
+            deadline: deadline, progression: progression, isFinished: record.finishedAt != nil,
+            dayStart: DeadlinePlan.dayStart(deadline: deadline, progression: progression,
+                                            sessions: sessions.filter { $0.bookID == record.id }),
+            secondsPerBook: DeadlinePlan.secondsPerBook(book, characters: characters > 0 ? characters : nil, sessions: sessions)
+        )
+    }
+
+    /// Срок поставили или сняли из читалки: хранилище уже записало, здесь — для подвала.
+    public func deadlineChanged(_ deadline: ReadingDeadline?) {
+        record.deadline = deadline
+        if deadline == nil, footerMode == .deadline { footerMode = .page }
+        if deadline != nil { footerMode = .deadline }
     }
 
     /// Подпись подвала в выбранном режиме. Если оценки ещё нет (мало прочитано
@@ -542,6 +573,9 @@ public final class ReaderViewModel {
                 return bookPage == nil ? String(localized: "Считаю страницы книги…") : footerLabel
             }
             return String(localized: "\(ReadingStats.duration(seconds)) до конца книги")
+        case .deadline:
+            guard let plan = deadlinePlan else { return footerLabel }
+            return plan.isActive ? "\(plan.todayText) · \(plan.statusText)" : plan.summary
         }
     }
 

@@ -155,7 +155,13 @@ public final class NotificationRouter: NSObject, UNUserNotificationCenterDelegat
     }
 
     public func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        let isDigest = response.notification.request.content.userInfo["digest"] as? Bool == true
+        let info = response.notification.request.content.userInfo
+        // Напоминание о сроке (ADR-088): открыть книгу, которую ещё не дочитали сегодня.
+        if let id = (info["deadlineBook"] as? String).flatMap(UUID.init(uuidString:)) {
+            await MainActor.run { IntentRouter.shared.openBook = id }
+            return
+        }
+        let isDigest = info["digest"] as? Bool == true
         guard isDigest else { return }
         await MainActor.run { IntentRouter.shared.showDigest = true }
     }

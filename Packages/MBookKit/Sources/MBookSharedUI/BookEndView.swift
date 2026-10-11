@@ -40,6 +40,14 @@ public struct BookEndView: View {
                 Text("Конец книги").font(.title2.weight(.semibold))
                 Text(record.title).font(.headline).multilineTextAlignment(.center)
                 Text(record.authorLine).font(.subheadline).foregroundStyle(.secondary)
+                // Был срок «дочитать к» (ADR-088): успели ли. Отметка «прочитано» его снимет.
+                if let deadline = record.deadline, record.finishedAt == nil,
+                   let line = DeadlinePlan.finishLine(deadline) {
+                    Label(line, systemImage: "calendar.badge.checkmark")
+                        .font(.callout.weight(.medium))
+                        .foregroundStyle(.green)
+                        .padding(.top, 4)
+                }
             }
             if let heatmap, heatmap.hasData { miniMap(heatmap) }
             stars

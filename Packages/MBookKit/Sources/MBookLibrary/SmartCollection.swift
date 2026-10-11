@@ -76,6 +76,8 @@ public struct SmartCollection: Codable, Hashable, Identifiable, Sendable {
         case readingTimeBelow(hours: Int)
         /// Полнотекстовый запрос по индексу ADR-051: ответ приходит асинхронно.
         case fullText(String)
+        /// Стоит срок «дочитать к» и книга не дочитана (ADR-088).
+        case hasDeadline
 
         public var title: String {
             switch self {
@@ -102,6 +104,7 @@ public struct SmartCollection: Codable, Hashable, Identifiable, Sendable {
             case .offloaded: String(localized: "Выгружена в iCloud")
             case .readingTimeBelow(let hours): String(localized: "Читать меньше \(hours) ч")
             case .fullText(let query): String(localized: "В тексте: \(query)")
+            case .hasDeadline: String(localized: "С дедлайном")
             }
         }
 
@@ -130,6 +133,7 @@ public struct SmartCollection: Codable, Hashable, Identifiable, Sendable {
             case .offloaded: .offloaded
             case .readingTimeBelow: .readingTime
             case .fullText: .fullText
+            case .hasDeadline: .deadline
             }
         }
 
@@ -179,6 +183,7 @@ public struct SmartCollection: Codable, Hashable, Identifiable, Sendable {
                 return left < Double(hours)
             case .fullText(let query):
                 return context.fullText[SmartShelfContext.key(query)]?.contains(book.id) ?? false
+            case .hasDeadline: return book.deadline != nil && !book.isFinished
             }
         }
     }
@@ -187,7 +192,7 @@ public struct SmartCollection: Codable, Hashable, Identifiable, Sendable {
     public enum Condition: String, CaseIterable, Identifiable, Sendable {
         case kind, source, status, progressBelow, progressAbove, notOpenedFor, addedWithin, rating
         case author, series, collection, tag, language, format, fromLink
-        case hasQuotes, hasUpdate, fileSizeAbove, fileSizeBelow, offloaded, readingTime, fullText
+        case hasQuotes, hasUpdate, fileSizeAbove, fileSizeBelow, offloaded, readingTime, fullText, deadline
 
         public var id: String { rawValue }
 
@@ -215,6 +220,7 @@ public struct SmartCollection: Codable, Hashable, Identifiable, Sendable {
             case .offloaded: String(localized: "Выгружена в iCloud")
             case .readingTime: String(localized: "Короткая по темпу")
             case .fullText: String(localized: "Слова в тексте")
+            case .deadline: String(localized: "С дедлайном")
             }
         }
 
@@ -242,6 +248,7 @@ public struct SmartCollection: Codable, Hashable, Identifiable, Sendable {
             case .offloaded: .offloaded
             case .readingTime: .readingTimeBelow(hours: 2)
             case .fullText: .fullText("")
+            case .deadline: .hasDeadline
             }
         }
     }
@@ -282,7 +289,7 @@ public struct SmartCollection: Codable, Hashable, Identifiable, Sendable {
     public static let icons = [
         "gearshape.2", "sparkles", "hourglass", "clock", "bolt", "flame", "star", "heart", "bell",
         "bookmark", "text.book.closed", "headphones", "newspaper", "globe", "quote.bubble", "leaf",
-        "moon", "tray.full", "magnifyingglass", "icloud",
+        "moon", "tray.full", "magnifyingglass", "icloud", "calendar",
     ]
 
     public func matches(_ book: BookRecord, now: Date = Date()) -> Bool {
@@ -374,6 +381,7 @@ public struct SmartCollection: Codable, Hashable, Identifiable, Sendable {
         SmartCollection(name: String(localized: "Любимые"), icon: "heart", rules: [.ratingAtLeast(5)]),
         SmartCollection(name: String(localized: "Фанфики"), icon: "text.book.closed", rules: [.kind(.fanfic)]),
         SmartCollection(name: "AO3", icon: "globe", rules: [.source(.ao3)]),
+        SmartCollection(name: String(localized: "С дедлайном"), icon: "calendar", rules: [.hasDeadline]),
         SmartCollection.articles,
     ]
 

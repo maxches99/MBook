@@ -30,6 +30,13 @@ public struct AppSettingsView: View {
                 ReadingGoalSection()
                 SharingSettingsSection()
                 Section("Подборка дня") { QuoteDigestSettingsSection(store: LibraryStore()) }
+                Section {
+                    DeadlineReminderSettings(store: LibraryStore())
+                } header: {
+                    Text("Дочитать к сроку")
+                } footer: {
+                    Text("Если у книги стоит срок, а сегодняшний план не выполнен.")
+                }
                 if let sync { SyncSettingsSection(sync: sync) }
                 if let profile { ProfileSettingsSection(center: profile) }
                 if let sync { StorageSettingsSection(sync: sync) }

@@ -238,6 +238,8 @@ public struct MacLibraryView: View {
     @State private var lookingUp: BookRecord?
     /// Слои чужих заметок книги (ADR-063).
     @State private var layersFor: BookRecord?
+    /// Срок «дочитать к» (ADR-088).
+    @State private var deadlineFor: BookRecord?
 
     struct MetadataBatch: Identifiable {
         let id = UUID()
@@ -264,7 +266,7 @@ public struct MacLibraryView: View {
     private var isPresentingOther: Bool {
         isImporterPresented || newCollection != nil || showsLinkImport || editing != nil || showsDuplicates
             || showsCalibre || showsFicbook || showsComics || showsBubble || showsDigest || editingSmart != nil
-            || metadataBatch != nil || lookingUp != nil
+            || metadataBatch != nil || lookingUp != nil || deadlineFor != nil
             || model.errorMessage != nil || model.isImporting
     }
 
@@ -294,6 +296,10 @@ public struct MacLibraryView: View {
                 // Подборка дня на неделю вперёд и уведомления о ней.
                 await WidgetPublisher.publish(model.store)
                 await SpotlightIndexer.reindex(model.store)
+            }
+            // Нажали на напоминание о сроке (ADR-088): книга — своим окном.
+            .onChange(of: IntentRouter.shared.openBook) { _, id in
+                if id != nil, let book = IntentRouter.shared.takeOpenBook() { openWindow(value: book) }
             }
             // Нажали на уведомление «Подборка дня».
             .onChange(of: IntentRouter.shared.showDigest) { _, show in
@@ -580,6 +586,9 @@ public struct MacLibraryView: View {
             }
             .frame(minWidth: 480, minHeight: 420)
         }
+        .sheet(item: $deadlineFor) { record in
+            DeadlineEditor(store: model.store, book: record) { _ in Task { await model.refresh() } }
+        }
         .sheet(item: $lookingUp) { record in
             MetadataLookupView(record: record, store: model.store, currentCover: model.covers.cached(record.id)) { id in
                 Task { await model.metadataChanged([id]) }
@@ -645,6 +654,10 @@ public struct MacLibraryView: View {
                     .padding(.top, 12)
                 // В декабре и январе — «Итоги года готовы» (ADR-083).
                 YearRecapBanner(store: model.store, insets: EdgeInsets(top: 12, leading: 24, bottom: 0, trailing: 24))
+                // Книги со сроком «дочитать к» — сколько ещё читать сегодня (ADR-088).
+                DeadlineTodayBanner(store: model.store, insets: EdgeInsets(top: 12, leading: 24, bottom: 0, trailing: 24)) {
+                    openWindow(value: $0.id)
+                }
                 LazyVGrid(columns: Self.columns, spacing: 26) {
                     ForEach(model.visibleBooks) { record in
                         MacShelfCover(record: record, model: model, selected: selection.contains(record.id))
@@ -686,6 +699,9 @@ public struct MacLibraryView: View {
             }
         }
         audioLinkMenu(record)
+        if !record.isFinished {
+            Button(record.deadline == nil ? String(localized: "Дочитать к сроку…") : String(localized: "Срок…")) { deadlineFor = record }
+        }
         // Сканы PDF и DjVu: распознавание текста (ADR-062); у остальных книг пункта нет.
         OCRReaderMenu(record: record)
         Button("Показать в Finder") { Task { await model.reveal(record) } }

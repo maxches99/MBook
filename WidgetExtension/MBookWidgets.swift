@@ -79,22 +79,29 @@ func coverImage(for book: WidgetSnapshot.Book?) -> UIImage? {
 
 // MARK: - Продолжить чтение
 
-/// Что в кольце: книга или цель дня (ADR-080).
+/// Что в кольце: книга, цель дня (ADR-080) или план к сроку (ADR-088).
 enum RingMetric: String, AppEnum {
-    case book, goal
+    case book, goal, deadline
 
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "Кольцо"
     static let caseDisplayRepresentations: [RingMetric: DisplayRepresentation] = [
         .book: "Прогресс книги",
         .goal: "Цель дня",
+        .deadline: "План к сроку",
     ]
 
-    var metric: ReadingGlance.Metric { self == .book ? .book : .goal }
+    var metric: ReadingGlance.Metric {
+        switch self {
+        case .book: .book
+        case .goal: .goal
+        case .deadline: .deadline
+        }
+    }
 }
 
 struct ReadingWidgetIntent: WidgetConfigurationIntent {
     static let title: LocalizedStringResource = "Чтение"
-    static let description = IntentDescription("Что показывать в кольце: прогресс книги или минуты сегодня против цели.")
+    static let description = IntentDescription("Что показывать в кольце: прогресс книги, минуты сегодня против цели или сегодняшний план книги со сроком.")
 
     @Parameter(title: "Кольцо", default: .book)
     var ring: RingMetric
@@ -134,7 +141,8 @@ struct ReadingProvider: AppIntentTimelineProvider {
         let cover = coverImage(for: glance.book)
         let midnight = Calendar.current.nextDate(after: now, matching: DateComponents(hour: 0, minute: 1), matchingPolicy: .nextTime)
             ?? now.addingTimeInterval(3600)
-        let tomorrow = ReadingGlance(book: glance.book, todaySeconds: 0, goalMinutes: glance.goalMinutes, streak: glance.streak)
+        // Завтра вчерашний план к сроку не действует — кольцо книги, пока приложение не посчитает новый.
+        let tomorrow = ReadingGlance(book: glance.book, todaySeconds: 0, goalMinutes: glance.goalMinutes, streak: glance.streak, now: midnight)
         return [
             ReadingEntry(date: now, glance: glance, metric: configuration.ring.metric, cover: cover),
             ReadingEntry(date: midnight, glance: tomorrow, metric: configuration.ring.metric, cover: cover),
@@ -175,6 +183,9 @@ struct ContinueReadingView: View {
                     if metric == .book {
                         Text(glance.book?.title ?? "MBook").font(.headline).lineLimit(1).widgetAccentable()
                         Text(glance.detail(.book)).font(.caption).lineLimit(1)
+                    } else if metric == .deadline {
+                        Text(glance.book?.title ?? "MBook").font(.headline).lineLimit(1).widgetAccentable()
+                        Text(glance.deadlineText).font(.caption).lineLimit(1)
                     } else {
                         Label("Цель дня", systemImage: glance.isGoalReached ? "checkmark.circle.fill" : "target")
                             .font(.headline).lineLimit(1).widgetAccentable()
@@ -183,7 +194,7 @@ struct ContinueReadingView: View {
                     ProgressView(value: glance.fraction(metric)).widgetAccentable()
                 }
             case .accessoryInline:
-                Label(glance.inline(metric), systemImage: metric == .book ? "book.fill" : "target")
+                Label(glance.inline(metric), systemImage: symbol(fill: true))
             case .systemMedium:
                 HStack(spacing: 14) {
                     cover.frame(width: 84, height: 126)
@@ -195,7 +206,8 @@ struct ContinueReadingView: View {
                         }
                         .widgetAccentable()
                         Spacer(minLength: 0)
-                        goal
+                        // Срок у книги (ADR-088): сегодняшний план важнее общей цели.
+                        if glance.deadline != nil { deadlineLine } else { goal }
                     }
                 }
             default:
@@ -215,7 +227,7 @@ struct ContinueReadingView: View {
                     VStack(spacing: 8) {
                         ring.scaleEffect(1.4).frame(maxHeight: .infinity)
                         Text(glance.book?.title ?? "MBook").font(.headline).lineLimit(1)
-                        Text(metric == .book ? (glance.leftText ?? glance.percentText) : glance.goalText)
+                        Text(metric == .book ? (glance.leftText ?? glance.percentText) : (metric == .deadline ? glance.deadlineText : glance.goalText))
                             .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
                 }
@@ -228,13 +240,39 @@ struct ContinueReadingView: View {
     /// тонированный главный экран) цвета нет — заполнение несёт акцент.
     private var ring: some View {
         Gauge(value: glance.fraction(metric)) {
-            Image(systemName: metric == .book ? "book" : "target")
+            Image(systemName: symbol(fill: false))
         } currentValueLabel: {
             Text(glance.ringValue(metric))
         }
         .gaugeStyle(.accessoryCircularCapacity)
-        .tint(metric == .book ? .indigo : (glance.isGoalReached ? .green : .orange))
+        .tint(tint)
         .widgetAccentable()
+    }
+
+    private func symbol(fill: Bool) -> String {
+        switch metric {
+        case .book: fill ? "book.fill" : "book"
+        case .goal: "target"
+        case .deadline: "calendar"
+        }
+    }
+
+    private var tint: Color {
+        switch metric {
+        case .book: .indigo
+        case .goal: glance.isGoalReached ? .green : .orange
+        case .deadline: (glance.deadline?.isDone ?? false) ? .green : .teal
+        }
+    }
+
+    /// План к сроку на сегодня — в среднем виджете вместо цели дня.
+    private var deadlineLine: some View {
+        HStack(spacing: 6) {
+            Image(systemName: (glance.deadline?.isDone ?? false) ? "checkmark.circle.fill" : "calendar")
+                .foregroundStyle((glance.deadline?.isDone ?? false) ? .green : .teal)
+                .widgetAccentable()
+            Text(glance.deadlineText).font(.caption).lineLimit(1)
+        }
     }
 
     private var goal: some View {

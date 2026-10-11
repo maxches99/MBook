@@ -39,6 +39,8 @@ public struct ReaderScene: View {
     @State private var kosyncSent: Double?
     @State private var activity = ReadingActivityController()
     @State private var showsParallel = false
+    /// Срок «дочитать к» (ADR-088).
+    @State private var showsDeadline = false
     @State private var parallel: ParallelReader?
     @State private var showsInterlinear = false
     @State private var showsWordWise = false
@@ -285,6 +287,10 @@ public struct ReaderScene: View {
             guard shown, let paired = model.record.pairedBookID else { return }
             if parallel == nil { parallel = ParallelReader(store: model.store, pairedID: paired) }
             followParallel()
+        }
+        .sheet(isPresented: $showsDeadline) {
+            DeadlineEditor(store: model.store, book: model.record) { deadline in model.deadlineChanged(deadline) }
+                .preferredColorScheme(model.settings.theme.isDarkContent ? .dark : .light)
         }
         .sheet(isPresented: Binding(get: { model.reachedEnd }, set: { if !$0 { model.dismissEnd() } })) {
             BookEndView(
@@ -572,7 +578,7 @@ public struct ReaderScene: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityHint("Переключить: номер страницы, время до конца главы или книги")
+            .accessibilityHint("Переключить: номер страницы, время до конца главы или книги, план к сроку")
         }
     }
 
@@ -600,6 +606,12 @@ public struct ReaderScene: View {
                 Label("Голос для чтения вслух", systemImage: "person.wave.2")
             }
             autoPageMenu
+            if model.record.finishedAt == nil {
+                Button { showsDeadline = true } label: {
+                    Label(model.record.deadline == nil ? String(localized: "Дочитать к сроку…") : String(localized: "Срок…"),
+                          systemImage: "calendar.badge.clock")
+                }
+            }
             Button(action: startRapidReading) {
                 Label("Быстрое чтение", systemImage: "eye")
             }

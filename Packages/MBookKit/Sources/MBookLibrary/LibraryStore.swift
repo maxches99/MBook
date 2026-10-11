@@ -254,6 +254,11 @@ public actor LibraryStore {
         records[index].review = (text?.isEmpty ?? true) ? nil : text
         records[index].progression = max(records[index].progression, 1)
         records[index].reviewUpdatedAt = Date()
+        // Дочитана — срок больше не нужен (ADR-088); «успели за N дней» показал конец книги.
+        if records[index].deadline != nil {
+            records[index].deadline = nil
+            records[index].deadlineUpdatedAt = Date()
+        }
         try? save()
         notifyChanged(bookID)
     }
@@ -386,6 +391,8 @@ public actor LibraryStore {
         await load()
         guard let index = records.firstIndex(where: { $0.id == bookID }) else { return }
         records[index].openedAt = Date()
+        // Срок (ADR-088): где были в начале дня — от этого места считается «прочитано сегодня».
+        markDeadlineDay(at: index)
         try? save()
     }
 

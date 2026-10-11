@@ -227,7 +227,7 @@ struct RuleRow: View {
             Text("По индексу поиска по тексту: книги, которые ещё не проиндексированы, не попадут.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
-        case .hasQuotes, .hasUpdate, .offloaded:
+        case .hasQuotes, .hasUpdate, .offloaded, .hasDeadline:
             EmptyView()
         }
     }

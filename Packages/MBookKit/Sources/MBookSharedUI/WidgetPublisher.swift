@@ -19,6 +19,8 @@ public enum WidgetPublisher {
         // Подборка дня: сегодняшняя и неделя вперёд — для «Цитаты дня» и уведомлений
         // (они нужны и там, где виджетов нет, — на Mac).
         let digest = await QuoteDigestService.refresh(store)
+        // Сроки «дочитать к» (ADR-088): напоминания — и на Mac, план на сегодня — виджетам.
+        let deadlines = await DeadlineReminders.refresh(store)
         guard let directory = WidgetSnapshot.directory else { return }
         let books = await store.books()
         let sessions = await store.readingSessions()
@@ -39,6 +41,14 @@ public enum WidgetPublisher {
         snapshot.daily = daily.isEmpty ? nil : daily
         let plan = WordOfTheDay.plan(words, from: Date())
         snapshot.dailyWords = plan.isEmpty ? nil : plan
+        let plans = Dictionary(uniqueKeysWithValues: deadlines.items.map { ($0.book.id, $0.plan) })
+        func withDeadline(_ book: WidgetSnapshot.Book) -> WidgetSnapshot.Book {
+            var book = book
+            book.deadline = plans[book.id].flatMap { WidgetSnapshot.Book.Deadline($0) }
+            return book
+        }
+        snapshot.current = snapshot.current.map(withDeadline)
+        snapshot.recent = snapshot.recent?.map(withDeadline)
         // Обложки — у текущей и у недавних: их показывает виджет, если текущую скрыл фокус.
         for book in [snapshot.current].compactMap({ $0 }) + (snapshot.recent ?? []) {
             guard let file = book.coverFile, !FileManager.default.fileExists(atPath: directory.appendingPathComponent(file).path),

@@ -118,6 +118,19 @@ struct MBookMacApp: App {
                     .frame(width: 480)
                     .padding()
                     .tabItem { Label("Общая полка", systemImage: "person.2") }
+                Form {
+                    Section {
+                        DeadlineReminderSettings(store: store)
+                    } header: {
+                        Text("Дочитать к сроку")
+                    } footer: {
+                        Text("Если у книги стоит срок, а сегодняшний план не выполнен.")
+                    }
+                }
+                    .formStyle(.grouped)
+                    .frame(width: 460)
+                    .padding()
+                    .tabItem { Label("Сроки", systemImage: "calendar.badge.clock") }
                 Form { SharingSettingsSection() }
                     .formStyle(.grouped)
                     .frame(width: 460)
