@@ -123,6 +123,49 @@ public struct MacReaderView: View {
     }
 
     private var window: some View {
+        featureSheets(windowBase)
+    }
+
+    /// Листы фич читалки отдельно от основной цепочки окна: одной цепочкой
+    /// компилятор не успевает проверить типы.
+    private func featureSheets(_ content: some View) -> some View {
+        content
+            .sheet(isPresented: $showsAtlas) {
+                AtlasSheet(controller: atlas, onClose: { showsAtlas = false })
+            }
+            .sheet(isPresented: $showsFriends) {
+                FriendLayersView(club: model.club, screenEnd: model.screenEndPoint) { note in
+                    Task { await model.go(toFriendNote: note) }
+                }
+            }
+            .sheet(isPresented: $showsPaperFinder) {
+                PaperPageFinderView(
+                    scope: .book(record: model.record, document: model.bookDocument, progression: model.progression),
+                    edition: model.record.paperEdition,
+                    onRemoveCalibration: { id in Task { await model.removePaperCalibration(id) } }
+                ) { match, page in
+                    Task {
+                        await model.go(to: match.searchHit)
+                        if let page { await model.markPaperPage(page, spine: match.spineIndex, offset: match.characterOffset) }
+                    }
+                }
+            }
+            .sheet(isPresented: $showsDeadline) {
+                DeadlineEditor(store: model.store, book: model.record) { deadline in model.deadlineChanged(deadline) }
+            }
+            .sheet(isPresented: $showsPassComparison) {
+                NavigationStack {
+                    ReadingPassComparisonView(store: model.store, bookID: model.record.id, passCount: model.passNumber)
+                        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Готово") { showsPassComparison = false } } }
+                }
+                .frame(minWidth: 560, minHeight: 600)
+            }
+            .sheet(isPresented: $showsRealTime) {
+                RealTimeSetupView(controller: realTime, store: model.store)
+            }
+    }
+
+    private var windowBase: some View {
         NavigationSplitView(columnVisibility: $sidebar) {
             sidebarContent
                 .navigationSplitViewColumnWidth(min: 220, ideal: 280)
@@ -210,16 +253,8 @@ public struct MacReaderView: View {
                 sidebarTab = .search
             })
         }
-        .sheet(isPresented: $showsAtlas) {
-            AtlasSheet(controller: atlas, onClose: { showsAtlas = false })
-        }
         .sheet(item: $question) { seed in
             BookQuestionsView(controller: recap, question: seed.text, autoSend: seed.send)
-        }
-        .sheet(isPresented: $showsFriends) {
-            FriendLayersView(club: model.club, screenEnd: model.screenEndPoint) { note in
-                Task { await model.go(toFriendNote: note) }
-            }
         }
         .inspector(isPresented: $showsParallel) {
             if let parallel { ParallelPanel(parallel: parallel).inspectorColumnWidth(min: 280, ideal: 380, max: 600) }
@@ -232,31 +267,6 @@ public struct MacReaderView: View {
         .sheet(isPresented: Binding(get: { cardText != nil }, set: { if !$0 { cardText = nil } })) {
             QuoteCardSheet(text: cardText ?? "", title: model.title, author: model.record.authors.joined(separator: ", "),
                            fontFamily: model.settings.fontFamily)
-        }
-        .sheet(isPresented: $showsPaperFinder) {
-            PaperPageFinderView(
-                scope: .book(record: model.record, document: model.bookDocument, progression: model.progression),
-                edition: model.record.paperEdition,
-                onRemoveCalibration: { id in Task { await model.removePaperCalibration(id) } }
-            ) { match, page in
-                Task {
-                    await model.go(to: match.searchHit)
-                    if let page { await model.markPaperPage(page, spine: match.spineIndex, offset: match.characterOffset) }
-                }
-            }
-        }
-        .sheet(isPresented: $showsDeadline) {
-            DeadlineEditor(store: model.store, book: model.record) { deadline in model.deadlineChanged(deadline) }
-        }
-        .sheet(isPresented: $showsPassComparison) {
-            NavigationStack {
-                ReadingPassComparisonView(store: model.store, bookID: model.record.id, passCount: model.passNumber)
-                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Готово") { showsPassComparison = false } } }
-            }
-            .frame(minWidth: 560, minHeight: 600)
-        }
-        .sheet(isPresented: $showsRealTime) {
-            RealTimeSetupView(controller: realTime, store: model.store)
         }
         .sheet(isPresented: Binding(get: { model.reachedEnd }, set: { if !$0 { model.dismissEnd() } })) {
             BookEndView(
