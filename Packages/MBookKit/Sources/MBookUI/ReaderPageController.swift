@@ -255,6 +255,8 @@ public final class ReaderPageController: UIViewController {
             highlights += model.layerRanges
                 .filter { NSIntersectionRange($0, range).length > 0 }
                 .map { PageHighlight(range: $0, color: NotesLayer.underline(in: theme), style: .underline) }
+            // «Читать вместе» (ADR-100): общие выделения, указка, строка ведущего.
+            highlights += model.togetherHighlights(in: chapter.typeset, range: range, theme: theme)
         }
         // Читаемое вслух предложение — мягкой подложкой цвета ссылок.
         if let speech = model.speechRange, speech.spineIndex == chapter.typeset.spineIndex,
@@ -335,6 +337,13 @@ public final class ReaderPageController: UIViewController {
            let hit = model.highlight(atTypesetIndex: index),
            page.rects(for: hit.range).contains(where: { $0.insetBy(dx: -2, dy: -2).contains(gesture.location(in: page)) }) {
             showMenu(for: hit.highlight, range: hit.range)
+            return
+        }
+        // Тап по общему выделению сессии (ADR-100) — меню: сохранить себе, убрать.
+        if !model.together.isPointing, let index = page.stringIndex(at: gesture.location(in: page)),
+           let hit = model.togetherHighlight(atTypesetIndex: index),
+           page.rects(for: hit.range).contains(where: { $0.insetBy(dx: -2, dy: -2).contains(gesture.location(in: page)) }) {
+            showTogetherMenu(range: hit.range)
             return
         }
         let x = gesture.location(in: view).x

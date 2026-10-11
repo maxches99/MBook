@@ -599,7 +599,52 @@ public final class ReaderViewModel {
     public var bookLanguage: String? { document.metadata.language }
 
     /// Предложение, которое сейчас читается вслух: глава и диапазон в её строке вёрстки.
-    public var speechRange: (spineIndex: Int, range: NSRange)?
+    public var speechRange: (spineIndex: Int, range: NSRange)? {
+        didSet { onSpeechMoved?() }
+    }
+
+    // MARK: - Читать вместе (ADR-100)
+
+    /// Отметки сессии SharePlay поверх страницы и её действия.
+    public let together = ReadTogetherOverlay()
+    /// Страница на экране сменилась (листание, переход, пересборка) — ведущий шлёт место.
+    @ObservationIgnored public var onPageMoved: (@MainActor () -> Void)?
+    /// Сменилось читаемое вслух предложение — ведущий шлёт указку.
+    @ObservationIgnored public var onSpeechMoved: (@MainActor () -> Void)?
+
+    /// Начало страницы на экране — то, что ведущий отправляет участникам: не якорь
+    /// чтения (он держится за цель перехода), а именно первая строка экрана.
+    public var pageStartLocator: ReadingLocator? { currentLocator() }
+
+    /// Что видно на экране, в тексте главы и в доле книги.
+    public var togetherScreen: ReadTogetherPaging.Screen? {
+        guard let chapter, let page = currentPage, let visible = visibleRange else { return nil }
+        let start = chapter.typeset.plainOffset(for: page.range.location)
+        let end = chapter.typeset.plainOffset(for: visible.location + visible.length)
+        return ReadTogetherPaging.Screen(
+            spineIndex: position.spineIndex, start: start, end: end,
+            startProgression: progression, endProgression: bookProgression(spine: position.spineIndex, plainOffset: end)
+        )
+    }
+
+    /// Доля книги в знаке `plainOffset` главы `spine` — тем же счётом, что у прогресса.
+    func bookProgression(spine: Int, plainOffset: Int) -> Double {
+        guard let chapter, document.spine.indices.contains(spine) else { return progression }
+        let chapterLength = max(chapter.typeset.plainLength, 1)
+        let chapterChars = max(document.spine[spine].characterCount, 1)
+        let consumed = Double(characterTotals[spine]) + Double(chapterChars) * Double(plainOffset) / Double(chapterLength)
+        return min(max(consumed / Double(totalCharacters), 0), 1)
+    }
+
+    /// За ведущим, у которого тот же файл: к знаку главы, без записи в «Назад».
+    public func follow(spineIndex: Int, offset: Int) async {
+        await reveal(spine: spineIndex, plainOffset: offset)
+    }
+
+    /// За ведущим с другой редакцией книги: к доле книги, без записи в «Назад».
+    public func follow(progression value: Double) async {
+        await move(toProgression: value)
+    }
 
     // MARK: - Жизненный цикл
 
@@ -772,6 +817,10 @@ public final class ReaderViewModel {
     /// файла), поэтому остаток в символы напрямую переводить нельзя.
     public func go(toProgression value: Double) async {
         rememberPosition()
+        await move(toProgression: value)
+    }
+
+    private func move(toProgression value: Double) async {
         let target = Double(totalCharacters) * min(max(value, 0), 1)
         var spineIndex = 0
         for (index, start) in characterTotals.enumerated() where Double(start) <= target { spineIndex = index }
@@ -873,6 +922,7 @@ public final class ReaderViewModel {
 
     private func updateProgress() {
         guard let chapter, let page = currentPage else { return }
+        defer { onPageMoved?() }
         let inChapter = chapter.typeset.plainOffset(for: page.range.location)
         wordWise.focus(plainOffset: inChapter)
         let chapterLength = max(chapter.typeset.plainLength, 1)
@@ -1370,8 +1420,19 @@ public final class ReaderViewModel {
     @discardableResult
     public func addHighlight(range: NSRange, color: HighlightColor) -> Highlight? {
         guard let chapter, range.length > 0 else { return nil }
-        var start = chapter.typeset.plainOffset(for: range.location)
-        var end = chapter.typeset.plainOffset(for: range.location + range.length)
+        return addHighlight(
+            plainStart: chapter.typeset.plainOffset(for: range.location),
+            end: chapter.typeset.plainOffset(for: range.location + range.length),
+            color: color
+        )
+    }
+
+    /// Цитата по смещениям текста текущей главы — так «Сохранить себе» берёт общее
+    /// выделение сессии (ADR-100).
+    public func addHighlight(plainStart: Int, end plainEnd: Int, color: HighlightColor) -> Highlight? {
+        guard let chapter, plainEnd > plainStart else { return nil }
+        var start = plainStart
+        var end = plainEnd
         let overlapping = annotations.highlights.filter { $0.overlaps(spineIndex: position.spineIndex, start: start, end: end) }
         for old in overlapping {
             start = min(start, old.startOffset)

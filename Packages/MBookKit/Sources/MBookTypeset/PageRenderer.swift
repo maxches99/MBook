@@ -23,7 +23,9 @@ public struct LinkMark: Sendable, Hashable {
 
 /// Подсветка куска текста на странице: цитата, выделение или найденное.
 public struct PageHighlight: @unchecked Sendable, Equatable {
-    public enum Style: Sendable { case fill, underline }
+    /// `line` — полоса во всю ширину колонки по строке, где начинается диапазон: так
+    /// «Читать вместе» (ADR-100) показывает строку, с которой начинается страница ведущего.
+    public enum Style: Sendable { case fill, underline, line }
 
     public let range: NSRange
     public let color: CGColor
@@ -580,6 +582,13 @@ public struct PageRenderer: Sendable {
         if !highlights.isEmpty {
             context.saveGState()
             for highlight in highlights {
+                if highlight.style == .line {
+                    let start = NSRange(location: highlight.range.location, length: max(highlight.range.length, 1))
+                    guard let rect = layout.rects(for: start).first else { continue }
+                    context.setFillColor(highlight.color)
+                    context.fill(CGRect(x: -6, y: rect.minY - 1, width: layout.columnSize.width + 12, height: rect.height + 2))
+                    continue
+                }
                 // Цитата через абзацы не закрашивает вставленный перевод между ними.
                 let pieces = chapter.originalPieces(of: highlight.range)
                 for rect in pieces.flatMap(layout.rects(for:)) {
@@ -589,6 +598,8 @@ public struct PageRenderer: Sendable {
                         context.fill(rect.insetBy(dx: -1, dy: 0))
                     case .underline:
                         context.fill(CGRect(x: rect.minX, y: rect.minY - 1, width: rect.width, height: 2))
+                    case .line:
+                        break
                     }
                 }
             }

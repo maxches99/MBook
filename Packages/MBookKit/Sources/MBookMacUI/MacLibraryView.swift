@@ -259,6 +259,7 @@ public struct MacLibraryView: View {
     }
     @Environment(\.openWindow) private var openWindow
     @Environment(BookVersionCenter.self) private var versions: BookVersionCenter?
+    @Environment(ReadTogetherCenter.self) private var together: ReadTogetherCenter?
     /// Пришла книга с заметками (ADR-063): спросить, что с ней делать.
     @Environment(SharedNotesCenter.self) private var sharedNotes: SharedNotesCenter?
     /// Пришёл файл профиля (ADR-074): показать, что добавилось.
@@ -316,6 +317,8 @@ public struct MacLibraryView: View {
                 if id != nil, let book = IntentRouter.shared.takeOpenBook() { openWindow(value: book) }
             }
             // Нажали на уведомление «Подборка дня».
+            // «Читать вместе» (ADR-100): нет книги сессии — лист здесь, если читалка закрыта.
+            .modifier(ReadTogetherPrompts(center: together, place: .library))
             .onChange(of: IntentRouter.shared.showDigest) { _, show in
                 if show, IntentRouter.shared.takeShowDigest() { pane = .digest }
             }

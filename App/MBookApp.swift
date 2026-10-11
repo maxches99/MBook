@@ -36,6 +36,8 @@ struct MBookApp: App {
     private let family: FamilyShelfController
     /// Поиск по тексту всех книг: индекс строится в фоне, пока приложение на экране.
     private let librarySearch: LibrarySearchCenter
+    /// «Читать вместе» через SharePlay (ADR-100): сессию можно принять и с закрытой книгой.
+    private let readTogether: ReadTogetherCenter
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
@@ -69,6 +71,8 @@ struct MBookApp: App {
         // Часы (ADR-093): сессия — сразу, чтобы дошли ответы из очереди; следить за
         // проигрывателем мост начнёт, только если часы сопряжены.
         WatchBridge.shared.start(store: store)
+        readTogether = ReadTogetherCenter(store: store)
+        readTogether.listen()
     }
 
     var body: some Scene {
@@ -91,6 +95,7 @@ struct MBookApp: App {
             .environment(librarySearch)
             .environment(inboxFolder)
             .environment(family)
+            .environment(readTogether)
             // Фокус с тёмной темой: полка тоже тёмная, пока он включён (ADR-066).
             .preferredColorScheme(FocusFilterState.shared.filter?.forceDark == true ? .dark : nil)
         }
@@ -120,6 +125,7 @@ struct MBookApp: App {
                 .environment(updates)
                 .environment(export)
                 .environment(kosync)
+                .environment(readTogether)
         }
     }
 }

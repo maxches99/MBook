@@ -64,6 +64,8 @@ public struct LibraryScene: View {
     @Environment(LibrarySearchCenter.self) private var librarySearch: LibrarySearchCenter?
     /// Общая семейная полка (ADR-081).
     @Environment(FamilyShelfController.self) private var family: FamilyShelfController?
+    /// «Читать вместе» (ADR-100): нет книги сессии — лист здесь, на полке.
+    @Environment(ReadTogetherCenter.self) private var together: ReadTogetherCenter?
     /// Что ищет поле полки: названия или текст книг.
     @State private var searchScope = SearchScope.titles
 
@@ -193,6 +195,7 @@ public struct LibraryScene: View {
             .onChange(of: IntentRouter.shared.openBook) { _, id in
                 if id != nil { Task { await model.refresh(); takeIntent() } }
             }
+            .modifier(ReadTogetherPrompts(center: together, place: .library))
             // Синхронизация сдвинула место или принесла цитаты — прогресс на обложках.
             .onReceive(NotificationCenter.default.publisher(for: .syncDidUpdateBook)) { _ in
                 Task { await model.refresh() }
