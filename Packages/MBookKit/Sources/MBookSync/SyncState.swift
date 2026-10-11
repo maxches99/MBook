@@ -39,8 +39,8 @@ public struct SyncedCollection: Codable, Hashable, Sendable {
     public var bookHashes: [String]
 }
 
-/// Общее для всей библиотеки: коллекции, «Хочу прочитать» и история чтения без
-/// файлов — у каждого списка свои метки удаления. У копий старых версий новых
+/// Общее для всей библиотеки: коллекции, умные полки, «Хочу прочитать» и история
+/// чтения без файлов — у каждого списка свои метки удаления. У копий старых версий новых
 /// списков нет — поля пустые.
 public struct LibrarySyncState: Codable, Hashable, Sendable {
     public var deviceID: String
@@ -54,12 +54,16 @@ public struct LibrarySyncState: Codable, Hashable, Sendable {
     /// Файлы книг, убранные как дубликаты (хеш → когда, ADR-077): из общей папки
     /// они на полку не возвращаются ни здесь, ни на других устройствах.
     public var removedBooks: [String: Date]?
+    /// Умные полки (ADR-082): правила целиком — книг в них нет, состав считается на месте.
+    public var smartShelves: [SmartCollection]?
+    public var smartShelvesDeleted: [UUID: Date]?
 
     public init(
         deviceID: String, deviceName: String, collections: [SyncedCollection], deleted: [UUID: Date],
         wishlist: [WishlistItem]? = nil, wishlistDeleted: [UUID: Date]? = nil,
         history: [ReadingHistoryEntry]? = nil, historyDeleted: [UUID: Date]? = nil,
-        removedBooks: [String: Date]? = nil
+        removedBooks: [String: Date]? = nil,
+        smartShelves: [SmartCollection]? = nil, smartShelvesDeleted: [UUID: Date]? = nil
     ) {
         self.deviceID = deviceID
         self.deviceName = deviceName
@@ -70,6 +74,8 @@ public struct LibrarySyncState: Codable, Hashable, Sendable {
         self.history = history
         self.historyDeleted = historyDeleted
         self.removedBooks = removedBooks
+        self.smartShelves = smartShelves
+        self.smartShelvesDeleted = smartShelvesDeleted
     }
 }
 
@@ -174,6 +180,19 @@ public enum SyncMerge {
 
     public static func history(_ states: [LibrarySyncState]) -> (items: [ReadingHistoryEntry], deleted: [UUID: Date]) {
         ListMerge.merged(states.map { $0.history ?? [] }, deleted: states.map { $0.historyDeleted ?? [:] }, updatedAt: \.updatedAt)
+    }
+
+    /// Умные полки всех устройств — как коллекции: по id, свежая правка побеждает,
+    /// удалённая позже последней правки не возвращается. Порядок — по созданию.
+    public static func smartShelves(_ states: [LibrarySyncState]) -> (shelves: [SmartCollection], deleted: [UUID: Date]) {
+        let merged = ListMerge.merged(
+            states.map { $0.smartShelves ?? [] }, deleted: states.map { $0.smartShelvesDeleted ?? [:] },
+            updatedAt: { $0.updatedAt ?? $0.createdAt ?? .distantPast }
+        )
+        let ordered = merged.items.sorted {
+            ($0.createdAt ?? .distantPast, $0.id.uuidString) < ($1.createdAt ?? .distantPast, $1.id.uuidString)
+        }
+        return (ordered, merged.deleted)
     }
 
     public static func annotations(_ states: [BookSyncState], local: BookAnnotations) -> BookAnnotations {

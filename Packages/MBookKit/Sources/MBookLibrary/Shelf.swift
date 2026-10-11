@@ -24,7 +24,7 @@ public struct BookCollection: Sendable, Codable, Identifiable, Hashable {
 /// Как показывать полку: порядок, отбор и поиск. Чистые функции — проверяются
 /// тестами без интерфейса.
 public enum Shelf {
-    public enum Sort: String, CaseIterable, Sendable, Identifiable {
+    public enum Sort: String, CaseIterable, Codable, Sendable, Identifiable {
         case recent, added, title, author, progress
 
         public var id: String { rawValue }
@@ -67,12 +67,16 @@ public enum Shelf {
         query: String = "",
         collections: [BookCollection] = [],
         smart: [SmartCollection] = [],
-        now: Date = Date()
+        now: Date = Date(),
+        context: SmartShelfContext = SmartShelfContext()
     ) -> [BookRecord] {
         var result: [BookRecord]
+        var sort = sort
         if case .smart(let id) = filter {
             let rule = smart.first { $0.id == id }
-            result = books.filter { rule?.matches($0, now: now) ?? false }
+            result = books.filter { rule?.matches($0, now: now, context: context) ?? false }
+            // У умной полки может быть свой порядок (ADR-082).
+            if let own = rule?.sort { sort = own }
         } else {
             result = books.filter { matches($0, filter: filter, collections: collections) }
         }
@@ -87,7 +91,8 @@ public enum Shelf {
 
     /// Полка в выбранном порядке, запомненная до следующего изменения: `body` полки вызывается
     /// на каждый чих, а сортировка трёх тысяч книг по названию — 35 мс, по автору — 70 (ADR-068).
-    /// Хранится в модели полки; `revision` растёт, когда меняются книги, коллекции или умные коллекции.
+    /// Хранится в модели полки; `revision` растёт, когда меняются книги, коллекции, умные полки
+    /// или сведения для них (`SmartShelfContext`).
     public struct Arrangement {
         private var key: Key?
         private var result: [BookRecord] = []
@@ -104,13 +109,14 @@ public enum Shelf {
 
         public mutating func books(
             _ books: [BookRecord], revision: Int, sort: Sort, filter: Filter, query: String,
-            collections: [BookCollection], smart: [SmartCollection], focus: FocusFilter? = nil
+            collections: [BookCollection], smart: [SmartCollection], focus: FocusFilter? = nil,
+            context: SmartShelfContext = SmartShelfContext()
         ) -> [BookRecord] {
             let current = Key(revision: revision, sort: sort, filter: filter, query: query, focus: focus)
             if key == current { return result }
             // Режим фокусировки только меняет представление: книги на месте.
             result = (focus ?? FocusFilter()).arrange(
-                books, sort: sort, filter: filter, query: query, collections: collections, smart: smart
+                books, sort: sort, filter: filter, query: query, collections: collections, smart: smart, context: context
             )
             key = current
             return result

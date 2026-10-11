@@ -76,6 +76,9 @@ public struct BookRecord: Sendable, Codable, Identifiable, Hashable {
     /// Файл книги выгружен в облако (папку синхронизации в iCloud Drive), на
     /// устройстве — только запись, обложка и заметки. Вернётся при открытии.
     public var offloadedAt: Date?
+    /// Откуда скачана, если по записи этого не видно: каталог OPDS или источник по
+    /// правилам (ADR-082). nil — по `sourceURL` и отметкам статьи, см. `source`.
+    public var origin: BookSource?
 
     public init(
         id: UUID = UUID(),

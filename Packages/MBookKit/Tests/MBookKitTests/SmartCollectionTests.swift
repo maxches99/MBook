@@ -18,7 +18,7 @@ struct SmartCollectionTests {
     }
 
     @Test("Правила и шаблоны", arguments: [
-        ("Забытые", ["Забытая"]),
+        ("Брошенные", ["Забытая"]),
         ("Любимые", ["Любимая"]),
         ("Фанфики", ["Фанфик"]),
     ])
@@ -33,7 +33,7 @@ struct SmartCollectionTests {
         #expect(Self.books.filter { smart.matches($0, now: Self.now) }.map(\.title) == ["Забытая", "Любимая"])
         smart.matchAll = true
         #expect(Self.books.filter { smart.matches($0, now: Self.now) }.isEmpty)
-        let shelf = Shelf.arrange(Self.books, sort: .title, filter: .smart(SmartCollection.presets[1].id),
+        let shelf = Shelf.arrange(Self.books, sort: .title, filter: .smart(SmartCollection.presets[5].id),
                                   smart: SmartCollection.presets, now: Self.now)
         #expect(shelf.map(\.title) == ["Любимая"])
         #expect(SmartCollection(name: "Пусто", rules: []).matches(Self.books[0]) == false)

@@ -96,12 +96,13 @@ public struct FocusFilter: Codable, Hashable, Sendable {
         query: String = "",
         collections: [BookCollection] = [],
         smart: [SmartCollection] = [],
-        now: Date = Date()
+        now: Date = Date(),
+        context: SmartShelfContext = SmartShelfContext()
     ) -> [BookRecord] {
         Shelf.arrange(
             apply(to: books), sort: sort,
             filter: filter(current, collections: collections, smart: smart),
-            query: query, collections: collections, smart: smart, now: now
+            query: query, collections: collections, smart: smart, now: now, context: context
         )
     }
 
