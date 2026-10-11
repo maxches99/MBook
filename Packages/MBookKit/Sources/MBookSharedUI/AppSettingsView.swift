@@ -12,6 +12,8 @@ public struct AppSettingsView: View {
     @Environment(InboxFolderController.self) private var inboxFolder: InboxFolderController?
     /// Профиль одним файлом (ADR-074).
     @Environment(ProfileCenter.self) private var profile: ProfileCenter?
+    /// Резервная копия одним файлом (ADR-095).
+    @Environment(BackupCenter.self) private var backup: BackupCenter?
     /// Общая семейная полка (ADR-081).
     @Environment(FamilyShelfController.self) private var family: FamilyShelfController?
     /// Встроен в боковую панель iPad, а не открыт листом: закрывать нечего.
@@ -32,6 +34,7 @@ public struct AppSettingsView: View {
                 Section("Подборка дня") { QuoteDigestSettingsSection(store: LibraryStore()) }
                 if let sync { SyncSettingsSection(sync: sync) }
                 if let profile { ProfileSettingsSection(center: profile) }
+                if let backup { BackupSettingsSection(center: backup) }
                 if let sync { StorageSettingsSection(sync: sync) }
                 if let family { FamilyShelfSettingsSection(family: family) }
                 if let kosync { KOSyncSettingsSection(kosync: kosync) }

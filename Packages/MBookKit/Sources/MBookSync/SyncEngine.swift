@@ -120,32 +120,17 @@ public actor SyncEngine {
     @discardableResult
     public func syncCollections() async throws -> Bool {
         let books = await store.books()
-        let hashByID = Dictionary(uniqueKeysWithValues: books.map { ($0.id, $0.contentHash) })
         let idByHash = Dictionary(books.map { ($0.contentHash, $0.id) }, uniquingKeysWith: { first, _ in first })
         let local = await store.collections()
         let localDeleted = await store.deletedCollections()
         let localWishlist = await store.wishlist()
         let localWishlistDeleted = await store.deletedWishlist()
         let localHistory = await store.readingHistory()
-        let localHistoryDeleted = await store.deletedReadingHistory()
         let localRemoved = await store.removedBookHashes()
         let localSmart = await store.smartCollections()
         let localSmartDeleted = await store.deletedSmartCollections()
-        let own = LibrarySyncState(
-            deviceID: device.id, deviceName: device.name,
-            collections: local.map { collection in
-                SyncedCollection(
-                    id: collection.id, name: collection.name, createdAt: collection.createdAt,
-                    updatedAt: collection.updatedAt ?? collection.createdAt,
-                    bookHashes: collection.bookIDs.compactMap { hashByID[$0] } + (collection.pendingHashes ?? [])
-                )
-            },
-            deleted: localDeleted,
-            wishlist: localWishlist, wishlistDeleted: localWishlistDeleted,
-            history: localHistory, historyDeleted: localHistoryDeleted,
-            removedBooks: localRemoved,
-            smartShelves: localSmart, smartShelvesDeleted: localSmartDeleted
-        )
+        let localHistoryDeleted = await store.deletedReadingHistory()
+        let own = await Self.libraryState(of: store, device: device)
         let remote = try await transport.libraryStates().filter { $0.deviceID != device.id }
         let merged = SyncMerge.collections([own] + remote)
         let wishlist = SyncMerge.wishlist([own] + remote)
@@ -190,6 +175,44 @@ public actor SyncEngine {
             smartShelves: smart.shelves, smartShelvesDeleted: smart.deleted
         ))
         return changed
+    }
+
+    /// Общее для библиотеки — как его видит это хранилище: коллекции хешами книг,
+    /// «Хочу прочитать», история, убранные дубликаты, умные полки. Так же копию
+    /// библиотеки собирает резервная копия для слияния (ADR-095).
+    public static func libraryState(of store: LibraryStore, device: SyncDevice) async -> LibrarySyncState {
+        let books = await store.books()
+        let hashByID = Dictionary(uniqueKeysWithValues: books.map { ($0.id, $0.contentHash) })
+        return LibrarySyncState(
+            deviceID: device.id, deviceName: device.name,
+            collections: await store.collections().map { collection in
+                SyncedCollection(
+                    id: collection.id, name: collection.name, createdAt: collection.createdAt,
+                    updatedAt: collection.updatedAt ?? collection.createdAt,
+                    bookHashes: collection.bookIDs.compactMap { hashByID[$0] } + (collection.pendingHashes ?? [])
+                )
+            },
+            deleted: await store.deletedCollections(),
+            wishlist: await store.wishlist(), wishlistDeleted: await store.deletedWishlist(),
+            history: await store.readingHistory(), historyDeleted: await store.deletedReadingHistory(),
+            removedBooks: await store.removedBookHashes(),
+            smartShelves: await store.smartCollections(), smartShelvesDeleted: await store.deletedSmartCollections()
+        )
+    }
+
+    /// Копия одной книги, как её видит это хранилище: место, заметки, оценка.
+    public static func bookState(of record: BookRecord, in store: LibraryStore, device: SyncDevice) async -> BookSyncState {
+        BookSyncState(
+            bookHash: record.contentHash, title: record.title, deviceID: device.id, deviceName: device.name,
+            progress: record.locator.map {
+                SyncedProgress(locator: $0, updatedAt: record.progressUpdatedAt ?? record.openedAt ?? record.addedAt, deviceName: device.name)
+            },
+            annotations: await store.annotations(for: record.id),
+            review: record.reviewUpdatedAt.map {
+                SyncedReview(finishedAt: record.finishedAt, rating: record.rating, review: record.review, updatedAt: $0)
+            },
+            spineVersion: record.spineVersion
+        )
     }
 
     /// Одна книга. Возвращает, пришло ли что-то новое.

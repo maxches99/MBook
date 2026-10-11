@@ -140,6 +140,12 @@ public actor ArticleFeedStore {
     public let pendingRoot: URL
     private var cache: [ArticleFeed]?
 
+    /// Файл подменили в обход хранилища (восстановление резервной копии, ADR-095):
+    /// перечитать его при следующем обращении.
+    public func dropCache() {
+        cache = nil
+    }
+
     public init(root: URL) {
         url = root.appendingPathComponent("article-feeds.json")
         deletedURL = root.appendingPathComponent("article-feeds-deleted.json")

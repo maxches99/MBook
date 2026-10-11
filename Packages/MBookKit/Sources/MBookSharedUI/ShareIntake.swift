@@ -39,7 +39,7 @@ public struct MBookFileType: Sendable {
         receive: { url in NotificationCenter.default.post(name: .profileFileReceived, object: nil, userInfo: ["url": url]) }
     )
 
-    public static let all: [MBookFileType] = [notes, rules, profile]
+    public static let all: [MBookFileType] = [notes, rules, profile, backup]
 
     public static func matching(fileExtension ext: String) -> MBookFileType? {
         all.first { $0.fileExtension == ext.lowercased() }
