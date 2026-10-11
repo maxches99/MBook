@@ -67,6 +67,8 @@ struct NowPlayingView: View {
                 Spacer()
                 Button { showsSleep = true } label: {
                     sleepLabel(playback.sleep)
+                        // Слежка за сном идёт — луна подсвечена (ADR-096).
+                        .foregroundStyle(store.sleep.isRunning ? Color.indigo : Color.primary)
                 }
                 .accessibilityLabel("Таймер сна")
             }
@@ -78,7 +80,7 @@ struct NowPlayingView: View {
             }
         }
         .sheet(isPresented: $showsSleep) {
-            SleepList(playback: playback) { request in
+            SleepList(playback: playback, watcher: store.sleep) { request in
                 store.send(.sleep(request))
                 showsSleep = false
             }
@@ -178,10 +180,23 @@ private struct RateList: View {
 
 private struct SleepList: View {
     let playback: WatchSnapshot.Playback
+    let watcher: SleepWatcher
     let choose: (WatchCommand.SleepRequest) -> Void
 
     var body: some View {
         List {
+            // iPhone следит, не уснул ли слушатель, — часы помогут рукой и пульсом (ADR-096).
+            if playback.detectsSleep == true {
+                Section {
+                    Toggle("Следить за сном", isOn: Binding(get: { watcher.isRunning }, set: { _ in watcher.toggle() }))
+                } footer: {
+                    if let end = watcher.endsAt, watcher.isRunning {
+                        Text("Часы следят до \(end.formatted(date: .omitted, time: .shortened)): рука и пульс — только на iPhone.")
+                    } else {
+                        Text("Уснёте — iPhone запомнит, где вы ещё слушали. До часа; данные — только на iPhone.")
+                    }
+                }
+            }
             ForEach([15, 30, 45, 60], id: \.self) { minutes in
                 Button("\(minutes) минут") { choose(.minutes(minutes)) }
             }

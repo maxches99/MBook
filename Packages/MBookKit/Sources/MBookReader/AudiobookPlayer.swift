@@ -102,6 +102,8 @@ public final class AudiobookPlayer: SleepTimerHost {
         player.rate = Float(rate)
         isPlaying = true
         PlaybackCenter.shared.activate(self)
+        // «Где я уснул» (ADR-096) — у своей аудиокниги; озвучку текста ведёт читалка.
+        if ownsPlace { SleepCenter.shared.begin(self) }
         listeningSince = Date()
         if session == nil, ownsPlace {
             session = ReadingSession(bookID: record.id, startedAt: Date(), startProgression: progression, endProgression: progression)
@@ -110,9 +112,16 @@ public final class AudiobookPlayer: SleepTimerHost {
         if ownsPlace { Task { await store.markOpened(bookID: record.id) } }
     }
 
-    public func pause() {
+    /// Пауза от слушателя: кнопка, наушники, часы.
+    public func pause() { pause(reason: .user) }
+
+    enum PauseReason { case user, timer, other }
+
+    private func pause(reason: PauseReason) {
         player.pause()
         guard isPlaying else { return }
+        // Место для «Где я уснул» — до того, как звук встал.
+        SleepCenter.shared.end(self, byUser: reason == .user, byTimer: reason == .timer)
         isPlaying = false
         updateNowPlaying()
         Task { await saveNow() }
@@ -124,6 +133,7 @@ public final class AudiobookPlayer: SleepTimerHost {
     public func skip(by delta: Double) { seek(to: currentTime + delta) }
 
     public func seek(to seconds: Double) {
+        SleepCenter.shared.noteActivity()
         let time = min(max(seconds, 0), duration)
         let (index, offset) = manifest.trackPosition(at: time)
         currentTime = time
@@ -160,6 +170,7 @@ public final class AudiobookPlayer: SleepTimerHost {
     }
 
     public func setRate(_ value: Double) {
+        SleepCenter.shared.noteActivity()
         rate = min(max(value, 0.5), 3)
         UserDefaults.standard.set(rate, forKey: "audiobook.rate")
         player.defaultRate = Float(rate)
@@ -168,6 +179,11 @@ public final class AudiobookPlayer: SleepTimerHost {
     }
 
     public func setSleepTimer(_ timer: ReadAloudController.SleepTimer?) {
+        SleepCenter.shared.noteActivity()
+        applySleepTimer(timer)
+    }
+
+    private func applySleepTimer(_ timer: ReadAloudController.SleepTimer?) {
         sleepTask?.cancel()
         sleepTask = nil
         sleepTimer = timer
@@ -190,13 +206,15 @@ public final class AudiobookPlayer: SleepTimerHost {
     }
 
     private func fallAsleep() {
-        setSleepTimer(nil)
-        pause()
+        applySleepTimer(nil)
+        pause(reason: .timer)
     }
 
     /// Экран закрыли: сохранить место и отпустить звук и экран блокировки.
     public func close() {
+        sleepFade?.cancel()
         player.pause()
+        SleepCenter.shared.end(self)
         isPlaying = false
         Task { await saveNow() }
         sleepTask?.cancel()
@@ -377,6 +395,7 @@ public final class AudiobookPlayer: SleepTimerHost {
     }
 
     private func finished() {
+        SleepCenter.shared.end(self)
         currentTime = duration
         isPlaying = false
         player.pause()
@@ -401,7 +420,7 @@ public final class AudiobookPlayer: SleepTimerHost {
             let options = (note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt).map(AVAudioSession.InterruptionOptions.init)
             MainActor.assumeIsolated {
                 guard let self else { return }
-                if type == .began, self.isPlaying { self.pause(); self.resumeAfterInterruption = true }
+                if type == .began, self.isPlaying { self.pause(reason: .other); self.resumeAfterInterruption = true }
                 if type == .ended, options?.contains(.shouldResume) == true, self.resumeAfterInterruption {
                     self.resumeAfterInterruption = false
                     self.play()
@@ -414,7 +433,7 @@ public final class AudiobookPlayer: SleepTimerHost {
         ) { [weak self] note in
             let reason = (note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt).flatMap(AVAudioSession.RouteChangeReason.init)
             MainActor.assumeIsolated {
-                if reason == .oldDeviceUnavailable, self?.isPlaying == true { self?.pause() }
+                if reason == .oldDeviceUnavailable, self?.isPlaying == true { self?.pause(reason: .other) }
             }
         }
         observers.append(contentsOf: [interruption, route])
@@ -422,6 +441,7 @@ public final class AudiobookPlayer: SleepTimerHost {
     }
 
     @ObservationIgnored private var resumeAfterInterruption = false
+    @ObservationIgnored private var sleepFade: Task<Void, Never>?
     @ObservationIgnored private var sessionObserved = false
 
     private func registerRemoteCommands() {
@@ -493,3 +513,35 @@ public final class AudiobookPlayer: SleepTimerHost {
     }
 }
 
+// MARK: - «Где я уснул» (ADR-096)
+
+extension AudiobookPlayer: SleepHost {
+    public var sleepSubject: SleepSubject { SleepSubject(bookID: record.id, title: record.title, kind: .audiobook) }
+    public var sleepTimerIsSet: Bool { sleepTimer != nil }
+
+    public func sleepCheckpoint() -> SleepCheckpoint? {
+        SleepCheckpoint(at: Date(), locator: locator, chapter: chapter?.title)
+    }
+
+    /// Громкость к нулю за 15 секунд, потом пауза — не обрывая на полуслове.
+    public func fadeOutForSleep() {
+        guard isPlaying, sleepFade == nil else { return }
+        sleepFade = Task { [weak self] in
+            for step in 1...20 {
+                try? await Task.sleep(for: .milliseconds(750))
+                guard !Task.isCancelled, let self else { return }
+                self.player.volume = Float(1 - Double(step) / 20)
+            }
+            guard !Task.isCancelled, let self else { return }
+            self.pause(reason: .other)
+            self.player.volume = 1
+            self.sleepFade = nil
+        }
+    }
+
+    public func cancelSleepFade() {
+        sleepFade?.cancel()
+        sleepFade = nil
+        player.volume = 1
+    }
+}

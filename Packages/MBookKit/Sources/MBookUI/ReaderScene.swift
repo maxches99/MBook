@@ -196,6 +196,8 @@ public struct ReaderScene: View {
             .dynamicTypeSize(...DynamicTypeSize.xxLarge)
             // Листы, панели, конец книги — автолистание ждёт, пока читатель вернётся к странице.
             .onChange(of: coversPage) { _, covered in if covered { autoPage.pause() } }
+            // Панели открыли — слушатель не спит (ADR-096).
+            .onChange(of: showsChrome) { SleepCenter.shared.noteActivity() }
             .onChange(of: autoPage.holdsScreenOn) { _, hold in UIApplication.shared.isIdleTimerDisabled = hold }
             .onChange(of: rapid.holdsScreenOn) { _, hold in UIApplication.shared.isIdleTimerDisabled = hold }
         }
@@ -412,6 +414,7 @@ public struct ReaderScene: View {
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .active:
+                SleepCenter.shared.noteActivity()
                 model.resumeTracking()
                 model.resumeIndexing()
                 if model.chapter != nil { pullKOReader() }
@@ -811,6 +814,8 @@ public struct ReaderScene: View {
 
     private enum OverlayCapsule {
         case speech, listen, autoPage, search, back(ReaderViewModel.BackEntry), remote(device: String, progression: Double)
+        /// «Вы уснули около 23:40 · Вернуть» (ADR-096).
+        case sleep(SleepOffer)
     }
 
     /// Одновременно — одна плашка: поиск важнее возврата. После закрытия поиска
@@ -820,6 +825,7 @@ public struct ReaderScene: View {
         if listen.isActive { return .listen }
         if autoPage.isActive { return .autoPage }
         if model.currentHitIndex != nil, !model.searchHits.isEmpty { return .search }
+        if let offer = SleepCenter.shared.offer(for: model.record.id) { return .sleep(offer) }
         if let remote = model.remoteProgress {
             return .remote(device: remote.device, progression: remote.locator.progression)
         }
@@ -842,6 +848,15 @@ public struct ReaderScene: View {
         case .search: searchCapsule
         case .back(let entry): backCapsule(entry)
         case .remote(let device, let progression): remoteCapsule(device: device, progression: progression)
+        case .sleep(let offer):
+            SleepReturnControls(offer: offer) { locator in
+                Task { await model.go(to: locator) }
+            }
+            .font(.footnote.weight(.medium))
+            .padding(.horizontal, 14)
+            .padding(.vertical, 7)
+            .background(.regularMaterial, in: Capsule())
+            .transition(.opacity)
         }
     }
 

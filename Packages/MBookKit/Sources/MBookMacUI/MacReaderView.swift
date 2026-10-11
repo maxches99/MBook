@@ -386,6 +386,12 @@ public struct MacReaderView: View {
                     .font(.caption)
             }
             if autoPage.isActive { autoPageControls }
+            // «Без вас с 23:40 · Вернуть» (ADR-096) — пока голос и автолистание стоят.
+            if !readAloud.isActive, !autoPage.isActive, let offer = SleepCenter.shared.offer(for: model.record.id) {
+                SleepReturnControls(offer: offer) { locator in Task { await model.go(to: locator) } }
+                    .buttonStyle(.borderless)
+                    .font(.caption)
+            }
             if let remote = model.remoteProgress {
                 HStack(spacing: 8) {
                     Button("\(remote.device): \(remote.locator.progression.formatted(.percent.precision(.fractionLength(0)))) · Перейти",

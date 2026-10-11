@@ -12,7 +12,8 @@ import WatchConnectivity
 /// снимком виджетов мост следит, только когда часы сопряжены и приложение на
 /// них стоит. Снимок уходит в `applicationContext` (часы получают последний,
 /// даже если были далеко), команды пульта приходят `sendMessage` с ответом —
-/// свежим снимком, ответы на слово дня — `transferUserInfo`.
+/// свежим снимком, ответы на слово дня — `transferUserInfo`. Минуты с запястья
+/// для «Где я уснул» (ADR-096) — `sendMessage` без ответа или очередью.
 @MainActor
 final class WatchBridge: NSObject {
     static let shared = WatchBridge()
@@ -175,7 +176,16 @@ extension WatchBridge: WCSessionDelegate {
     }
 
     nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
-        guard case .answer(let answer)? = WatchMessage.decode(userInfo) else { return }
-        Task { @MainActor in await self.apply(answer) }
+        switch WatchMessage.decode(userInfo) {
+        case .answer(let answer)?: Task { @MainActor in await self.apply(answer) }
+        case .sleep(let samples)?: Task { @MainActor in SleepCenter.shared.receive(wrist: samples) }
+        default: break
+        }
+    }
+
+    /// Минуты с запястья, пока на часах идёт «Следить за сном» (ADR-096).
+    nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
+        guard case .sleep(let samples)? = WatchMessage.decode(message) else { return }
+        Task { @MainActor in SleepCenter.shared.receive(wrist: samples) }
     }
 }

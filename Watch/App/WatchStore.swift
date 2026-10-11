@@ -20,6 +20,9 @@ final class WatchStore: NSObject {
 
     @ObservationIgnored private var noticeTask: Task<Void, Never>?
 
+    /// «Следить за сном» (ADR-096): минуты с запястья — на iPhone.
+    @ObservationIgnored private(set) lazy var sleep = SleepWatcher { [weak self] samples in self?.sendSleep(samples) }
+
     func activate() {
         guard WCSession.isSupported() else { return }
         WCSession.default.delegate = self
@@ -58,6 +61,19 @@ final class WatchStore: NSObject {
         send(.refresh)
     }
 
+    // MARK: - Сон
+
+    /// Рядом — сразу, чтобы iPhone успел решить; далеко — очередью: пригодится задним числом.
+    private func sendSleep(_ samples: [WatchSleepSample]) {
+        let session = WCSession.default
+        guard session.activationState == .activated, let message = try? WatchMessage.sleep(samples).encoded() else { return }
+        if session.isReachable {
+            session.sendMessage(message, replyHandler: nil) { _ in session.transferUserInfo(message) }
+        } else {
+            session.transferUserInfo(message)
+        }
+    }
+
     // MARK: - Слово дня
 
     func answer(for word: WatchSnapshot.Word, on day: String) -> Bool? {
@@ -82,6 +98,8 @@ final class WatchStore: NSObject {
         let old = snapshot
         snapshot = fresh
         WatchShelf.save(fresh)
+        // iPhone больше не следит (пауза, книга кончилась) — и часам незачем.
+        if fresh.playback?.detectsSleep != true { sleep.stop() }
         if fresh.complicationsDiffer(from: old) { WidgetCenter.shared.reloadAllTimelines() }
     }
 

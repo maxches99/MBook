@@ -39,6 +39,15 @@ public struct AudiobookPlayerView: View {
                 titles
                 scrubber
                 transport
+                // Уснули под книгу — вернуться туда, где ещё слушали (ADR-096).
+                if !player.isPlaying, let offer = SleepCenter.shared.offer(for: player.record.id) {
+                    SleepReturnControls(offer: offer) { locator in player.seek(to: locator.audioSeconds) }
+                        .font(.footnote.weight(.medium))
+                        .buttonStyle(.borderless)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(.regularMaterial, in: Capsule())
+                }
                 extras
             }
             .padding(.horizontal, 24)

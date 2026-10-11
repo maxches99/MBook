@@ -22,6 +22,11 @@ public final class Speaker: NSObject {
         didSet { rate = min(max(rate, 0.5), 2.5) }
     }
 
+    /// Громкость новых фраз, 0…1: «Где я уснул» убавляет голос перед паузой (ADR-096).
+    public var volume: Float = 1 {
+        didSet { volume = min(max(volume, 0), 1) }
+    }
+
     private let synthesizer = AVSpeechSynthesizer()
     private var queue: [SpokenSentence] = []
     private var index = 0
@@ -126,6 +131,7 @@ public final class Speaker: NSObject {
             utterance.voice = voice
             utterance.rate = Self.utteranceRate(rate)
             utterance.postUtteranceDelay = 0.05
+            utterance.volume = volume
             enqueued[ObjectIdentifier(utterance)] = generation << 32 | nextToEnqueue
             synthesizer.speak(utterance)
             nextToEnqueue += 1

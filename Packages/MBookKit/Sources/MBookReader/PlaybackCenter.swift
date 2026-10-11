@@ -79,7 +79,8 @@ extension AudiobookPlayer: PlaybackRemote {
         WatchSnapshot.Playback(
             kind: .audiobook, bookID: record.id, title: record.title, author: record.authorLine,
             chapter: chapter?.title, isPlaying: isPlaying, position: currentTime, duration: duration,
-            rate: rate, rates: Self.rates, sleep: remoteSleep, asOf: Date()
+            rate: rate, rates: Self.rates, sleep: remoteSleep, asOf: Date(),
+            detectsSleep: SleepCenter.shared.isWatching(self)
         )
     }
 
@@ -103,7 +104,7 @@ extension ReadAloudController: PlaybackRemote {
         return WatchSnapshot.Playback(
             kind: .readAloud, bookID: model.record.id, title: model.title, author: model.record.authorLine,
             chapter: model.chapterTitle, isPlaying: state == .speaking, rate: rate, rates: Self.rates,
-            sleep: remoteSleep, asOf: Date()
+            sleep: remoteSleep, asOf: Date(), detectsSleep: SleepCenter.shared.isWatching(self)
         )
     }
 
