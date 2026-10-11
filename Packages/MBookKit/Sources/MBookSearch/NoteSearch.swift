@@ -87,3 +87,22 @@ public enum NoteSearch {
         return Array(result.sorted { $0.date > $1.date }.prefix(limit))
     }
 }
+
+/// Запись дневника чтения, где нашлись все слова запроса (ADR-094).
+public struct DiaryMatch: Sendable, Identifiable, Hashable {
+    public let note: DayNote
+    public let highlights: [NSRange]
+    public var id: UUID { note.id }
+}
+
+extension NoteSearch {
+    /// Записи дневника по тексту — свежие дни первыми.
+    public static func diaryMatches(_ query: LibraryQuery, in notes: [DayNote]) -> [DiaryMatch] {
+        guard !query.isEmpty else { return [] }
+        return notes.compactMap { note in
+            let found = query.matches(in: note.text)
+            return found.isEmpty ? nil : DiaryMatch(note: note, highlights: found)
+        }
+        .sorted { $0.note.day > $1.note.day }
+    }
+}

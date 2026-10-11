@@ -19055,6 +19055,566 @@
           }
         }
       }
+    },
+    "Напоминать о записи" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remind me to write"
+          }
+        }
+      }
+    },
+    "После чтения от" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "After reading for at least"
+          }
+        }
+      }
+    },
+    "Когда закроете книгу после долгого чтения, придёт уведомление «Запишите пару слов о прочитанном» — не чаще раза в день и только если за сегодня записи ещё нет." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When you close a book after a long read, you’ll get a “Write a few words about what you read” notification — at most once a day, and only if there’s no entry for today yet."
+          }
+        }
+      }
+    },
+    "Дневник чтения" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reading Diary"
+          }
+        }
+      }
+    },
+    "Предыдущий месяц" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Previous Month"
+          }
+        }
+      }
+    },
+    "Следующий месяц" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next Month"
+          }
+        }
+      }
+    },
+    "есть запись" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "has an entry"
+          }
+        }
+      }
+    },
+    "Меньше" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Less"
+          }
+        }
+      }
+    },
+    "Час и больше" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An hour or more"
+          }
+        }
+      }
+    },
+    "Цвет дня: до 15 минут, до получаса, до часа, час и больше" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Day color: under 15 minutes, under half an hour, under an hour, an hour or more"
+          }
+        }
+      }
+    },
+    "Время за месяц" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Time This Month"
+          }
+        }
+      }
+    },
+    "Дней с чтением" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Days with Reading"
+          }
+        }
+      }
+    },
+    "Дней с записью" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Days with an Entry"
+          }
+        }
+      }
+    },
+    "Пара слов о прочитанном" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A few words about what you read"
+          }
+        }
+      }
+    },
+    "Запись" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entry"
+          }
+        }
+      }
+    },
+    "Видна только вам; с синхронизацией — на всех ваших устройствах. Попадает в экспорт статистики и в поиск по библиотеке." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Visible only to you; with sync, on all your devices. Included in the statistics export and in library search."
+          }
+        }
+      }
+    },
+    "В этот день не читали" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No reading on this day"
+          }
+        }
+      }
+    },
+    "Цитаты этого дня" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Highlights from This Day"
+          }
+        }
+      }
+    },
+    "%@–%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@–%@"
+          }
+        }
+      }
+    },
+    "≈ %lld стр." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "≈ %lld pp."
+          }
+        }
+      }
+    },
+    "слушали" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "listened"
+          }
+        }
+      }
+    },
+    "по слову" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "word by word"
+          }
+        }
+      }
+    },
+    "вслух" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "aloud"
+          }
+        }
+      }
+    },
+    "Настроение" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mood"
+          }
+        }
+      }
+    },
+    "Запишите пару слов о прочитанном" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Write a few words about what you read"
+          }
+        }
+      }
+    },
+    "Дневник чтения — в статистике." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The reading diary is in Statistics."
+          }
+        }
+      }
+    },
+    "«%@», %@. Дневник чтения — в статистике." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@”, %@. The reading diary is in Statistics."
+          }
+        }
+      }
+    },
+    "Всё время" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All Time"
+          }
+        }
+      }
+    },
+    "Свой период" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Custom Range"
+          }
+        }
+      }
+    },
+    "По" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To"
+          }
+        }
+      }
+    },
+    "Файлы" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Files"
+          }
+        }
+      }
+    },
+    "Библиотека для Goodreads выгружается целиком, без периода: её принимает Goodreads, StoryGraph и импорт истории в MBook на другом устройстве." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Goodreads library is exported in full, regardless of the period: Goodreads, StoryGraph and MBook’s history import on another device all accept it."
+          }
+        }
+      }
+    },
+    "Разделитель" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delimiter"
+          }
+        }
+      }
+    },
+    "Запятая" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comma"
+          }
+        }
+      }
+    },
+    "Точка с запятой" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Semicolon"
+          }
+        }
+      }
+    },
+    "UTF-8 с BOM для Excel" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "UTF-8 with BOM for Excel"
+          }
+        }
+      }
+    },
+    "CSV" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CSV"
+          }
+        }
+      }
+    },
+    "Русский Excel ждёт точку с запятой и дроби через запятую. BOM нужен, чтобы Excel узнал UTF-8, — другим программам он не мешает." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Excel in Russian and many European locales expects semicolons and decimal commas. The BOM lets Excel recognize UTF-8; other apps don’t mind it."
+          }
+        }
+      }
+    },
+    "Подготовить файлы" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prepare Files"
+          }
+        }
+      }
+    },
+    "Подготовить заново" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prepare Again"
+          }
+        }
+      }
+    },
+    "Поделиться (%lld)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share (%lld)"
+          }
+        }
+      }
+    },
+    "Сохранить в папку…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save to Folder…"
+          }
+        }
+      }
+    },
+    "Сохранено в «%@»" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved to “%@”"
+          }
+        }
+      }
+    },
+    "Время — в минутах активного чтения, страницы — условные: 1800 знаков. Даты — ISO 8601 с часовым поясом устройства; сессия через полночь в таблице дней делится между днями." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Time is in minutes of active reading; pages are standard pages of 1,800 characters. Dates are ISO 8601 with the device’s time zone; a session past midnight is split between days in the daily table."
+          }
+        }
+      }
+    },
+    "Экспорт статистики" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Export Statistics"
+          }
+        }
+      }
+    },
+    "Сессии (CSV)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sessions (CSV)"
+          }
+        }
+      }
+    },
+    "По дням (CSV)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "By Day (CSV)"
+          }
+        }
+      }
+    },
+    "По книгам (CSV)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "By Book (CSV)"
+          }
+        }
+      }
+    },
+    "Всё вместе (JSON)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Everything (JSON)"
+          }
+        }
+      }
+    },
+    "Библиотека для Goodreads (CSV)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Library for Goodreads (CSV)"
+          }
+        }
+      }
+    },
+    "Начало и конец, книга, вид чтения, минуты, знаки, страницы, проценты" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start and end, book, kind of reading, minutes, characters, pages, percent"
+          }
+        }
+      }
+    },
+    "Минуты чтения и прослушивания, книги, цитаты, запись дневника" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reading and listening minutes, books, highlights, diary entry"
+          }
+        }
+      }
+    },
+    "Статус, даты, оценка, отзыв, время за период" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Status, dates, rating, review, time in the period"
+          }
+        }
+      }
+    },
+    "Сессии, дни, книги и дневник — по схеме mbook.reading-stats v1" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sessions, days, books and diary — schema mbook.reading-stats v1"
+          }
+        }
+      }
+    },
+    "Прочитано, читаю, хочу прочитать — с оценками и отзывами" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read, reading, want to read — with ratings and reviews"
+          }
+        }
+      }
+    },
+    "Куда сохранить файлы статистики" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Where to save the statistics files"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

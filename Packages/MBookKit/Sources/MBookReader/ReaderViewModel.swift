@@ -370,6 +370,12 @@ public final class ReaderViewModel {
         indexTask = nil
         tracker?.pause(at: Date())
         saveSession()
+        // Напоминание дневника (ADR-094) решает само, стоит ли сессия пары слов.
+        if let session = tracker?.session, session.isMeaningful {
+            NotificationCenter.default.post(name: .readingSessionEnded, object: nil, userInfo: [
+                "seconds": session.activeSeconds, "bookID": record.id, "title": record.title,
+            ])
+        }
     }
 
     // MARK: - Статистика чтения
@@ -456,6 +462,14 @@ public final class ReaderViewModel {
         let now = Date()
         tracker?.rapidReading(false, at: now)
         tracker?.resume(at: now)
+        scheduleSessionSave()
+    }
+
+    /// Чтение вслух началось или кончилось: время сессии — с пометкой (ADR-094).
+    public func setReadingAloud(_ on: Bool) {
+        let now = Date()
+        tracker?.readingAloud(on, at: now)
+        if !on { tracker?.resume(at: now) }
         scheduleSessionSave()
     }
 

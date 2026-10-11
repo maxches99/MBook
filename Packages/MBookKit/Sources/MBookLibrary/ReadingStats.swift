@@ -24,6 +24,9 @@ public struct ReadingSession: Codable, Hashable, Identifiable, Sendable {
     /// чтения, но не листания: в темп и в тепловую карту оно не идёт. nil — не было
     /// (и у всех сессий до этого режима: старая версия лишнего поля не видит).
     public var rapidSeconds: Double?
+    /// Сколько из `activeSeconds` книга читалась вслух синтезатором (ADR-094): время
+    /// чтения с пометкой — для экспорта и дневника. nil — не читалась (и у старых сессий).
+    public var aloudSeconds: Double?
 
     public init(
         id: UUID = UUID(),
@@ -36,7 +39,8 @@ public struct ReadingSession: Codable, Hashable, Identifiable, Sendable {
         startProgression: Double = 0,
         endProgression: Double = 0,
         spans: [ReadingSpan]? = nil,
-        rapidSeconds: Double? = nil
+        rapidSeconds: Double? = nil,
+        aloudSeconds: Double? = nil
     ) {
         self.id = id
         self.bookID = bookID
@@ -49,6 +53,31 @@ public struct ReadingSession: Codable, Hashable, Identifiable, Sendable {
         self.endProgression = endProgression
         self.spans = spans
         self.rapidSeconds = rapidSeconds
+        self.aloudSeconds = aloudSeconds
+    }
+
+    /// Чем была сессия — для экспорта статистики и дневника (ADR-094).
+    public enum Kind: String, Codable, CaseIterable, Sendable {
+        /// Глазами, страницами.
+        case reading
+        /// Аудиокнига.
+        case listening
+        /// Быстрое чтение по слову (ADR-079).
+        case rsvp
+        /// Чтение вслух синтезатором.
+        case readAloud = "read-aloud"
+    }
+
+    /// Вид сессии: аудиокнига — прослушивание; иначе — то, на что ушло больше всего
+    /// времени (при равенстве — обычное чтение). Смешанная сессия в экспорте видна по
+    /// отдельным колонкам минут.
+    public func kind(isAudio: Bool) -> Kind {
+        if isAudio { return .listening }
+        let rapid = rapidSeconds ?? 0, aloud = aloudSeconds ?? 0
+        let paged = max(activeSeconds - rapid - aloud, 0)
+        if rapid > paged, rapid >= aloud { return .rsvp }
+        if aloud > paged, aloud > rapid { return .readAloud }
+        return .reading
     }
 
     /// Время чтения страницами — без быстрого чтения по слову: темп считается по нему.
@@ -144,6 +173,8 @@ public struct ReadingTracker: Sendable {
     private var previous: Double
     /// Идёт быстрое чтение по слову (ADR-079): время — в активное с пометкой, не в участки.
     public private(set) var isRapid = false
+    /// Книгу читает вслух синтезатор (ADR-094): время — как обычно, с пометкой.
+    public private(set) var isAloud = false
 
     /// `furthest` — самое дальнее место в прошлых сессиях этой книги: время
     /// позади него — перечитывание.
@@ -212,6 +243,21 @@ public struct ReadingTracker: Sendable {
         isRapid = on
     }
 
+    /// Чтение вслух началось или кончилось. Время до этого момента засчитано по
+    /// прежнему режиму; дальше, пока голос читает, — с пометкой `aloudSeconds`.
+    /// Участкам книги и темпу оно достаётся как раньше: страницы листает голос.
+    public mutating func readingAloud(_ on: Bool, at now: Date) {
+        guard on != isAloud else { return }
+        accumulate(until: now)
+        if on {
+            lastEvent = now
+            session.aloudSeconds = session.aloudSeconds ?? 0
+        } else if lastEvent != nil {
+            lastEvent = now
+        }
+        isAloud = on
+    }
+
     public mutating func update(progression: Double) {
         relocate(to: progression)
     }
@@ -233,6 +279,7 @@ public struct ReadingTracker: Sendable {
         let credited = min(gap, Self.idleCap)
         session.activeSeconds += credited
         session.endedAt = now
+        if isAloud { session.aloudSeconds = (session.aloudSeconds ?? 0) + credited }
         if isRapid {
             session.rapidSeconds = (session.rapidSeconds ?? 0) + credited
             return

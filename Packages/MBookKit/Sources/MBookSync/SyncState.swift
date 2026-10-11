@@ -57,13 +57,17 @@ public struct LibrarySyncState: Codable, Hashable, Sendable {
     /// Умные полки (ADR-082): правила целиком — книг в них нет, состав считается на месте.
     public var smartShelves: [SmartCollection]?
     public var smartShelvesDeleted: [UUID: Date]?
+    /// Дневник чтения (ADR-094): записи по дням, свежая правка дня побеждает.
+    public var dayNotes: [DayNote]?
+    public var dayNotesDeleted: [UUID: Date]?
 
     public init(
         deviceID: String, deviceName: String, collections: [SyncedCollection], deleted: [UUID: Date],
         wishlist: [WishlistItem]? = nil, wishlistDeleted: [UUID: Date]? = nil,
         history: [ReadingHistoryEntry]? = nil, historyDeleted: [UUID: Date]? = nil,
         removedBooks: [String: Date]? = nil,
-        smartShelves: [SmartCollection]? = nil, smartShelvesDeleted: [UUID: Date]? = nil
+        smartShelves: [SmartCollection]? = nil, smartShelvesDeleted: [UUID: Date]? = nil,
+        dayNotes: [DayNote]? = nil, dayNotesDeleted: [UUID: Date]? = nil
     ) {
         self.deviceID = deviceID
         self.deviceName = deviceName
@@ -76,6 +80,8 @@ public struct LibrarySyncState: Codable, Hashable, Sendable {
         self.removedBooks = removedBooks
         self.smartShelves = smartShelves
         self.smartShelvesDeleted = smartShelvesDeleted
+        self.dayNotes = dayNotes
+        self.dayNotesDeleted = dayNotesDeleted
     }
 }
 
@@ -193,6 +199,12 @@ public enum SyncMerge {
             ($0.createdAt ?? .distantPast, $0.id.uuidString) < ($1.createdAt ?? .distantPast, $1.id.uuidString)
         }
         return (ordered, merged.deleted)
+    }
+
+    /// Дневник чтения всех устройств: по дню, свежая правка побеждает, удалённая позже
+    /// последней правки не возвращается (ADR-094).
+    public static func dayNotes(_ states: [LibrarySyncState]) -> (notes: [DayNote], deleted: [UUID: Date]) {
+        ReadingDiary.merged(states.map { $0.dayNotes ?? [] }, deleted: states.map { $0.dayNotesDeleted ?? [:] })
     }
 
     public static func annotations(_ states: [BookSyncState], local: BookAnnotations) -> BookAnnotations {
