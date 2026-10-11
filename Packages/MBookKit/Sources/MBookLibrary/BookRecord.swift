@@ -91,6 +91,11 @@ public struct BookRecord: Sendable, Codable, Identifiable, Hashable {
     public var deadlineUpdatedAt: Date?
     /// Ревизия разметки глав, в которой сохранены места (ADR-085); nil — главы как в файле.
     public var chaptersRevision: UUID?
+    /// Прочтения книги (ADR-099): начала и концы, по которым сессии, цитаты и закладки
+    /// раскладываются на «тогда» и «сейчас». nil — книгу ни разу не перечитывали явно:
+    /// прочтения выводятся из дат на лету (`ReadingPasses.resolve`). Когда меняли — для синхронизации.
+    public var readingPasses: [ReadingPass]?
+    public var readingPassesUpdatedAt: Date?
 
     public init(
         id: UUID = UUID(),

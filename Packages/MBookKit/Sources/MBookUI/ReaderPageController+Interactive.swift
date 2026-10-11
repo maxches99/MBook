@@ -174,7 +174,7 @@ extension ReaderPageController {
         guard let chapter = model.chapter, let page = model.currentPage else { return }
         let key = [
             "\(ObjectIdentifier(chapter.typeset).hashValue)", "\(page.range.location)",
-            model.settings.theme.rawValue, "\(model.chapterHighlights.count)", "\(model.layerRanges.count)", "\(insets)", "\(model.columns)",
+            model.settings.theme.rawValue, "\(model.chapterHighlights.count)", "\(model.layerRanges.count)", "\(model.pastRanges.count)", "\(model.pastMarks.count)", "\(insets)", "\(model.columns)",
         ].joined(separator: "|")
         guard key != neighboursKey else { return }
         neighboursKey = key

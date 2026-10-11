@@ -222,7 +222,8 @@ public actor SyncEngine {
             },
             spineVersion: record.spineVersion,
             deadline: record.deadlineUpdatedAt.map { SyncedDeadline(deadline: record.deadline, updatedAt: $0) },
-            chapters: await store.chapterMarkup(for: record.id), chaptersRevision: record.chaptersRevision
+            chapters: await store.chapterMarkup(for: record.id), chaptersRevision: record.chaptersRevision,
+            passes: record.readingPasses.map { SyncedPasses(passes: $0, updatedAt: record.readingPassesUpdatedAt ?? record.addedAt) }
         )
     }
 
@@ -288,13 +289,24 @@ public actor SyncEngine {
             }
         }
 
+        // Прочтения (ADR-099): объединение копий — перечитывание, начатое на Mac,
+        // появляется и на iPhone. Места в нарезке не нужны: прочтения — это даты.
+        let localPasses = record.readingPasses.map {
+            SyncedPasses(passes: $0, updatedAt: record.readingPassesUpdatedAt ?? record.addedAt)
+        }
+        let passes = SyncMerge.passes(local: localPasses, remote: states)
+        if let passes, passes.passes != localPasses?.passes {
+            await store.applySyncedReadingPasses(bookID: record.id, passes.passes, at: passes.updatedAt)
+            changed = true
+        }
+
         // Своя копия — со слитыми цитатами: устройство, которое давно не
         // включали, получит всё сразу, даже если другие уже убрали свои файлы.
         try await transport.push(BookSyncState(
             bookHash: record.contentHash, title: record.title, deviceID: device.id,
             deviceName: device.name, progress: progress, annotations: merged, review: review,
             spineVersion: record.spineVersion, deadline: deadline,
-            chapters: markup, chaptersRevision: record.chaptersRevision
+            chapters: markup, chaptersRevision: record.chaptersRevision, passes: passes
         ))
         if changed {
             let id = record.id

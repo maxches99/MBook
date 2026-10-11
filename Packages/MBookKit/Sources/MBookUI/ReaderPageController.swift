@@ -248,8 +248,14 @@ public final class ReaderPageController: UIViewController {
             length: (pages.last.map { $0.range.location + $0.range.length } ?? 0) - (pages.first?.range.location ?? 0)
         )
         var highlights: [PageHighlight] = []
+        var marks: [MarginMark] = []
         if chapter.typeset === model.chapter?.typeset {
-            highlights = model.chapterHighlights
+            // Прошлое прочтение (ADR-099) — снизу, бледно: нынешняя цитата на том же месте поверх.
+            highlights = model.pastRanges
+                .filter { NSIntersectionRange($0.range, range).length > 0 }
+                .map { PageHighlight(range: $0.range, color: $0.highlight.color.fill(in: theme), style: .faded) }
+            marks = model.pastMarks
+            highlights += model.chapterHighlights
                 .filter { NSIntersectionRange($0.range, range).length > 0 }
                 .map { PageHighlight(range: $0.range, color: $0.highlight.color.fill(in: theme)) }
             highlights += model.layerRanges
@@ -281,7 +287,8 @@ public final class ReaderPageController: UIViewController {
             columns: model.columns,
             focusLine: model.settings.readingRuler ? (isCurrent ? model.currentRulerLine : 0) : nil,
             inks: inks,
-            hints: model.wordHints(in: chapter.typeset, range: range)
+            hints: model.wordHints(in: chapter.typeset, range: range),
+            marginMarks: marks
         )
     }
 
@@ -314,6 +321,11 @@ public final class ReaderPageController: UIViewController {
         // Подсказка над словом — карточка слова; зона узкая и лежит в зазоре между строками.
         if let onWordHint, let hint = page.wordHint(at: gesture.location(in: page)) {
             onWordHint(hint)
+            return
+        }
+        // Отметка прошлого прочтения на поле (ADR-099) — что тогда было здесь.
+        if let hit = page.marginMark(at: gesture.location(in: page)) {
+            showPastMarks(hit)
             return
         }
         // Сноска важнее зон листания: маркер часто стоит у края строки.
@@ -538,6 +550,28 @@ public final class ReaderPageController: UIViewController {
         page.layer.shadowRadius = 8
         page.layer.shadowOffset = CGSize(width: -3, height: 0)
         page.layer.shadowPath = visible ? UIBezierPath(rect: page.bounds).cgPath : nil
+    }
+
+    // MARK: - Прошлое прочтение (ADR-099)
+
+    private func showPastMarks(_ hit: PageView.MarginHit) {
+        guard presentedViewController == nil else { return }
+        let settings = model.settings
+        let marks = model.pastReadingMarks(hit.marks)
+        guard !marks.isEmpty else { return }
+        let host = UIHostingController(rootView: PastReadingMarksView(title: model.pastReadingTitle, marks: marks))
+        host.view.backgroundColor = UIColor(cgColor: settings.theme.background)
+        host.modalPresentationStyle = .popover
+        host.preferredContentSize = CGSize(width: min(view.bounds.width - 32, 340), height: min(CGFloat(60 + marks.count * 64), view.bounds.height * 0.45))
+        host.overrideUserInterfaceStyle = settings.theme.isDarkContent ? .dark : .light
+        if let popover = host.popoverPresentationController {
+            popover.sourceView = page
+            popover.sourceRect = hit.rect.insetBy(dx: -4, dy: -2)
+            popover.permittedArrowDirections = [.left, .up, .down]
+            popover.backgroundColor = UIColor(cgColor: settings.theme.background)
+            popover.delegate = self
+        }
+        present(host, animated: !UIAccessibility.isReduceMotionEnabled)
     }
 
     // MARK: - Сноски

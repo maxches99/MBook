@@ -23735,6 +23735,642 @@
           }
         }
       }
+    },
+    " " : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : " "
+          }
+        }
+      }
+    },
+    "%lld дн." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld d"
+          }
+        }
+      }
+    },
+    "%lld зн./мин" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld chars/min"
+          }
+        }
+      }
+    },
+    "%lld–%lld %% книги" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld–%lld%% of the book"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld–%2$lld %% книги"
+          }
+        }
+      }
+    },
+    "Выделили оба раза: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Highlighted both times: %lld"
+          }
+        }
+      }
+    },
+    "Где темп изменился сильнее всего" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Where the pace changed most"
+          }
+        }
+      }
+    },
+    "Даты" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dates"
+          }
+        }
+      }
+    },
+    "Закладка · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bookmark · %@"
+          }
+        }
+      }
+    },
+    "Заметка · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Note · %@"
+          }
+        }
+      }
+    },
+    "Заметок" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notes"
+          }
+        }
+      }
+    },
+    "Здесь была закладка" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You had a bookmark here"
+          }
+        }
+      }
+    },
+    "Здесь вы остановились на %lld дн." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You paused here for %lld d"
+          }
+        }
+      }
+    },
+    "Здесь вы читали %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Here you read %@"
+          }
+        }
+      }
+    },
+    "Карты чтения" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reading maps"
+          }
+        }
+      }
+    },
+    "Книгу пока не перечитывали — когда дочитаете, её можно начать заново и сравнить прочтения." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You haven't reread this book yet. Once you finish it, you can start over and compare readings."
+          }
+        }
+      }
+    },
+    "Начать перечитывание" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start Rereading"
+          }
+        }
+      }
+    },
+    "Начать перечитывание?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start rereading?"
+          }
+        }
+      }
+    },
+    "Начать с начала книги" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start from the Beginning"
+          }
+        }
+      }
+    },
+    "Новое прочтение: прошлые цитаты и отметки будут видны отдельным слоем" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A new reading: past highlights and marks stay visible as a separate layer"
+          }
+        }
+      }
+    },
+    "От начала до конца" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start to finish"
+          }
+        }
+      }
+    },
+    "Отметка «прочитано» и цитаты останутся у прошлого прочтения, место чтения — в начало книги." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The “finished” mark and highlights stay with the previous reading; your place moves to the beginning of the book."
+          }
+        }
+      }
+    },
+    "Показать все" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show All"
+          }
+        }
+      }
+    },
+    "При перечитывании в книге отдельным слоем видно, что вы выделяли в прошлый раз, где останавливались и где читали быстрее обычного." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When you reread, a separate layer shows what you highlighted last time, where you paused, and where you read faster than usual."
+          }
+        }
+      }
+    },
+    "Прочтение %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reading %lld"
+          }
+        }
+      }
+    },
+    "Прочтения" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Readings"
+          }
+        }
+      }
+    },
+    "Прочтения…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Readings…"
+          }
+        }
+      }
+    },
+    "Сейчас · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Now · %@"
+          }
+        }
+      }
+    },
+    "Сейчас вы читаете быстрее на %lld %%" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You're reading %lld%% faster now"
+          }
+        }
+      }
+    },
+    "Сейчас вы читаете медленнее на %lld %%" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You're reading %lld%% slower now"
+          }
+        }
+      }
+    },
+    "Сравнение прочтений" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compare Readings"
+          }
+        }
+      }
+    },
+    "Сравнивать пока нечего." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing to compare yet."
+          }
+        }
+      }
+    },
+    "Сравнить прочтения" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compare Readings"
+          }
+        }
+      }
+    },
+    "Сравнить прочтения…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compare Readings…"
+          }
+        }
+      }
+    },
+    "Сравнить с прошлым прочтением" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compare with Previous Reading"
+          }
+        }
+      }
+    },
+    "Темп — как в прошлый раз" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Same pace as last time"
+          }
+        }
+      }
+    },
+    "То прочтение было до MBook: известна только дата." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That reading was before MBook: only the date is known."
+          }
+        }
+      }
+    },
+    "Тогда" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Then"
+          }
+        }
+      }
+    },
+    "Тогда · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Then · %@"
+          }
+        }
+      }
+    },
+    "Только сейчас: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only now: %lld"
+          }
+        }
+      }
+    },
+    "Только тогда: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only then: %lld"
+          }
+        }
+      }
+    },
+    "Цвет — темп относительно вашего обычного: тёплый — медленнее, холодный — быстрее." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Color shows pace relative to your usual: warm is slower, cool is faster."
+          }
+        }
+      }
+    },
+    "Цитат" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Highlights"
+          }
+        }
+      }
+    },
+    "Я при прошлом чтении" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "My Previous Reading"
+          }
+        }
+      }
+    },
+    "Я при прошлом чтении · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "My previous reading · %@"
+          }
+        }
+      }
+    },
+    "в %lld раз быстрее обычного" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld times faster than usual"
+          }
+        }
+      }
+    },
+    "в %lld раз медленнее обычного" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld times slower than usual"
+          }
+        }
+      }
+    },
+    "в полтора раза быстрее обычного" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "one and a half times faster than usual"
+          }
+        }
+      }
+    },
+    "в полтора раза медленнее обычного" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "one and a half times slower than usual"
+          }
+        }
+      }
+    },
+    "вдвое быстрее обычного" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "twice as fast as usual"
+          }
+        }
+      }
+    },
+    "вдвое медленнее обычного" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "twice as slow as usual"
+          }
+        }
+      }
+    },
+    "втрое быстрее обычного" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "three times faster than usual"
+          }
+        }
+      }
+    },
+    "втрое медленнее обычного" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "three times slower than usual"
+          }
+        }
+      }
+    },
+    "до MBook" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "before MBook"
+          }
+        }
+      }
+    },
+    "до MBook · дочитана %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "before MBook · finished %@"
+          }
+        }
+      }
+    },
+    "до конца" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "to the end"
+          }
+        }
+      }
+    },
+    "дочитана %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "finished %@"
+          }
+        }
+      }
+    },
+    "с %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "since %@"
+          }
+        }
+      }
+    },
+    "сейчас" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "now"
+          }
+        }
+      }
+    },
+    "сейчас быстрее в %@ раза" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "now %@× faster"
+          }
+        }
+      }
+    },
+    "сейчас быстрее на %lld %%" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "now %lld%% faster"
+          }
+        }
+      }
+    },
+    "сейчас медленнее в %@ раза" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "now %@× slower"
+          }
+        }
+      }
+    },
+    "сейчас медленнее на %lld %%" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "now %lld%% slower"
+          }
+        }
+      }
+    },
+    "≈%lld %%" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "≈%lld%%"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

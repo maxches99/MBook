@@ -60,6 +60,8 @@ public struct ReaderScene: View {
     @State private var listen: ListenAlongController
     @State private var canListenAlong = false
     @State private var showsAudioSync = false
+    /// Сравнение прочтений (ADR-099).
+    @State private var showsPassComparison = false
 
     public init(
         record: BookRecord,
@@ -329,7 +331,14 @@ public struct ReaderScene: View {
                     }
                 } },
                 onClose: { model.dismissEnd() },
-                heatmap: endHeatmap
+                heatmap: endHeatmap,
+                onCompare: model.hasPastReading ? {
+                    model.dismissEnd()
+                    Task {
+                        try? await Task.sleep(for: .milliseconds(400))
+                        showsPassComparison = true
+                    }
+                } : nil
             )
             .presentationDetents([.medium, .large])
             .preferredColorScheme(model.settings.theme.isDarkContent ? .dark : .light)
@@ -401,6 +410,13 @@ public struct ReaderScene: View {
         .onChange(of: readAloud.isActive) { _, active in
             activity.update(activityState, force: true)
             model.setReadingAloud(active)
+        }
+        .sheet(isPresented: $showsPassComparison) {
+            NavigationStack {
+                ReadingPassComparisonView(store: model.store, bookID: model.record.id, passCount: model.passNumber)
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Готово") { showsPassComparison = false } } }
+            }
+            .preferredColorScheme(model.settings.theme.isDarkContent ? .dark : .light)
         }
         .sheet(isPresented: $showsVoices) {
             VoicePickerView(language: model.bookLanguage) { readAloud.voiceChanged() }
@@ -644,6 +660,20 @@ public struct ReaderScene: View {
                 Label("Голос для чтения вслух", systemImage: "person.wave.2")
             }
             autoPageMenu
+            // Перечитывание (ADR-099): слой прошлого прочтения и сравнение.
+            if model.hasPastReading {
+                Toggle(isOn: Binding(get: { model.showsPastReading }, set: { model.showsPastReading = $0 })) {
+                    Label("Я при прошлом чтении", systemImage: "square.2.layers.3d")
+                }
+                Button { showsPassComparison = true } label: {
+                    Label("Сравнить прочтения", systemImage: "rectangle.split.2x1")
+                }
+            }
+            if model.canStartRereading {
+                Button { Task { await model.startRereading() } } label: {
+                    Label("Начать перечитывание", systemImage: "arrow.counterclockwise")
+                }
+            }
             if model.record.finishedAt == nil {
                 Button { showsDeadline = true } label: {
                     Label(model.record.deadline == nil ? String(localized: "Дочитать к сроку…") : String(localized: "Срок…"),
@@ -811,6 +841,8 @@ public struct ReaderScene: View {
 
     private enum OverlayCapsule {
         case speech, listen, autoPage, search, back(ReaderViewModel.BackEntry), remote(device: String, progression: Double)
+        /// «Начать перечитывание?» (ADR-099).
+        case reread
     }
 
     /// Одновременно — одна плашка: поиск важнее возврата. После закрытия поиска
@@ -823,6 +855,7 @@ public struct ReaderScene: View {
         if let remote = model.remoteProgress {
             return .remote(device: remote.device, progression: remote.locator.progression)
         }
+        if model.offersReread { return .reread }
         if let entry = model.backStack.last { return .back(entry) }
         return nil
     }
@@ -842,6 +875,7 @@ public struct ReaderScene: View {
         case .search: searchCapsule
         case .back(let entry): backCapsule(entry)
         case .remote(let device, let progression): remoteCapsule(device: device, progression: progression)
+        case .reread: rereadCapsule
         }
     }
 
@@ -939,6 +973,31 @@ public struct ReaderScene: View {
     }
 
     /// «На Mac — 54% · Перейти»: место с другого устройства свежее здешнего.
+    /// Книга дочитана, а читатель снова в начале: «Начать перечитывание? · Да · ✕».
+    private var rereadCapsule: some View {
+        HStack(spacing: 12) {
+            Button {
+                Task { await model.startRereading() }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "arrow.counterclockwise")
+                    Text("Начать перечитывание?").lineLimit(1)
+                }
+            }
+            .accessibilityHint("Новое прочтение: прошлые цитаты и отметки будут видны отдельным слоем")
+
+            Divider().frame(height: 14)
+
+            Button { model.declineRereading() } label: { Image(systemName: "xmark") }
+                .accessibilityLabel("Не сейчас")
+        }
+        .font(.footnote.weight(.medium))
+        .padding(.horizontal, 14)
+        .padding(.vertical, 7)
+        .background(.regularMaterial, in: Capsule())
+        .transition(.opacity)
+    }
+
     private func remoteCapsule(device: String, progression: Double) -> some View {
         HStack(spacing: 12) {
             Button {
@@ -1044,6 +1103,9 @@ struct PageHostView: UIViewControllerRepresentable {
         // Пришли или изменились подсказки над словами — страница перерисуется без перевёрстки.
         _ = model.wordWise.revision
         _ = model.isInking
+        // Слой прошлого прочтения включили или выключили, пришли его отметки (ADR-099).
+        _ = model.showsPastReading
+        _ = model.pastMarks
         // Пересборка может сменить главу, оставив тот же номер страницы, — перерисовка нужна и тогда.
         _ = model.chapter?.typeset
         controller.onTextTap = onTextTap

@@ -52,6 +52,8 @@ public struct MacReaderView: View {
     @State private var showsAudioSync = false
     /// Разметка глав (ADR-085).
     @State private var showsChapterMarkup = false
+    /// Сравнение прочтений (ADR-099).
+    @State private var showsPassComparison = false
     @Environment(ExportController.self) private var export: ExportController?
     @Environment(KOSyncController.self) private var kosync: KOSyncController?
     /// Доля книги, которую KOReader уже знает: отправляем, только если сдвинулись.
@@ -204,6 +206,13 @@ public struct MacReaderView: View {
         .sheet(isPresented: $showsDeadline) {
             DeadlineEditor(store: model.store, book: model.record) { deadline in model.deadlineChanged(deadline) }
         }
+        .sheet(isPresented: $showsPassComparison) {
+            NavigationStack {
+                ReadingPassComparisonView(store: model.store, bookID: model.record.id, passCount: model.passNumber)
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Готово") { showsPassComparison = false } } }
+            }
+            .frame(minWidth: 560, minHeight: 600)
+        }
         .sheet(isPresented: Binding(get: { model.reachedEnd }, set: { if !$0 { model.dismissEnd() } })) {
             BookEndView(
                 record: model.record, next: nextInSeries,
@@ -213,7 +222,14 @@ public struct MacReaderView: View {
                     openWindow(value: next.id)
                 },
                 onClose: { model.dismissEnd() },
-                heatmap: endHeatmap
+                heatmap: endHeatmap,
+                onCompare: model.hasPastReading ? {
+                    model.dismissEnd()
+                    Task {
+                        try? await Task.sleep(for: .milliseconds(300))
+                        showsPassComparison = true
+                    }
+                } : nil
             )
             .task {
                 nextInSeries = await model.nextInSeries()
@@ -239,7 +255,7 @@ public struct MacReaderView: View {
 
     /// Лист поверх страницы: заметка, карточка, «Что было раньше», конец книги.
     private var coversPage: Bool {
-        noteTarget != nil || tagTarget != nil || cardText != nil || showsRecap || showsRelations || showsVoices || question != nil || translating != nil || model.reachedEnd
+        noteTarget != nil || tagTarget != nil || cardText != nil || showsRecap || showsRelations || showsVoices || question != nil || translating != nil || model.reachedEnd || showsPassComparison
     }
 
     // MARK: - KOReader и Handoff
@@ -386,6 +402,18 @@ public struct MacReaderView: View {
                     .font(.caption)
             }
             if autoPage.isActive { autoPageControls }
+            // Книга дочитана, а читатель снова в начале (ADR-099).
+            if model.offersReread, model.remoteProgress == nil {
+                HStack(spacing: 8) {
+                    Button("Начать перечитывание?", systemImage: "arrow.counterclockwise") {
+                        Task { await model.startRereading() }
+                    }
+                    Button { model.declineRereading() } label: { Image(systemName: "xmark") }
+                        .help("Не сейчас")
+                }
+                .buttonStyle(.borderless)
+                .font(.caption)
+            }
             if let remote = model.remoteProgress {
                 HStack(spacing: 8) {
                     Button("\(remote.device): \(remote.locator.progression.formatted(.percent.precision(.fractionLength(0)))) · Перейти",
@@ -491,7 +519,11 @@ public struct MacReaderView: View {
         let layout = pageLayout(for: size)
         let theme = model.settings.theme
         guard let visible = model.visibleRange else { return nil }
-        var highlights = model.chapterHighlights
+        // Прошлое прочтение (ADR-099) — снизу и бледно, нынешние цитаты поверх.
+        var highlights = model.pastRanges
+            .filter { NSIntersectionRange($0.range, visible).length > 0 }
+            .map { PageHighlight(range: $0.range, color: $0.highlight.color.fill(in: theme), style: .faded) }
+        highlights += model.chapterHighlights
             .filter { NSIntersectionRange($0.range, visible).length > 0 }
             .map { PageHighlight(range: $0.range, color: $0.highlight.color.fill(in: theme)) }
         highlights += model.layerRanges
@@ -509,7 +541,8 @@ public struct MacReaderView: View {
             insets: layout.insets, gutter: layout.gutter, columns: model.columns, highlights: highlights, quotes: quotes,
             focusLine: model.settings.readingRuler ? model.currentRulerLine : nil,
             inks: model.inks(inSpine: chapter.typeset.spineIndex),
-            hints: { _ = model.wordWise.revision; return model.wordHints(in: chapter.typeset, range: visible) }()
+            hints: { _ = model.wordWise.revision; return model.wordHints(in: chapter.typeset, range: visible) }(),
+            marginMarks: model.pastMarks
         )
     }
 
@@ -543,6 +576,8 @@ public struct MacReaderView: View {
                 let text = await model.footnote(mark.id).map { TextNormalizer.normalize($0.plainText).trimmingCharacters(in: .whitespacesAndNewlines) }
                 showFootnote(text ?? String(localized: "Текст сноски в книге не найден."), label: mark.label, rect: rect, in: view)
             }
+        case .pastMarks(let marks, let rect):
+            showPastMarks(model.pastReadingMarks(marks), rect: rect, in: view)
         case .quote(let range, let rect):
             guard let highlight = model.chapterHighlights.first(where: { $0.range == range })?.highlight else { return }
             guard let page = view as? MacPageView else { return }
@@ -884,6 +919,19 @@ public struct MacReaderView: View {
     }
 
     /// Сноска — поповером у маркера, как на iPhone.
+    /// Что было здесь в прошлый раз (ADR-099).
+    private func showPastMarks(_ marks: [PastReadingMark], rect: CGRect, in view: NSView) {
+        guard !marks.isEmpty else { return }
+        let popover = NSPopover()
+        popover.behavior = .transient
+        popover.contentViewController = NSHostingController(rootView:
+            PastReadingMarksView(title: model.pastReadingTitle, marks: marks)
+                .frame(width: 320)
+                .frame(maxHeight: 320)
+        )
+        popover.show(relativeTo: rect.insetBy(dx: -2, dy: -2), of: view, preferredEdge: .maxX)
+    }
+
     private func showFootnote(_ text: String, label: String, rect: CGRect, in view: NSView) {
         let popover = NSPopover()
         popover.behavior = .transient
@@ -1193,6 +1241,23 @@ public struct MacReaderView: View {
                     Button("Текст и аудиокнига…", systemImage: "text.badge.checkmark") { showsAudioSync = true }
                 } label: { Image(systemName: "headphones.circle") }
                     .help("Аудиокнига")
+            }
+            // Перечитывание (ADR-099): слой прошлого прочтения, сравнение, новое прочтение.
+            if model.hasPastReading || model.canStartRereading {
+                Menu {
+                    if model.hasPastReading {
+                        Toggle("Я при прошлом чтении", isOn: Binding(
+                            get: { model.showsPastReading }, set: { model.showsPastReading = $0 }
+                        ))
+                        Button("Сравнить прочтения…") { showsPassComparison = true }
+                    }
+                    if model.canStartRereading {
+                        Button("Начать перечитывание") { Task { await model.startRereading() } }
+                    }
+                } label: {
+                    Image(systemName: "square.2.layers.3d")
+                }
+                .help("Прочтения")
             }
             if model.record.finishedAt == nil {
                 Button { showsDeadline = true } label: { Image(systemName: "calendar.badge.clock") }

@@ -65,6 +65,28 @@ public final class ReaderViewModel {
     public private(set) var layerRanges: [NSRange] = []
     public var visibleLayers: [NotesLayer] { layers.filter { !$0.isHidden } }
 
+    /// Прочтения книги (ADR-099): последнее — нынешнее.
+    public private(set) var passes: [ReadingPass] = []
+    /// «Я при прошлом чтении»: отметки предыдущего прочтения и какие цитаты — прошлые.
+    public private(set) var pastLayer: PastReading.Layer?
+    /// Цитаты прошлых прочтений в текущей главе — приглушённым стилем, если слой включён.
+    public private(set) var pastRanges: [(highlight: Highlight, range: NSRange)] = []
+    /// Отметки прошлого прочтения на полях текущей главы.
+    public private(set) var pastMarks: [MarginMark] = []
+    /// Предложить «Начать перечитывание?»: книга дочитана, а читатель — в её начале.
+    public private(set) var offersReread = false
+    /// Нынешнее прочтение уже дочитано (отметкой или до конца книги).
+    private var currentPassFinished = false
+    /// Слой прошлого прочтения включён — у каждой книги свой выбор на этом устройстве;
+    /// на перечитывании по умолчанию включён.
+    public var showsPastReading: Bool {
+        didSet {
+            guard showsPastReading != oldValue else { return }
+            UserDefaults.standard.set(!showsPastReading, forKey: Self.pastHiddenKey(record.id))
+            recomputeChapterHighlights()
+        }
+    }
+
     /// Дочитали: листнули дальше последней страницы — пора показать «Конец книги».
     public private(set) var reachedEnd = false
 
@@ -75,6 +97,8 @@ public final class ReaderViewModel {
     /// Отметить прочитанной с оценкой и отзывом.
     public func finish(rating: Int?, review: String?) async {
         await store.setFinished(bookID: record.id, rating: rating, review: review)
+        currentPassFinished = true
+        if let fresh = await store.book(id: record.id) { record = fresh }
     }
 
     /// Следующая книга серии на полке, если есть.
@@ -180,6 +204,7 @@ public final class ReaderViewModel {
         self.document = document
         self.store = store
         self.settings = settings
+        showsPastReading = !UserDefaults.standard.bool(forKey: Self.pastHiddenKey(record.id))
         openInterval = Trace.signposter.beginInterval("Первая страница", id: Trace.signposter.makeSignpostID())
         let initialColumn = CGSize(width: 320, height: 520)
         columnSize = initialColumn
@@ -390,8 +415,11 @@ public final class ReaderViewModel {
         let sessions = await store.readingSessions()
         allSessions = sessions
         bookSessions = sessions.filter { $0.bookID == record.id }
+        await preparePasses()
         // Самое дальнее место прошлых сессий: время позади него — перечитывание (ADR-060).
-        let furthest = bookSessions.map { max($0.startProgression, $0.endProgression) }.max()
+        // Только нынешнего прочтения (ADR-099): перечитывание книги целиком — не
+        // «перечитывание» участков, а новое чтение.
+        let furthest = currentPassSessions(bookSessions).map { max($0.startProgression, $0.endProgression) }.max()
         tracker = ReadingTracker(bookID: record.id, progression: progression, furthest: furthest, now: Date())
         await store.saveOutline(outline, for: record.id)
     }
@@ -409,8 +437,10 @@ public final class ReaderViewModel {
             sessions.removeAll { $0.id == current.id }
             sessions.append(current)
         }
+        // На перечитывании — карта нынешнего прочтения; прошлое — в сравнении (ADR-099).
+        let notes = passes.count > 1 ? ReadingPasses.annotations(annotations, pass: passes.count - 1, in: passes) : annotations
         return BookHeatmap.build(
-            sessions: sessions, outline: outline, annotations: annotations,
+            sessions: currentPassSessions(sessions), outline: outline, annotations: notes,
             usualPace: ReadingStats.charactersPerSecond(stored)
         )
     }
@@ -883,6 +913,7 @@ public final class ReaderViewModel {
 
         // Пересборка не двигает место чтения — ни якорь, ни сохранённую позицию.
         guard relayoutDepth == 0 else { return }
+        updateRereadOffer()
         // Время до сдвига — прежнему месту: переходы по оглавлению и цитатам не
         // листание, а участок книги у времени должен быть свой (ADR-060).
         tracker?.moved(to: progression, at: Date())
@@ -956,6 +987,12 @@ public final class ReaderViewModel {
         let merged = BookAnnotations.merged(annotations, await store.annotations(for: record.id))
         if merged.inks != annotations.inks { inksRevision += 1 }
         annotations = merged
+        // Перечитывание могли начать на другом устройстве (ADR-099).
+        let synced = await store.readingPasses(for: record.id)
+        if synced != passes {
+            if synced.count > passes.count, let fresh = await store.book(id: record.id) { record = fresh }
+            await preparePasses()
+        }
         recomputeChapterHighlights()
         guard let fresh = await store.book(id: record.id), let device = fresh.syncedFrom,
               let locator = fresh.locator, isMoved(locator) else { return }
@@ -1372,7 +1409,11 @@ public final class ReaderViewModel {
         guard let chapter, range.length > 0 else { return nil }
         var start = chapter.typeset.plainOffset(for: range.location)
         var end = chapter.typeset.plainOffset(for: range.location + range.length)
-        let overlapping = annotations.highlights.filter { $0.overlaps(spineIndex: position.spineIndex, start: start, end: end) }
+        // Цитаты прошлого прочтения не сливаются с новыми (ADR-099): тогда и сейчас —
+        // две цитаты, иначе сравнение прочтений потеряло бы прошлую.
+        let overlapping = annotations.highlights.filter {
+            $0.overlaps(spineIndex: position.spineIndex, start: start, end: end) && !isPast($0)
+        }
         for old in overlapping {
             start = min(start, old.startOffset)
             end = max(end, old.endOffset)
@@ -1500,23 +1541,33 @@ public final class ReaderViewModel {
         guard let chapter else {
             chapterHighlights = []
             layerRanges = []
+            pastRanges = []
+            pastMarks = []
             return
         }
+        recomputePastLayer(chapter.typeset)
         let foreign = visibleLayers.flatMap(\.highlights).filter { $0.spineIndex == position.spineIndex }
         let foreignIndices = chapter.typeset.indices(forPlainOffsets: foreign.flatMap { [$0.startOffset, $0.endOffset] })
         layerRanges = foreign.indices.compactMap { number in
             let start = foreignIndices[number * 2], end = foreignIndices[number * 2 + 1]
             return end > start ? NSRange(location: start, length: end - start) : nil
         }
-        let own = annotations.highlights.filter { $0.spineIndex == position.spineIndex }
-        let offsets = own.flatMap { [$0.startOffset, $0.endOffset] }
-        let indices = chapter.typeset.indices(forPlainOffsets: offsets)
-        chapterHighlights = own.enumerated().compactMap { number, highlight in
-            let start = indices[number * 2]
-            let end = indices[number * 2 + 1]
-            guard end > start else { return nil }
-            return (highlight, NSRange(location: start, length: end - start))
+        let inChapter = annotations.highlights.filter { $0.spineIndex == position.spineIndex }
+        // Цитаты прошлых прочтений (ADR-099) — отдельно: приглушённые, без меню, а при
+        // выключенном слое их на странице нет вовсе.
+        let own = inChapter.filter { !isPast($0) }
+        let past = showsPastReading ? inChapter.filter(isPast) : []
+        func ranges(_ list: [Highlight]) -> [(highlight: Highlight, range: NSRange)] {
+            let indices = chapter.typeset.indices(forPlainOffsets: list.flatMap { [$0.startOffset, $0.endOffset] })
+            return list.enumerated().compactMap { number, highlight in
+                let start = indices[number * 2]
+                let end = indices[number * 2 + 1]
+                guard end > start else { return nil }
+                return (highlight, NSRange(location: start, length: end - start))
+            }
         }
+        chapterHighlights = ranges(own)
+        pastRanges = ranges(past)
     }
 
     // MARK: - Рукописные заметки
@@ -1604,5 +1655,114 @@ public final class ReaderViewModel {
 
     public func dismissBack() {
         backStack.removeAll()
+    }
+}
+
+// MARK: - Прочтения: «Я при прошлом чтении» (ADR-099)
+
+extension ReaderViewModel {
+    static func pastHiddenKey(_ id: UUID) -> String { "pastReading.hidden.\(id.uuidString)" }
+    static func declinedKey(_ id: UUID) -> String { "pastReading.declined.\(id.uuidString)" }
+
+    /// Цитата из прошлого прочтения (по дате создания).
+    func isPast(_ highlight: Highlight) -> Bool {
+        passes.count > 1 && ReadingPasses.index(of: highlight.createdAt, in: passes) < passes.count - 1
+    }
+
+    /// Сессии нынешнего прочтения: у книги, которую не перечитывали, — все.
+    func currentPassSessions(_ sessions: [ReadingSession]) -> [ReadingSession] {
+        passes.count > 1 ? ReadingPasses.sessions(sessions, pass: passes.count - 1, in: passes) : sessions
+    }
+
+    /// Прочтения и слой — при открытии книги и когда прочтения поменялись.
+    func preparePasses() async {
+        passes = await store.readingPasses(for: record.id)
+        let fresh = await store.book(id: record.id) ?? record
+        currentPassFinished = ReadingPasses.finishDate(
+            of: passes.count - 1, in: passes, sessions: bookSessions, recordFinishedAt: fresh.finishedAt
+        ) != nil
+        pastLayer = PastReading.layer(
+            passes: passes, sessions: bookSessions, annotations: annotations, outline: outline,
+            usualPace: ReadingStats.charactersPerSecond(allSessions)
+        )
+        recomputeChapterHighlights()
+        updateRereadOffer()
+    }
+
+    /// Номер нынешнего прочтения — для подписей «Прочтение 2».
+    public var passNumber: Int { max(passes.count, 1) }
+
+    /// Есть что показать из прошлого прочтения: переключатель в меню виден только тогда.
+    public var hasPastReading: Bool { passes.count > 1 }
+
+    /// Нынешнее прочтение дочитано — можно начать новое (пункт меню).
+    public var canStartRereading: Bool { currentPassFinished && !passes.isEmpty }
+
+    /// Отметки на полях текущей главы — из слоя, в позиции строки вёрстки.
+    func recomputePastLayer(_ typeset: TypesetChapter) {
+        guard showsPastReading, let layer = pastLayer else {
+            pastMarks = []
+            return
+        }
+        let inChapter = layer.marks.filter { $0.spineIndex == position.spineIndex }
+        let indices = typeset.indices(forPlainOffsets: inChapter.map(\.offset))
+        pastMarks = inChapter.enumerated().map { number, mark in
+            MarginMark(id: mark.id, index: indices[number], glyph: mark.glyph)
+        }
+    }
+
+    /// Что стоит за знаками на поле — для поповера.
+    public func pastReadingMarks(_ marks: [MarginMark]) -> [PastReadingMark] {
+        let ids = Set(marks.map(\.id))
+        return pastLayer?.marks.filter { ids.contains($0.id) } ?? []
+    }
+
+    /// Подпись слоя: «Прочтение 1».
+    public var pastReadingTitle: String? {
+        pastLayer.map { ReadingPasses.title($0.passNumber) }
+    }
+
+    func updateRereadOffer() {
+        let declined = UserDefaults.standard.object(forKey: Self.declinedKey(record.id)) as? Int
+        let offer = ReadingPasses.shouldOffer(
+            currentFinished: currentPassFinished, progression: progression, passCount: passes.count, declinedPass: declined
+        )
+        if offer != offersReread { offersReread = offer }
+    }
+
+    /// «Начать перечитывание»: сессия до этого момента остаётся прошлому прочтению,
+    /// дальше время идёт новому; слой прошлого прочтения включается.
+    public func startRereading() async {
+        offersReread = false
+        let now = Date()
+        tracker?.pause(at: now)
+        saveSession()
+        passes = await store.startRereading(bookID: record.id, at: now, now: now)
+        if let fresh = await store.book(id: record.id) { record = fresh }
+        bookSessions = await store.readingSessions().filter { $0.bookID == record.id }
+        // Начали из меню посреди книги — перечитывание с первой страницы.
+        if progression >= ReadingPasses.restartLimit {
+            rememberPosition()
+            await load(spineIndex: 0, restoring: nil)
+        }
+        tracker = ReadingTracker(bookID: record.id, progression: progression, furthest: progression, now: now)
+        UserDefaults.standard.removeObject(forKey: Self.pastHiddenKey(record.id))
+        showsPastReading = true
+        await preparePasses()
+        // Место — где читатель сейчас: хранилище перенесло его в начало книги.
+        if var locator = readingAnchor ?? currentLocator() {
+            locator.progression = progression
+            savedPosition = nil
+            scheduleSave(locator)
+        }
+    }
+
+    /// «Не сейчас»: для этого прочтения больше не предлагаем, а прочтения, какие есть,
+    /// записываются — чтение с начала без согласия новым прочтением не станет.
+    public func declineRereading() {
+        offersReread = false
+        UserDefaults.standard.set(passes.count, forKey: Self.declinedKey(record.id))
+        let store = store, id = record.id
+        Task { await store.keepReadingPasses(bookID: id) }
     }
 }
