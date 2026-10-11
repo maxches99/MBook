@@ -17326,6 +17326,166 @@
           }
         }
       }
+    },
+    "осталось меньше минуты" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "less than a minute left"
+          }
+        }
+      }
+    },
+    "осталось ~%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "~%@ left"
+          }
+        }
+      }
+    },
+    "%lld из %lld мин" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld of %2$lld min"
+          }
+        }
+      }
+    },
+    "Цель дня: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Daily goal: %@"
+          }
+        }
+      }
+    },
+    "Цель: %lld/%lld мин" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Goal: %1$lld/%2$lld min"
+          }
+        }
+      }
+    },
+    "Кольцо" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ring"
+          }
+        }
+      }
+    },
+    "Прогресс книги" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Book Progress"
+          }
+        }
+      }
+    },
+    "Цель дня" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Daily Goal"
+          }
+        }
+      }
+    },
+    "Что показывать в кольце: прогресс книги или минуты сегодня против цели." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What the ring shows: book progress or today's minutes against your goal."
+          }
+        }
+      }
+    },
+    "Показывать" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show"
+          }
+        }
+      }
+    },
+    "Слово дня" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Word of the Day"
+          }
+        }
+      }
+    },
+    "Цитату дня" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quote of the Day"
+          }
+        }
+      }
+    },
+    "Слово из словарика или цитата из «Подборки дня»." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A word from your vocabulary or a quote from the Daily Digest."
+          }
+        }
+      }
+    },
+    "Смотрите слова в словаре и выделяйте цитаты — здесь появится слово дня." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Look up words in the dictionary and highlight quotes — your word of the day will appear here."
+          }
+        }
+      }
+    },
+    "Слово из словарика или цитата из «Подборки дня» — новое каждый день." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A word from your vocabulary or a quote from the Daily Digest — a new one every day."
+          }
+        }
+      }
+    },
+    "счастливая случайность" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "a happy accident"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

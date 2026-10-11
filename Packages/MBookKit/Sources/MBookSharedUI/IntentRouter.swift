@@ -27,6 +27,8 @@ public final class IntentRouter {
     public var textJump: LibrarySearchJump?
     /// Открыть «Подборку дня» — нажали на уведомление.
     public var showDigest = false
+    /// Открыть словарик — нажали на виджет «Слово дня».
+    public var showVocabulary = false
     /// Открыть поиск по тексту книг — ⌘⇧F на Mac.
     public var showTextSearch = false
 
@@ -50,6 +52,11 @@ public final class IntentRouter {
     public func takeShowDigest() -> Bool {
         defer { showDigest = false }
         return showDigest
+    }
+
+    public func takeShowVocabulary() -> Bool {
+        defer { showVocabulary = false }
+        return showVocabulary
     }
 
     public func takeShowTextSearch() -> Bool {

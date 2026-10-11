@@ -727,7 +727,8 @@ public struct LibraryScene: View {
         .accessibilityLabel("Добавить книгу")
     }
 
-    /// Ссылки в приложение: mbook://open, mbook://import, mbook://rules, файлы из «Открыть в…».
+    /// Ссылки в приложение: mbook://open, mbook://import, mbook://rules, mbook://vocabulary,
+    /// mbook://digest, файлы из «Открыть в…».
     private func handleURL(_ url: URL) {
         let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         // mbook://rules?url=https://… — правила источников комиксов: предпросмотр, потом добавить (ADR-075).
@@ -739,6 +740,17 @@ public struct LibraryScene: View {
         if url.scheme == "mbook", url.host() == "open" {
             IntentRouter.shared.openBook = query.first { $0.name == "book" }?.value.flatMap(UUID.init)
             takeIntent()
+            return
+        }
+        // mbook://vocabulary и mbook://digest — из виджетов «Слово дня» и «Цитата дня» (ADR-080).
+        if url.scheme == "mbook", url.host() == "vocabulary" {
+            IntentRouter.shared.showVocabulary = true
+            takeShowVocabulary()
+            return
+        }
+        if url.scheme == "mbook", url.host() == "digest" {
+            IntentRouter.shared.showDigest = true
+            takeShowDigest()
             return
         }
         // mbook://import?url=… — из Команд и закладок Safari.
@@ -795,6 +807,11 @@ public struct LibraryScene: View {
     private func takeShowDigest() {
         guard IntentRouter.shared.takeShowDigest() else { return }
         if sizeClass == .regular { section = .digest } else { showsDigest = true }
+    }
+
+    private func takeShowVocabulary() {
+        guard IntentRouter.shared.takeShowVocabulary() else { return }
+        if sizeClass == .regular { section = .vocabulary } else { showsVocabulary = true }
     }
 
     private func takeIntent() {
