@@ -35,6 +35,7 @@ public struct StatsView: View {
     }
 
     private var now: Date { Date() }
+    private var previousMonth: RecapPeriod { RecapPeriod.previousMonth(before: now) }
 
     public var body: some View {
         NavigationStack {
@@ -87,6 +88,15 @@ public struct StatsView: View {
                             Text("Итоги \(String(year))").font(.headline)
                             Text("\(finished) из \(YearGoal.books) книг за год").font(.caption).foregroundStyle(.secondary)
                         }
+                    }
+                }
+                // Итоги прошлого месяца (ADR-083) — если в нём читали или дочитывали.
+                if case .month(let year, let month) = previousMonth,
+                   YearRecap.months(year: year, books: books, sessions: sessions, history: history).contains(month) {
+                    NavigationLink {
+                        YearRecapView(store: store, period: previousMonth)
+                    } label: {
+                        Label(YearRecapView.title(previousMonth), systemImage: "calendar")
                     }
                 }
             }

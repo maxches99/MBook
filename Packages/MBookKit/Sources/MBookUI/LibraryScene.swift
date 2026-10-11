@@ -865,6 +865,10 @@ public struct LibraryScene: View {
             UpdatesBanner { Task { await model.refresh() } }
                 .padding(.horizontal, 18)
                 .padding(.top, 8)
+            // В декабре и январе — «Итоги года готовы» (ADR-083).
+            YearRecapBanner(store: model.store)
+                .padding(.horizontal, 18)
+                .padding(.top, 8)
             LazyVGrid(columns: Self.columns, spacing: 22) {
                 ForEach(model.visibleBooks) { record in
                     Button { open(record) } label: {

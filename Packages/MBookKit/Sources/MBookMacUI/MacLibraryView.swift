@@ -575,6 +575,10 @@ public struct MacLibraryView: View {
                 UpdatesBanner { Task { await model.refresh() } }
                     .padding(.horizontal, 24)
                     .padding(.top, 12)
+                // В декабре и январе — «Итоги года готовы» (ADR-083).
+                YearRecapBanner(store: model.store)
+                    .padding(.horizontal, 24)
+                    .padding(.top, 12)
                 LazyVGrid(columns: Self.columns, spacing: 26) {
                     ForEach(model.visibleBooks) { record in
                         MacShelfCover(record: record, model: model, selected: selection.contains(record.id))
