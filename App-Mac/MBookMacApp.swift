@@ -133,6 +133,13 @@ struct MBookMacApp: App {
                     } footer: {
                         Text("Если у книги стоит срок, а сегодняшний план не выполнен.")
                     }
+                    Section {
+                        RealTimeReminderSettings(store: store)
+                    } header: {
+                        Text("Книга в реальном времени")
+                    } footer: {
+                        Text("Когда приходят письма и записи книг, которые идут в реальном времени.")
+                    }
                 }
                     .formStyle(.grouped)
                     .frame(width: 460)

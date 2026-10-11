@@ -158,6 +158,8 @@ public final class NotificationRouter: NSObject, UNUserNotificationCenterDelegat
 
     public func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         let info = response.notification.request.content.userInfo
+        // «Сегодня в книге» (ADR-102) — открыть книгу на пришедшем фрагменте.
+        if await RealTimeReminders.handle(info) { return }
         // «Давно не читали…» (ADR-089) — открыть книгу; карточка напомнит, что было.
         if let id = (info["returnBook"] as? String).flatMap(UUID.init(uuidString:)) {
             await MainActor.run { IntentRouter.shared.openBook = id }

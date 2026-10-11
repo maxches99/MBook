@@ -43,6 +43,9 @@ public struct ReaderScene: View {
     @State private var showsParallel = false
     /// Срок «дочитать к» (ADR-088).
     @State private var showsDeadline = false
+    /// Книга в реальном времени (ADR-102).
+    @State private var realTime: RealTimeController
+    @State private var showsRealTime = false
     @State private var parallel: ParallelReader?
     @State private var showsInterlinear = false
     @State private var showsWordWise = false
@@ -91,6 +94,7 @@ public struct ReaderScene: View {
         }
         _rapid = State(wrappedValue: rapid)
         _recap = State(wrappedValue: RecapController(reader: model))
+        _realTime = State(wrappedValue: RealTimeController(reader: model))
         _relations = State(wrappedValue: RelationsController(reader: model))
         _listen = State(wrappedValue: listen)
     }
@@ -170,6 +174,15 @@ public struct ReaderScene: View {
                     onContinue: { withAnimation(.easeOut(duration: 0.18)) { recap.dismissReturn() } }
                 )
                 .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+            }
+
+            // Книга в реальном времени: дальше открытого — «Откроется 5 мая» (ADR-102).
+            if let lock = realTime.lock {
+                RealTimeLockView(
+                    lock: lock, today: realTime.today,
+                    onOpen: { Task { await realTime.openEarly() } },
+                    onBack: realTime.canGoBack ? { Task { await realTime.backToOpen() } } : nil
+                )
             }
 
             // Шапка и подвал — в полях страницы, которые вёрстка оставила пустыми
@@ -317,6 +330,10 @@ public struct ReaderScene: View {
             DeadlineEditor(store: model.store, book: model.record) { deadline in model.deadlineChanged(deadline) }
                 .preferredColorScheme(model.settings.theme.isDarkContent ? .dark : .light)
         }
+        .sheet(isPresented: $showsRealTime) {
+            RealTimeSetupView(controller: realTime, store: model.store)
+                .preferredColorScheme(model.settings.theme.isDarkContent ? .dark : .light)
+        }
         .sheet(isPresented: Binding(get: { model.reachedEnd }, set: { if !$0 { model.dismissEnd() } })) {
             BookEndView(
                 record: model.record, next: nextInSeries,
@@ -369,6 +386,7 @@ public struct ReaderScene: View {
             ReturnReminder.cancel(bookID: model.record.id)
             Task { await recap.prepareReturn() }
             Task { await relations.refresh() }
+            Task { await realTime.load() }
             // Handoff пришёл, пока книга открывалась.
             if let jump = IntentRouter.shared.takeHandoff(for: model.record.id) {
                 Task { await model.go(to: jump.locator) }
@@ -412,6 +430,7 @@ public struct ReaderScene: View {
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .active:
+                realTime.refreshDay()
                 model.resumeTracking()
                 model.resumeIndexing()
                 if model.chapter != nil { pullKOReader() }
@@ -650,6 +669,11 @@ public struct ReaderScene: View {
                           systemImage: "calendar.badge.clock")
                 }
             }
+            Button { showsRealTime = true } label: {
+                Label(realTime.isOn ? String(localized: "Книга в реальном времени") : String(localized: "Книга в реальном времени…"),
+                      systemImage: "envelope.badge.clock")
+            }
+            .disabled(model.chapter == nil)
             Button(action: startRapidReading) {
                 Label("Быстрое чтение", systemImage: "eye")
             }
