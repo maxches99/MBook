@@ -285,6 +285,11 @@ final class MacPageView: NSView {
                 return .footnote(mark, rect: rect)
             }
             if let link = layouts[column].link(at: local, in: content.chapter) { return .link(link) }
+            // Сноска внизу страницы (ADR-084): у краёв клик листает, посередине — сноска целиком.
+            if point.x >= bounds.width * 0.2, point.x <= bounds.width * 0.8,
+               let mark = layouts[column].bottomFootnote(at: local, in: content.chapter) {
+                return .footnote(mark, rect: mark.rect.offsetBy(dx: columnOriginX(column), dy: content.insets.bottom))
+            }
             if let index = layouts[column].stringIndex(at: local),
                let quote = content.quotes.first(where: { NSLocationInRange(index, $0) }),
                layouts[column].rects(for: quote).contains(where: { $0.insetBy(dx: -2, dy: -2).contains(local) }) {
@@ -359,7 +364,10 @@ final class MacPageView: NSView {
     override func accessibilityValue() -> Any? {
         guard let content, let first = content.pages.first, let last = content.pages.last else { return nil }
         let range = NSRange(location: first.range.location, length: last.range.location + last.range.length - first.range.location)
-        return content.chapter.plainText(in: range)
+        ensureLayouts()
+        // Сноски внизу страницы (ADR-084) — после текста.
+        let notes = layouts.compactMap(\.bottomFootnotesSpoken)
+        return ([content.chapter.plainText(in: range)] + notes).joined(separator: "\n")
     }
 }
 

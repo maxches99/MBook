@@ -168,6 +168,9 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
     /// родовой), набирать им; остальное — `fontFamily`. Действует только вместе с
     /// «уважать оформление книги». Выбор своей гарнитуры в списке это выключает.
     public var bookFonts: Bool
+    /// Сноски: поповером по тапу или внизу страницы, как в бумажной книге (ADR-084).
+    /// Внизу — часть вёрстки: место под сноски меняет разбивку на страницы.
+    public var footnotePlacement: FootnotePlacement
 
     public init(
         fontFamily: String = "Georgia",
@@ -194,7 +197,8 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
         warmth: Double = 0,
         bionic: Bool = false,
         readingRuler: Bool = false,
-        bookFonts: Bool = true
+        bookFonts: Bool = true,
+        footnotePlacement: FootnotePlacement = .popover
     ) {
         self.fontFamily = fontFamily
         self.fontSize = fontSize
@@ -221,6 +225,7 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
         self.bionic = bionic
         self.readingRuler = readingRuler
         self.bookFonts = bookFonts
+        self.footnotePlacement = footnotePlacement
     }
 
     /// Ночь ли сейчас — по выбранному способу автосмены.
@@ -265,6 +270,7 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
         let hangingPunctuation: Bool
         let bionic: Bool
         let bookFonts: Bool
+        let footnotePlacement: FootnotePlacement
     }
 
     public var layout: Layout {
@@ -273,7 +279,8 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
             horizontalMargin: horizontalMargin, verticalMargin: verticalMargin,
             justified: justified, hyphenation: hyphenation, respectBookStyles: respectBookStyles,
             paragraphIndent: paragraphIndent, paragraphSpacing: paragraphSpacing,
-            hangingPunctuation: hangingPunctuation, bionic: bionic, bookFonts: bookFonts
+            hangingPunctuation: hangingPunctuation, bionic: bionic, bookFonts: bookFonts,
+            footnotePlacement: footnotePlacement
         )
     }
 
@@ -287,6 +294,7 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
         case autoTheme, nightTheme, nightStart, nightEnd, warmth
         case bionic, readingRuler
         case bookFonts
+        case footnotePlacement
     }
 
     public init(from decoder: Decoder) throws {
@@ -319,6 +327,7 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
         // Настройки до шрифтов книги: кто сменил гарнитуру, выбрал её явно — книга
         // её не перебивает. Кто оставил гарнитуру по умолчанию — получает «как в книге».
         bookFonts = try c.decodeIfPresent(Bool.self, forKey: .bookFonts) ?? (fontFamily == defaults.fontFamily)
+        footnotePlacement = (try? c.decodeIfPresent(FootnotePlacement.self, forKey: .footnotePlacement)) ?? defaults.footnotePlacement
     }
 
     /// Версия вёрстки: меняется вместе с парсерами и сборкой строки — всё, что
@@ -328,6 +337,8 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
     /// 10 — формулы MathML (ADR-073): `<math>` больше не текст, а заполнитель со
     /// скрытым текстом формулы; выключная формула — свой абзац.
     public static let engineVersion = 10
+    /// Версия раскладки сносок внизу страницы (ADR-084): меняется вместе с её правилами.
+    public static let footnoteLayoutVersion = 1
 
     public static let builtInFonts = ["Georgia", "Palatino", "Charter", "Iowan Old Style", "Times New Roman", "Helvetica Neue", "Menlo"]
 
@@ -347,6 +358,9 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
             respectBookStyles && bookFonts ? "f" : "-",
             "engine\(Self.engineVersion)",
         ]
-        return parts.joined(separator: "|")
+        // Сноски внизу (ADR-084) — другие страницы. Поповер подписи не меняет:
+        // кэш, посчитанный до этой настройки, остаётся годным.
+        let footnotes = footnotePlacement == .bottom ? ["fn\(Self.footnoteLayoutVersion)"] : []
+        return (parts + footnotes).joined(separator: "|")
     }
 }
