@@ -2,7 +2,8 @@ import MBookLibrary
 import MBookUpdates
 import SwiftUI
 
-/// Над полкой: вышли новые версии книг — обновить или отложить.
+/// Над полкой: вышли новые версии книг — обновить или отложить; в сериях
+/// источников по правилам, за которыми вы следите, — новые главы (ADR-075).
 public struct UpdatesBanner: View {
     @Environment(UpdateCenter.self) private var updates: UpdateCenter?
     let onApplied: () -> Void
@@ -14,9 +15,22 @@ public struct UpdatesBanner: View {
     }
 
     public var body: some View {
-        if let updates, !updates.bookUpdates.isEmpty {
+        if let updates, !updates.bookUpdates.isEmpty || updates.newChapterCount > 0 {
             VStack(alignment: .leading, spacing: 8) {
                 Label("Вышли обновления", systemImage: "arrow.down.circle").font(.subheadline.weight(.semibold))
+                ForEach(updates.seriesSubscriptions.filter { !$0.newChapters.isEmpty }) { subscription in
+                    HStack(spacing: 10) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(subscription.title).lineLimit(1)
+                            Text("+\(subscription.newChapters.count) · \(subscription.newChapters.map(\.title).joined(separator: ", "))")
+                                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                        Spacer()
+                        Button("Просмотрено") { Task { await updates.markSeen(series: subscription.id) } }
+                            .buttonStyle(.borderless)
+                            .help("Серия — в «Каталоги → Серии»")
+                    }
+                }
                 ForEach(updates.bookUpdates.values.sorted { $0.title < $1.title }) { update in
                     HStack(spacing: 10) {
                         VStack(alignment: .leading, spacing: 2) {
@@ -70,6 +84,18 @@ public struct UpdatesSettingsSection: View {
                 Button("Проверить сейчас") { Task { await updates.check(force: true) } }
                     .disabled(updates.isChecking)
             }
+            ForEach(updates.seriesSubscriptions) { subscription in
+                HStack {
+                    Label(subscription.title, systemImage: "photo.stack")
+                    Spacer()
+                    if !subscription.newChapters.isEmpty {
+                        Text("+\(subscription.newChapters.count)").font(.caption.weight(.semibold)).foregroundStyle(.tint)
+                    }
+                    Button { Task { await updates.unsubscribeSeries(subscription.id) } } label: { Image(systemName: "bell.slash") }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("Не следить за «\(subscription.title)»")
+                }
+            }
             ForEach(updates.subscriptions) { subscription in
                 HStack {
                     Label(subscription.title, systemImage: "bell")
@@ -85,7 +111,7 @@ public struct UpdatesSettingsSection: View {
         } header: {
             Text("Обновления")
         } footer: {
-            Text("Книги, добавленные по ссылке, проверяются по своему адресу — если их допишут, MBook предложит новую версию, а место чтения и цитаты останутся. Колокольчик в разделе каталога — подписка на новые книги в нём. Проверка — не чаще раза в 6 часов.")
+            Text("Книги, добавленные по ссылке, проверяются по своему адресу — если их допишут, MBook предложит новую версию, а место чтения и цитаты останутся. Колокольчик в разделе каталога — подписка на новые книги в нём, на странице серии источника комиксов — на новые главы. Проверка — не чаще раза в 6 часов, исправность источников комиксов — раз в сутки.")
         }
     }
 }

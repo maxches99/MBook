@@ -27,6 +27,11 @@ public struct RuleSource: Codable, Sendable, Hashable, Identifiable {
     /// любой ответ-ошибку со страницей считать проверкой и предлагать пройти её
     /// во встроенном браузере. Известные проверки узнаются и без этого флага.
     public var browserCheck: Bool?
+    /// Версия правил у автора набора: растёт с каждой правкой. По ней и по `updated`
+    /// подписка на набор правил понимает, что правила обновились (ADR-075).
+    public var version: Int?
+    /// Дата правки правил у автора, `2026-10-10` (ISO 8601, можно со временем).
+    public var updated: String?
 
     /// Свежее / популярное — список серий без запроса.
     public var latest: ListRules?
@@ -37,8 +42,8 @@ public struct RuleSource: Codable, Sendable, Hashable, Identifiable {
     public init(
         id: String, title: String, baseURL: URL, encoding: String? = nil, userAgent: String? = nil,
         headers: [String: String]? = nil, cookies: [String: String]? = nil, requestDelay: Double? = nil,
-        imageReferer: String? = nil, browserCheck: Bool? = nil, latest: ListRules? = nil, search: ListRules? = nil,
-        series: SeriesRules, chapter: ChapterRules
+        imageReferer: String? = nil, browserCheck: Bool? = nil, version: Int? = nil, updated: String? = nil,
+        latest: ListRules? = nil, search: ListRules? = nil, series: SeriesRules, chapter: ChapterRules
     ) {
         self.id = id
         self.title = title
@@ -50,6 +55,8 @@ public struct RuleSource: Codable, Sendable, Hashable, Identifiable {
         self.requestDelay = requestDelay
         self.imageReferer = imageReferer
         self.browserCheck = browserCheck
+        self.version = version
+        self.updated = updated
         self.latest = latest
         self.search = search
         self.series = series
@@ -447,12 +454,23 @@ public struct RuleSourceEntry: Sendable, Hashable, Identifiable {
     public var title: String
     public var url: URL
     public var cover: URL?
+
+    public init(title: String, url: URL, cover: URL? = nil) {
+        self.title = title
+        self.url = url
+        self.cover = cover
+    }
 }
 
 public struct RuleSourceChapter: Sendable, Hashable, Identifiable {
     public var id: URL { url }
     public var title: String
     public var url: URL
+
+    public init(title: String, url: URL) {
+        self.title = title
+        self.url = url
+    }
 }
 
 public struct RuleSourceSeries: Sendable, Hashable {

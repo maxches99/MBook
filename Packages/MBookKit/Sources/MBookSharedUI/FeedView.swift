@@ -18,9 +18,21 @@ struct FeedView: View {
     @State private var searchRoute: FeedRoute?
     @State private var selected: OPDSEntry?
     @State private var searchError: String?
+    @State private var reads = ChapterReadCenter.shared
     @Environment(UpdateCenter.self) private var updates: UpdateCenter?
 
     private var client: OPDSClient { route.session.client }
+    /// Каталог в отметках прочитанного (ADR-075): выпуски OPDS-PSE — главы его серий.
+    private var readSource: String { ChapterReadMarks.catalog(route.session.catalog.id) }
+
+    /// Выпуск, с которого продолжать: последний открытый, а если он дочитан — следующий.
+    private var continuation: OPDSEntry? {
+        let streamed = entries.filter { $0.pageStream != nil }
+        guard !streamed.isEmpty,
+              let found = reads.continuation(source: readSource, chapters: streamed.compactMap { $0.pageStream?.template })
+        else { return nil }
+        return streamed[found.index]
+    }
 
     var body: some View {
         Group {
@@ -81,13 +93,21 @@ struct FeedView: View {
                 }
             }
         }
-        .task { if feed == nil { await load() } }
+        .task {
+            await reads.load(source: readSource)
+            if feed == nil { await load() }
+        }
         .onAppear { if let updates { Task { await updates.markSeen(route.url) } } }
         .refreshable { await load(isRefresh: true) }
     }
 
     private var list: some View {
         List {
+            if let next = continuation {
+                Button { selected = next } label: {
+                    Label("Продолжить: \(next.title)", systemImage: "book")
+                }
+            }
             ForEach(entries) { entry in
                 Group {
                     if let target = entry.navigationURL, !entry.isBook {
@@ -141,6 +161,13 @@ struct FeedView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
+                }
+                if let stream = entry.pageStream, let mark = reads.mark(source: readSource, chapter: stream.template) {
+                    if mark.finished {
+                        Label("Прочитано", systemImage: "checkmark").font(.caption).foregroundStyle(.secondary)
+                    } else if mark.isStarted {
+                        Text("стр. \(mark.page + 1) из \(mark.pageCount)").font(.caption).foregroundStyle(.secondary)
+                    }
                 }
             }
             Spacer(minLength: 4)

@@ -105,6 +105,11 @@ public final class MacLibraryModel {
                 NotificationCenter.default.post(name: .sharePackageReceived, object: nil, userInfo: ["url": url])
                 continue
             }
+            // Правила источников комиксов (ADR-075): не на полку, а в предпросмотр.
+            if RuleImportCenter.isRulesFile(url) {
+                RuleImportCenter.shared.receive(file: url)
+                continue
+            }
             do { _ = try await store.importBook(from: url) } catch {
                 failures.append("\(url.lastPathComponent): \(error.localizedDescription)")
             }
@@ -245,6 +250,9 @@ public struct MacLibraryView: View {
             .bookVersionOffers(versions, suspended: isPresentingOther)
             .onChange(of: versions?.revision) { _, _ in Task { await model.refresh() } }
             .sharedNotesOffer(sharedNotes, suspended: isPresentingOther || (versions?.isPresenting ?? false))
+            .ruleImportOffer(
+                suspended: isPresentingOther || (versions?.isPresenting ?? false) || (sharedNotes?.isPresenting ?? false)
+            )
             .onChange(of: sharedNotes?.revision) { _, _ in Task { await model.refresh() } }
             .task {
                 await model.refresh()
@@ -464,8 +472,12 @@ public struct MacLibraryView: View {
         .fileImporter(isPresented: $isImporterPresented, allowedContentTypes: Self.importTypes, allowsMultipleSelection: true) { result in
             if case .success(let urls) = result { Task { await model.importBooks(urls) } }
         }
-        // Файл из Finder: «Открыть с помощью → MBook».
+        // Файл из Finder: «Открыть с помощью → MBook»; mbook://rules?url=… — правила источников (ADR-075).
         .onOpenURL { url in
+            if RuleImportCenter.isRulesLink(url) {
+                RuleImportCenter.shared.receive(link: url)
+                return
+            }
             guard url.isFileURL else { return }
             Task { await model.importBooks([url]) }
         }
