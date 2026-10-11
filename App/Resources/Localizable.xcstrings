@@ -16172,6 +16172,156 @@
           }
         }
       }
+    },
+    "Быстрое чтение" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Speed Reading"
+          }
+        }
+      }
+    },
+    "Выйти из быстрого чтения" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exit Speed Reading"
+          }
+        }
+      }
+    },
+    "Выйти из быстрого чтения (Esc)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exit Speed Reading (Esc)"
+          }
+        }
+      }
+    },
+    "Пауза (пробел)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pause (Space)"
+          }
+        }
+      }
+    },
+    "Продолжить (пробел)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resume (Space)"
+          }
+        }
+      }
+    },
+    "Медленнее (−)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Slower (−)"
+          }
+        }
+      }
+    },
+    "Быстрее (+)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Faster (+)"
+          }
+        }
+      }
+    },
+    "%lld слов в минуту" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld words per minute"
+          }
+        }
+      }
+    },
+    "%lld сл/мин" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld wpm"
+          }
+        }
+      }
+    },
+    "Темп — по вашей статистике чтения" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pace is based on your reading stats"
+          }
+        }
+      }
+    },
+    "Пробел — дальше · ← → — по фразам · + − — темп · Esc — выход" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Space — resume · ← → — by phrase · + − — pace · Esc — exit"
+          }
+        }
+      }
+    },
+    "Тап — дальше · свайп — по фразам · удержание — весь абзац" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap — resume · swipe — by phrase · hold — whole paragraph"
+          }
+        }
+      }
+    },
+    "Картинка" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Image"
+          }
+        }
+      }
+    },
+    "Таблица" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Table"
+          }
+        }
+      }
+    },
+    "Формула" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Formula"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
