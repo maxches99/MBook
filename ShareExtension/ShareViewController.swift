@@ -1,5 +1,4 @@
 import MBookLibrary
-import MBookOPDS
 import MBookSharedUI
 import SwiftUI
 import UIKit
@@ -58,9 +57,9 @@ final class ShareViewController: UIViewController {
             status.state = .choose
             return
         }
-        // Пришли только правила — карточка про них: что в файле и что дальше.
-        if added > 0, rules.count == added {
-            status.state = .rules(rules)
+        // Пришли только свои файлы MBook со сводкой — карточка про них: что в файле и что дальше.
+        if added > 0, summaries.count == added {
+            status.state = .described(summaries)
         } else {
             status.state = added > 0 ? .added(added, wish: false) : .failed(String(localized: "Здесь нет ни ссылки, ни файла книги."))
         }
@@ -72,8 +71,8 @@ final class ShareViewController: UIViewController {
 
     private var links: [URL] = []
     private var filesAdded = 0
-    /// Строки карточки о присланных правилах — по одной на файл.
-    private var rules: [String] = []
+    /// Строки карточки о присланных своих файлах MBook — по одной на файл.
+    private var summaries: [String] = []
 
     /// Выбор на карточке: на полку (как раньше) или в «Хочу прочитать».
     private func store(wish: Bool) {
@@ -92,8 +91,8 @@ final class ShareViewController: UIViewController {
         }
     }
 
-    /// Файл книги, книги с заметками или правил: копируем, пока система держит
-    /// его для нас. Свои типы MBook узнаются и по имени (ShareIntake).
+    /// Файл книги или свой файл MBook (`MBookFileType`: книга с заметками, правила):
+    /// копируем, пока система держит его для нас. Свои типы узнаются и по имени (ShareIntake).
     private func addFile(from provider: NSItemProvider) async throws -> Bool {
         let name = provider.suggestedName
         guard let match = ShareIntake.type(among: provider.registeredTypeIdentifiers, suggestedName: name) else { return false }
@@ -103,12 +102,8 @@ final class ShareViewController: UIViewController {
                 if let error { continuation.resume(throwing: error); return }
                 guard let url else { continuation.resume(returning: (false, nil)); return }
                 do {
-                    // Правила разбираются сразу: не правила — честная ошибка здесь, а не в приложении.
-                    var summary: String?
-                    if kind == .rules {
-                        let package = try RuleSourcePackage.parse(Data(contentsOf: url))
-                        summary = ShareIntake.rulesSummary(package, fileName: name ?? url.lastPathComponent)
-                    }
+                    // Свой файл MBook разбирается сразу: не тот файл — честная ошибка здесь, а не в приложении.
+                    let summary = try ShareIntake.summary(of: url, kind: kind, fileName: name ?? url.lastPathComponent)
                     try SharedInbox.add(shared: url, kind: kind, suggestedName: name)
                     continuation.resume(returning: (true, summary))
                 } catch {
@@ -116,7 +111,7 @@ final class ShareViewController: UIViewController {
                 }
             }
         }
-        if let summary { rules.append(summary) }
+        if let summary { summaries.append(summary) }
         return added
     }
 
@@ -140,8 +135,8 @@ final class ShareStatus {
         /// Пришла ссылка: скачать на полку или в «Хочу прочитать».
         case choose
         case added(Int, wish: Bool)
-        /// Пришли правила источников: добавятся в приложении после предпросмотра.
-        case rules([String])
+        /// Пришли свои файлы MBook (правила и т. п.): применятся в приложении после проверки.
+        case described([String])
         case failed(String)
     }
 
@@ -180,13 +175,13 @@ struct ShareCard: View {
                      ? String(localized: "Книга появится в «Хочу прочитать», когда вы откроете приложение.")
                      : String(localized: "Книга или статья появится на полке, когда вы откроете приложение."))
                     .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
-            case .rules(let lines):
+            case .described(let lines):
                 Image(systemName: "puzzlepiece.extension.fill").font(.system(size: 36)).foregroundStyle(Color.accentColor)
                 Text("Отправлено в MBook").font(.headline)
                 ForEach(lines, id: \.self) { line in
                     Text(line).font(.footnote).multilineTextAlignment(.center)
                 }
-                Text("Откройте MBook: правила покажутся для проверки и добавятся только после подтверждения.")
+                Text("Откройте MBook: присланное покажется для проверки, и ничего не изменится без вашего подтверждения.")
                     .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 Button("Готово", action: onClose).buttonStyle(.borderedProminent)
             case .failed(let message):

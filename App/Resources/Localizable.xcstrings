@@ -4,12 +4,12 @@
     "" : {
 
     },
-    "Откройте MBook: правила покажутся для проверки и добавятся только после подтверждения." : {
+    "Откройте MBook: присланное покажется для проверки, и ничего не изменится без вашего подтверждения." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Open MBook: the rules will be shown for review and added only after you confirm."
+            "value" : "Open MBook: what you sent will be shown for review, and nothing changes until you confirm."
           }
         }
       }
