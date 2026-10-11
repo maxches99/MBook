@@ -33,7 +33,9 @@
         <string>$(PRODUCT_MODULE_NAME).ShareViewController</string>
         <key>NSExtensionAttributes</key>
         <dict>
-            <!-- Ссылка со страницы книги или файлы EPUB/FB2. -->
+            <!-- Ссылка со страницы книги или файлы: книги, .mbookshare (ADR-063),
+                 .mbookrules (ADR-075). Файл любого типа — правила приходят и как
+                 public.json или public.data; что взять, решает ShareIntake. -->
             <key>NSExtensionActivationRule</key>
             <dict>
                 <key>NSExtensionActivationSupportsWebURLWithMaxCount</key>
