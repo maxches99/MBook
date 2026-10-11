@@ -12,6 +12,8 @@ import UniformTypeIdentifiers
 public struct LibraryScene: View {
     @State private var model: LibraryViewModel
     @State private var isImporterPresented = false
+    /// «Склеить файлы в одну книгу» (ADR-085).
+    @State private var showsMergeFiles = false
     @State private var opening: OpenedBook?
     @State private var isOpening = false
     @State private var showsStats = false
@@ -56,6 +58,8 @@ public struct LibraryScene: View {
     @Environment(SharedNotesCenter.self) private var sharedNotes: SharedNotesCenter?
     /// Пришёл файл профиля (ADR-074): показать, что добавилось.
     @Environment(ProfileCenter.self) private var profileCenter: ProfileCenter?
+    /// Резервная копия: присланный файл — экран восстановления (ADR-095).
+    @Environment(BackupCenter.self) private var backupCenter: BackupCenter?
     /// Поиск по тексту всех книг (ADR-051) — общий на приложение.
     @Environment(LibrarySearchCenter.self) private var librarySearch: LibrarySearchCenter?
     /// Общая семейная полка (ADR-081).
@@ -201,6 +205,10 @@ public struct LibraryScene: View {
             .onReceive(NotificationCenter.default.publisher(for: .libraryDuplicatesResolved)) { _ in
                 Task { await model.refresh() }
             }
+            // Библиотеку восстановили из резервной копии (ADR-095).
+            .onReceive(NotificationCenter.default.publisher(for: .libraryDidRestore)) { _ in
+                Task { await model.refresh() }
+            }
             .sheet(item: $details) { ref in
                 BookDetailView(bookID: ref.id, model: model) { record in open(record) }
             }
@@ -279,6 +287,7 @@ public struct LibraryScene: View {
             // Книги добавили, удалили или заменили файл — индекс поиска по тексту догоняет.
             .onChange(of: model.contentRevision) { librarySearch?.libraryChanged() }
             .onOpenURL(perform: handleURL)
+            .dictionaryImportAlert()
             // Найденное в Spotlight: книга или цитата.
             .onContinueUserActivity(CSSearchableItemActionType) { activity in
                 guard let id = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String,
@@ -335,6 +344,9 @@ public struct LibraryScene: View {
     private func presentedSheets(_ view: some View) -> some View {
         view
         .sheet(isPresented: $showsCatalogs) { catalogsView(embedded: false) }
+        .sheet(isPresented: $showsMergeFiles) {
+            MergeFilesView(store: model.store) { _ in Task { await model.refresh() } }
+        }
         .sheet(isPresented: $showsStats) {
             StatsView(store: model.store, books: model.books) { id, locator in openInBook(id, at: locator) }
         }
@@ -419,6 +431,7 @@ public struct LibraryScene: View {
                 suspended: isPresentingOther || (versions?.isPresenting ?? false) || (sharedNotes?.isPresenting ?? false)
             )
             .profileImportReport(profileCenter)
+            .backupRestoreSheet(backupCenter)
             .onChange(of: sharedNotes?.revision) { Task { await model.refresh() } }
             // Умные полки (ADR-082): найденные обновления и поиск по тексту — их условия.
             .onChange(of: updatedBookIDs, initial: true) { model.smartSource.setUpdated(updatedBookIDs) }
@@ -448,7 +461,7 @@ public struct LibraryScene: View {
     private var isPresentingOther: Bool {
         isImporterPresented || opening != nil || showsStats || showsDigest || showsVocabulary || showsCatalogs
             || showsSettings || linkImport != nil || showsDuplicates || showsCalibre || showsFicbook || showsComics
-            || showsBubble || showsArticleDigest || showsArticleFeeds || showsWiFiTransfer || editingSmart != nil || details != nil || deleting != nil
+            || showsBubble || showsArticleDigest || showsMergeFiles || showsArticleFeeds || showsWiFiTransfer || editingSmart != nil || details != nil || deleting != nil
             || newCollection != nil || renaming != nil || model.errorMessage != nil || model.isBusy
     }
 
@@ -746,6 +759,7 @@ public struct LibraryScene: View {
             Button("Комиксы из общественного достояния…", systemImage: "books.vertical.circle") { showsComics = true }
             Button("Мои комиксы Bubble…", systemImage: "bubble.left.and.bubble.right") { showsBubble = true }
             Button("Сборник статей…", systemImage: "newspaper") { showsArticleDigest = true }
+            Button("Склеить файлы в одну книгу…", systemImage: "doc.on.doc") { showsMergeFiles = true }
             if updates != nil {
                 Button("Ленты статей…", systemImage: "dot.radiowaves.up.forward") { showsArticleFeeds = true }
             }
@@ -956,6 +970,8 @@ public struct LibraryScene: View {
                 .padding(.top, 8)
             // В декабре и январе — «Итоги года готовы» (ADR-083).
             YearRecapBanner(store: model.store, insets: EdgeInsets(top: 8, leading: 18, bottom: 0, trailing: 18))
+            // Книги со сроком «дочитать к» — сколько ещё читать сегодня (ADR-088).
+            DeadlineTodayBanner(store: model.store, insets: EdgeInsets(top: 8, leading: 18, bottom: 0, trailing: 18)) { open($0) }
             LazyVGrid(columns: Self.columns, spacing: 22) {
                 ForEach(model.visibleBooks) { record in
                     Button { open(record) } label: {
@@ -1035,6 +1051,8 @@ struct ShelfBookCover: View {
 
     var body: some View {
         BookCoverView(record: record, image: loaded ?? model.coverImage(record.id))
+            // Сложность для читателя (ADR-087), если метка включена в настройках.
+            .overlay(alignment: .topLeading) { BookDifficultyBadge(record: record) }
             .task(id: Key(id: record.id, hasCover: record.hasCover, revision: model.coverRevision)) {
                 loaded = await model.loadCover(record)
             }

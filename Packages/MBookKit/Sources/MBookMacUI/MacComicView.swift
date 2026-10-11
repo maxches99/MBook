@@ -41,6 +41,8 @@ public struct MacComicView: View {
     @State private var crops: [Int: CGRect] = [:]
     @State private var stripJump: StripLocation?
     @State private var stripStart: StripLocation
+    /// Перевод реплик (ADR-091).
+    @State private var translation: ComicTranslationController
     @Environment(\.displayScale) private var displayScale
 
     public init(record: BookRecord, document: ComicDocument, store: LibraryStore) {
@@ -54,6 +56,21 @@ public struct MacComicView: View {
         _settings = State(initialValue: ComicSettingsStore().settings(book: record.contentHash, series: record.series))
         _stripStart = State(initialValue: record.locator.map { StripLocation(locator: $0, pageCount: document.spine.count) }
             ?? StripLocation(page: start))
+        let translation = ComicTranslationController(
+            bookKey: record.contentHash, bookLanguage: record.language, pageCount: document.spine.count,
+            rightToLeft: record.rightToLeft ?? (document.pageProgression == .rightToLeft),
+            load: { [document] index in document.image(at: index) }
+        )
+        translation.checkAvailability = ComicTranslationHost.availability
+        _translation = State(initialValue: translation)
+    }
+
+    /// Страницы на экране — для перевода: разворот переводится целиком.
+    private var visiblePages: [Int] {
+        guard !isStrip else { return [page] }
+        let screens = screens(for: size)
+        guard !screens.isEmpty else { return [page] }
+        return screens[PageSpreads.screen(containing: page, in: screens)]
     }
 
     private var isStrip: Bool { settings.strip ?? false }
@@ -75,10 +92,12 @@ public struct MacComicView: View {
             if isStrip {
                 ComicStripView(count: document.spine.count, sizes: document.pageSizes, key: record.contentHash,
                                load: { [document] index in document.image(at: index) }, enhance: settings.enhance,
-                               start: stripStart, jump: $stripJump) { location in
-                    page = location.page
-                    save(location.locator(pageCount: document.spine.count))
-                }
+                               start: stripStart, jump: $stripJump,
+                               onLocation: { location in
+                                   page = location.page
+                                   save(location.locator(pageCount: document.spine.count))
+                               },
+                               translation: translation)
                 .background(Color.black)
             } else {
                 pagedArea
@@ -86,10 +105,17 @@ public struct MacComicView: View {
             bottomBar
         }
         .overlay(alignment: .top) {
-            if settings.strip == nil, ComicStrip.looksLikeWebtoon(document.pageSizes) {
-                WebtoonSuggestion(onAccept: { setStrip(true) }, onDecline: { setStrip(false) })
+            VStack(spacing: 0) {
+                if settings.strip == nil, ComicStrip.looksLikeWebtoon(document.pageSizes) {
+                    WebtoonSuggestion(onAccept: { setStrip(true) }, onDecline: { setStrip(false) })
+                }
+                ComicTranslationStatus(controller: translation)
             }
         }
+        .modifier(ComicTranslationHost(controller: translation) { [record, store] inspection in
+            await ComicTranslationVocabulary.add(inspection, record: record, store: store)
+        })
+        .onChange(of: visiblePages, initial: true) { _, pages in translation.focus(pages) }
         .focusable()
         .focusEffectDisabled()
         .focused($focused)
@@ -122,6 +148,7 @@ public struct MacComicView: View {
             let store = store
             let id = record.id
             Task { await store.setRightToLeft(bookID: id, new) }
+            translation.rightToLeft = new
             if guided { showWholePage() }
         }
         .onChange(of: guided) { _, _ in
@@ -211,11 +238,12 @@ public struct MacComicView: View {
             }
             Menu {
                 ComicSettingsToggles(settings: $settings, showsSplit: false)
+                Section { ComicTranslationToggle(controller: translation) }
             } label: {
                 Label("Вид", systemImage: "slider.horizontal.3")
             }
             .fixedSize()
-            .help("Лента, обрезка полей, развороты, улучшение слабых сканов")
+            .help("Лента, обрезка полей, развороты, улучшение слабых сканов, перевод реплик")
             Toggle("Справа налево", isOn: $rightToLeft)
                 .toggleStyle(.checkbox)
                 .help("Манга: листать справа налево, в развороте первая страница — правая")
@@ -232,7 +260,7 @@ public struct MacComicView: View {
                 if let image = images.image(index, in: document) {
                     MacComicPage(image: image, source: source(index), key: "\(record.contentHash)/\(index)",
                                  load: { [document] in document.image(at: index) },
-                                 enhance: settings.enhance, viewport: viewport)
+                                 enhance: settings.enhance, viewport: viewport, page: index, translation: translation)
                 }
             }
         }
@@ -366,6 +394,9 @@ struct MacComicPage: View {
     let load: @Sendable () -> Data?
     let enhance: Bool
     let viewport: CGSize
+    let page: Int
+    /// Реплики с переводом поверх страницы (ADR-091).
+    let translation: ComicTranslationController
 
     @State private var enhanced: CGImage?
 
@@ -373,6 +404,7 @@ struct MacComicPage: View {
         Image(decorative: ComicImageIO.crop(enhanced ?? image, to: source), scale: 1)
             .resizable()
             .aspectRatio(contentMode: .fit)
+            .overlay { ComicTranslationOverlay(controller: translation, page: page, source: source) }
             .task(id: enhance ? "\(key)|\(Int(viewport.width))x\(Int(viewport.height))" : "") {
                 enhanced = nil
                 guard enhance, viewport.width > 0, let data = load() else { return }

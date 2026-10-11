@@ -50,6 +50,9 @@ public struct LibraryTextSearchView: View {
                 if !results.notes.isEmpty {
                     notesSection(results)
                 }
+                if !results.diary.isEmpty {
+                    DiarySearchSection(matches: results.diary, store: center.store, books: books)
+                }
                 ForEach(found) { result in
                     if let record = records[result.bookID] {
                         bookSection(result, record: record, query: results.query)

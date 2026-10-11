@@ -134,13 +134,16 @@ public struct ComicStripView: View {
     @Binding var command: StripZoomCommand?
     let onLocation: (StripLocation) -> Void
     var onTap: () -> Void = {}
+    /// Перевод реплик поверх страниц (ADR-091).
+    var translation: ComicTranslationController?
 
     @State private var controller = StripController()
     @Environment(\.displayScale) private var displayScale
 
     public init(count: Int, sizes: [CGSize?], key: String, load: @escaping @Sendable (Int) async -> Data?, enhance: Bool = false,
                 start: StripLocation, jump: Binding<StripLocation?>, command: Binding<StripZoomCommand?> = .constant(nil),
-                onLocation: @escaping (StripLocation) -> Void, onTap: @escaping () -> Void = {}) {
+                onLocation: @escaping (StripLocation) -> Void, onTap: @escaping () -> Void = {},
+                translation: ComicTranslationController? = nil) {
         self.count = count
         self.sizes = sizes
         self.key = key
@@ -151,12 +154,13 @@ public struct ComicStripView: View {
         _command = command
         self.onLocation = onLocation
         self.onTap = onTap
+        self.translation = translation
     }
 
     public var body: some View {
         StripScrollHost(controller: controller, content: StripContent(
             count: count, sizes: sizes, key: key, load: load, enhance: enhance, start: start,
-            displayScale: displayScale, onLocation: onLocation, onTap: onTap
+            displayScale: displayScale, onLocation: onLocation, onTap: onTap, translation: translation
         ))
         .background { shortcuts }
         .onDisappear { controller.flush() }

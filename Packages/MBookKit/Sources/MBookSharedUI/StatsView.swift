@@ -100,6 +100,19 @@ public struct StatsView: View {
                     }
                 }
             }
+            // Дневник чтения и экспорт (ADR-094).
+            Section {
+                NavigationLink {
+                    ReadingDiaryView(store: store, books: books)
+                } label: {
+                    Label("Дневник чтения", systemImage: "book.closed")
+                }
+                NavigationLink {
+                    StatsExportView(store: store)
+                } label: {
+                    Label("Экспорт статистики", systemImage: "square.and.arrow.up")
+                }
+            }
             Section {
                 Picker("Период", selection: $range.animation()) {
                     ForEach(Range.allCases) { Text($0.title).tag($0) }
@@ -119,6 +132,8 @@ public struct StatsView: View {
             } header: {
                 Text("Минуты чтения по дням")
             }
+            // Рост знакомых слов по месяцам (ADR-087): словарик и «Знаю».
+            VocabularyGrowthSection(store: store, books: books)
             Section("Книги") {
                 ForEach(ReadingStats.books(sessions)) { summary in
                     // Статистика одной книги с тепловой картой (ADR-060).

@@ -30,7 +30,7 @@ public enum WordWiseLevel: String, Sendable, Codable, CaseIterable, Hashable {
     /// Слова с рангом до этого числа читатель знает: подсказки — только для более
     /// редких. Ранги — по списку в 10 000 слов (`WordFrequency`), поэтому у C2 порог
     /// у самого края: подсказка остаётся словам, которых в списке нет.
-    var knownRank: Int {
+    public var knownRank: Int {
         switch self {
         case .a2: 1500
         case .b1: 3000
@@ -106,11 +106,29 @@ public struct WordWiseSettings: Hashable, Sendable {
         )
     }
 
+    /// Уровень читателя без книги — для сложности книг на полке (ADR-087).
+    public static func sharedLevel(defaults: UserDefaults = .standard) -> WordWiseLevel {
+        load(book: UUID(uuidString: "00000000-0000-0000-0000-000000000000")!, defaults: defaults).level
+    }
+
+    /// Сменить только уровень, плотность — как была.
+    public static func setSharedLevel(_ level: WordWiseLevel, defaults: UserDefaults = .standard) {
+        let current = defaults.data(forKey: sharedKey).flatMap { try? JSONDecoder().decode(Shared.self, from: $0) }
+        let shared = Shared(level: level, density: current?.density ?? .normal)
+        if let data = try? JSONEncoder().encode(shared) { defaults.set(data, forKey: sharedKey) }
+        NotificationCenter.default.post(name: levelDidChange, object: nil)
+    }
+
+    /// Уровень читателя сменился: сложность книг пересчитывается (ADR-087).
+    public static let levelDidChange = Notification.Name("MBookWordWiseLevelDidChange")
+
     public func save(book: UUID, defaults: UserDefaults = .standard) {
         defaults.set(isEnabled, forKey: Self.key(for: book))
+        let previous = Self.sharedLevel(defaults: defaults)
         if let data = try? JSONEncoder().encode(Shared(level: level, density: density)) {
             defaults.set(data, forKey: Self.sharedKey)
         }
+        if previous != level { NotificationCenter.default.post(name: Self.levelDidChange, object: nil) }
     }
 }
 
@@ -122,6 +140,12 @@ public struct WordWiseSettings: Hashable, Sendable {
 public struct WordWiseKnown {
     private let defaults: UserDefaults
     private static func key(_ language: String) -> String { "wordwise.known.\(language)" }
+    /// Когда слово отметили (ADR-087): для графика «Словарный запас». У отметок,
+    /// сделанных до этого, даты нет — они считаются начальным запасом.
+    private static func datesKey(_ language: String) -> String { "wordwise.knownDates.\(language)" }
+
+    /// Набор «знаю» изменился: сложность книг пересчитывается (ADR-087).
+    public static let didChange = Notification.Name("MBookWordWiseKnownDidChange")
 
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -131,20 +155,38 @@ public struct WordWiseKnown {
         Set(defaults.stringArray(forKey: Self.key(language)) ?? [])
     }
 
-    public func insert(_ word: String, language: String) {
+    /// Ключ слова → когда отметили; слов без даты здесь нет.
+    public func dates(language: String) -> [String: Date] {
+        let raw = defaults.dictionary(forKey: Self.datesKey(language)) as? [String: Double] ?? [:]
+        return raw.mapValues { Date(timeIntervalSince1970: $0) }
+    }
+
+    public func insert(_ word: String, language: String, at date: Date = Date()) {
         var all = words(language: language)
-        guard all.insert(WordWiseKey.make(word)).inserted else { return }
+        let key = WordWiseKey.make(word)
+        guard all.insert(key).inserted else { return }
         defaults.set(all.sorted(), forKey: Self.key(language))
+        var dates = defaults.dictionary(forKey: Self.datesKey(language)) as? [String: Double] ?? [:]
+        dates[key] = date.timeIntervalSince1970
+        defaults.set(dates, forKey: Self.datesKey(language))
+        NotificationCenter.default.post(name: Self.didChange, object: nil)
     }
 
     public func remove(_ word: String, language: String) {
         var all = words(language: language)
-        guard all.remove(WordWiseKey.make(word)) != nil else { return }
+        let key = WordWiseKey.make(word)
+        guard all.remove(key) != nil else { return }
         defaults.set(all.sorted(), forKey: Self.key(language))
+        var dates = defaults.dictionary(forKey: Self.datesKey(language)) as? [String: Double] ?? [:]
+        dates[key] = nil
+        defaults.set(dates, forKey: Self.datesKey(language))
+        NotificationCenter.default.post(name: Self.didChange, object: nil)
     }
 
     public func removeAll(language: String) {
         defaults.removeObject(forKey: Self.key(language))
+        defaults.removeObject(forKey: Self.datesKey(language))
+        NotificationCenter.default.post(name: Self.didChange, object: nil)
     }
 }
 

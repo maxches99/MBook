@@ -34,6 +34,12 @@ public actor CatalogStore {
     private let fileURL: URL
     private let deletedURL: URL
     private var cache: [OPDSCatalog]?
+
+    /// Файл подменили в обход хранилища (восстановление резервной копии, ADR-095):
+    /// перечитать его при следующем обращении.
+    public func dropCache() {
+        cache = nil
+    }
     private let keychain: KeychainStore
 
     public init(root: URL, keychain: KeychainStore = KeychainStore(service: "MBook.OPDS")) {

@@ -27,6 +27,8 @@ struct MBookApp: App {
     private let sharedNotes: SharedNotesCenter
     /// Профиль одним файлом: выгрузить и слить с присланным (ADR-074).
     private let profile: ProfileCenter
+    /// Резервная копия одним файлом, автокопии раз в неделю (ADR-095).
+    private let backup: BackupCenter
     private let export = ExportController()
     /// Папка «Входящие»: новые книги из выбранной папки — на полку (ADR-058).
     private let inboxFolder: InboxFolderController
@@ -55,6 +57,7 @@ struct MBookApp: App {
         let profileStores = ProfileStores.app(store: store, catalogStore: downloads.catalogStore, updates: updates)
         sync.attachProfile(profileStores)
         profile = ProfileCenter(stores: profileStores, device: sync.currentDevice)
+        backup = BackupCenter(library: store, profile: profileStores, device: sync.currentDevice, sync: sync)
         AppDelegate.updates = updates
         let librarySearch = LibrarySearchCenter(store: store)
         self.librarySearch = librarySearch
@@ -63,6 +66,9 @@ struct MBookApp: App {
         // Распознавание сканов (ADR-062): распознанное попадает в поиск по библиотеке.
         OCRCenter.shared.configure(store: store)
         OCRCenter.shared.onTextChanged = { librarySearch.libraryChanged() }
+        // Часы (ADR-093): сессия — сразу, чтобы дошли ответы из очереди; следить за
+        // проигрывателем мост начнёт, только если часы сопряжены.
+        WatchBridge.shared.start(store: store)
     }
 
     var body: some Scene {
@@ -78,6 +84,8 @@ struct MBookApp: App {
             .environment(versions)
             .environment(sharedNotes)
             .environment(profile)
+            .environment(backup)
+            .environment(backup)
             .environment(export)
             .environment(kosync)
             .environment(librarySearch)
@@ -92,6 +100,8 @@ struct MBookApp: App {
         .onChange(of: scenePhase, initial: true) { _, phase in
             if phase == .active { Task { await MBookFocusFilter.refresh() } }
             if phase == .active { sync.startPeriodic() } else { sync.stopPeriodic() }
+            // Автокопия — когда приложение на экране и прошла неделя (ADR-095).
+            if phase == .active { backup.checkIfDue() }
             if phase == .active { family.startPeriodic() } else { family.stopPeriodic() }
             if phase == .active { librarySearch.resume() }
             if phase == .background { librarySearch.suspend() }

@@ -56,6 +56,20 @@ public final class FontLibrary: @unchecked Sendable {
         }
     }
 
+    /// Папку шрифтов подменили (восстановление резервной копии, ADR-095): снять
+    /// регистрацию прежних файлов и зарегистрировать то, что лежит в папке сейчас.
+    public func reloadInstalled() {
+        lock.lock()
+        let files = installed.values.reduce(into: Set<URL>()) { $0.formUnion($1) }
+        lock.unlock()
+        for file in files { unregister(file) }
+        lock.lock()
+        installed = [:]
+        registered = false
+        lock.unlock()
+        registerInstalled()
+    }
+
     /// Копирует шрифт к себе и регистрирует. Возвращает семейства из файла.
     @discardableResult
     public func install(from source: URL) throws -> [String] {

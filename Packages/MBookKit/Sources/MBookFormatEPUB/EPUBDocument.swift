@@ -143,6 +143,29 @@ public final class EPUBDocument: BookDocument {
                                          styles: styleSheet(for: document, filePath: String(parts[0])), fonts: fonts)
     }
 
+    /// Сноски главы разом (ADR-084): каждый файл сносок читается и разбирается
+    /// один раз, а не на каждую сноску.
+    public func footnotes(_ ids: [String]) async -> [String: DocumentNode] {
+        var byFile: [String: [String]] = [:]
+        for id in ids {
+            let parts = id.split(separator: "#", maxSplits: 1)
+            guard parts.count == 2 else { continue }
+            byFile[String(parts[0]), default: []].append(String(parts[1]))
+        }
+        var result: [String: DocumentNode] = [:]
+        for (path, anchors) in byFile {
+            guard let data = try? archive.data(for: path) else { continue }
+            let document = XMLReader.parse(String(decoding: data, as: UTF8.self))
+            let styles = styleSheet(for: document, filePath: path)
+            for anchor in anchors {
+                if let node = XHTMLNodeBuilder.footnote(in: document, id: anchor, filePath: path, styles: styles, fonts: fonts) {
+                    result[path + "#" + anchor] = node
+                }
+            }
+        }
+        return result
+    }
+
     /// CSS главы: подключённые файлы (разбираются один раз на книгу) и `<style>`
     /// в самом документе — в порядке появления, как в браузере.
     private func styleSheet(for document: MarkupElement, filePath: String) -> StyleSheet {

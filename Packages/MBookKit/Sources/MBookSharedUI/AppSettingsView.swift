@@ -12,6 +12,8 @@ public struct AppSettingsView: View {
     @Environment(InboxFolderController.self) private var inboxFolder: InboxFolderController?
     /// Профиль одним файлом (ADR-074).
     @Environment(ProfileCenter.self) private var profile: ProfileCenter?
+    /// Резервная копия одним файлом (ADR-095).
+    @Environment(BackupCenter.self) private var backup: BackupCenter?
     /// Общая семейная полка (ADR-081).
     @Environment(FamilyShelfController.self) private var family: FamilyShelfController?
     /// Встроен в боковую панель iPad, а не открыт листом: закрывать нечего.
@@ -28,16 +30,28 @@ public struct AppSettingsView: View {
         NavigationStack {
             Form {
                 ReadingGoalSection()
+                ReturnRecapSettingsSection()
                 SharingSettingsSection()
                 Section("Подборка дня") { QuoteDigestSettingsSection(store: LibraryStore()) }
+                Section {
+                    DeadlineReminderSettings(store: LibraryStore())
+                } header: {
+                    Text("Дочитать к сроку")
+                } footer: {
+                    Text("Если у книги стоит срок, а сегодняшний план не выполнен.")
+                }
+                // Офлайн-словари StarDict и Lingvo DSL (ADR-086).
+                DictionarySettingsSection()
                 if let sync { SyncSettingsSection(sync: sync) }
                 if let profile { ProfileSettingsSection(center: profile) }
+                if let backup { BackupSettingsSection(center: backup) }
                 if let sync { StorageSettingsSection(sync: sync) }
                 if let family { FamilyShelfSettingsSection(family: family) }
                 if let kosync { KOSyncSettingsSection(kosync: kosync) }
                 if let updates { UpdatesSettingsSection(updates: updates) }
                 if let inboxFolder { InboxFolderSettingsSection(inbox: inboxFolder) }
                 OCRSettingsSection()
+                ComicMetadataSettingsSection()
                 if let export { ExportSettingsSection(export: export) }
             }
             .formStyle(.grouped)
@@ -70,6 +84,8 @@ struct ReadingGoalSection: View {
                 LabeledContent("Цель на год", value: String(localized: "\(yearGoal) книг"))
             }
             .onChange(of: yearGoal) { _, value in YearGoal.books = value }
+            // Уровень текста и новые слова на обложках книг на иностранном языке (ADR-087).
+            BookDifficultyBadgeToggle()
             #if os(iOS)
             Toggle("Live Activity при чтении", isOn: $liveActivity)
                 .onChange(of: liveActivity) { _, value in ReadingActivityController.isEnabled = value }

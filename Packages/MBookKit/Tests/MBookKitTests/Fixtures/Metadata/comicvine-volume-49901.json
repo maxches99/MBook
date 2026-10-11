@@ -1,0 +1,9 @@
+{"error": "OK", "limit": 1, "offset": 0, "number_of_page_results": 1, "number_of_total_results": 1, "status_code": 1, "results":
+  {"count_of_issues": 4, "id": 49901, "name": "Saga", "publisher": {"id": 513, "name": "Image"}, "start_year": "2012", "site_detail_url": "https://comicvine.gamespot.com/saga/4050-49901/",
+   "issues": [
+     {"api_detail_url": "https://comicvine.gamespot.com/api/issue/4000-412345/", "id": 412345, "name": "Chapter Twelve", "issue_number": "12", "site_detail_url": "https://comicvine.gamespot.com/saga-12-chapter-twelve/4000-412345/"},
+     {"api_detail_url": "https://comicvine.gamespot.com/api/issue/4000-316620/", "id": 316620, "name": "Chapter One", "issue_number": "1", "site_detail_url": "https://comicvine.gamespot.com/saga-1-chapter-one/4000-316620/"},
+     {"api_detail_url": "https://comicvine.gamespot.com/api/issue/4000-320500/", "id": 320500, "name": "Chapter Two", "issue_number": "2", "site_detail_url": "https://comicvine.gamespot.com/saga-2-chapter-two/4000-320500/"},
+     {"api_detail_url": "https://comicvine.gamespot.com/api/issue/4000-999001/", "id": 999001, "name": "Free Comic Book Day", "issue_number": null, "site_detail_url": "https://comicvine.gamespot.com/saga-fcbd/4000-999001/"}
+   ]},
+ "version": "1.0"}

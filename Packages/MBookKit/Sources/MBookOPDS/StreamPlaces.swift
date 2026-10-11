@@ -44,6 +44,12 @@ public actor StreamPlaceStore {
     private let url: URL
     private var cache: [String: StreamPlace]?
 
+    /// Файл подменили в обход хранилища (восстановление резервной копии, ADR-095):
+    /// перечитать его при следующем обращении.
+    public func dropCache() {
+        cache = nil
+    }
+
     public init(root: URL) {
         url = root.appendingPathComponent("stream-places.json")
     }

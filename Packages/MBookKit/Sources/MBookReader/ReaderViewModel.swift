@@ -187,13 +187,13 @@ public final class ReaderViewModel {
             document: document,
             settings: settings,
             columnSize: initialColumn,
-            bookKey: record.contentHash,
+            bookKey: record.layoutKey,
             diskCache: PaginationCache()
         )
         search = BookSearchService(document: document, settings: settings)
         interlinear = InterlinearController(
             bookID: record.id,
-            bookKey: record.contentHash,
+            bookKey: record.layoutKey,
             sourceLanguage: record.language ?? document.metadata.language,
             service: service
         )
@@ -370,6 +370,12 @@ public final class ReaderViewModel {
         indexTask = nil
         tracker?.pause(at: Date())
         saveSession()
+        // Напоминание дневника (ADR-094) решает само, стоит ли сессия пары слов.
+        if let session = tracker?.session, session.isMeaningful {
+            NotificationCenter.default.post(name: .readingSessionEnded, object: nil, userInfo: [
+                "seconds": session.activeSeconds, "bookID": record.id, "title": record.title,
+            ])
+        }
     }
 
     // MARK: - Статистика чтения
@@ -459,6 +465,14 @@ public final class ReaderViewModel {
         scheduleSessionSave()
     }
 
+    /// Чтение вслух началось или кончилось: время сессии — с пометкой (ADR-094).
+    public func setReadingAloud(_ on: Bool) {
+        let now = Date()
+        tracker?.readingAloud(on, at: now)
+        if !on { tracker?.resume(at: now) }
+        scheduleSessionSave()
+    }
+
     /// Кадры идут — читатель читает, хотя экрана не касается.
     public func noteRapidActivity() {
         tracker?.activity(at: Date())
@@ -512,6 +526,8 @@ public final class ReaderViewModel {
     /// Что показывает подвал: переключается тапом по нему, как в Apple Books.
     public enum FooterMode: String, CaseIterable {
         case page, chapterLeft, bookLeft
+        /// План к сроку на сегодня (ADR-088) — только у книги со сроком.
+        case deadline
     }
 
     public var footerMode: FooterMode = FooterMode(
@@ -521,8 +537,37 @@ public final class ReaderViewModel {
     }
 
     public func cycleFooterMode() {
-        let all = FooterMode.allCases
-        footerMode = all[(all.firstIndex(of: footerMode)! + 1) % all.count]
+        let all = FooterMode.allCases.filter { $0 != .deadline || record.deadline != nil }
+        footerMode = all[((all.firstIndex(of: footerMode) ?? -1) + 1) % all.count]
+    }
+
+    // MARK: - Срок (ADR-088)
+
+    /// План к сроку с текущей сессией: темп — тот же, что у «до конца книги»,
+    /// знаки — всей книги, место — сейчас. Нет срока — nil.
+    public var deadlinePlan: DeadlinePlan? {
+        guard let deadline = record.deadline else { return nil }
+        var sessions = allSessions
+        if let current = tracker?.session {
+            sessions.removeAll { $0.id == current.id }
+            sessions.append(current)
+        }
+        var book = record
+        book.progression = progression
+        let characters = document.spine.reduce(0) { $0 + $1.characterCount }
+        return DeadlinePlan.make(
+            deadline: deadline, progression: progression, isFinished: record.finishedAt != nil,
+            dayStart: DeadlinePlan.dayStart(deadline: deadline, progression: progression,
+                                            sessions: sessions.filter { $0.bookID == record.id }),
+            secondsPerBook: DeadlinePlan.secondsPerBook(book, characters: characters > 0 ? characters : nil, sessions: sessions)
+        )
+    }
+
+    /// Срок поставили или сняли из читалки: хранилище уже записало, здесь — для подвала.
+    public func deadlineChanged(_ deadline: ReadingDeadline?) {
+        record.deadline = deadline
+        if deadline == nil, footerMode == .deadline { footerMode = .page }
+        if deadline != nil { footerMode = .deadline }
     }
 
     /// Подпись подвала в выбранном режиме. Если оценки ещё нет (мало прочитано
@@ -542,6 +587,9 @@ public final class ReaderViewModel {
                 return bookPage == nil ? String(localized: "Считаю страницы книги…") : footerLabel
             }
             return String(localized: "\(ReadingStats.duration(seconds)) до конца книги")
+        case .deadline:
+            guard let plan = deadlinePlan else { return footerLabel }
+            return plan.isActive ? "\(plan.todayText) · \(plan.statusText)" : plan.summary
         }
     }
 
@@ -863,11 +911,12 @@ public final class ReaderViewModel {
         guard isMoved(locator) else { return }
         let store = store
         let id = record.id
+        let chapters = record.chaptersRevision
         saveTask = Task {
             try? await Task.sleep(for: .seconds(1))
             guard !Task.isCancelled else { return }
             self.savedPosition = (locator.spineIndex, locator.characterOffset)
-            await store.updateProgress(bookID: id, locator: locator)
+            await store.updateProgress(bookID: id, locator: locator, chaptersRevision: chapters)
         }
     }
 
@@ -882,7 +931,7 @@ public final class ReaderViewModel {
         }
         guard let locator = anchored ?? currentLocator(), isMoved(locator) else { return }
         savedPosition = (locator.spineIndex, locator.characterOffset)
-        await store.updateProgress(bookID: record.id, locator: locator)
+        await store.updateProgress(bookID: record.id, locator: locator, chaptersRevision: record.chaptersRevision)
     }
 
     private func isMoved(_ locator: ReadingLocator) -> Bool {
@@ -1281,6 +1330,39 @@ public final class ReaderViewModel {
         await interlinear.toggleHidden(source, spine: position.spineIndex)
     }
 
+    // MARK: - Разметка глав (ADR-085)
+
+    /// Книгу можно размечать: вёрстка, а не макет, и формат с текстом.
+    public var canMarkChapters: Bool {
+        LibraryStore.canMarkChapters(record) && document.layout == .reflowable && !document.spine.isEmpty
+    }
+
+    /// Выделение — в первой строке главы, у которой есть строка в оглавлении: тогда
+    /// в меню «Убрать начало главы», иначе «Начать здесь главу». nil — меню не нужно.
+    public func chapterStart(at range: NSRange) -> Bool? {
+        guard canMarkChapters, let chapter else { return nil }
+        let spine = position.spineIndex
+        func titled(_ entries: [TOCEntry]) -> Bool {
+            entries.contains { $0.spineIndex == spine || titled($0.children) }
+        }
+        let before = chapter.typeset.plainText(in: NSRange(location: 0, length: min(range.location, chapter.typeset.length)))
+        let firstLine = !before.contains("\n")
+        // Первая строка книги — всегда начало: снять её нельзя.
+        if spine == 0, firstLine { return nil }
+        return titled(toc) && firstLine
+    }
+
+    /// Отметить строку выделения заголовком главы или снять отметку. Место чтения
+    /// сначала записывается — оно переедет в новую нарезку вместе с заметками;
+    /// книга откроется заново по `libraryChaptersChanged`.
+    public func setChapterHeading(at range: NSRange, isHeading: Bool) async throws {
+        guard let chapter else { return }
+        let offset = chapter.typeset.plainOffset(for: range.location)
+        await saveNow()
+        await annotationsSave?.value
+        try await store.setChapterHeading(bookID: record.id, spine: position.spineIndex, offset: offset, isHeading: isHeading)
+    }
+
     // MARK: - Цитаты
 
     /// Новая цитата из выделения (диапазон в строке вёрстки). Пересекающиеся цитаты
@@ -1474,10 +1556,13 @@ public final class ReaderViewModel {
         let snapshot = annotations
         let store = store
         let id = record.id
+        let chapters = record.chaptersRevision
         let previous = annotationsSave
         annotationsSave = Task {
             await previous?.value
-            try? await store.save(snapshot, for: id)
+            // Разметку глав сменили, пока книга открыта (ADR-085): места этой
+            // читалки — в старых главах, хранилище их не примет.
+            try? await store.save(snapshot, for: id, chaptersRevision: chapters)
         }
     }
 

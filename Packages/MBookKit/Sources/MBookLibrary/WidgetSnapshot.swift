@@ -17,6 +17,47 @@ public struct WidgetSnapshot: Codable, Hashable, Sendable {
         /// Что о книге нужно фильтру фокусировки (ADR-066): виджет сам решает,
         /// не скрыта ли она, — фокус включают, когда приложение не работает.
         public var traits: Traits?
+        /// План к сроку на день публикации (ADR-088); нет срока — nil.
+        public var deadline: Deadline?
+
+        /// Сегодняшний план к сроку: кольцо «План к сроку» и строка в прямоугольнике.
+        /// Действует только в свой день (`day`): назавтра план другой, а приложение
+        /// могли не открывать — тогда виджет показывает прогресс книги.
+        public struct Deadline: Codable, Hashable, Sendable {
+            public var day: String
+            /// Последний день срока, «yyyy-MM-dd».
+            public var until: String
+            public var quotaSeconds: Double?
+            public var doneSeconds: Double?
+            /// Доля сегодняшнего плана, 0…1.
+            public var fraction: Double
+            public var isReadingDay: Bool
+            public var isDone: Bool
+            /// «≈23 мин в день».
+            public var daily: String
+
+            public init(day: String, until: String, quotaSeconds: Double?, doneSeconds: Double?, fraction: Double,
+                        isReadingDay: Bool, isDone: Bool, daily: String) {
+                self.day = day
+                self.until = until
+                self.quotaSeconds = quotaSeconds
+                self.doneSeconds = doneSeconds
+                self.fraction = fraction
+                self.isReadingDay = isReadingDay
+                self.isDone = isDone
+                self.daily = daily
+            }
+
+            public init?(_ plan: DeadlinePlan, now: Date = Date(), calendar: Calendar = .current) {
+                guard plan.isActive else { return nil }
+                self.init(
+                    day: QuoteDigest.dayKey(now, calendar: calendar), until: plan.deadline.day,
+                    quotaSeconds: plan.seconds(plan.todayQuota), doneSeconds: plan.seconds(min(plan.readToday, plan.todayQuota)),
+                    fraction: plan.todayFraction, isReadingDay: plan.todayIsReadingDay, isDone: plan.isTodayDone,
+                    daily: plan.dailyText
+                )
+            }
+        }
 
         public struct Traits: Codable, Hashable, Sendable {
             public var article: Bool

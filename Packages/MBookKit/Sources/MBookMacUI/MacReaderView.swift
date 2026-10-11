@@ -1,5 +1,6 @@
 #if os(macOS)
 import AppKit
+import MBookDictionary
 import MBookDomain
 import MBookLibrary
 import MBookReader
@@ -30,6 +31,8 @@ public struct MacReaderView: View {
     @State private var endHeatmap: BookHeatmap?
     @State private var cardText: String?
     @State private var showsParallel = false
+    /// Срок «дочитать к» (ADR-088).
+    @State private var showsDeadline = false
     @State private var parallel: ParallelReader?
     @State private var showsInterlinear = false
     @State private var showsWordWise = false
@@ -40,11 +43,15 @@ public struct MacReaderView: View {
     @State private var relations: RelationsController
     @State private var showsRelations = false
     @State private var recapAutoStart = false
+    /// С какой подробности начать пересказ: с карточки после перерыва — «Подробно».
+    @State private var recapMode = RecapMode.brief
     @State private var question: MacQuestionSeed?
     /// «Читать и слушать»: аудиокнига играет, предложение подсвечивается (ADR-049).
     @State private var listen: ListenAlongController
     @State private var canListenAlong = false
     @State private var showsAudioSync = false
+    /// Разметка глав (ADR-085).
+    @State private var showsChapterMarkup = false
     @Environment(ExportController.self) private var export: ExportController?
     @Environment(KOSyncController.self) private var kosync: KOSyncController?
     /// Доля книги, которую KOReader уже знает: отправляем, только если сдвинулись.
@@ -82,6 +89,11 @@ public struct MacReaderView: View {
 
     public var body: some View {
         window
+            .sheet(isPresented: $showsChapterMarkup) {
+                ChapterMarkupView(store: model.store, bookID: model.record.id, title: model.title) {
+                    await model.saveNow()
+                }
+            }
             .sheet(isPresented: $showsAudioSync) {
                 if let audioID = model.record.audiobookID { AudioSyncSheet(audiobookID: audioID, store: model.store) }
             }
@@ -107,6 +119,9 @@ public struct MacReaderView: View {
             guard !missing else { return }
             takeRouterTarget()
             Task { await recap.refresh() }
+            // Давно не читали — карточка; уведомление о книге больше не нужно (ADR-089).
+            ReturnReminder.cancel(bookID: model.record.id)
+            Task { await recap.prepareReturn() }
             Task { await relations.refresh() }
             // Handoff пришёл, пока окно открывалось.
             if let jump = IntentRouter.shared.takeHandoff(for: model.record.id) {
@@ -140,6 +155,8 @@ public struct MacReaderView: View {
         .onChange(of: routerTargets) { if model.chapter != nil { takeRouterTarget() } }
         .modifier(SystemTranslation(text: $translating))
         .modifier(InterlinearTranslationHost(controller: model.interlinear))
+        // Время чтения вслух — с пометкой в статистике (ADR-094).
+        .onChange(of: readAloud.isActive) { _, active in model.setReadingAloud(active) }
         .onChange(of: model.position) { _, position in
             readAloud.positionChanged(to: position)
             listen.positionChanged(to: position)
@@ -158,7 +175,7 @@ public struct MacReaderView: View {
         }
 
         .sheet(isPresented: $showsRecap) {
-            RecapSheet(controller: recap, autoStart: recapAutoStart, onAsk: {
+            RecapSheet(controller: recap, autoStart: recapAutoStart, mode: recapMode, onAsk: {
                 showsRecap = false
                 question = MacQuestionSeed(text: "", send: false)
             })
@@ -184,6 +201,9 @@ public struct MacReaderView: View {
             QuoteCardSheet(text: cardText ?? "", title: model.title, author: model.record.authors.joined(separator: ", "),
                            fontFamily: model.settings.fontFamily)
         }
+        .sheet(isPresented: $showsDeadline) {
+            DeadlineEditor(store: model.store, book: model.record) { deadline in model.deadlineChanged(deadline) }
+        }
         .sheet(isPresented: Binding(get: { model.reachedEnd }, set: { if !$0 { model.dismissEnd() } })) {
             BookEndView(
                 record: model.record, next: nextInSeries,
@@ -208,6 +228,9 @@ public struct MacReaderView: View {
             recap.stop()
             relations.stop()
             model.close()
+            var closed = model.record
+            closed.progression = model.progression
+            ReturnReminder.schedule(for: closed)
             if let export { Task { await export.autoExport(await model.notesDocument()) } }
             pushKOReader()
             Task { await model.saveNow() }
@@ -294,6 +317,21 @@ public struct MacReaderView: View {
                 await model.prepare(columnSize: layout.column, columns: layout.columns)
             }
         }
+        // После перерыва — «Вы не открывали книгу 12 дней» (ADR-089).
+        .overlay {
+            if let card = recap.returnCard, !showsRecap {
+                ReturnRecapCardView(
+                    card: card,
+                    onMore: recap.isVisible ? {
+                        recap.dismissReturn()
+                        recapAutoStart = true
+                        recapMode = .detailed
+                        showsRecap = true
+                    } : nil,
+                    onContinue: { withAnimation(.easeOut(duration: 0.18)) { recap.dismissReturn() } }
+                )
+            }
+        }
         .overlay {
             if model.chapter == nil, model.errorMessage == nil { ProgressView() }
             if let message = model.errorMessage {
@@ -356,19 +394,6 @@ public struct MacReaderView: View {
                     }
                     Button { model.dismissRemoteProgress() } label: { Image(systemName: "xmark") }
                         .help("Остаться здесь")
-                }
-                .buttonStyle(.borderless)
-                .font(.caption)
-            }
-            if recap.offersRecap, recap.availability.isAvailable, model.remoteProgress == nil {
-                // После долгого перерыва — ненавязчиво, в подвале.
-                HStack(spacing: 8) {
-                    Button("Напомнить, что было?", systemImage: "clock.arrow.circlepath") {
-                        recapAutoStart = true
-                        showsRecap = true
-                    }
-                    Button { recap.dismissOffer() } label: { Image(systemName: "xmark") }
-                        .help("Не напоминать")
                 }
                 .buttonStyle(.borderless)
                 .font(.caption)
@@ -667,8 +692,13 @@ public struct MacReaderView: View {
             actions.append(.init(title: String(localized: "Словарь"), symbol: "character.book.closed") {
                 close()
                 if isTerm, let range { model.addWord(range: range) }
-                view.showDefinition(for: NSAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: 15)]),
-                                    at: CGPoint(x: rect.minX, y: rect.minY))
+                // Свои словари (ADR-086), если включены; иначе — системный поповер.
+                if DictionaryCenter.shared.hasEnabled {
+                    showOfflineDictionary(for: text, range: isTerm ? range : nil, rect: rect, in: view)
+                } else {
+                    view.showDefinition(for: NSAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: 15)]),
+                                        at: CGPoint(x: rect.minX, y: rect.minY))
+                }
             })
         }
         if SystemTranslation.isAvailable {
@@ -707,6 +737,32 @@ public struct MacReaderView: View {
             })
         }
         return actions
+    }
+
+    /// Офлайн-словари поповером у выделения. Системный словарь из него — тот же
+    /// поповер определения, что и раньше; «В словарик» — с текстом статьи.
+    private func showOfflineDictionary(for term: String, range: NSRange?, rect: CGRect, in view: MacPageView) {
+        let popover = NSPopover()
+        popover.behavior = .transient
+        var onAddWord: (@MainActor (String, DictionaryArticle) -> Void)?
+        if let range {
+            onAddWord = { summary, _ in
+                guard let word = model.addWord(range: range) else { return }
+                model.setTranslation(summary, forWord: word.id)
+            }
+        }
+        let lookup = DictionaryLookupView(
+            term: term, language: model.textLanguage, onAddWord: onAddWord,
+            onSystemDictionary: { word in
+                popover.close()
+                view.showDefinition(for: NSAttributedString(string: word, attributes: [.font: NSFont.systemFont(ofSize: 15)]),
+                                    at: CGPoint(x: rect.minX, y: rect.minY))
+            }
+        )
+        let host = NSHostingController(rootView: lookup.frame(width: 420, height: 480))
+        popover.contentViewController = host
+        popover.contentSize = NSSize(width: 420, height: 480)
+        popover.show(relativeTo: rect.insetBy(dx: -2, dy: -2), of: view, preferredEdge: .maxY)
     }
 
     /// «Кто это?»: первое упоминание имени — поповером у выделения.
@@ -752,6 +808,15 @@ public struct MacReaderView: View {
             }
             menu.addItem(.separator())
             actions = selectionActions(range: selection, text: text, rect: rect, in: view, close: {})
+            // Разметка глав вручную (ADR-085): строка выделения — начало главы.
+            if let isStart = model.chapterStart(at: selection) {
+                let title = isStart ? String(localized: "Убрать начало главы") : String(localized: "Начать здесь главу")
+                menu.addItem(ClosureMenuItem(title: title, image: NSImage(systemSymbolName: "list.bullet.indent", accessibilityDescription: nil)) {
+                    view.clearSelection()
+                    Task { try? await model.setChapterHeading(at: selection, isHeading: !isStart) }
+                })
+                menu.addItem(.separator())
+            }
         } else if let index = view.stringIndex(at: point), let quote = model.highlight(atTypesetIndex: index) {
             let rect = view.selectionRect(quote.range)
             for color in HighlightColor.allCases {
@@ -1093,6 +1158,7 @@ public struct MacReaderView: View {
             if recap.isVisible {
                 Button {
                     recapAutoStart = false
+                    recapMode = .brief
                     showsRecap = true
                 } label: { Image(systemName: "clock.arrow.circlepath") }
                     .help("Что было раньше")
@@ -1127,6 +1193,14 @@ public struct MacReaderView: View {
                     Button("Текст и аудиокнига…", systemImage: "text.badge.checkmark") { showsAudioSync = true }
                 } label: { Image(systemName: "headphones.circle") }
                     .help("Аудиокнига")
+            }
+            if model.record.finishedAt == nil {
+                Button { showsDeadline = true } label: { Image(systemName: "calendar.badge.clock") }
+                    .help(model.record.deadline == nil ? String(localized: "Дочитать к сроку") : String(localized: "Срок"))
+            }
+            if model.canMarkChapters {
+                Button { showsChapterMarkup = true } label: { Image(systemName: "list.bullet.indent") }
+                    .help("Разметить главы")
             }
             Button {
                 sidebar = .all

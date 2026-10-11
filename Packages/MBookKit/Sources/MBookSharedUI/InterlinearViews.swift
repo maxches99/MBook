@@ -32,6 +32,27 @@ public struct InterlinearTranslationHost: ViewModifier {
     }
 }
 
+/// Тот же хост для любой очереди переводов — у перевода комиксов (ADR-091) своя очередь.
+public struct TranslationSessionHost: ViewModifier {
+    let broker: InterlinearBroker
+
+    public init(broker: InterlinearBroker) {
+        self.broker = broker
+    }
+
+    public func body(content: Content) -> some View {
+        #if canImport(Translation)
+        if #available(iOS 18.0, macOS 15.0, *) {
+            content.modifier(SessionHost(broker: broker))
+        } else {
+            content
+        }
+        #else
+        content
+        #endif
+    }
+}
+
 #if canImport(Translation)
 @available(iOS 18.0, macOS 15.0, *)
 private struct SessionHost: ViewModifier {

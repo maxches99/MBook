@@ -15,6 +15,9 @@ public struct SmartShelfContext: Sendable {
     public var reading: ReadingProfile
     /// Запрос (`key`) → книги, где он нашёлся в тексте.
     public var fullText: [String: Set<UUID>]
+    /// Книга на иностранном языке → насколько она трудна читателю (ADR-087). Книг на
+    /// родном языке и ещё не посчитанных здесь нет — условие сложности их не берёт.
+    public var difficulty: [UUID: ReadingDifficulty] = [:]
 
     public init(
         collections: [BookCollection] = [], quoted: Set<UUID>? = nil, updated: Set<UUID> = [],

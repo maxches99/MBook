@@ -75,12 +75,22 @@ public struct BookRecord: Sendable, Codable, Identifiable, Hashable {
     /// («Найти сведения», ADR-059) или вписанные вручную.
     public var year: Int?
     public var tags: [String]?
+    /// Комиксы и манга (ADR-092): издатель, кто что делал (сценарий, рисунок, тушь…),
+    /// возрастной рейтинг как у источника или ComicInfo («Teen», «Mature 17+»).
+    public var publisher: String?
+    public var credits: [BookCredit]?
+    public var ageRating: String?
     /// Файл книги выгружен в облако (папку синхронизации в iCloud Drive), на
     /// устройстве — только запись, обложка и заметки. Вернётся при открытии.
     public var offloadedAt: Date?
     /// Откуда скачана, если по записи этого не видно: каталог OPDS или источник по
     /// правилам (ADR-082). nil — по `sourceURL` и отметкам статьи, см. `source`.
     public var origin: BookSource?
+    /// «Дочитать к дате» (ADR-088) и когда его ставили, меняли или снимали — для синхронизации.
+    public var deadline: ReadingDeadline?
+    public var deadlineUpdatedAt: Date?
+    /// Ревизия разметки глав, в которой сохранены места (ADR-085); nil — главы как в файле.
+    public var chaptersRevision: UUID?
 
     public init(
         id: UUID = UUID(),
@@ -123,6 +133,9 @@ public struct BookRecord: Sendable, Codable, Identifiable, Hashable {
     /// Проверять ли источник на новую версию: книги по ссылке — да, статьи — нет.
     public var checksSource: Bool { sourceURL != nil && isArticle != true }
     public var isOffloaded: Bool { offloadedAt != nil }
+    /// Ключ кэшей, которые держатся за главы (пагинация, переводы, пересказы):
+    /// хеш файла, а при своей разметке глав — ещё и её ревизия (ADR-085).
+    public var layoutKey: String { chaptersRevision.map { "\(contentHash)-\($0.uuidString.prefix(8))" } ?? contentHash }
     public var isComic: Bool { [.cbz, .cbr, .cb7, .cbt].contains(format) }
 
     public var isFinished: Bool { finishedAt != nil || progression >= Shelf.finishedThreshold }
@@ -134,5 +147,95 @@ public struct BookRecord: Sendable, Codable, Identifiable, Hashable {
     /// Для сортировки: без кавычек и артиклей, в нижнем регистре.
     public var sortTitle: String {
         title.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "«»\"'“” "))
+    }
+}
+
+/// Участник работы над комиксом: роль и имя. Роль — строкой (`CreditRole.rawValue`),
+/// чтобы запись с ролью из будущей версии читалась и старой.
+public struct BookCredit: Sendable, Codable, Hashable {
+    public var role: String
+    public var name: String
+
+    public init(role: CreditRole, name: String) {
+        self.role = role.rawValue
+        self.name = name
+    }
+
+    public var kind: CreditRole? { CreditRole(rawValue: role) }
+}
+
+/// Роли в комиксе — те же, что в ComicInfo.xml (`Writer`, `Penciller`…), плюс
+/// «рисунок» целиком у манги, где художник и карандаш, и тушь.
+public enum CreditRole: String, Sendable, CaseIterable, Codable {
+    case writer, artist, penciller, inker, colorist, letterer, coverArtist, editor, translator
+
+    public var title: String {
+        switch self {
+        case .writer: String(localized: "Сценарий")
+        case .artist: String(localized: "Рисунок")
+        case .penciller: String(localized: "Карандаш")
+        case .inker: String(localized: "Тушь")
+        case .colorist: String(localized: "Цвет")
+        case .letterer: String(localized: "Леттеринг")
+        case .coverArtist: String(localized: "Обложка")
+        case .editor: String(localized: "Редактор")
+        case .translator: String(localized: "Перевод")
+        }
+    }
+
+    /// Элемент ComicInfo.xml, куда пишется роль; у «рисунка» и перевода своих нет.
+    public var comicInfoElement: String? {
+        switch self {
+        case .writer: "Writer"
+        case .artist, .penciller: "Penciller"
+        case .inker: "Inker"
+        case .colorist: "Colorist"
+        case .letterer: "Letterer"
+        case .coverArtist: "CoverArtist"
+        case .editor: "Editor"
+        case .translator: "Translator"
+        }
+    }
+
+    /// Роль по подписи источника: Metron «Writer», ComicVine «penciler», AniList
+    /// «Story & Art», MangaUpdates «Author». Несколько ролей в одной подписи — все.
+    public static func parse(_ label: String) -> [CreditRole] {
+        var text = label.lowercased()
+        // «Story & Art (vols 1-41)» — роль на части томов, годится; «Translator (French)»,
+        // «Lettering (English)» — участники чужого издания, не нужны.
+        while let open = text.firstIndex(of: "("), let close = text[open...].firstIndex(of: ")") {
+            let inner = text[text.index(after: open)..<close].trimmingCharacters(in: .whitespaces)
+            guard inner.hasPrefix("vol") || inner.hasPrefix("ch") else { return [] }
+            text.removeSubrange(open...close)
+        }
+        text = text.trimmingCharacters(in: .whitespaces)
+        if text.contains("story & art") || text.contains("story and art") { return [.writer, .artist] }
+        var result: [CreditRole] = []
+        func add(_ role: CreditRole) { if !result.contains(role) { result.append(role) } }
+        for part in text.components(separatedBy: CharacterSet(charactersIn: ",/&")).map({ $0.trimmingCharacters(in: .whitespaces) }) {
+            switch part {
+            case "writer", "script", "scripter", "story", "plot", "plotter", "author", "original story", "original creator", "adapter":
+                add(.writer)
+            case "artist", "art", "illustrator", "breakdowns", "layouts":
+                add(.artist)
+            case "penciller", "penciler", "pencils", "pencil":
+                add(.penciller)
+            case "inker", "inks", "finishes", "embellisher":
+                add(.inker)
+            case "colorist", "colors", "colourist", "color separations", "colors (digital)":
+                add(.colorist)
+            case "letterer", "letters", "lettering":
+                add(.letterer)
+            case "cover", "cover artist", "cover art", "cover penciller", "cover inker", "cover colorist":
+                add(.coverArtist)
+            case "editor", "editor in chief", "editor-in-chief", "consulting editor", "senior editor":
+                add(.editor)
+            case "translator", "translation":
+                add(.translator)
+            default:
+                break
+            }
+        }
+        return result
     }
 }

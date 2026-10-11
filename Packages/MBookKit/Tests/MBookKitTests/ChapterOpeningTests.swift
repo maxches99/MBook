@@ -317,6 +317,65 @@ struct ChapterOpeningTests {
         #expect(roundTrip == Self.settings(.raised, lines: 2, smallCaps: .line, opening: true, ornament: .fleuron))
     }
 
+    @Test("Буквица и сноска внизу первой страницы: одна укороченная колонка с вырезом у пагинатора и отрисовки")
+    func initialWithBottomFootnote() throws {
+        var settings = Self.settings(.dropped, smallCaps: .line, opening: true, ornament: .rule)
+        settings.footnotePlacement = .bottom
+        let first: DocumentNode = .block(.paragraph, attrs: NodeAttributes(id: "p0"), children: [
+            .text("Было раннее утро, и туман лежал над рекой"),
+            .inline(.footnote(id: "n1"), children: [.text("[1]")]),
+            .text(" Конец фразы. " + Self.long),
+        ])
+        var children: [DocumentNode] = [
+            .block(.heading(level: 1), attrs: NodeAttributes(), children: [.text("Глава первая")]), first,
+        ]
+        for index in 1..<20 {
+            children.append(.block(.paragraph, attrs: NodeAttributes(id: "p\(index)"), children: [.text("Абзац \(index). " + Self.long)]))
+        }
+        let node: DocumentNode = .block(.section(id: nil), attrs: NodeAttributes(), children: children)
+        let note: DocumentNode = .block(.section(id: nil), attrs: NodeAttributes(), children: [
+            .block(.paragraph, attrs: NodeAttributes(), children: [.text("Текст сноски, довольно длинный, чтобы занять пару строк внизу страницы под линейкой.")]),
+        ])
+
+        func build(_ settings: ReaderSettings) -> TypesetChapter {
+            let chapter = Self.build(node, settings)
+            var labels: [String: String] = [:]
+            for marker in FootnoteArea.markers(in: chapter) { labels[marker.id] = marker.label }
+            chapter.footnoteArea = FootnoteArea.make(
+                nodes: ["n1": note], labels: labels, settings: settings, columnWidth: Self.column.width, language: "ru"
+            )
+            return chapter
+        }
+        let chapter = build(settings)
+        var plainSettings = ReaderSettings()
+        plainSettings.footnotePlacement = .bottom
+        let plain = build(plainSettings)
+        // Смещения читателя те же, что без оформления начала главы.
+        #expect(chapter.plainString == plain.plainString)
+        #expect(chapter.anchors.mapValues(chapter.plainOffset(for:)) == plain.anchors.mapValues(plain.plainOffset(for:)))
+
+        let mark = try #require(chapter.initials.first)
+        let pages = Self.expectCoverage(chapter)
+        let page = pages[0]
+        #expect(page.footnoteReserve > 0, "сноска — внизу первой страницы")
+        #expect(page.footnotes.contains { $0.id == "n1" })
+        #expect(NSLocationInRange(mark.range.location, page.range))
+
+        let layout = PageLayout(page: page, chapter: chapter, columnSize: Self.column)
+        let line = try #require(layout.lines.firstIndex { CTLineGetStringRange($0).location == mark.range.location })
+        for index in line..<(line + 3) {
+            #expect(layout.origins[index].x >= mark.placement.wrapWidth - 0.5, "обтекание и в укороченной колонке")
+        }
+        let frame = try #require(layout.initialFrames.first)
+        // Маркер сноски в верхнем индексе делает свою строку чуть выше: буква держится
+        // за первую строку, и её низ может разойтись с третьей на пару точек.
+        #expect(abs(frame.rect.minY - layout.origins[line + 2].y) < 4)
+        // Текст — над сносками, спуск — от верха колонки.
+        let lowest = layout.origins.map(\.y).min() ?? 0
+        #expect(lowest > page.footnoteReserve - 1)
+        #expect(layout.origins[0].y < Self.column.height - chapter.openingSink + 1)
+    }
+
     // MARK: - Буквицы книги
 
     static func epub(_ html: String, css: String) -> DocumentNode {

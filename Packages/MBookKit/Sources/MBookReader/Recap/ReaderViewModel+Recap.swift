@@ -19,7 +19,7 @@ extension ReaderViewModel {
         let search = search
         let count = spineSizes.count
         return RecapBook(
-            key: record.contentHash,
+            key: record.layoutKey,
             chapterCount: count,
             titles: (0..<count).map { title(forSpineIndex: $0) },
             language: language,

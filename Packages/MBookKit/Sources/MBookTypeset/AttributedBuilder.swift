@@ -62,6 +62,9 @@ public final class TypesetChapter: @unchecked Sendable {
     public internal(set) var openingSink: CGFloat = 0
     /// Под заголовком главы есть украшение — страницам стоит его искать.
     var hasOrnament = false
+    /// Сноски внизу страницы (ADR-084): тела сносок главы мелким кеглем. nil —
+    /// сноски поповером, страницы как раньше. Ставится до пагинации и больше не меняется.
+    public internal(set) var footnoteArea: FootnoteArea?
 
     init(
         spineIndex: Int,

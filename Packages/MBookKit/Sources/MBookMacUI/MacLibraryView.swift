@@ -132,6 +132,8 @@ public final class MacLibraryModel {
         isImporting = true
         defer { isImporting = false }
         var failures: [String] = []
+        // Словари StarDict и DSL — не на полку, а в словари (ADR-086); итог — алертом.
+        let urls = await DictionaryCenter.shared.receive(urls)
         for url in urls {
             // Свои файлы MBook — не на полку, а своему обработчику: книга с заметками —
             // в окно с вопросом (ADR-063), правила источников — в предпросмотр (ADR-075), профиль — в слияние (ADR-074).
@@ -236,8 +238,15 @@ public struct MacLibraryView: View {
     /// «Дополнить сведения» и «Найти сведения» (ADR-059).
     @State private var metadataBatch: MetadataBatch?
     @State private var lookingUp: BookRecord?
+    /// Разметка глав и склейка файлов (ADR-085).
+    @State private var markingChapters: BookRecord?
+    @State private var showsMergeFiles = false
     /// Слои чужих заметок книги (ADR-063).
     @State private var layersFor: BookRecord?
+    /// Сложность книги для читателя (ADR-087): на Mac у книги нет карточки — свой лист.
+    @State private var difficultyFor: BookRecord?
+    /// Срок «дочитать к» (ADR-088).
+    @State private var deadlineFor: BookRecord?
 
     struct MetadataBatch: Identifiable {
         let id = UUID()
@@ -254,6 +263,8 @@ public struct MacLibraryView: View {
     @Environment(SharedNotesCenter.self) private var sharedNotes: SharedNotesCenter?
     /// Пришёл файл профиля (ADR-074): показать, что добавилось.
     @Environment(ProfileCenter.self) private var profileCenter: ProfileCenter?
+    /// Резервная копия: присланный файл — экран восстановления (ADR-095).
+    @Environment(BackupCenter.self) private var backupCenter: BackupCenter?
     @Environment(LibrarySearchCenter.self) private var librarySearch: LibrarySearchCenter?
     /// Общая семейная полка (ADR-081).
     @Environment(FamilyShelfController.self) private var family: FamilyShelfController?
@@ -264,9 +275,12 @@ public struct MacLibraryView: View {
     private var isPresentingOther: Bool {
         isImporterPresented || newCollection != nil || showsLinkImport || editing != nil || showsDuplicates
             || showsCalibre || showsFicbook || showsComics || showsBubble || showsDigest || editingSmart != nil
-            || metadataBatch != nil || lookingUp != nil
-            || model.errorMessage != nil || model.isImporting
+            || metadataBatch != nil || lookingUp != nil || difficultyFor != nil || deadlineFor != nil
+            || model.errorMessage != nil || model.isImporting || isMarkingChapters
     }
+
+    /// Разметка глав или склейка файлов (ADR-085).
+    private var isMarkingChapters: Bool { markingChapters != nil || showsMergeFiles }
 
     public init(store: LibraryStore, downloads: DownloadCenter? = nil, sampleBookURL: URL? = nil) {
         _model = State(wrappedValue: MacLibraryModel(store: store))
@@ -286,18 +300,28 @@ public struct MacLibraryView: View {
                 suspended: isPresentingOther || (versions?.isPresenting ?? false) || (sharedNotes?.isPresenting ?? false)
             )
             .profileImportReport(profileCenter)
+            .backupRestoreSheet(backupCenter)
             .onChange(of: sharedNotes?.revision) { _, _ in Task { await model.refresh() } }
             .task {
                 await model.refresh()
                 if IntentRouter.shared.takeShowDigest() { pane = .digest }
                 if IntentRouter.shared.takeShowTextSearch() { pane = .textSearch }
+                if let id = IntentRouter.shared.takeOpenBook() { openWindow(value: id) }
                 // Подборка дня на неделю вперёд и уведомления о ней.
                 await WidgetPublisher.publish(model.store)
                 await SpotlightIndexer.reindex(model.store)
             }
+            // Нажали на напоминание о сроке (ADR-088): книга — своим окном.
+            .onChange(of: IntentRouter.shared.openBook) { _, id in
+                if id != nil, let book = IntentRouter.shared.takeOpenBook() { openWindow(value: book) }
+            }
             // Нажали на уведомление «Подборка дня».
             .onChange(of: IntentRouter.shared.showDigest) { _, show in
                 if show, IntentRouter.shared.takeShowDigest() { pane = .digest }
+            }
+            // Нажали на уведомление «Давно не читали…» (ADR-089) — окно книги.
+            .onChange(of: IntentRouter.shared.openBook) { _, id in
+                if id != nil, let id = IntentRouter.shared.takeOpenBook() { openWindow(value: id) }
             }
             .onContinueUserActivity(CSSearchableItemActionType) { activity in
                 guard let id = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String,
@@ -331,6 +355,10 @@ public struct MacLibraryView: View {
             }
             // Дубликаты слиты в одну книгу — из «Хранилища» в настройках (ADR-077).
             .onReceive(NotificationCenter.default.publisher(for: .libraryDuplicatesResolved)) { _ in
+                Task { await model.refresh() }
+            }
+            // Библиотеку восстановили из резервной копии (ADR-095).
+            .onReceive(NotificationCenter.default.publisher(for: .libraryDidRestore)) { _ in
                 Task { await model.refresh() }
             }
     }
@@ -506,7 +534,7 @@ public struct MacLibraryView: View {
                 Button { metadataBatch = MetadataBatch(books: model.visibleBooks) } label: {
                     Label("Дополнить сведения", systemImage: "text.magnifyingglass")
                 }
-                .help("Дополнить сведения книг на полке из FantLab и Open Library")
+                .help("Дополнить сведения книг на полке из FantLab и Open Library, комиксов — из Metron, ComicVine, MangaUpdates и AniList")
                 .disabled(model.visibleBooks.isEmpty)
                 Button { showsDuplicates = true } label: { Label("Дубликаты", systemImage: "square.on.square") }
                     .help("Найти дубликаты")
@@ -516,6 +544,8 @@ public struct MacLibraryView: View {
                     Button { showsDigest = true } label: { Label("Сборник статей", systemImage: "newspaper") }
                         .help("Собрать непрочитанные статьи в одну книгу")
                     ArticleFeedsButton { Task { await model.refresh() } }
+                    Button { showsMergeFiles = true } label: { Label("Склеить файлы", systemImage: "doc.on.doc") }
+                        .help("Склеить файлы в одну книгу")
                 }
             }
             ToolbarItem {
@@ -533,6 +563,7 @@ public struct MacLibraryView: View {
             if case .success(let urls) = result { Task { await model.importBooks(urls) } }
         }
         // Файл из Finder: «Открыть с помощью → MBook»; mbook://rules?url=… — правила источников (ADR-075).
+        .dictionaryImportAlert()
         .onOpenURL { url in
             if RuleImportCenter.isRulesLink(url) {
                 RuleImportCenter.shared.receive(link: url)
@@ -579,6 +610,18 @@ public struct MacLibraryView: View {
                     .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Готово") { layersFor = nil } } }
             }
             .frame(minWidth: 480, minHeight: 420)
+        }
+        .sheet(item: $difficultyFor) { record in
+            BookDifficultySheet(record: record, store: model.store)
+        }
+        .sheet(item: $deadlineFor) { record in
+            DeadlineEditor(store: model.store, book: record) { _ in Task { await model.refresh() } }
+        }
+        .sheet(item: $markingChapters) { record in
+            ChapterMarkupView(store: model.store, bookID: record.id, title: record.title)
+        }
+        .sheet(isPresented: $showsMergeFiles) {
+            MergeFilesView(store: model.store) { _ in Task { await model.refresh() } }
         }
         .sheet(item: $lookingUp) { record in
             MetadataLookupView(record: record, store: model.store, currentCover: model.covers.cached(record.id)) { id in
@@ -645,6 +688,10 @@ public struct MacLibraryView: View {
                     .padding(.top, 12)
                 // В декабре и январе — «Итоги года готовы» (ADR-083).
                 YearRecapBanner(store: model.store, insets: EdgeInsets(top: 12, leading: 24, bottom: 0, trailing: 24))
+                // Книги со сроком «дочитать к» — сколько ещё читать сегодня (ADR-088).
+                DeadlineTodayBanner(store: model.store, insets: EdgeInsets(top: 12, leading: 24, bottom: 0, trailing: 24)) {
+                    openWindow(value: $0.id)
+                }
                 LazyVGrid(columns: Self.columns, spacing: 26) {
                     ForEach(model.visibleBooks) { record in
                         MacShelfCover(record: record, model: model, selected: selection.contains(record.id))
@@ -670,6 +717,9 @@ public struct MacLibraryView: View {
         Button("Открыть") { openWindow(value: record.id) }
         Button("Изменить…") { editing = record }
         Button("Найти сведения…") { lookingUp = record }
+        if LibraryStore.canMarkChapters(record) {
+            Button("Разметить главы…") { markingChapters = record }
+        }
         Button(selection.count > 1 && selection.contains(record.id)
                ? String(localized: "Дополнить сведения (\(selection.count))…") : String(localized: "Дополнить сведения…")) {
             let ids = selection.contains(record.id) ? selection : [record.id]
@@ -686,6 +736,12 @@ public struct MacLibraryView: View {
             }
         }
         audioLinkMenu(record)
+        if BookDifficultyCenter.shared.state(for: record) != .unavailable {
+            Button("Сложность для меня…") { difficultyFor = record }
+        }
+        if !record.isFinished {
+            Button(record.deadline == nil ? String(localized: "Дочитать к сроку…") : String(localized: "Срок…")) { deadlineFor = record }
+        }
         // Сканы PDF и DjVu: распознавание текста (ADR-062); у остальных книг пункта нет.
         OCRReaderMenu(record: record)
         Button("Показать в Finder") { Task { await model.reveal(record) } }
@@ -820,6 +876,8 @@ struct MacCoverView: View {
                         .foregroundStyle(.white, .green).font(.title3).padding(6)
                 }
             }
+            // Сложность для читателя (ADR-087), если метка включена в настройках.
+            .overlay(alignment: .topLeading) { BookDifficultyBadge(record: record) }
             .shadow(color: .black.opacity(0.15), radius: 4, y: 2)
             Text(record.title).font(.callout.weight(.medium)).lineLimit(2)
             Text(record.authorLine).font(.caption).foregroundStyle(.secondary).lineLimit(1)
@@ -834,6 +892,7 @@ public struct MacBookWindow: View {
     let store: LibraryStore
     let settingsStore: ReaderSettingsStore
     @State private var opened: (record: BookRecord, document: any BookDocument)?
+    @State private var revision = 0
     @State private var failure: String?
     @Environment(\.openWindow) private var openWindow
 
@@ -859,6 +918,7 @@ public struct MacBookWindow: View {
                     MacFixedLayoutView(record: opened.record, document: epub, store: store)
                 } else {
                     MacReaderView(record: opened.record, document: opened.document, store: store, settingsStore: settingsStore)
+                        .id(revision)
                 }
             } else if let failure {
                 ContentUnavailableView("Не открывается", systemImage: "exclamationmark.triangle", description: Text(failure))
@@ -873,6 +933,15 @@ public struct MacBookWindow: View {
                 return
             }
             do { opened = (record, try await store.open(record)) } catch { failure = error.localizedDescription }
+        }
+        // Разметку глав сменили (ADR-085): места уже в новых главах — книга открывается заново.
+        .onReceive(NotificationCenter.default.publisher(for: .libraryChaptersChanged)) { note in
+            guard let bookID, note.userInfo?["bookID"] as? UUID == bookID else { return }
+            Task {
+                guard let record = await store.book(id: bookID), let document = try? await store.open(record) else { return }
+                opened = (record, document)
+                revision += 1
+            }
         }
     }
 }
@@ -920,6 +989,7 @@ public struct MacSettingsView: View {
             Toggle("Уважать оформление книги", isOn: $store.settings.respectBookStyles)
             ParagraphSettingsSection(settings: $store.settings)
             ChapterOpeningSection(settings: $store.settings)
+            FootnoteSettingsSection(settings: $store.settings)
             FocusSettingsSection(settings: $store.settings)
             Picker(store.settings.autoTheme == .off ? String(localized: "Тема") : String(localized: "Тема днём"), selection: $store.settings.theme) {
                 ForEach(ReaderTheme.allCases, id: \.self) { Text($0.title).tag($0) }
@@ -927,6 +997,10 @@ public struct MacSettingsView: View {
             ThemeScheduleSection(settings: $store.settings)
             // Именованное оформление — общее для всех устройств (ADR-074).
             ReaderPresetsSection(settings: $store.settings)
+            // После перерыва — карточка «Вы не открывали книгу…» (ADR-089).
+            ReturnRecapSettingsSection()
+            // Уровень текста и новые слова на обложках книг на иностранном языке (ADR-087).
+            BookDifficultyBadgeToggle()
         }
         .formStyle(.grouped)
         .frame(width: 420)

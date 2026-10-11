@@ -92,6 +92,12 @@ public actor RuleSeriesSubscriptionStore {
     private let deletedURL: URL
     private var cache: [RuleSeriesSubscription]?
 
+    /// Файл подменили в обход хранилища (восстановление резервной копии, ADR-095):
+    /// перечитать его при следующем обращении.
+    public func dropCache() {
+        cache = nil
+    }
+
     public init(root: URL) {
         url = root.appendingPathComponent("rule-series-subscriptions.json")
         deletedURL = root.appendingPathComponent("rule-series-subscriptions-deleted.json")

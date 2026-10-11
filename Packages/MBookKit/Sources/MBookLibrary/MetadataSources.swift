@@ -2,10 +2,15 @@ import Foundation
 
 /// Откуда берутся сведения о книге: FantLab — для русскоязычных книг (циклы с
 /// порядком, аннотации, жанры по голосованию читателей), Open Library — для
-/// остальных и как запасной.
+/// остальных и как запасной. Комиксы и манга — свои источники (ADR-092):
+/// Metron и ComicVine — западные выпуски, MangaUpdates и AniList — манга и манхва.
 public enum MetadataSource: String, Codable, CaseIterable, Identifiable, Sendable {
     case fantLab
     case openLibrary
+    case metron
+    case comicVine
+    case mangaUpdates
+    case aniList
 
     public var id: String { rawValue }
 
@@ -13,15 +18,44 @@ public enum MetadataSource: String, Codable, CaseIterable, Identifiable, Sendabl
         switch self {
         case .fantLab: "FantLab"
         case .openLibrary: "Open Library"
+        case .metron: "Metron"
+        case .comicVine: "ComicVine"
+        case .mangaUpdates: "MangaUpdates"
+        case .aniList: "AniList"
         }
     }
 
-    public var other: MetadataSource { self == .fantLab ? .openLibrary : .fantLab }
+    /// Источник сведений о комиксах и манге, а не о книгах.
+    public var isComic: Bool { Self.comicSources.contains(self) }
+
+    /// Без токена или ключа пользователя не отвечает.
+    public var needsCredentials: Bool { self == .metron || self == .comicVine }
+
+    public static let bookSources: [MetadataSource] = [.fantLab, .openLibrary]
+    public static let comicSources: [MetadataSource] = [.metron, .comicVine, .mangaUpdates, .aniList]
+
+    /// Какие источники предлагать для книги: книгам — книжные, комиксам — комиксные.
+    public static func choices(for record: BookRecord) -> [MetadataSource] {
+        record.isComic ? comicSources : bookSources
+    }
+
+    public var other: MetadataSource {
+        switch self {
+        case .fantLab: .openLibrary
+        case .openLibrary: .fantLab
+        case .metron: .comicVine
+        case .comicVine: .metron
+        case .mangaUpdates: .aniList
+        case .aniList: .mangaUpdates
+        }
+    }
 
     /// Источник по языку книги: русский, украинский, белорусский — FantLab,
     /// остальные — Open Library. Язык не указан — смотрим на буквы названия.
+    /// Комикс — по типу: манга и манхва — MangaUpdates, остальное — Metron.
     public static func preferred(for record: BookRecord) -> MetadataSource {
-        preferred(language: record.language, title: record.title)
+        if record.isComic { return ComicQuery(record: record).isManga ? .mangaUpdates : .metron }
+        return preferred(language: record.language, title: record.title)
     }
 
     public static func preferred(language: String?, title: String) -> MetadataSource {
@@ -52,6 +86,17 @@ public struct MetadataCandidate: Sendable, Hashable, Identifiable {
     public var tags: [String]
     /// Ключ серии Open Library — по нему потом строится весь цикл.
     var seriesKey: String?
+    /// Комиксы (ADR-092): номер выпуска как у источника («12», «1.MU», «½»), год начала
+    /// серии (по нему различают «Batman (2011)» и «Batman (2016)»), издатель.
+    public var issueNumber: String?
+    public var seriesYear: Int?
+    public var publisher: String?
+    /// Номер серии у источника — чтобы при выборе выпуска не искать серию заново.
+    public var seriesID: String?
+    /// Своя страница на сайте, если адрес не выводится из номера (MangaUpdates).
+    public var page: URL?
+    /// Другие названия (MangaUpdates, AniList: ромадзи, английское, «Ёцуба!»): по ним узнаём мангу.
+    public var alternativeTitles: [String] = []
 
     public init(
         source: MetadataSource, remoteID: String, title: String, authors: [String], year: Int? = nil, kind: String? = nil,
@@ -78,9 +123,14 @@ public struct MetadataCandidate: Sendable, Hashable, Identifiable {
 
     /// Страница книги на сайте источника.
     public var link: URL {
+        if let page { return page }
         switch source {
-        case .fantLab: FantLab.pageURL(remoteID)
-        case .openLibrary: OpenLibrary.pageURL(remoteID)
+        case .fantLab: return FantLab.pageURL(remoteID)
+        case .openLibrary: return OpenLibrary.pageURL(remoteID)
+        case .metron: return Metron.pageURL(issue: remoteID)
+        case .comicVine: return ComicVine.pageURL(issue: remoteID)
+        case .mangaUpdates: return MangaUpdates.pageURL(remoteID)
+        case .aniList: return AniList.pageURL(remoteID)
         }
     }
 }
@@ -114,9 +164,29 @@ public struct MetadataDetails: Sendable, Hashable {
     public var isbns: [String]
     public var series: SeriesRef?
     public var seriesIndex: Double?
+    /// Комиксы (ADR-092): издатель, кто что делал, возрастной рейтинг, другие сайты.
+    public var publisher: String?
+    public var credits: [BookCredit] = []
+    public var ageRating: String?
+    public var links: [MetadataLink] = []
+    /// Номер выпуска или тома строкой — для ComicInfo `Number`/`Volume`.
+    public var issueNumber: String?
 
     public var source: MetadataSource { candidate.source }
     public var link: URL { candidate.link }
+}
+
+/// Страница произведения на другом сайте: «MyAnimeList», «Grand Comics Database».
+public struct MetadataLink: Sendable, Hashable, Identifiable {
+    public var title: String
+    public var url: URL
+
+    public init(title: String, url: URL) {
+        self.title = title
+        self.url = url
+    }
+
+    public var id: URL { url }
 }
 
 /// Цикл по порядку: что в нём есть, с номерами.
@@ -135,12 +205,22 @@ public struct SeriesListing: Sendable, Hashable {
         public var coverURL: URL?
         public var source: MetadataSource
 
+        /// Номер выпуска строкой, как у источника; у томов манги — номер тома.
+        public var issueNumber: String?
+        /// Своя ссылка, если номер выпуска не ведёт на страницу (том манги — страница серии).
+        public var page: URL?
+
         public var id: String { remoteID }
         public var matchKey: BookMatching.Key { BookMatching.Key(title: title, authors: authors) }
         public var link: URL {
+            if let page { return page }
             switch source {
-            case .fantLab: FantLab.pageURL(remoteID)
-            case .openLibrary: OpenLibrary.pageURL(remoteID)
+            case .fantLab: return FantLab.pageURL(remoteID)
+            case .openLibrary: return OpenLibrary.pageURL(remoteID)
+            case .metron: return Metron.pageURL(issue: remoteID)
+            case .comicVine: return ComicVine.pageURL(issue: remoteID)
+            case .mangaUpdates: return MangaUpdates.pageURL(remoteID)
+            case .aniList: return AniList.pageURL(remoteID)
             }
         }
     }
@@ -154,9 +234,24 @@ public struct SeriesListing: Sendable, Hashable {
     }
 
     /// Какие книги цикла уже на полке: id записи цикла → книга.
+    /// Выпуски и тома комиксов узнаются по серии и номеру, а не по названию:
+    /// у выпуска «Saga #12» в файле название может быть любым (ADR-092).
     public func shelved(in books: [BookRecord]) -> [String: BookRecord] {
-        let keys = books.map { (book: $0, key: BookMatching.key($0)) }
         var result: [String: BookRecord] = [:]
+        if ref.source.isComic {
+            let issues = books.filter(\.isComic).compactMap { book -> (book: BookRecord, query: ComicQuery)? in
+                let query = ComicQuery(record: book)
+                return query.number == nil ? nil : (book, query)
+            }
+            for entry in entries {
+                guard let index = entry.index else { continue }
+                if let match = issues.first(where: { $0.query.number == index && $0.query.matchesSeries(ref.name) }) {
+                    result[entry.id] = match.book
+                }
+            }
+            return result
+        }
+        let keys = books.map { (book: $0, key: BookMatching.key($0)) }
         for entry in entries {
             let key = entry.matchKey
             if let match = keys.first(where: { BookMatching.matches(key, $0.key) }) { result[entry.id] = match.book }
@@ -164,14 +259,24 @@ public struct SeriesListing: Sendable, Hashable {
         return result
     }
 
+    /// Запись цикла уже в «Хочу прочитать»: у комиксов — та же серия и номер.
+    public func isWished(_ entry: Entry, in wishlist: [WishlistItem]) -> Bool {
+        if ref.source.isComic {
+            return wishlist.contains { item in
+                item.id == BookMatching.stableID("\(ref.source.rawValue):\(entry.remoteID)")
+                    || (entry.index != nil && item.seriesIndex == entry.index && MetadataMerge.sameSeries(item.series, ref.name))
+            }
+        }
+        let key = entry.matchKey
+        return wishlist.contains { BookMatching.matches(key, $0.matchKey) }
+    }
+
     /// Недостающие книги: не на полке, не в «Хочу прочитать», уже изданы.
     public func missing(books: [BookRecord], wishlist: [WishlistItem]) -> [Entry] {
         let shelved = shelved(in: books)
-        let wished = wishlist.map(\.matchKey)
         return entries.filter { entry in
             guard shelved[entry.id] == nil, !entry.isUnpublished else { return false }
-            let key = entry.matchKey
-            return !wished.contains { BookMatching.matches(key, $0) }
+            return !isWished(entry, in: wishlist)
         }
     }
 
@@ -193,9 +298,21 @@ public enum MetadataError: LocalizedError, Equatable, Sendable {
     case http(Int)
     case badResponse
     case network(String)
+    /// Сервис не принял токен, пароль или ключ (Metron, ComicVine).
+    case unauthorized
+    /// Токена или ключа нет — сервис без него не отвечает.
+    case missingCredentials(MetadataSource)
+    /// Своя квота исчерпана (ComicVine: 200 запросов в час) — запрос не отправлен.
+    case quota(minutes: Int)
 
     public var errorDescription: String? {
         switch self {
+        case .unauthorized:
+            String(localized: "Сервис не принял токен или ключ. Проверьте его в Настройках → «Сведения о комиксах».")
+        case .missingCredentials(let source):
+            String(localized: "\(source.title) отвечает только по токену или ключу. Его можно вписать в Настройках → «Сведения о комиксах».")
+        case .quota(let minutes):
+            String(localized: "ComicVine разрешает не больше 200 запросов в час — лимит на этот час исчерпан. Попробуйте через \(minutes) мин. или другой источник.")
         case .offline:
             String(localized: "Нет подключения к интернету. Сведения можно будет поискать, когда сеть появится.")
         case .rateLimited:
@@ -212,6 +329,15 @@ public enum MetadataError: LocalizedError, Equatable, Sendable {
     }
 
     public var isOffline: Bool { self == .offline }
+
+    /// Когда без ответа сервиса лучше отдать старый кэш: сеть, лимит, ошибки
+    /// сервера. «Не найдено» и «не пустили» — нет: это ответ, а не сбой.
+    var allowsStaleCache: Bool {
+        switch self {
+        case .notFound, .unauthorized, .missingCredentials, .badResponse: false
+        default: true
+        }
+    }
 }
 
 // MARK: - Разбор JSON

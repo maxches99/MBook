@@ -14,6 +14,7 @@ struct BookDetailView: View {
     @State private var showsAnnotation = false
     @State private var editing = false
     @State private var findsMetadata = false
+    @State private var marksChapters = false
     /// Слои чужих заметок: сколько их — для строки в карточке (ADR-063).
     @State private var layerCount = 0
     @State private var confirmsDelete = false
@@ -23,6 +24,8 @@ struct BookDetailView: View {
     /// Тепловая карта (ADR-060) и главы для переходов из неё.
     @State private var heatmap: BookHeatmap?
     @State private var outline: BookOutline?
+    /// Срок «дочитать к» (ADR-088).
+    @State private var editsDeadline = false
     @Environment(UpdateCenter.self) private var updates: UpdateCenter?
     /// Общая семейная полка (ADR-081): положить книгу туда.
     @Environment(FamilyShelfController.self) private var family: FamilyShelfController?
@@ -54,6 +57,14 @@ struct BookDetailView: View {
                         Task { await model.apply(edit) }
                     }
                 }
+            }
+            .sheet(isPresented: $editsDeadline) {
+                if let record {
+                    DeadlineEditor(store: model.store, book: record) { _ in Task { await model.refresh() } }
+                }
+            }
+            .sheet(isPresented: $marksChapters) {
+                if let record { ChapterMarkupView(store: model.store, bookID: record.id, title: record.title) }
             }
             .sheet(isPresented: $findsMetadata) {
                 if let record {
@@ -97,6 +108,8 @@ struct BookDetailView: View {
             }
             .listRowSeparator(.hidden)
 
+            deadline(record)
+
             if let annotation = record.annotation?.trimmingCharacters(in: .whitespacesAndNewlines), !annotation.isEmpty {
                 Section("Аннотация") {
                     Text(annotation)
@@ -122,6 +135,9 @@ struct BookDetailView: View {
                     } }
                 )
             }
+
+            // Книга на иностранном языке: насколько она трудна мне (ADR-087); на родном — блока нет.
+            BookDifficultySection(record: record, store: model.store)
 
             // Сканы PDF и DjVu: распознавание текста (ADR-062) — блок виден только у них.
             OCRBookSection(record: record)
@@ -224,6 +240,17 @@ struct BookDetailView: View {
                 if let tags = record.tags, !tags.isEmpty {
                     LabeledContent("Жанры и теги", value: tags.joined(separator: ", "))
                 }
+                // Комиксы (ADR-092): кто что делал, издатель, рейтинг.
+                ForEach(CreditRole.allCases, id: \.self) { role in
+                    let names = (record.credits ?? []).filter { $0.kind == role }.map(\.name)
+                    if !names.isEmpty { LabeledContent(role.title, value: names.joined(separator: ", ")) }
+                }
+                if let publisher = record.publisher {
+                    LabeledContent("Издатель", value: publisher)
+                }
+                if let rating = record.ageRating {
+                    LabeledContent("Возрастной рейтинг", value: rating)
+                }
                 LabeledContent("Добавлена", value: record.addedAt.formatted(date: .long, time: .omitted))
                 if let source = record.sourceURL {
                     LabeledContent("Источник") {
@@ -277,14 +304,46 @@ struct BookDetailView: View {
                 }
             }
 
+            // Разметка глав для TXT и самиздата без оглавления (ADR-085).
+            if LibraryStore.canMarkChapters(record) {
+                Section {
+                    Button("Разметить главы…", systemImage: "list.bullet.indent") { marksChapters = true }
+                } footer: {
+                    Text("Если оглавления нет или вся книга — одна глава: найти заголовки по подсказкам или своему выражению. Файл не меняется.")
+                }
+            }
+
             Section {
                 Button("Найти сведения…", systemImage: "text.magnifyingglass") { findsMetadata = true }
             } footer: {
-                Text("Название, авторы, цикл по порядку, аннотация, обложка и жанры из FantLab или Open Library — с выбором, что заменить.")
+                if record.isComic {
+                    Text("Серия и номер, сценаристы и художники, издатель, описание, обложка и вся серия по порядку из Metron, ComicVine, MangaUpdates или AniList — с выбором, что заменить.")
+                } else {
+                    Text("Название, авторы, цикл по порядку, аннотация, обложка и жанры из FantLab или Open Library — с выбором, что заменить.")
+                }
             }
 
             Section {
                 Button("Удалить книгу", systemImage: "trash", role: .destructive) { confirmsDelete = true }
+            }
+        }
+    }
+
+    /// Срок «дочитать к» (ADR-088): план и статус или кнопка «поставить».
+    @ViewBuilder
+    private func deadline(_ record: BookRecord) -> some View {
+        if record.deadline != nil {
+            Section {
+                DeadlineSummaryView(store: model.store, book: record) { _ in Task { await model.refresh() } }
+                Button("Изменить срок…", systemImage: "calendar") { editsDeadline = true }
+            } header: {
+                Text("Дочитать к сроку")
+            }
+        } else if !record.isFinished {
+            Section {
+                Button("Дочитать к сроку…", systemImage: "calendar.badge.clock") { editsDeadline = true }
+            } footer: {
+                Text("Сколько читать в день — по вашему темпу; план пересчитывается каждый день.")
             }
         }
     }

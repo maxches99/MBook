@@ -38,11 +38,17 @@ if arguments.first == "--opds", arguments.count >= 2, let url = URL(string: argu
 }
 
 // mbook-dump --metadata fantlab|openlibrary "название автор" — живой поиск сведений (ADR-059):
-// выдача, сведения о первой книге и её цикл по порядку.
+// выдача, сведения о первой книге и её цикл по порядку. Комиксы и манга (ADR-092):
+// mangaupdates|anilist "серия", metron|comicvine "Saga #12" — токен и ключ из
+// MBOOK_METRON_TOKEN и MBOOK_COMICVINE_KEY.
 if arguments.first == "--metadata", arguments.count >= 3, let source = [
-    "fantlab": MetadataSource.fantLab, "openlibrary": MetadataSource.openLibrary,
+    "fantlab": MetadataSource.fantLab, "openlibrary": MetadataSource.openLibrary, "metron": MetadataSource.metron,
+    "comicvine": MetadataSource.comicVine, "mangaupdates": MetadataSource.mangaUpdates, "anilist": MetadataSource.aniList,
 ][arguments[1].lowercased()] {
-    let lookup = MetadataLookup(client: MetadataClient(cacheDirectory: nil))
+    let environment = ProcessInfo.processInfo.environment
+    let lookup = MetadataLookup(client: MetadataClient(cacheDirectory: nil), credentials: ComicCredentials(
+        metronToken: environment["MBOOK_METRON_TOKEN"], comicVineKey: environment["MBOOK_COMICVINE_KEY"]
+    ))
     let found = try await lookup.search(arguments[2], in: source)
     print("\(source.title): найдено \(found.count)")
     for candidate in found.prefix(8) {
@@ -54,6 +60,9 @@ if arguments.first == "--metadata", arguments.count >= 3, let source = [
         print("\n«\(details.title)» — \(details.authors.joined(separator: ", ")), \(details.year.map(String.init) ?? "год ?")")
         print("Обложка: \(details.coverURL?.absoluteString ?? "—"), ISBN: \(details.isbn ?? "—"), изданий с ISBN: \(details.isbns.count)")
         print("Жанры: \(details.tags.joined(separator: ", "))")
+        if !details.credits.isEmpty { print("Участники: \(BookCredit.line(details.credits))") }
+        if let publisher = details.publisher { print("Издатель: \(publisher)") }
+        if let rating = details.ageRating { print("Рейтинг: \(rating)") }
         print("Аннотация: \(details.annotation.map { String($0.prefix(200)) } ?? "—")")
         if let ref = details.series {
             print("Цикл «\(ref.name)», номер \(details.seriesIndex.map { String($0) } ?? "—")")

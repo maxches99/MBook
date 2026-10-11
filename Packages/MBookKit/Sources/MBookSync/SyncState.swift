@@ -1,5 +1,6 @@
 import Foundation
 import MBookDomain
+import MBookFormats
 import MBookLibrary
 
 /// Место чтения с одного устройства: где остановились, когда и на чём.
@@ -26,6 +27,18 @@ public struct SyncedReview: Codable, Hashable, Sendable {
         self.finishedAt = finishedAt
         self.rating = rating
         self.review = review
+        self.updatedAt = updatedAt
+    }
+}
+
+/// Срок «дочитать к» (ADR-088): свежая правка побеждает, снятый срок — тоже правка
+/// (`deadline == nil`), поэтому снятое на одном устройстве не возвращается с другого.
+public struct SyncedDeadline: Codable, Hashable, Sendable {
+    public var deadline: ReadingDeadline?
+    public var updatedAt: Date
+
+    public init(deadline: ReadingDeadline?, updatedAt: Date) {
+        self.deadline = deadline
         self.updatedAt = updatedAt
     }
 }
@@ -57,13 +70,17 @@ public struct LibrarySyncState: Codable, Hashable, Sendable {
     /// Умные полки (ADR-082): правила целиком — книг в них нет, состав считается на месте.
     public var smartShelves: [SmartCollection]?
     public var smartShelvesDeleted: [UUID: Date]?
+    /// Дневник чтения (ADR-094): записи по дням, свежая правка дня побеждает.
+    public var dayNotes: [DayNote]?
+    public var dayNotesDeleted: [UUID: Date]?
 
     public init(
         deviceID: String, deviceName: String, collections: [SyncedCollection], deleted: [UUID: Date],
         wishlist: [WishlistItem]? = nil, wishlistDeleted: [UUID: Date]? = nil,
         history: [ReadingHistoryEntry]? = nil, historyDeleted: [UUID: Date]? = nil,
         removedBooks: [String: Date]? = nil,
-        smartShelves: [SmartCollection]? = nil, smartShelvesDeleted: [UUID: Date]? = nil
+        smartShelves: [SmartCollection]? = nil, smartShelvesDeleted: [UUID: Date]? = nil,
+        dayNotes: [DayNote]? = nil, dayNotesDeleted: [UUID: Date]? = nil
     ) {
         self.deviceID = deviceID
         self.deviceName = deviceName
@@ -76,6 +93,8 @@ public struct LibrarySyncState: Codable, Hashable, Sendable {
         self.removedBooks = removedBooks
         self.smartShelves = smartShelves
         self.smartShelvesDeleted = smartShelvesDeleted
+        self.dayNotes = dayNotes
+        self.dayNotesDeleted = dayNotesDeleted
     }
 }
 
@@ -96,6 +115,13 @@ public struct BookSyncState: Codable, Hashable, Sendable {
     /// Нарезка на главы, в которой места этой копии (`BookRecord.spineVersion`):
     /// копии в разных нарезках места друг другу не передают (ADR-061).
     public var spineVersion: Int?
+    /// Срок «дочитать к» (ADR-088); у копий старых версий — нет.
+    public var deadline: SyncedDeadline?
+    /// Разметка глав этого устройства (ADR-085) — правило целиком, побеждает свежая.
+    public var chapters: ChapterMarkup?
+    /// Ревизия нарезки, в которой места этой копии; nil — главы как в файле.
+    /// Как и `spineVersion`: копии в разных нарезках местами не обмениваются.
+    public var chaptersRevision: UUID?
 
     public init(
         bookHash: String,
@@ -105,8 +131,13 @@ public struct BookSyncState: Codable, Hashable, Sendable {
         progress: SyncedProgress?,
         annotations: BookAnnotations,
         review: SyncedReview? = nil,
-        spineVersion: Int? = nil
+        spineVersion: Int? = nil,
+        deadline: SyncedDeadline? = nil,
+        chapters: ChapterMarkup? = nil,
+        chaptersRevision: UUID? = nil
     ) {
+        self.chapters = chapters
+        self.chaptersRevision = chaptersRevision
         self.bookHash = bookHash
         self.title = title
         self.deviceID = deviceID
@@ -115,6 +146,7 @@ public struct BookSyncState: Codable, Hashable, Sendable {
         self.annotations = annotations
         self.review = review
         self.spineVersion = spineVersion
+        self.deadline = deadline
     }
 }
 
@@ -146,6 +178,18 @@ public enum SyncMerge {
 
     public static func newestReview(_ states: [BookSyncState]) -> SyncedReview? {
         states.compactMap(\.review).max { $0.updatedAt < $1.updatedAt }
+    }
+
+    /// Срок книги: свежая правка побеждает; начало дня — общее у копий с тем же
+    /// сроком (`createdAt`): за один день берётся место, что раньше по книге.
+    public static func deadline(local: SyncedDeadline?, remote: [BookSyncState]) -> SyncedDeadline? {
+        let all = [local].compactMap { $0 } + remote.compactMap(\.deadline)
+        guard var newest = all.max(by: { $0.updatedAt < $1.updatedAt }) else { return nil }
+        if let current = newest.deadline {
+            let same = all.compactMap(\.deadline).filter { $0.createdAt == current.createdAt }
+            newest.deadline?.dayStart = ReadingDeadline.mergedDayStart(same.map(\.dayStart))
+        }
+        return newest
     }
 
     /// Коллекции всех устройств: по id, свежая правка побеждает, удалённая
@@ -193,6 +237,17 @@ public enum SyncMerge {
             ($0.createdAt ?? .distantPast, $0.id.uuidString) < ($1.createdAt ?? .distantPast, $1.id.uuidString)
         }
         return (ordered, merged.deleted)
+    }
+
+    /// Дневник чтения всех устройств: по дню, свежая правка побеждает, удалённая позже
+    /// последней правки не возвращается (ADR-094).
+    public static func dayNotes(_ states: [LibrarySyncState]) -> (notes: [DayNote], deleted: [UUID: Date]) {
+        ReadingDiary.merged(states.map { $0.dayNotes ?? [] }, deleted: states.map { $0.dayNotesDeleted ?? [:] })
+    }
+
+    /// Самая свежая разметка глав среди копий (ADR-085).
+    public static func newestChapters(_ states: [BookSyncState]) -> ChapterMarkup? {
+        states.compactMap(\.chapters).max { $0.updatedAt < $1.updatedAt }
     }
 
     public static func annotations(_ states: [BookSyncState], local: BookAnnotations) -> BookAnnotations {

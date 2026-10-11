@@ -11,6 +11,9 @@ extension Notification.Name {
     /// Синхронизация принесла новое для книги: userInfo["bookID"] — UUID.
     /// Открытая читалка перечитывает цитаты и предлагает перейти к месту.
     public static let syncDidUpdateBook = Notification.Name("MBookSyncDidUpdateBook")
+    /// Библиотеку восстановили из резервной копии (ADR-095): полке, настройкам читалки
+    /// и спискам профиля пора перечитаться.
+    public static let libraryDidRestore = Notification.Name("MBookLibraryDidRestore")
 }
 
 /// Хранилище библиотеки: файлы книг на диске, индекс — в JSON рядом с ними.
@@ -69,7 +72,7 @@ public actor LibraryStore {
         let original = try Data(contentsOf: url, options: .mappedIfSafe)
         let originalHash = Self.contentHash(of: original)
         if let existing = records.first(where: { $0.contentHash == originalHash }) {
-            return .duplicate(existing)
+            return try returnFile(original, to: existing)
         }
         var data = original
         var hash = originalHash
@@ -79,7 +82,7 @@ public actor LibraryStore {
             hash = Self.contentHash(of: data)
             bookURL = url.deletingLastPathComponent().appendingPathComponent(inner.name)
             if let existing = records.first(where: { $0.contentHash == hash }) {
-                return .duplicate(existing)
+                return try returnFile(data, to: existing)
             }
         }
 
@@ -128,6 +131,20 @@ public actor LibraryStore {
         return .imported(record)
     }
 
+    /// Тот же файл, что у книги на полке. Если у неё файла нет (выгружена в iCloud или
+    /// пришла из резервной копии «только данные», ADR-095) — файл возвращается на место,
+    /// и книга снова читается с прежними заметками и местом.
+    private func returnFile(_ data: Data, to existing: BookRecord) throws -> ImportResult {
+        guard existing.isOffloaded, existing.format != .audio,
+              let index = records.firstIndex(where: { $0.id == existing.id }) else { return .duplicate(existing) }
+        let directory = bookDirectory(existing.id)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try data.write(to: directory.appendingPathComponent(existing.fileName), options: .atomic)
+        records[index].offloadedAt = nil
+        try save()
+        return .imported(records[index])
+    }
+
     /// SHA-256 файла книги — по нему дубликаты и синхронизация.
     public static func contentHash(of data: Data) -> String {
         SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
@@ -137,6 +154,12 @@ public actor LibraryStore {
     /// до того как их кто-то прочтёт: запись и аннотации после `open` — в нарезке
     /// открытого документа (ADR-061).
     public func open(_ record: BookRecord) async throws -> any BookDocument {
+        let document = try await openFile(record)
+        return await withChapterMarkup(document, record: record)
+    }
+
+    /// Книга как в файле, без своей разметки глав (ADR-085).
+    func openFile(_ record: BookRecord) async throws -> any BookDocument {
         try await ensureLocalFile(record)
         if record.format == .audio { return try await openAudiobook(record) }
         let url = bookDirectory(record.id).appendingPathComponent(record.fileName)
@@ -254,6 +277,11 @@ public actor LibraryStore {
         records[index].review = (text?.isEmpty ?? true) ? nil : text
         records[index].progression = max(records[index].progression, 1)
         records[index].reviewUpdatedAt = Date()
+        // Дочитана — срок больше не нужен (ADR-088); «успели за N дней» показал конец книги.
+        if records[index].deadline != nil {
+            records[index].deadline = nil
+            records[index].deadlineUpdatedAt = Date()
+        }
         try? save()
         notifyChanged(bookID)
     }
@@ -386,6 +414,8 @@ public actor LibraryStore {
         await load()
         guard let index = records.firstIndex(where: { $0.id == bookID }) else { return }
         records[index].openedAt = Date()
+        // Срок (ADR-088): где были в начале дня — от этого места считается «прочитано сегодня».
+        markDeadlineDay(at: index)
         try? save()
     }
 
@@ -456,7 +486,8 @@ public actor LibraryStore {
             sessions[index] = ReadingSession(
                 id: old.id, bookID: newID, startedAt: old.startedAt, endedAt: old.endedAt,
                 activeSeconds: old.activeSeconds, pagesForward: old.pagesForward, charactersRead: old.charactersRead,
-                startProgression: old.startProgression, endProgression: old.endProgression, spans: old.spans
+                startProgression: old.startProgression, endProgression: old.endProgression, spans: old.spans,
+                rapidSeconds: old.rapidSeconds, aloudSeconds: old.aloudSeconds
             )
         }
         sessionsCache = sessions
@@ -518,9 +549,28 @@ public actor LibraryStore {
         records[index].year = record.year
         records[index].tags = record.tags.flatMap { $0.isEmpty ? nil : $0 }
         records[index].isbn = record.isbn.flatMap(BookMatching.normalizedISBN)
+        records[index].publisher = record.publisher.flatMap { $0.isEmpty ? nil : $0 }
+        records[index].credits = record.credits.flatMap { $0.isEmpty ? nil : $0 }
+        records[index].ageRating = record.ageRating.flatMap { $0.isEmpty ? nil : $0 }
         try save()
         // Исправили название или автора — теперь книга может совпасть с записью «Хочу прочитать».
         reconcileWishlist()
+    }
+
+    /// Новый размер файла после записи ComicInfo.xml в CBZ (ADR-092). Хеш тот же:
+    /// страницы не менялись, а по хешу живут кэши кадров, обрезки и распознавания.
+    public func setFileSize(bookID: UUID, _ size: Int) async {
+        await load()
+        guard let index = records.firstIndex(where: { $0.id == bookID }) else { return }
+        records[index].fileSize = size
+        try? save()
+    }
+
+    /// ComicInfo.xml из файла комикса (CBZ — один файл архива, CBR/CB7 — проход по
+    /// перечню): по нему точнее ищутся сведения (ADR-092). nil — не комикс или его нет.
+    public func comicInfo(for record: BookRecord) -> ComicInfo? {
+        guard record.isComic, !record.isOffloaded else { return nil }
+        return ComicInfo.read(url: fileURL(for: record))
     }
 
     /// Направление листания книги-макета, выбранное вручную (nil — как в файле).
@@ -680,6 +730,85 @@ public actor LibraryStore {
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         try encoder.encode(list).write(to: collectionsURL, options: .atomic)
+    }
+
+    // MARK: - Резервная копия (ADR-095)
+
+    /// Папка библиотеки: индекс, книги, статистика, профиль.
+    public nonisolated var directory: URL { root }
+
+    /// Папка книги — файл, обложка, заметки, слои.
+    public nonisolated func directory(forBook id: UUID) -> URL {
+        root.appendingPathComponent("Books/\(id.uuidString)", isDirectory: true)
+    }
+
+    /// Файлы под этим хранилищем подменили (восстановление копии): всё, что
+    /// закэшировано в памяти, перечитать с диска при следующем обращении.
+    public func reloadFromDisk() {
+        loaded = false
+        records = []
+        sessionsCache = nil
+        collectionsCache = nil
+    }
+
+    /// Книги, у которых на диске нет файла (копия «только данные»), — выгруженные:
+    /// полка знает, что файла нет, а тот же файл, добавленный заново, встанет на место.
+    @discardableResult
+    public func markMissingFilesOffloaded(at date: Date = Date()) async throws -> Int {
+        await load()
+        var count = 0
+        for index in records.indices where !records[index].isOffloaded {
+            let file = bookDirectory(records[index].id).appendingPathComponent(records[index].fileName)
+            guard !FileManager.default.fileExists(atPath: file.path) else { continue }
+            records[index].offloadedAt = date
+            count += 1
+        }
+        if count > 0 { try save() }
+        return count
+    }
+
+    /// Книга из резервной копии, которой здесь нет: запись целиком (правленое название,
+    /// теги, оценка, место) и папка книги — файл, обложка, заметки, слои. Id — прежний,
+    /// если он свободен. Без файла книга ложится выгруженной.
+    @discardableResult
+    public func adoptBook(_ record: BookRecord, from source: URL, at date: Date = Date()) async throws -> BookRecord {
+        await load()
+        var record = record
+        if records.contains(where: { $0.id == record.id }) { record.id = UUID() }
+        let target = bookDirectory(record.id)
+        let manager = FileManager.default
+        try manager.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if manager.fileExists(atPath: target.path) { try manager.removeItem(at: target) }
+        if manager.fileExists(atPath: source.path) {
+            try manager.copyItem(at: source, to: target)
+        } else {
+            try manager.createDirectory(at: target, withIntermediateDirectories: true)
+        }
+        if !manager.fileExists(atPath: target.appendingPathComponent(record.fileName).path) {
+            record.offloadedAt = record.offloadedAt ?? date
+        }
+        record.hasCover = manager.fileExists(atPath: target.appendingPathComponent("cover.dat").path)
+        record.pairedBookID = nil
+        records.append(record)
+        try save()
+        return record
+    }
+
+    /// Сессии чтения из копии: по id, своё не затирается. Возвращает, сколько добавлено.
+    @discardableResult
+    public func mergeSessions(_ incoming: [ReadingSession]) -> Int {
+        var sessions = readingSessions()
+        let known = Set(sessions.map(\.id))
+        let added = incoming.filter { !known.contains($0.id) && $0.isMeaningful }
+        guard !added.isEmpty else { return 0 }
+        sessions += added
+        sessions.sort { $0.startedAt < $1.startedAt }
+        sessionsCache = sessions
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try? encoder.encode(sessions).write(to: statsURL, options: .atomic)
+        return added.count
     }
 
     // MARK: - Диск

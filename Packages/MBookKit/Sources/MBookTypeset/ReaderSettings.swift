@@ -229,6 +229,9 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
     /// Буквицы, которые размечены в самой книге (`span.dropcap`, `::first-letter`):
     /// показывать их, а не свою. Действует вместе с «уважать оформление книги».
     public var bookInitials: Bool
+    /// Сноски: поповером по тапу или внизу страницы, как в бумажной книге (ADR-084).
+    /// Внизу — часть вёрстки: место под сноски меняет разбивку на страницы.
+    public var footnotePlacement: FootnotePlacement
 
     public init(
         fontFamily: String = "Georgia",
@@ -261,7 +264,8 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
         openingSmallCaps: OpeningSmallCaps = .off,
         chapterOpening: Bool = false,
         chapterOrnament: ChapterOrnament = .none,
-        bookInitials: Bool = true
+        bookInitials: Bool = true,
+        footnotePlacement: FootnotePlacement = .popover
     ) {
         self.fontFamily = fontFamily
         self.fontSize = fontSize
@@ -294,6 +298,7 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
         self.chapterOpening = chapterOpening
         self.chapterOrnament = chapterOrnament
         self.bookInitials = bookInitials
+        self.footnotePlacement = footnotePlacement
     }
 
     /// Ночь ли сейчас — по выбранному способу автосмены.
@@ -344,6 +349,7 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
         let chapterOpening: Bool
         let chapterOrnament: ChapterOrnament
         let bookInitials: Bool
+        let footnotePlacement: FootnotePlacement
     }
 
     public var layout: Layout {
@@ -354,7 +360,8 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
             paragraphIndent: paragraphIndent, paragraphSpacing: paragraphSpacing,
             hangingPunctuation: hangingPunctuation, bionic: bionic, bookFonts: bookFonts,
             initialLetter: initialLetter, initialLines: initialLines, openingSmallCaps: openingSmallCaps,
-            chapterOpening: chapterOpening, chapterOrnament: chapterOrnament, bookInitials: bookInitials
+            chapterOpening: chapterOpening, chapterOrnament: chapterOrnament, bookInitials: bookInitials,
+            footnotePlacement: footnotePlacement
         )
     }
 
@@ -369,6 +376,7 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
         case bionic, readingRuler
         case bookFonts
         case initialLetter, initialLines, openingSmallCaps, chapterOpening, chapterOrnament, bookInitials
+        case footnotePlacement
     }
 
     public init(from decoder: Decoder) throws {
@@ -407,6 +415,7 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
         chapterOpening = try c.decodeIfPresent(Bool.self, forKey: .chapterOpening) ?? defaults.chapterOpening
         chapterOrnament = (try? c.decodeIfPresent(ChapterOrnament.self, forKey: .chapterOrnament)) ?? defaults.chapterOrnament
         bookInitials = try c.decodeIfPresent(Bool.self, forKey: .bookInitials) ?? defaults.bookInitials
+        footnotePlacement = (try? c.decodeIfPresent(FootnotePlacement.self, forKey: .footnotePlacement)) ?? defaults.footnotePlacement
     }
 
     /// Версия вёрстки: меняется вместе с парсерами и сборкой строки — всё, что
@@ -418,6 +427,8 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
     /// 11 — буквицы книги (ADR-090): абзац с `span.dropcap` или `::first-letter`
     /// верстается с буквицей, обтекание меняет разбивку.
     public static let engineVersion = 11
+    /// Версия раскладки сносок внизу страницы (ADR-084): меняется вместе с её правилами.
+    public static let footnoteLayoutVersion = 1
 
     public static let builtInFonts = ["Georgia", "Palatino", "Charter", "Iowan Old Style", "Times New Roman", "Helvetica Neue", "Menlo"]
 
@@ -438,7 +449,10 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
             openingSignature,
             "engine\(Self.engineVersion)",
         ]
-        return parts.joined(separator: "|")
+        // Сноски внизу (ADR-084) — другие страницы. Поповер подписи не меняет:
+        // кэш, посчитанный до этой настройки, остаётся годным.
+        let footnotes = footnotePlacement == .bottom ? ["fn\(Self.footnoteLayoutVersion)"] : []
+        return (parts + footnotes).joined(separator: "|")
     }
 
     /// Начало главы (ADR-090): буквица, капитель, спуск и украшение меняют разбивку.

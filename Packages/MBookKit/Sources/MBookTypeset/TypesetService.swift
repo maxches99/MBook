@@ -316,10 +316,20 @@ public actor TypesetService {
         ))
         signposter.endInterval("Сборка строки", step, "\(typeset.length) символов")
         try Task.checkCancellation()
+        if settings.footnotePlacement == .bottom {
+            step = signposter.beginInterval("Сноски", id: signposter.makeSignpostID())
+            typeset.footnoteArea = await Self.footnoteArea(
+                for: typeset, document: document, settings: settings, columnSize: columnSize
+            )
+            signposter.endInterval("Сноски", step, "\(typeset.footnoteArea?.bodies.count ?? 0)")
+            try Task.checkCancellation()
+        }
 
         if let cacheKey, let diskCache,
-           let pages = diskCache.pages(for: cacheKey, spineIndex: index, chapterLength: typeset.length,
-                                       fingerprint: typeset.interlinearFingerprint) {
+           let cached = diskCache.pages(for: cacheKey, spineIndex: index, chapterLength: typeset.length,
+                                        fingerprint: typeset.interlinearFingerprint) {
+            // Кэш хранит только место под сноски; сами куски выводятся заново.
+            let pages = FootnoteFlow.restore(cached, chapter: typeset, columnHeight: columnSize.height)
             outcome = "\(pages.count) стр. из кэша"
             return Chapter(typeset: typeset, pages: pages, images: images, pagesFromCache: true)
         }
@@ -332,6 +342,26 @@ public actor TypesetService {
         }
         outcome = "\(pages.count) стр."
         return Chapter(typeset: typeset, pages: pages, images: images, pagesFromCache: false)
+    }
+
+    /// Тела сносок главы для низа страницы (ADR-084): все сноски главы одним
+    /// запросом — у EPUB файл сносок разбирается один раз, а не на каждую.
+    private nonisolated static func footnoteArea(
+        for typeset: TypesetChapter, document: any BookDocument, settings: ReaderSettings, columnSize: CGSize
+    ) async -> FootnoteArea? {
+        var labels: [String: String] = [:]
+        var order: [String] = []
+        for marker in FootnoteArea.markers(in: typeset) where labels[marker.id] == nil {
+            labels[marker.id] = marker.label
+            order.append(marker.id)
+        }
+        guard !order.isEmpty else { return nil }
+        let nodes = await document.footnotes(order)
+        guard !nodes.isEmpty else { return nil }
+        return FootnoteArea.make(
+            nodes: nodes, labels: labels, settings: settings,
+            columnWidth: columnSize.width, language: document.metadata.language
+        )
     }
 
     private func touch(_ index: Int) {

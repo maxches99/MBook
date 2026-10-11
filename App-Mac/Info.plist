@@ -49,6 +49,18 @@
         </dict>
         <dict>
             <key>CFBundleTypeName</key>
+            <string>Резервная копия MBook</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Owner</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>com.maxchesnikov.mbook.backup</string>
+            </array>
+        </dict>
+        <dict>
+            <key>CFBundleTypeName</key>
             <string>Профиль MBook</string>
             <key>CFBundleTypeRole</key>
             <string>Viewer</string>
@@ -159,6 +171,28 @@
                 <key>public.mime-type</key>
                 <array>
                     <string>application/x-mbookrules+json</string>
+                </array>
+            </dict>
+        </dict>
+        <dict>
+            <key>UTTypeIdentifier</key>
+            <string>com.maxchesnikov.mbook.backup</string>
+            <key>UTTypeDescription</key>
+            <string>Резервная копия MBook</string>
+            <key>UTTypeConformsTo</key>
+            <array>
+                <string>public.data</string>
+                <string>public.archive</string>
+            </array>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key>
+                <array>
+                    <string>mbookbackup</string>
+                </array>
+                <key>public.mime-type</key>
+                <array>
+                    <string>application/x-mbookbackup</string>
                 </array>
             </dict>
         </dict>

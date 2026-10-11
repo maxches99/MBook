@@ -1,0 +1,16 @@
+{"id": 31046, "publisher": {"id": 6, "name": "Image"}, "imprint": null,
+ "series": {"id": 1960, "name": "Saga", "sort_name": "Saga", "volume": 1, "year_began": 2012,
+            "series_type": {"id": 2, "name": "Ongoing Series"}, "genres": [{"id": 9, "name": "Science Fiction"}, {"id": 5, "name": "Fantasy"}]},
+ "number": "12", "alt_number": "", "title": "", "name": ["Chapter Twelve"],
+ "cover_date": "2013-06-01", "store_date": "2013-06-05", "price": "2.99", "price_currency": "USD",
+ "rating": {"id": 5, "name": "Mature"}, "sku": "", "isbn": "", "upc": "70985301917301211", "page": 32,
+ "desc": "The smash-hit series continues! Prince Robot IV pays a visit to D. Oswald Heist.",
+ "image": "https://static.metron.cloud/media/issue/2019/02/02/saga-12.jpg", "cover_hash": "",
+ "arcs": [], "credits": [
+   {"id": 1, "creator": "Brian K. Vaughan", "role": [{"id": 1, "name": "Writer"}]},
+   {"id": 2, "creator": "Fiona Staples", "role": [{"id": 3, "name": "Artist"}, {"id": 7, "name": "Cover"}]},
+   {"id": 3, "creator": "Fonografiks", "role": [{"id": 6, "name": "Letterer"}]},
+   {"id": 4, "creator": "Eric Stephenson", "role": [{"id": 8, "name": "Editor In Chief"}]}
+ ],
+ "characters": [], "teams": [], "universes": [], "reprints": [], "variants": [], "average_rating": null, "rating_count": 0,
+ "cv_id": 412345, "gcd_id": 1132760, "resource_url": "https://metron.cloud/issue/saga-2012-12/", "modified": "2024-03-10T08:12:44.155741-04:00"}

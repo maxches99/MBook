@@ -404,7 +404,7 @@ public final class WordWiseController {
             if let wordLanguage = word.language,
                let base = WordFrequency.baseLanguage(wordLanguage), let language, base != language { continue }
             let key = word.key
-            if word.card.repetitions >= Self.learnedRepetitions || word.card.interval >= Self.learnedInterval {
+            if word.card.isLearned {
                 learned.insert(key)
             } else {
                 learning.insert(key)
@@ -426,8 +426,8 @@ public final class WordWiseController {
 
     /// Слово выучено, когда его вспомнили несколько раз подряд или интервал повторения
     /// перевалил за три недели.
-    static let learnedRepetitions = 4
-    static let learnedInterval = 21
+    static let learnedRepetitions = ReviewCard.learnedRepetitions
+    static let learnedInterval = ReviewCard.learnedInterval
 
     // MARK: - Состояние
 

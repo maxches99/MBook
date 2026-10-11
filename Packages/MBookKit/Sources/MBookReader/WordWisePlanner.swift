@@ -89,7 +89,7 @@ public struct WordWisePlanner: Sendable {
     /// Ранг, до которого слова считаются знакомыми, с учётом плотности.
     var threshold: Int { Int((Double(level.knownRank) * density.thresholdFactor).rounded()) }
 
-    private struct Token {
+    struct Token {
         let range: NSRange
         let surface: String
         let isCapitalized: Bool
@@ -155,14 +155,14 @@ public struct WordWisePlanner: Sendable {
     }
 
     /// Лемма годится, если это одно слово: система иногда отвечает фразой или мусором.
-    private static func usable(_ lemma: String?) -> String? {
+    static func usable(_ lemma: String?) -> String? {
         guard let lemma = lemma?.trimmingCharacters(in: .whitespacesAndNewlines), !lemma.isEmpty,
               !lemma.contains(where: \.isWhitespace) else { return nil }
         return lemma
     }
 
     /// «NASA», «HELLO»: аббревиатура или крик — переводить нечего.
-    private static func isShouting(_ word: String) -> Bool {
+    static func isShouting(_ word: String) -> Bool {
         let letters = word.filter(\.isLetter)
         return letters.count >= 2 && letters == letters.uppercased() && letters != letters.lowercased()
     }
@@ -172,7 +172,7 @@ public struct WordWisePlanner: Sendable {
     /// Слова текста: буквы, а внутри слова — дефис и апостроф. У французского и
     /// итальянского апостроф — граница («l'homme», «un'altra»), у остальных он часть
     /// слова, а слова с ним («don't») слишком частые, чтобы их подсказывать.
-    private static func tokens(in text: String, language: String) -> [Token] {
+    static func tokens(in text: String, language: String) -> [Token] {
         let string = text as NSString
         let length = string.length
         let splitsApostrophe = language == "fr" || language == "it"

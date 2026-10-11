@@ -147,6 +147,27 @@ public struct ChapterOpeningSection: View {
     }
 }
 
+/// Сноски: поповером по тапу или внизу страницы (ADR-084).
+public struct FootnoteSettingsSection: View {
+    @Binding var settings: ReaderSettings
+
+    public init(settings: Binding<ReaderSettings>) {
+        _settings = settings
+    }
+
+    public var body: some View {
+        Section {
+            Picker("Сноски", selection: $settings.footnotePlacement) {
+                ForEach(FootnotePlacement.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+        } header: {
+            Text("Сноски")
+        } footer: {
+            Text("Внизу страницы — как в бумажной книге: под короткой линейкой, мелким кеглем. Длинная сноска продолжается на следующей странице. Тап по сноске открывает её целиком.")
+        }
+    }
+}
+
 /// Фокус: опорные буквы и линейка.
 public struct FocusSettingsSection: View {
     @Binding var settings: ReaderSettings

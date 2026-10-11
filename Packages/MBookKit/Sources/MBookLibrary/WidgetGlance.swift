@@ -72,28 +72,52 @@ public struct ReadingGlance: Hashable, Sendable {
     /// Что в кольце — выбирается в настройках виджета.
     public enum Metric: String, CaseIterable, Sendable {
         case book, goal
+        /// План к сроку на сегодня (ADR-088); без срока — прогресс книги.
+        case deadline
     }
 
     public let book: WidgetSnapshot.Book?
     public let todayMinutes: Int
     public let goalMinutes: Int
     public let streak: Int
+    /// План к сроку, если он на сегодня (ADR-088): вчерашний не показываем.
+    public let deadline: WidgetSnapshot.Book.Deadline?
 
-    public init(book: WidgetSnapshot.Book?, todaySeconds: Double, goalMinutes: Int, streak: Int = 0) {
+    public init(book: WidgetSnapshot.Book?, todaySeconds: Double, goalMinutes: Int, streak: Int = 0,
+                now: Date = Date(), calendar: Calendar = .current) {
         self.book = book
         self.todayMinutes = Int(max(todaySeconds, 0) / 60)
         self.goalMinutes = goalMinutes
         self.streak = streak
+        let today = QuoteDigest.dayKey(now, calendar: calendar)
+        deadline = book?.deadline.flatMap { $0.day == today ? $0 : nil }
     }
 
-    public init(_ snapshot: WidgetSnapshot, focus: FocusFilter? = nil) {
+    public init(_ snapshot: WidgetSnapshot, focus: FocusFilter? = nil, now: Date = Date(), calendar: Calendar = .current) {
         self.init(book: snapshot.reading(under: focus), todaySeconds: snapshot.todaySeconds,
-                  goalMinutes: snapshot.goalMinutes, streak: snapshot.streak)
+                  goalMinutes: snapshot.goalMinutes, streak: snapshot.streak, now: now, calendar: calendar)
     }
 
     /// Кольцо книги без книги — кольцо цели: пустое кольцо ничего не говорит.
+    /// Плана к сроку на сегодня нет — кольцо книги (а без книги — цели).
     public func effective(_ metric: Metric) -> Metric {
-        metric == .book && book == nil ? .goal : metric
+        if metric == .deadline, deadline == nil { return effective(.book) }
+        return metric == .book && book == nil ? .goal : metric
+    }
+
+    /// Минут к сроку: сделано и надо сегодня; без оценки темпа — nil.
+    public var deadlineMinutes: (done: Int, quota: Int)? {
+        guard let deadline, let quota = deadline.quotaSeconds else { return nil }
+        return (Int(((deadline.doneSeconds ?? 0) / 60).rounded()), max(Int((quota / 60).rounded()), 1))
+    }
+
+    /// «К сроку: 12 из 23 мин», «К сроку: на сегодня всё», «К сроку: сегодня без чтения».
+    public var deadlineText: String {
+        guard let deadline else { return "" }
+        if !deadline.isReadingDay { return String(localized: "К сроку: сегодня без чтения") }
+        if deadline.isDone { return String(localized: "К сроку: на сегодня всё") }
+        if let minutes = deadlineMinutes { return String(localized: "К сроку: \(minutes.done) из \(minutes.quota) мин") }
+        return String(localized: "К сроку: \(Int((deadline.fraction * 100).rounded())) % плана")
     }
 
     public var bookFraction: Double { min(max(book?.progression ?? 0, 0), 1) }
@@ -105,7 +129,11 @@ public struct ReadingGlance: Hashable, Sendable {
     public var isGoalReached: Bool { goalMinutes > 0 && todayMinutes >= goalMinutes }
 
     public func fraction(_ metric: Metric) -> Double {
-        effective(metric) == .book ? bookFraction : goalFraction
+        switch effective(metric) {
+        case .book: bookFraction
+        case .goal: goalFraction
+        case .deadline: min(max(deadline?.fraction ?? 0, 0), 1)
+        }
     }
 
     public var percent: Int { Int((bookFraction * 100).rounded()) }
@@ -115,7 +143,13 @@ public struct ReadingGlance: Hashable, Sendable {
 
     /// Число в середине кольца: проценты книги или минуты сегодня.
     public func ringValue(_ metric: Metric) -> String {
-        effective(metric) == .book ? "\(percent)" : "\(todayMinutes)"
+        switch effective(metric) {
+        case .book: "\(percent)"
+        case .goal: "\(todayMinutes)"
+        case .deadline:
+            if deadline?.isDone ?? false { "✓" } else if let minutes = deadlineMinutes { "\(max(minutes.quota - minutes.done, 0))" }
+            else { "\(Int(((deadline?.fraction ?? 0) * 100).rounded()))" }
+        }
     }
 
     /// Минут до конца книги, не меньше одной.
@@ -138,6 +172,7 @@ public struct ReadingGlance: Hashable, Sendable {
         switch effective(metric) {
         case .book: leftText.map { "\(percentText) · \($0)" } ?? percentText
         case .goal: String(localized: "Цель дня: \(goalText)")
+        case .deadline: deadlineText
         }
     }
 
@@ -146,6 +181,12 @@ public struct ReadingGlance: Hashable, Sendable {
         switch effective(metric) {
         case .book: "\(book?.title ?? "MBook") · \(percentText)"
         case .goal: String(localized: "Цель: \(todayMinutes)/\(goalMinutes) мин")
+        case .deadline:
+            if let minutes = deadlineMinutes, !(deadline?.isDone ?? false), deadline?.isReadingDay ?? false {
+                String(localized: "К сроку: \(minutes.done)/\(minutes.quota) мин")
+            } else {
+                deadlineText
+            }
         }
     }
 }

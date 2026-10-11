@@ -24,6 +24,8 @@ struct MBookMacApp: App {
     private let sharedNotes: SharedNotesCenter
     /// Профиль одним файлом: выгрузить и слить с присланным (ADR-074).
     private let profile: ProfileCenter
+    /// Резервная копия одним файлом, автокопии раз в неделю (ADR-095).
+    private let backup: BackupCenter
     private let export = ExportController()
     /// Папка «Входящие»: на Mac следим постоянно, пока приложение запущено (ADR-058).
     private let inboxFolder: InboxFolderController
@@ -52,6 +54,7 @@ struct MBookMacApp: App {
         let profileStores = ProfileStores.app(store: store, catalogStore: downloads.catalogStore, updates: updates)
         sync.attachProfile(profileStores)
         profile = ProfileCenter(stores: profileStores, device: sync.currentDevice)
+        backup = BackupCenter(library: store, profile: profileStores, device: sync.currentDevice, sync: sync)
         let librarySearch = LibrarySearchCenter(store: store)
         self.librarySearch = librarySearch
         inboxFolder = InboxFolderController(store: store)
@@ -72,6 +75,8 @@ struct MBookMacApp: App {
                 .environment(versions)
                 .environment(sharedNotes)
                 .environment(profile)
+                .environment(backup)
+                .environment(backup)
                 .environment(export)
                 .environment(kosync)
                 .environment(librarySearch)
@@ -83,6 +88,8 @@ struct MBookMacApp: App {
             if phase == .active {
                 sync.startPeriodic()
                 family.startPeriodic()
+                // Автокопия — раз в неделю, когда приложение запущено (ADR-095).
+                backup.checkIfDue()
                 updates.checkIfDue()
                 librarySearch.resume()
                 OCRCenter.shared.resume()
@@ -118,14 +125,33 @@ struct MBookMacApp: App {
                     .frame(width: 480)
                     .padding()
                     .tabItem { Label("Общая полка", systemImage: "person.2") }
+                Form {
+                    Section {
+                        DeadlineReminderSettings(store: store)
+                    } header: {
+                        Text("Дочитать к сроку")
+                    } footer: {
+                        Text("Если у книги стоит срок, а сегодняшний план не выполнен.")
+                    }
+                }
+                    .formStyle(.grouped)
+                    .frame(width: 460)
+                    .padding()
+                    .tabItem { Label("Сроки", systemImage: "calendar.badge.clock") }
                 Form { SharingSettingsSection() }
                     .formStyle(.grouped)
                     .frame(width: 460)
                     .padding()
                     .tabItem { Label("Заметки", systemImage: "quote.bubble") }
+                NavigationStack { DictionaryManagerView() }
+                    .frame(width: 480, height: 560)
+                    .tabItem { Label("Словари", systemImage: "character.book.closed") }
                 NavigationStack { StorageSettingsView(sync: sync) }
                     .frame(width: 460, height: 560)
                     .tabItem { Label("Хранилище", systemImage: "internaldrive") }
+                NavigationStack { BackupSettingsView(center: backup) }
+                    .frame(width: 480, height: 620)
+                    .tabItem { Label("Резервная копия", systemImage: "archivebox") }
                 Form { UpdatesSettingsSection(updates: updates) }
                     .formStyle(.grouped)
                     .frame(width: 460)
@@ -141,6 +167,11 @@ struct MBookMacApp: App {
                     .frame(width: 480)
                     .padding()
                     .tabItem { Label("Сканы", systemImage: "text.viewfinder") }
+                Form { ComicMetadataSettingsSection() }
+                    .formStyle(.grouped)
+                    .frame(width: 480)
+                    .padding()
+                    .tabItem { Label("Комиксы", systemImage: "books.vertical") }
                 Form { ExportSettingsSection(export: export) }
                     .formStyle(.grouped)
                     .frame(width: 480)

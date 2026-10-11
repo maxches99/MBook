@@ -152,10 +152,23 @@ public final class NotificationRouter: NSObject, UNUserNotificationCenterDelegat
     /// Ставится при запуске: нажатие на уведомление при холодном старте приходит сразу.
     public static func install() {
         UNUserNotificationCenter.current().delegate = shared
+        // Напоминание дневника чтения ждёт конца сессий (ADR-094).
+        Task { @MainActor in DiaryReminder.install() }
     }
 
     public func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        let isDigest = response.notification.request.content.userInfo["digest"] as? Bool == true
+        let info = response.notification.request.content.userInfo
+        // «Давно не читали…» (ADR-089) — открыть книгу; карточка напомнит, что было.
+        if let id = (info["returnBook"] as? String).flatMap(UUID.init(uuidString:)) {
+            await MainActor.run { IntentRouter.shared.openBook = id }
+            return
+        }
+        // Напоминание о сроке (ADR-088): открыть книгу, которую ещё не дочитали сегодня.
+        if let id = (info["deadlineBook"] as? String).flatMap(UUID.init(uuidString:)) {
+            await MainActor.run { IntentRouter.shared.openBook = id }
+            return
+        }
+        let isDigest = info["digest"] as? Bool == true
         guard isDigest else { return }
         await MainActor.run { IntentRouter.shared.showDigest = true }
     }
