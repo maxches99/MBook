@@ -140,6 +140,7 @@ public final class DownloadCenter {
     func importLocal(_ file: URL) async throws -> LibraryStore.ImportResult {
         defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
         let result = try await store.importBook(from: file)
+        if case .imported(let record) = result { await store.setOrigin(bookID: record.id, .rules) }
         importedCount += 1
         return result
     }
@@ -164,6 +165,8 @@ public final class DownloadCenter {
         }
         do {
             let result = try await store.importBook(from: file)
+            // Для условия «Источник» умных полок (ADR-082): по записи каталог не видно.
+            if case .imported(let record) = result { await store.setOrigin(bookID: record.id, .catalog) }
             if let url = importing[folder] ?? url {
                 switch result {
                 case .imported(let record), .duplicate(let record):

@@ -315,6 +315,23 @@ public actor LibraryTextIndex {
             }
     }
 
+    /// Только книги с совпадениями, без мест и отрывков — для умных полок (ADR-082).
+    public func bookIDs(_ query: LibraryQuery) -> Set<UUID> {
+        guard !query.isEmpty, let db = try? db() else { return [] }
+        var keys: Set<Int64> = []
+        do {
+            try db.rows("SELECT DISTINCT rowid >> 32 FROM chunk_fts WHERE chunk_fts MATCH ?",
+                        [.text(query.matchExpression)]) { row in keys.insert(row.int(0)) }
+        } catch {
+            return []
+        }
+        var result: Set<UUID> = []
+        try? db.rows("SELECT key, id FROM book") { row in
+            if keys.contains(row.int(0)), let id = UUID(uuidString: row.text(1)) { result.insert(id) }
+        }
+        return result
+    }
+
     /// Места в одной книге по порядку чтения — «Показать все» в выдаче.
     public func hits(bookID: UUID, query: LibraryQuery, limit: Int = 200) -> [LibraryTextHit] {
         guard !query.isEmpty, let db = try? db(), let key = try? key(of: bookID) else { return [] }

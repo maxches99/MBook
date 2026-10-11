@@ -312,6 +312,14 @@ public actor LibraryStore {
         try? save()
     }
 
+    /// Откуда скачана книга, когда по записи этого не видно (ADR-082).
+    public func setOrigin(bookID: UUID, _ origin: BookSource?) async {
+        await load()
+        guard let index = records.firstIndex(where: { $0.id == bookID }), records[index].origin != origin else { return }
+        records[index].origin = origin
+        try? save()
+    }
+
     public func markSourceChecked(bookID: UUID, at date: Date = Date()) async {
         await load()
         guard let index = records.firstIndex(where: { $0.id == bookID }) else { return }
@@ -585,18 +593,63 @@ public actor LibraryStore {
         try saveCollections(list)
     }
 
-    // MARK: - Умные коллекции
+    // MARK: - Умные полки (ADR-082)
+
+    private var smartCollectionsURL: URL { root.appendingPathComponent("smart-collections.json") }
+    private var smartDeletedURL: URL { root.appendingPathComponent("smart-collections-deleted.json") }
 
     public func smartCollections() -> [SmartCollection] {
-        (try? Data(contentsOf: root.appendingPathComponent("smart-collections.json")))
+        (try? Data(contentsOf: smartCollectionsURL))
             .flatMap { try? JSONDecoder().decode([SmartCollection].self, from: $0) } ?? []
     }
 
+    /// Список целиком, как есть: без отметок времени и меток удаления.
     public func saveSmartCollections(_ list: [SmartCollection]) throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        try encoder.encode(list).write(to: root.appendingPathComponent("smart-collections.json"), options: .atomic)
+        try encoder.encode(list).write(to: smartCollectionsURL, options: .atomic)
+    }
+
+    /// Новая полка или правка: на своё место, с отметкой правки — для синхронизации.
+    @discardableResult
+    public func saveSmartCollection(_ smart: SmartCollection, at date: Date = Date()) throws -> SmartCollection {
+        var smart = smart
+        smart.createdAt = smart.createdAt ?? date
+        smart.updatedAt = date
+        var list = smartCollections()
+        if let index = list.firstIndex(where: { $0.id == smart.id }) {
+            list[index] = smart
+        } else {
+            list.append(smart)
+        }
+        try saveSmartCollections(list)
+        return smart
+    }
+
+    /// Удалить с меткой: иначе полка вернулась бы с другого устройства.
+    public func deleteSmartCollection(_ id: UUID, at date: Date = Date()) throws {
+        var deleted = deletedSmartCollections()
+        deleted[id] = date
+        try saveDeletedSmartCollections(deleted)
+        try saveSmartCollections(smartCollections().filter { $0.id != id })
+    }
+
+    public func deletedSmartCollections() -> [UUID: Date] {
+        readJSON([UUID: Date].self, from: smartDeletedURL) ?? [:]
+    }
+
+    /// Полки после слияния с другими устройствами — целиком.
+    public func replaceSmartCollections(_ list: [SmartCollection], deleted: [UUID: Date]) throws {
+        try saveDeletedSmartCollections(deleted)
+        try saveSmartCollections(list)
+    }
+
+    private func saveDeletedSmartCollections(_ deleted: [UUID: Date]) throws {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try encoder.encode(deleted).write(to: smartDeletedURL, options: .atomic)
     }
 
     /// Удалённые коллекции: id → когда. Иначе коллекция вернулась бы с Mac.

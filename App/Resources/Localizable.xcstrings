@@ -17506,6 +17506,646 @@
           }
         }
       }
+    },
+    "книга" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "book"
+          }
+        }
+      }
+    },
+    "комикс" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "comic"
+          }
+        }
+      }
+    },
+    "статья" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "article"
+          }
+        }
+      }
+    },
+    "фанфик" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "fanfic"
+          }
+        }
+      }
+    },
+    "Тип: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type: %@"
+          }
+        }
+      }
+    },
+    "Источник: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Source: %@"
+          }
+        }
+      }
+    },
+    "Прочитано меньше %lld %%" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read less than %lld%%"
+          }
+        }
+      }
+    },
+    "Прочитано больше %lld %%" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read more than %lld%%"
+          }
+        }
+      }
+    },
+    "Коллекция: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Collection: %@"
+          }
+        }
+      }
+    },
+    "Тег: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tag: %@"
+          }
+        }
+      }
+    },
+    "Есть цитаты" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Has highlights"
+          }
+        }
+      }
+    },
+    "Есть обновление" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Has an update"
+          }
+        }
+      }
+    },
+    "Файл больше %lld МБ" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "File larger than %lld MB"
+          }
+        }
+      }
+    },
+    "Файл меньше %lld МБ" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "File smaller than %lld MB"
+          }
+        }
+      }
+    },
+    "Выгружена в iCloud" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Offloaded to iCloud"
+          }
+        }
+      }
+    },
+    "Читать меньше %lld ч" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Less than %lld h to read"
+          }
+        }
+      }
+    },
+    "В тексте: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In text: %@"
+          }
+        }
+      }
+    },
+    "Тип" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type"
+          }
+        }
+      }
+    },
+    "Прочитано меньше" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read less than"
+          }
+        }
+      }
+    },
+    "Прочитано больше" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read more than"
+          }
+        }
+      }
+    },
+    "Тег" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tag"
+          }
+        }
+      }
+    },
+    "Файл больше" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "File larger than"
+          }
+        }
+      }
+    },
+    "Файл меньше" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "File smaller than"
+          }
+        }
+      }
+    },
+    "Короткая по темпу" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Short at my pace"
+          }
+        }
+      }
+    },
+    "Слова в тексте" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Words in text"
+          }
+        }
+      }
+    },
+    "Брошенные" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abandoned"
+          }
+        }
+      }
+    },
+    "Фанфики в процессе" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fanfics in progress"
+          }
+        }
+      }
+    },
+    "Комиксы с новыми главами" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comics with new chapters"
+          }
+        }
+      }
+    },
+    "Короткие" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Short reads"
+          }
+        }
+      }
+    },
+    "Добавлено за неделю" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Added this week"
+          }
+        }
+      }
+    },
+    " или " : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : " or"
+          }
+        }
+      }
+    },
+    "файл" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "file"
+          }
+        }
+      }
+    },
+    "каталог OPDS" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OPDS catalog"
+          }
+        }
+      }
+    },
+    "источник по правилам" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "rule-based source"
+          }
+        }
+      }
+    },
+    "статьи и ленты" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "articles and feeds"
+          }
+        }
+      }
+    },
+    "ссылка" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "link"
+          }
+        }
+      }
+    },
+    "все условия" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "all conditions"
+          }
+        }
+      }
+    },
+    "любое условие" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "any condition"
+          }
+        }
+      }
+    },
+    "Добавить условие" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add Condition"
+          }
+        }
+      }
+    },
+    "Условия" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conditions"
+          }
+        }
+      }
+    },
+    "Как на полке" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Same as shelf"
+          }
+        }
+      }
+    },
+    "Удалить полку" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete Shelf"
+          }
+        }
+      }
+    },
+    "Умная полка" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Smart Shelf"
+          }
+        }
+      }
+    },
+    "Умные полки" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Smart Shelves"
+          }
+        }
+      }
+    },
+    "Умная полка…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Smart Shelf…"
+          }
+        }
+      }
+    },
+    "Добавьте хотя бы одно условие." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add at least one condition."
+          }
+        }
+      }
+    },
+    "Подходит книг: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Matching books: %lld"
+          }
+        }
+      }
+    },
+    "Считаем…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Counting…"
+          }
+        }
+      }
+    },
+    "Состав меняется сам: книга попадает на полку, как только подходит под условия." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The shelf updates itself: a book appears as soon as it matches the conditions."
+          }
+        }
+      }
+    },
+    "Условие" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Condition"
+          }
+        }
+      }
+    },
+    "Откуда" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "From"
+          }
+        }
+      }
+    },
+    "Что" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What"
+          }
+        }
+      }
+    },
+    "Меньше %lld %%" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Less than %lld%%"
+          }
+        }
+      }
+    },
+    "Больше %lld %%" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "More than %lld%%"
+          }
+        }
+      }
+    },
+    "Коллекция содержит" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Collection contains"
+          }
+        }
+      }
+    },
+    "Тег содержит" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tag contains"
+          }
+        }
+      }
+    },
+    "Больше %lld МБ" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "More than %lld MB"
+          }
+        }
+      }
+    },
+    "Меньше %lld МБ" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Less than %lld MB"
+          }
+        }
+      }
+    },
+    "Оценка по вашему темпу и размеру книги." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estimated from your reading pace and the book's size."
+          }
+        }
+      }
+    },
+    "Слова или «фраза»" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Words or \"phrase\""
+          }
+        }
+      }
+    },
+    "По индексу поиска по тексту: книги, которые ещё не проиндексированы, не попадут." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uses the full-text search index: books not indexed yet won't match."
+          }
+        }
+      }
+    },
+    "Пока ни одна книга не подходит под условия полки." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No books match this shelf's conditions yet."
+          }
+        }
+      }
+    },
+    "Открыть умную полку" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Smart Shelf"
+          }
+        }
+      }
+    },
+    "Показывает полку с книгами, которые подходят под её условия." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shows the shelf with books that match its conditions."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

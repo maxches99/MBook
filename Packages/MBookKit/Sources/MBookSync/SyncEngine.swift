@@ -129,6 +129,8 @@ public actor SyncEngine {
         let localHistory = await store.readingHistory()
         let localHistoryDeleted = await store.deletedReadingHistory()
         let localRemoved = await store.removedBookHashes()
+        let localSmart = await store.smartCollections()
+        let localSmartDeleted = await store.deletedSmartCollections()
         let own = LibrarySyncState(
             deviceID: device.id, deviceName: device.name,
             collections: local.map { collection in
@@ -141,13 +143,15 @@ public actor SyncEngine {
             deleted: localDeleted,
             wishlist: localWishlist, wishlistDeleted: localWishlistDeleted,
             history: localHistory, historyDeleted: localHistoryDeleted,
-            removedBooks: localRemoved
+            removedBooks: localRemoved,
+            smartShelves: localSmart, smartShelvesDeleted: localSmartDeleted
         )
         let remote = try await transport.libraryStates().filter { $0.deviceID != device.id }
         let merged = SyncMerge.collections([own] + remote)
         let wishlist = SyncMerge.wishlist([own] + remote)
         let history = SyncMerge.history([own] + remote)
         let removed = SyncMerge.removedBooks([own] + remote)
+        let smart = SyncMerge.smartShelves([own] + remote)
 
         let result = merged.collections.map { synced -> BookCollection in
             var collection = BookCollection(
@@ -170,6 +174,11 @@ public actor SyncEngine {
             changed = true
         }
         if removed != localRemoved { try await store.replaceRemovedBookHashes(removed) }
+        // Сравнивается состав: после слияния полки идут по дате создания.
+        if Set(smart.shelves) != Set(localSmart) || smart.deleted != localSmartDeleted {
+            try await store.replaceSmartCollections(smart.shelves, deleted: smart.deleted)
+            changed = true
+        }
         // Своя копия — со списком после сверки с полкой: книга, что появилась здесь,
         // уходит из «Хочу прочитать» и на других устройствах.
         try await transport.push(LibrarySyncState(
@@ -177,7 +186,8 @@ public actor SyncEngine {
             collections: merged.collections, deleted: merged.deleted,
             wishlist: await store.wishlist(), wishlistDeleted: wishlist.deleted,
             history: history.items, historyDeleted: history.deleted,
-            removedBooks: removed.isEmpty ? nil : removed
+            removedBooks: removed.isEmpty ? nil : removed,
+            smartShelves: smart.shelves, smartShelvesDeleted: smart.deleted
         ))
         return changed
     }

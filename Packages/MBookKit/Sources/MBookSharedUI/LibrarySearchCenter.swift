@@ -150,6 +150,14 @@ public final class LibrarySearchCenter {
         return Results(query: query, books: books, notes: notes)
     }
 
+    /// Книги, где нашёлся запрос, — для условия умной полки «Слова в тексте» (ADR-082).
+    /// Только индекс: книги, которые ещё не проиндексированы, не попадут.
+    public func bookIDs(matching text: String) async -> Set<UUID> {
+        let query = LibraryQuery(text)
+        guard !query.isEmpty else { return [] }
+        return await index.bookIDs(query)
+    }
+
     /// Все места в книге — «Показать все».
     public func hits(bookID: UUID, query: LibraryQuery) async -> [LibraryTextHit] {
         await index.hits(bookID: bookID, query: query)

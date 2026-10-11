@@ -101,10 +101,10 @@ public struct ArticleImporter: Sendable {
         let key = "articles.smartCollectionCreated"
         guard !defaults.bool(forKey: key) else { return }
         defaults.set(true, forKey: key)
-        var list = await store.smartCollections()
-        guard !list.contains(where: { $0.rules.contains(.article) }) else { return }
-        list.append(SmartCollection(name: SmartCollection.articles.name, rules: [.article]))
-        try? await store.saveSmartCollections(list)
+        let list = await store.smartCollections()
+        guard !list.contains(where: { $0.rules.contains(.article) || $0.id == SmartCollection.articles.id }) else { return }
+        // Постоянный id: созданная на двух устройствах, после синхронизации она одна (ADR-082).
+        try? await store.saveSmartCollection(SmartCollection.articles)
     }
 }
 
