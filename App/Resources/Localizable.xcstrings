@@ -23735,6 +23735,244 @@
           }
         }
       }
+    },
+    "%@ · Вернуть" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · Go back"
+          }
+        }
+      }
+    },
+    "«%@» звучала без вас с %@" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "«%1$@» звучала без вас с %2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%1$@” played without you since %2$@"
+          }
+        }
+      }
+    },
+    "Без вас с %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Without you since %@"
+          }
+        }
+      }
+    },
+    "Вернуться к месту, где вы ещё слушали" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Go back to where you were still listening"
+          }
+        }
+      }
+    },
+    "Вернуться к месту, где вы ещё слушали, и открыть книгу" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Go back to where you were still listening and open the book"
+          }
+        }
+      }
+    },
+    "Всегда" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Always"
+          }
+        }
+      }
+    },
+    "Вы уснули около %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You fell asleep around %@"
+          }
+        }
+      }
+    },
+    "Вы уснули под «%@» около %@" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Вы уснули под «%1$@» около %2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You fell asleep to “%1$@” around %2$@"
+          }
+        }
+      }
+    },
+    "Где я уснул" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Where I fell asleep"
+          }
+        }
+      }
+    },
+    "Если уверены" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When certain"
+          }
+        }
+      }
+    },
+    "Замечать, что я уснул" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notice when I fall asleep"
+          }
+        }
+      }
+    },
+    "Книга ушла дальше на %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The book went on for another %@"
+          }
+        }
+      }
+    },
+    "На «%@» — книга ушла до «%@»" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "На «%1$@» — книга ушла до «%2$@»"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "At “%1$@” — the book went on to “%2$@”"
+          }
+        }
+      }
+    },
+    "Не ставить" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Don’t pause"
+          }
+        }
+      }
+    },
+    "Обычно — 15 мин" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Normal — 15 min"
+          }
+        }
+      }
+    },
+    "Осторожно — 25 мин тишины" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cautious — 25 min of quiet"
+          }
+        }
+      }
+    },
+    "Пауза, когда уснул" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pause when I fall asleep"
+          }
+        }
+      }
+    },
+    "Под аудиокнигу, чтение вслух или автолистание: ночью или с таймером сна, если клавиатуру и мышь долго не трогали, книга запоминает это место и предлагает вернуться. Датчиков у Mac нет — поэтому плашка честно скажет «без вас», а не «уснули»." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "With an audiobook, read aloud or auto page turning: at night or with a sleep timer, if the keyboard and mouse weren’t touched for a long time, the book remembers the place and offers to go back. A Mac has no motion sensors, so the banner honestly says “without you” rather than “fell asleep”."
+          }
+        }
+      }
+    },
+    "Под аудиокнигу, чтение вслух или автолистание: ночью или с таймером сна, если телефон не трогали и он не двигался, книга запоминает, где вы ещё слушали, и утром предлагает вернуться. С часами — по руке и пульсу: на часах «Следить за сном». «Если уверены» — пауза, когда так сказали часы или стоит таймер сна. Данные о сне и пульсе остаются на устройстве." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "With an audiobook, read aloud or auto page turning: at night or with a sleep timer, if the phone wasn’t touched and didn’t move, the book remembers where you were still listening and offers to go back in the morning. With Apple Watch — by your wrist and heart rate: “Watch My Sleep” on the watch. “When certain” pauses when the watch says so or a sleep timer is set. Sleep and heart rate data stay on the device."
+          }
+        }
+      }
+    },
+    "Уточнять по сну из «Здоровья»" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Refine with sleep from Health"
+          }
+        }
+      }
+    },
+    "Чувствительность" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sensitivity"
+          }
+        }
+      }
+    },
+    "Чутко — 10 мин" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keen — 10 min"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

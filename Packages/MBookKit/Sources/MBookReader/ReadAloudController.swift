@@ -1,4 +1,5 @@
 import AVFoundation
+import MBookDomain
 import MBookSpeech
 import MBookTypeset
 import MediaPlayer
@@ -28,8 +29,10 @@ public final class ReadAloudController {
     /// Когда остановимся по таймеру — для обратного отсчёта в плашке.
     public private(set) var sleepDeadline: Date?
     @ObservationIgnored private var sleepTask: Task<Void, Never>?
+    @ObservationIgnored private var sleepFade: Task<Void, Never>?
 
     public func setSleepTimer(_ timer: SleepTimer?) {
+        SleepCenter.shared.noteActivity()
         sleepTask?.cancel()
         sleepTask = nil
         sleepTimer = timer
@@ -41,8 +44,14 @@ public final class ReadAloudController {
         sleepTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(Double(minutes * 60)))
             guard !Task.isCancelled else { return }
-            self?.stop()
+            self?.sleepTimerFired()
         }
+    }
+
+    /// Таймер сна сработал: сначала — «Где я уснул» (долгая тишина перед таймером), потом стоп.
+    private func sleepTimerFired() {
+        SleepCenter.shared.end(self, byTimer: true)
+        stop()
     }
 
     @ObservationIgnored private let speaker = Speaker()
@@ -64,8 +73,11 @@ public final class ReadAloudController {
         speaker.onSentence = { [weak self] sentence in self?.sentenceStarted(sentence) }
         speaker.onFinished = { [weak self] in self?.chapterFinished() }
         speaker.onStateChange = { [weak self] state in
-            self?.state = state
-            self?.updateNowPlaying()
+            guard let self else { return }
+            self.state = state
+            self.updateNowPlaying()
+            // Голос зазвучал — прослушивание идёт (ADR-096); паузу и стоп центр узнаёт от нас.
+            if state == .speaking { SleepCenter.shared.begin(self) }
         }
     }
 
@@ -82,13 +94,21 @@ public final class ReadAloudController {
 
     public func togglePause() {
         switch state {
-        case .speaking: speaker.pause()
-        case .paused: speaker.resume()
+        case .speaking:
+            SleepCenter.shared.end(self, byUser: true)
+            speaker.pause()
+        case .paused:
+            speaker.volume = 1
+            speaker.resume()
         case .idle: start()
         }
     }
 
     public func stop() {
+        SleepCenter.shared.end(self)
+        sleepFade?.cancel()
+        sleepFade = nil
+        speaker.volume = 1
         sleepTask?.cancel()
         sleepTask = nil
         sleepTimer = nil
@@ -105,6 +125,7 @@ public final class ReadAloudController {
     }
 
     public func skip(forward: Bool) {
+        SleepCenter.shared.noteActivity()
         if !speaker.skip(by: forward ? 1 : -1), forward { chapterFinished() }
     }
 
@@ -115,6 +136,7 @@ public final class ReadAloudController {
 
     /// Скорость прямо — с часов выбирают из списка, а не по кругу.
     public func setRate(_ value: Double) {
+        SleepCenter.shared.noteActivity()
         rate = min(max(value, 0.5), 3)
         UserDefaults.standard.set(rate, forKey: "readAloud.rate")
         speaker.rate = rate
@@ -167,7 +189,7 @@ public final class ReadAloudController {
         guard let model else { return }
         // «До конца главы» — глава кончилась: спокойной ночи.
         if sleepTimer == .endOfChapter {
-            stop()
+            sleepTimerFired()
             return
         }
         let spine = model.position.spineIndex
@@ -230,8 +252,8 @@ public final class ReadAloudController {
             }
             remoteTargets.append((command, target))
         }
-        add(center.playCommand) { if $0.state == .paused { $0.speaker.resume() } }
-        add(center.pauseCommand) { $0.speaker.pause() }
+        add(center.playCommand) { if $0.state == .paused { $0.togglePause() } }
+        add(center.pauseCommand) { if $0.state == .speaking { $0.togglePause() } }
         add(center.togglePlayPauseCommand) { $0.togglePause() }
         add(center.nextTrackCommand) { $0.skip(forward: true) }
         add(center.previousTrackCommand) { $0.skip(forward: false) }
@@ -253,5 +275,51 @@ public final class ReadAloudController {
             MPMediaItemPropertyAlbumTitle: model.title,
             MPNowPlayingInfoPropertyPlaybackRate: state == .speaking ? 1.0 : 0.0,
         ]
+    }
+}
+
+// MARK: - «Где я уснул» (ADR-096)
+
+extension ReadAloudController: SleepHost {
+    public var sleepSubject: SleepSubject {
+        SleepSubject(bookID: model?.record.id ?? UUID(), title: model?.title ?? "", kind: .readAloud)
+    }
+
+    public var sleepTimerIsSet: Bool { sleepTimer != nil }
+
+    /// Звучащее предложение — точнее начала страницы.
+    public func sleepCheckpoint() -> SleepCheckpoint? {
+        guard let model else { return nil }
+        if let speech = model.speechRange, let chapter = model.chapter, chapter.typeset.spineIndex == speech.spineIndex {
+            let locator = ReadingLocator(spineIndex: speech.spineIndex,
+                                         characterOffset: chapter.typeset.plainOffset(for: speech.range.location),
+                                         progression: model.progression)
+            return SleepCheckpoint(at: Date(), locator: locator, chapter: model.chapterTitle)
+        }
+        return model.handoffLocator.map { SleepCheckpoint(at: Date(), locator: $0, chapter: model.chapterTitle) }
+    }
+
+    /// Голос тише с каждым новым предложением, через 20 секунд — пауза на границе слова.
+    /// Уже отданные синтезатору фразы звучат как были: громкость у фразы своя.
+    public func fadeOutForSleep() {
+        guard state == .speaking, sleepFade == nil else { return }
+        sleepFade = Task { [weak self] in
+            for step in 1...10 {
+                try? await Task.sleep(for: .seconds(2))
+                guard !Task.isCancelled, let self else { return }
+                self.speaker.volume = Float(1 - Double(step) * 0.08)
+            }
+            guard !Task.isCancelled, let self else { return }
+            SleepCenter.shared.end(self)
+            self.speaker.pause()
+            self.speaker.volume = 1
+            self.sleepFade = nil
+        }
+    }
+
+    public func cancelSleepFade() {
+        sleepFade?.cancel()
+        sleepFade = nil
+        speaker.volume = 1
     }
 }

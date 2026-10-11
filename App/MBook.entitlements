@@ -7,5 +7,10 @@
     <array>
         <string>group.com.maxchesnikov.mbook</string>
     </array>
+    <!-- «Где я уснул» (ADR-096): чтение сна из «Здоровья» по включённой настройке. -->
+    <key>com.apple.developer.healthkit</key>
+    <true/>
+    <key>com.apple.developer.healthkit.access</key>
+    <array/>
 </dict>
 </plist>

@@ -33,6 +33,16 @@
     <string>com.maxchesnikov.mbook</string>
     <key>WKRunsIndependentlyOfCompanionApp</key>
     <false/>
+    <!-- «Следить за сном» (ADR-096): сеанс осознанности — до часа в фоне,
+         пока экран погас; пульс — только чтение. -->
+    <key>WKBackgroundModes</key>
+    <array>
+        <string>mindfulness</string>
+    </array>
+    <key>NSHealthShareUsageDescription</key>
+    <string>Чтобы заметить по пульсу, что вы уснули под книгу на iPhone. Пульс уходит только на ваш iPhone и нигде не сохраняется.</string>
+    <key>NSMotionUsageDescription</key>
+    <string>Чтобы заметить, что рука замерла и вы уснули под книгу. Движение уходит только на ваш iPhone и нигде не сохраняется.</string>
     <!-- Нажатие на виджет циферблата открывает свою страницу. -->
     <key>CFBundleURLTypes</key>
     <array>

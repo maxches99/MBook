@@ -118,6 +118,7 @@ public final class AutoPageController {
         state = .running
         restartPage()
         updateScreenLock()
+        SleepCenter.shared.begin(self)
     }
 
     public func toggle() {
@@ -126,6 +127,7 @@ public final class AutoPageController {
 
     public func stop() {
         guard state != .idle else { return }
+        SleepCenter.shared.end(self)
         timer?.cancel()
         timer = nil
         awaitingTurn = false
@@ -138,6 +140,7 @@ public final class AutoPageController {
     /// Касание, выделение, лист, фон, звонок: страница замирает там, где была.
     public func pause() {
         guard state == .running else { return }
+        SleepCenter.shared.end(self)
         timer?.cancel()
         timer = nil
         if let runningSince { elapsedBeforePause += Date().timeIntervalSince(runningSince) }
@@ -151,6 +154,7 @@ public final class AutoPageController {
         state = .running
         schedule()
         updateScreenLock()
+        SleepCenter.shared.begin(self)
     }
 
     public func togglePause() {
@@ -163,6 +167,7 @@ public final class AutoPageController {
 
     /// Быстрее или медленнее на 10 %. Пройденная доля страницы сохраняется.
     public func adjustSpeed(faster: Bool) {
+        SleepCenter.shared.noteActivity()
         let step = faster ? AutoPageTiming.speedStep : -AutoPageTiming.speedStep
         let new = min(max(((speed + step) * 10).rounded() / 10, AutoPageTiming.speedRange.lowerBound),
                       AutoPageTiming.speedRange.upperBound)
@@ -264,4 +269,25 @@ public final class AutoPageController {
         }
         #endif
     }
+}
+
+// MARK: - «Где я уснул» (ADR-096)
+
+extension AutoPageController: SleepHost {
+    public var sleepSubject: SleepSubject {
+        SleepSubject(bookID: model?.record.id ?? UUID(), title: model?.title ?? "", kind: .autoPage)
+    }
+
+    /// Таймера сна у автолистания нет.
+    public var sleepTimerIsSet: Bool { false }
+
+    public func sleepCheckpoint() -> SleepCheckpoint? {
+        guard let model, let locator = model.handoffLocator else { return nil }
+        return SleepCheckpoint(at: Date(), locator: locator, chapter: model.chapterTitle)
+    }
+
+    /// Звука нет — просто пауза; экран погаснет сам, раз его больше не держат.
+    public func fadeOutForSleep() { pause() }
+
+    public func cancelSleepFade() {}
 }

@@ -498,6 +498,36 @@
           }
         }
       }
+    },
+    "Следить за сном" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Watch My Sleep"
+          }
+        }
+      }
+    },
+    "Уснёте — iPhone запомнит, где вы ещё слушали. До часа; данные — только на iPhone." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If you fall asleep, your iPhone remembers where you were still listening. Up to an hour; data stays on your iPhone."
+          }
+        }
+      }
+    },
+    "Часы следят до %@: рука и пульс — только на iPhone." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Watching until %@: wrist and heart rate go only to your iPhone."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

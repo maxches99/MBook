@@ -46,6 +46,9 @@ public enum WatchMessage: Equatable, Sendable {
     case snapshot(WatchSnapshot)
     case command(WatchCommand)
     case answer(WatchAnswer)
+    /// Минуты с запястья, пока идёт «Следить за сном» (ADR-096). Новый вид:
+    /// прежняя версия iPhone его не разберёт и просто пропустит.
+    case sleep([WatchSleepSample])
 
     public static let version = 1
 
@@ -60,6 +63,7 @@ public enum WatchMessage: Equatable, Sendable {
         case .snapshot: "snapshot"
         case .command: "command"
         case .answer: "answer"
+        case .sleep: "sleep"
         }
     }
 
@@ -72,6 +76,7 @@ public enum WatchMessage: Equatable, Sendable {
         case .snapshot(let snapshot): body = try encoder.encode(snapshot)
         case .command(let command): body = try encoder.encode(command)
         case .answer(let answer): body = try encoder.encode(answer)
+        case .sleep(let samples): body = try encoder.encode(samples)
         }
         return [Key.version: Self.version, Key.kind: kind, Key.body: body]
     }
@@ -86,6 +91,7 @@ public enum WatchMessage: Equatable, Sendable {
         case "snapshot": return (try? decoder.decode(WatchSnapshot.self, from: body)).map(WatchMessage.snapshot)
         case "command": return (try? decoder.decode(WatchCommand.self, from: body)).map(WatchMessage.command)
         case "answer": return (try? decoder.decode(WatchAnswer.self, from: body)).map(WatchMessage.answer)
+        case "sleep": return (try? decoder.decode([WatchSleepSample].self, from: body)).map(WatchMessage.sleep)
         default: return nil
         }
     }

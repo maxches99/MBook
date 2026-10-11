@@ -7,5 +7,10 @@
     <array>
         <string>group.com.maxchesnikov.mbook.watch</string>
     </array>
+    <!-- «Следить за сном» (ADR-096): пульт читает пульс, только пока идёт слежка. -->
+    <key>com.apple.developer.healthkit</key>
+    <true/>
+    <key>com.apple.developer.healthkit.access</key>
+    <array/>
 </dict>
 </plist>

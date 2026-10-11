@@ -692,6 +692,10 @@ public struct MacLibraryView: View {
                 DeadlineTodayBanner(store: model.store, insets: EdgeInsets(top: 12, leading: 24, bottom: 0, trailing: 24)) {
                     openWindow(value: $0.id)
                 }
+                // Уснули под книгу — «Вернуть» (ADR-096).
+                SleepReturnBanner(store: model.store, insets: EdgeInsets(top: 12, leading: 24, bottom: 0, trailing: 24)) {
+                    openWindow(value: $0.id)
+                }
                 LazyVGrid(columns: Self.columns, spacing: 26) {
                     ForEach(model.visibleBooks) { record in
                         MacShelfCover(record: record, model: model, selected: selection.contains(record.id))
@@ -999,6 +1003,8 @@ public struct MacSettingsView: View {
             ReaderPresetsSection(settings: $store.settings)
             // После перерыва — карточка «Вы не открывали книгу…» (ADR-089).
             ReturnRecapSettingsSection()
+            // Уснул под книгу — вернуться к месту; на Mac — только по бездействию (ADR-096).
+            SleepSettingsSection()
             // Уровень текста и новые слова на обложках книг на иностранном языке (ADR-087).
             BookDifficultyBadgeToggle()
         }
