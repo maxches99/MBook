@@ -108,6 +108,45 @@ public struct ParagraphSettingsSection: View {
     }
 }
 
+/// Начало главы (ADR-090): буквица, капитель, спуск и украшение под заголовком.
+public struct ChapterOpeningSection: View {
+    @Binding var settings: ReaderSettings
+
+    public init(settings: Binding<ReaderSettings>) {
+        _settings = settings
+    }
+
+    public var body: some View {
+        Section {
+            Picker("Буквица", selection: $settings.initialLetter) {
+                ForEach(InitialLetterStyle.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            if settings.initialLetter != .off {
+                Picker("Высота буквицы", selection: $settings.initialLines) {
+                    Text("2 строки").tag(2)
+                    Text("3 строки").tag(3)
+                }
+            }
+            Picker("Капитель", selection: $settings.openingSmallCaps) {
+                ForEach(OpeningSmallCaps.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            Toggle("Оформить начало главы", isOn: $settings.chapterOpening)
+            if settings.chapterOpening {
+                Picker("Под заголовком", selection: $settings.chapterOrnament) {
+                    ForEach(ChapterOrnament.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+            }
+            if settings.respectBookStyles {
+                Toggle("Буквицы книги", isOn: $settings.bookInitials)
+            }
+        } header: {
+            Text("Начало главы")
+        } footer: {
+            Text("Буквица и капитель — у первого абзаца после заголовка и эпиграфа. Оформление начала главы опускает её на треть страницы, ставит заголовок по центру и убирает отступ первой строки. «Буквицы книги» — те, что размечены в самой книге: показывать их вместо своей.")
+        }
+    }
+}
+
 /// Фокус: опорные буквы и линейка.
 public struct FocusSettingsSection: View {
     @Binding var settings: ReaderSettings

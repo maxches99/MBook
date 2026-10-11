@@ -123,6 +123,54 @@ public enum TapZones: String, Sendable, Codable, CaseIterable {
     }
 }
 
+/// Буквица в начале главы (ADR-090).
+public enum InitialLetterStyle: String, Sendable, Codable, CaseIterable {
+    case off
+    /// Опущенная: на несколько строк, текст обтекает её справа.
+    case dropped
+    /// Приподнятая: стоит на первой строке и поднимается над ней.
+    case raised
+
+    public var title: String {
+        switch self {
+        case .off: String(localized: "Нет")
+        case .dropped: String(localized: "Опущенная")
+        case .raised: String(localized: "Приподнятая")
+        }
+    }
+}
+
+/// Капитель в начале первого абзаца главы (ADR-090).
+public enum OpeningSmallCaps: String, Sendable, Codable, CaseIterable {
+    case off
+    /// Первые слова — до первого знака препинания, не больше трёх.
+    case words
+    /// Вся первая строка.
+    case line
+
+    public var title: String {
+        switch self {
+        case .off: String(localized: "Нет")
+        case .words: String(localized: "Первые слова")
+        case .line: String(localized: "Первая строка")
+        }
+    }
+}
+
+/// Украшение под заголовком главы (ADR-090). Рисуется, в текст не входит.
+public enum ChapterOrnament: String, Sendable, Codable, CaseIterable {
+    case none, rule, asterism, fleuron
+
+    public var title: String {
+        switch self {
+        case .none: String(localized: "Без украшения")
+        case .rule: String(localized: "Черта")
+        case .asterism: "⁂"
+        case .fleuron: "❦"
+        }
+    }
+}
+
 /// Настройки читалки. Перекрывают книжные стили: книга задаёт относительные величины,
 /// читалка — абсолютные (ARCHITECTURE §2).
 public struct ReaderSettings: Sendable, Codable, Hashable {
@@ -168,6 +216,19 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
     /// родовой), набирать им; остальное — `fontFamily`. Действует только вместе с
     /// «уважать оформление книги». Выбор своей гарнитуры в списке это выключает.
     public var bookFonts: Bool
+    /// Начало главы (ADR-090): буквица первого абзаца и её высота в строках (2–3).
+    public var initialLetter: InitialLetterStyle
+    public var initialLines: Int
+    /// Капитель в начале первого абзаца главы.
+    public var openingSmallCaps: OpeningSmallCaps
+    /// Оформить начало главы: спуск на треть страницы, заголовок по центру,
+    /// первый абзац без отступа.
+    public var chapterOpening: Bool
+    /// Украшение под заголовком — вместе с `chapterOpening`.
+    public var chapterOrnament: ChapterOrnament
+    /// Буквицы, которые размечены в самой книге (`span.dropcap`, `::first-letter`):
+    /// показывать их, а не свою. Действует вместе с «уважать оформление книги».
+    public var bookInitials: Bool
 
     public init(
         fontFamily: String = "Georgia",
@@ -194,7 +255,13 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
         warmth: Double = 0,
         bionic: Bool = false,
         readingRuler: Bool = false,
-        bookFonts: Bool = true
+        bookFonts: Bool = true,
+        initialLetter: InitialLetterStyle = .off,
+        initialLines: Int = 3,
+        openingSmallCaps: OpeningSmallCaps = .off,
+        chapterOpening: Bool = false,
+        chapterOrnament: ChapterOrnament = .none,
+        bookInitials: Bool = true
     ) {
         self.fontFamily = fontFamily
         self.fontSize = fontSize
@@ -221,6 +288,12 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
         self.bionic = bionic
         self.readingRuler = readingRuler
         self.bookFonts = bookFonts
+        self.initialLetter = initialLetter
+        self.initialLines = min(max(initialLines, 2), 3)
+        self.openingSmallCaps = openingSmallCaps
+        self.chapterOpening = chapterOpening
+        self.chapterOrnament = chapterOrnament
+        self.bookInitials = bookInitials
     }
 
     /// Ночь ли сейчас — по выбранному способу автосмены.
@@ -265,6 +338,12 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
         let hangingPunctuation: Bool
         let bionic: Bool
         let bookFonts: Bool
+        let initialLetter: InitialLetterStyle
+        let initialLines: Int
+        let openingSmallCaps: OpeningSmallCaps
+        let chapterOpening: Bool
+        let chapterOrnament: ChapterOrnament
+        let bookInitials: Bool
     }
 
     public var layout: Layout {
@@ -273,7 +352,9 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
             horizontalMargin: horizontalMargin, verticalMargin: verticalMargin,
             justified: justified, hyphenation: hyphenation, respectBookStyles: respectBookStyles,
             paragraphIndent: paragraphIndent, paragraphSpacing: paragraphSpacing,
-            hangingPunctuation: hangingPunctuation, bionic: bionic, bookFonts: bookFonts
+            hangingPunctuation: hangingPunctuation, bionic: bionic, bookFonts: bookFonts,
+            initialLetter: initialLetter, initialLines: initialLines, openingSmallCaps: openingSmallCaps,
+            chapterOpening: chapterOpening, chapterOrnament: chapterOrnament, bookInitials: bookInitials
         )
     }
 
@@ -287,6 +368,7 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
         case autoTheme, nightTheme, nightStart, nightEnd, warmth
         case bionic, readingRuler
         case bookFonts
+        case initialLetter, initialLines, openingSmallCaps, chapterOpening, chapterOrnament, bookInitials
     }
 
     public init(from decoder: Decoder) throws {
@@ -319,6 +401,12 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
         // Настройки до шрифтов книги: кто сменил гарнитуру, выбрал её явно — книга
         // её не перебивает. Кто оставил гарнитуру по умолчанию — получает «как в книге».
         bookFonts = try c.decodeIfPresent(Bool.self, forKey: .bookFonts) ?? (fontFamily == defaults.fontFamily)
+        initialLetter = (try? c.decodeIfPresent(InitialLetterStyle.self, forKey: .initialLetter)) ?? defaults.initialLetter
+        initialLines = min(max(try c.decodeIfPresent(Int.self, forKey: .initialLines) ?? defaults.initialLines, 2), 3)
+        openingSmallCaps = (try? c.decodeIfPresent(OpeningSmallCaps.self, forKey: .openingSmallCaps)) ?? defaults.openingSmallCaps
+        chapterOpening = try c.decodeIfPresent(Bool.self, forKey: .chapterOpening) ?? defaults.chapterOpening
+        chapterOrnament = (try? c.decodeIfPresent(ChapterOrnament.self, forKey: .chapterOrnament)) ?? defaults.chapterOrnament
+        bookInitials = try c.decodeIfPresent(Bool.self, forKey: .bookInitials) ?? defaults.bookInitials
     }
 
     /// Версия вёрстки: меняется вместе с парсерами и сборкой строки — всё, что
@@ -327,7 +415,9 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
     /// лежат под чужими номерами глав.
     /// 10 — формулы MathML (ADR-073): `<math>` больше не текст, а заполнитель со
     /// скрытым текстом формулы; выключная формула — свой абзац.
-    public static let engineVersion = 10
+    /// 11 — буквицы книги (ADR-090): абзац с `span.dropcap` или `::first-letter`
+    /// верстается с буквицей, обтекание меняет разбивку.
+    public static let engineVersion = 11
 
     public static let builtInFonts = ["Georgia", "Palatino", "Charter", "Iowan Old Style", "Times New Roman", "Helvetica Neue", "Menlo"]
 
@@ -345,8 +435,20 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
             // Шрифты книги меняют ширину строк; сами файлы у книги постоянные,
             // а кэш и так заведён на книгу — хватает признака.
             respectBookStyles && bookFonts ? "f" : "-",
+            openingSignature,
             "engine\(Self.engineVersion)",
         ]
         return parts.joined(separator: "|")
+    }
+
+    /// Начало главы (ADR-090): буквица, капитель, спуск и украшение меняют разбивку.
+    /// Висячая пунктуация здесь — потому что от неё зависит, где стоит кавычка
+    /// перед буквицей, а значит, и ширина обтекания.
+    private var openingSignature: String {
+        let initial = initialLetter == .off ? "-" : "\(initialLetter.rawValue.prefix(1))\(initialLines)"
+        let caps = openingSmallCaps == .off ? "-" : String(openingSmallCaps.rawValue.prefix(1))
+        let opening = chapterOpening ? "o" + String(chapterOrnament.rawValue.prefix(2)) : "-"
+        let book = respectBookStyles && bookInitials ? "k" : "-"
+        return "c" + initial + caps + opening + book + (hangingPunctuation ? "h" : "-")
     }
 }

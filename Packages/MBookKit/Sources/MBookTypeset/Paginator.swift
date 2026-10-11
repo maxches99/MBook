@@ -31,7 +31,6 @@ public struct Paginator: Sendable {
         guard length > 0, columnSize.width > 1, columnSize.height > 1 else { return [] }
 
         let framesetter = CTFramesetterCreateWithAttributedString(chapter.attributed)
-        let path = CGPath(rect: CGRect(origin: .zero, size: columnSize), transform: nil)
         var pages: [PageBox] = []
         var start = 0
         // Кадр следующей страницы, уже сверстанный проверкой висячей строки: если
@@ -40,7 +39,7 @@ public struct Paginator: Sendable {
 
         while start < length {
             let frame = prepared.flatMap { $0.start == start ? $0.frame : nil }
-                ?? CTFramesetterCreateFrame(framesetter, CFRange(location: start, length: 0), path, nil)
+                ?? chapter.makeFrame(framesetter, range: CFRange(location: start, length: 0), columnSize: columnSize)
             prepared = nil
             let visible = CTFrameGetVisibleStringRange(frame)
             var end = start + max(Int(visible.length), 0)
@@ -53,7 +52,7 @@ public struct Paginator: Sendable {
             } else if end < length {
                 end = adjustedBreak(rawEnd: end, start: start, frame: frame, chapter: chapter)
                 if end < length {
-                    let next = CTFramesetterCreateFrame(framesetter, CFRange(location: end, length: 0), path, nil)
+                    let next = chapter.makeFrame(framesetter, range: CFRange(location: end, length: 0), columnSize: columnSize)
                     if let moved = pulledBackForWidow(end: end, start: start, frame: frame, next: next, chapter: chapter) {
                         end = moved
                     } else {
@@ -114,7 +113,19 @@ public struct Paginator: Sendable {
             candidate = last.location
         }
 
-        // 4. Предохранитель: страница не должна опустеть ради красоты.
+        // 4. Опущенная буквица (ADR-090) не обрезается низом страницы: её строки —
+        // здесь же, иначе абзац с буквицей уезжает на следующую.
+        for mark in chapter.initials where mark.placement.kind == .dropped
+            && mark.range.location > start && mark.range.location < candidate {
+            guard let line = lineStarts.lastIndex(where: { $0 <= mark.range.location }) else { continue }
+            let kept = lineStarts.filter { $0 < candidate }.count
+            if line + mark.placement.lines > kept {
+                candidate = mark.range.location
+                break
+            }
+        }
+
+        // 5. Предохранитель: страница не должна опустеть ради красоты.
         let keptLines = lineStarts.filter { $0 < candidate }.count
         guard keptLines > 0, Double(keptLines) >= Double(lines.count) * Self.minimumFill else {
             return rawEnd

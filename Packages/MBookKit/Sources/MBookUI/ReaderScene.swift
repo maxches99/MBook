@@ -1074,6 +1074,8 @@ struct TypographyView: View {
 
                 ParagraphSettingsSection(settings: $settings)
 
+                ChapterOpeningSection(settings: $settings)
+
                 FocusSettingsSection(settings: $settings)
 
                 ThemeScheduleSection(settings: $settings)

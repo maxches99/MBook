@@ -56,6 +56,12 @@ public final class TypesetChapter: @unchecked Sendable {
     private let hiddenTotal: Int
     /// Выносить пунктуацию за край колонки при отрисовке (ReaderSettings).
     public internal(set) var hangingPunctuation = false
+    /// Буквицы главы по возрастанию (ADR-090).
+    public internal(set) var initials: [InitialMark] = []
+    /// Спуск начала главы: на сколько точек ниже начинается первая страница (ADR-090).
+    public internal(set) var openingSink: CGFloat = 0
+    /// Под заголовком главы есть украшение — страницам стоит его искать.
+    var hasOrnament = false
 
     init(
         spineIndex: Int,
@@ -324,6 +330,24 @@ public enum BlockRole: String, Sendable {
     case heading, table
 }
 
+/// Где сборка главы относительно её начала (ADR-090).
+enum OpeningPhase {
+    /// Ещё ни заголовка, ни текста.
+    case start
+    /// Был заголовок, текста ещё нет: следующий абзац текста — первый.
+    case titled
+    /// Первый абзац текста уже был.
+    case done
+}
+
+/// Что сделать с первым абзацем главы.
+struct OpeningRequest {
+    var initial: InitialLetterStyle = .off
+    var smallCaps: OpeningSmallCaps = .off
+
+    var isEmpty: Bool { initial == .off && smallCaps == .off }
+}
+
 public struct AttributedBuilder {
     public struct Input: Sendable {
         public var node: DocumentNode
@@ -394,6 +418,9 @@ public struct AttributedBuilder {
         var tabStops: [CGFloat] = []
         /// Заголовок или таблица — помечается атрибутом `blockRoleAttributeName`.
         var role: BlockRole?
+        /// Внутри эпиграфа, цитаты, стихов, списка, таблицы, иллюстрации: начало
+        /// главы (ADR-090) здесь не ищем.
+        var inAside = false
     }
 
     let settings: ReaderSettings
@@ -406,10 +433,14 @@ public struct AttributedBuilder {
     public func build(_ input: Input) -> TypesetChapter {
         var state = State(input: input, settings: settings)
         state.unitGranularity = input.interlinear?.layout.granularity
+        state.keepBookInitials = settings.respectBookStyles && settings.bookInitials
+        // Своя буквица не добавляется к главе, где книга размечает свои.
+        state.chapterHasBookInitials = state.keepBookInitials && Self.hasBookInitials(input.node)
         var context = Context()
         context.lang = input.bookLanguage
         emitBlocks([input.node], context: context, state: &state)
         state.flushParagraph(context: Context(), builder: self)
+        state.finishOpeningTitle(builder: self)
         // Диапазоны формул — по готовой строке: перевод мог вклиниться в абзац после них.
         var formulaRanges: [NSRange] = []
         if state.hasFormulas, !input.textOnly {
@@ -429,7 +460,32 @@ public struct AttributedBuilder {
             formulaRanges: formulaRanges
         )
         chapter.hangingPunctuation = settings.hangingPunctuation && !input.textOnly
+        if !input.textOnly {
+            chapter.openingSink = state.openingSink
+            chapter.hasOrnament = state.ornamentPlaced
+            if state.hasInitials {
+                var marks: [InitialMark] = []
+                state.string.enumerateAttribute(
+                    initialAttributeName, in: NSRange(location: 0, length: state.string.length)
+                ) { value, range, _ in
+                    if let placement = value as? InitialPlacement { marks.append(InitialMark(range: range, placement: placement)) }
+                }
+                chapter.initials = marks
+            }
+        }
         return chapter
+    }
+
+    /// Есть ли в главе буквицы, размеченные книгой.
+    static func hasBookInitials(_ node: DocumentNode) -> Bool {
+        switch node {
+        case .block(_, let attrs, let children):
+            return attrs.style.initialLetter || children.contains(where: hasBookInitials)
+        case .inline(_, let children):
+            return children.contains(where: hasBookInitials)
+        case .text, .image, .rule, .math:
+            return false
+        }
     }
 
     /// Куски главы для перевода (ADR-050) — ровно те, по которым вёрстка потом
@@ -457,7 +513,10 @@ public struct AttributedBuilder {
                 emitBlock(kind: kind, attrs: attrs, children: children, context: context, state: &state)
 
             case .rule:
+                // Своя черта после заголовка уже есть — украшение под ним не нужно.
+                if state.openingPhase == .titled { state.ornamentSuppressed = true }
                 state.flushParagraph(context: context, builder: self)
+                state.finishOpeningTitle(builder: self)
                 var ruleContext = context
                 ruleContext.alignment = .center
                 ruleContext.firstLineIndent = 0
@@ -517,7 +576,20 @@ public struct AttributedBuilder {
             inner.keepWithNext = true
             inner.firstLineIndent = 0
             inner.role = .heading
+            // Заголовок в начале главы (ADR-090): по центру, а если глава с него
+            // начинается — со спуском.
+            let opening = state.openingPhase != .done && !context.inAside
+            let before = state.string.length
+            if opening, settings.chapterOpening {
+                inner.alignment = .center
+                inner.marginLeading = 0
+                inner.marginTrailing = 0
+                if state.string.length == 0, state.paragraph.length == 0 {
+                    state.openingSink = (CGFloat(state.input.columnHeight) * 0.3).rounded()
+                }
+            }
             emitLeaf(children, attrs: attrs, context: inner, state: &state)
+            if opening { state.markOpeningTitle(context: inner, from: before) }
 
         case .paragraph, .codeBlock, .verse:
             // Отступ и интервал читателя — только обычному абзацу текста: у стиха
@@ -528,6 +600,22 @@ public struct AttributedBuilder {
                 }
                 if settings.paragraphSpacing > 0 { inner.spaceAfter = max(inner.spaceAfter, settings.paragraphSpacing) }
             }
+            // Начало главы (ADR-090): заголовок абзацем, первый абзац текста или прочее.
+            var titleLike = false
+            if kind == .paragraph, !inner.inListItem, !context.inAside {
+                switch openingRole(for: attrs, children: children, context: &inner, state: &state) {
+                case .title:
+                    titleLike = true
+                case .body(let request?):
+                    // Буквица и капитель ложатся на этот абзац при его сбросе.
+                    state.flushParagraph(context: inner, builder: self)
+                    state.openingRequest = request
+                case .body(nil), .none:
+                    break
+                }
+            } else {
+                state.finishOpeningTitle(builder: self)
+            }
             // У стиха свой отступ из парсера (висячий), сбрасывать его нельзя.
             if kind == .verse { inner.atomic = true }
             // Код не выключаем по формату: растянутые пробелы ломают выравнивание.
@@ -536,10 +624,14 @@ public struct AttributedBuilder {
                 inner.firstLineIndent = 0
                 inner.alignment = .leading
             }
+            let before = state.string.length
             emitLeaf(children, attrs: attrs, context: inner, state: &state)
+            if titleLike { state.markOpeningTitle(context: inner, from: before) }
 
         case .list(let ordered):
             var counter = 1
+            inner.inAside = true
+            state.finishOpeningTitle(builder: self)
             state.flushParagraph(context: inner, builder: self)
             for child in children {
                 guard case .block(.listItem, let itemAttrs, let itemChildren) = child else {
@@ -563,6 +655,8 @@ public struct AttributedBuilder {
             emitLeaf(children, attrs: attrs, context: inner, state: &state)
 
         case .table:
+            inner.inAside = true
+            state.finishOpeningTitle(builder: self)
             emitTable(children, attrs: attrs, context: inner, state: &state)
 
         case .tableRow, .tableCell:
@@ -570,11 +664,275 @@ public struct AttributedBuilder {
             emitLeaf(children, attrs: attrs, context: inner, state: &state)
 
         case .blockquote, .epigraph, .poem, .figure, .section:
+            if case .section = kind {} else {
+                inner.inAside = true
+                state.flushParagraph(context: inner, builder: self)
+                state.finishOpeningTitle(builder: self)
+            }
+            // Буквица книги на контейнере (`div.chapter::first-letter`) — первому абзацу внутри.
+            if state.keepBookInitials, attrs.style.initialLetter { state.bookInitialPending = true }
             state.flushParagraph(context: inner, builder: self)
             if let id = attrs.id { state.anchors[id] = state.string.length }
             emitBlocks(children, context: inner, state: &state)
             state.flushParagraph(context: inner, builder: self)
         }
+    }
+
+    // MARK: - Начало главы (ADR-090)
+
+    fileprivate enum OpeningRole {
+        /// Заголовок, набранный абзацем по центру («Глава первая»).
+        case title
+        /// Абзац текста; буквица и капитель — если это начало главы или буквица книги.
+        case body(OpeningRequest?)
+    }
+
+    /// Что этот абзац для начала главы. Первый абзац текста после заголовка (и после
+    /// эпиграфа, стихов, картинки) получает буквицу и капитель, а с «оформлением
+    /// начала главы» — ещё и строку без отступа. Глава без заголовка (продолжение
+    /// разрезанной главы, титульная страница) своей буквицы не получает.
+    fileprivate func openingRole(
+        for attrs: NodeAttributes, children: [DocumentNode], context: inout Context, state: inout State
+    ) -> OpeningRole? {
+        let text = children.map(\.plainText).joined()
+        let hasLetters = text.unicodeScalars.contains { CharacterSet.alphanumerics.contains($0) }
+        let centered = context.alignment == .center || context.alignment == .trailing
+        let body = hasLetters && !centered && context.marginLeading < 0.5 && !context.monospaced
+        let bookInitial = state.keepBookInitials && (attrs.style.initialLetter || state.bookInitialPending)
+        state.bookInitialPending = false
+
+        if state.openingPhase != .done, hasLetters, centered {
+            return .title
+        }
+        guard body else {
+            state.finishOpeningTitle(builder: self)
+            return nil
+        }
+        var request = OpeningRequest()
+        if state.openingPhase != .done {
+            state.finishOpeningTitle(builder: self)
+            let titled = state.openingPhase == .titled
+            state.openingPhase = .done
+            if titled {
+                if !state.chapterHasBookInitials { request.initial = settings.initialLetter }
+                request.smallCaps = settings.openingSmallCaps
+                if settings.chapterOpening || request.initial != .off || request.smallCaps != .off {
+                    context.firstLineIndent = 0
+                }
+            }
+        }
+        if bookInitial {
+            // Книга просит буквицу: опущенную, если читатель не выбрал приподнятую.
+            request.initial = settings.initialLetter == .raised ? .raised : .dropped
+            context.firstLineIndent = 0
+        }
+        return .body(request.isEmpty ? nil : request)
+    }
+
+    /// Буквица и капитель на собранном абзаце. Текст не меняется — только атрибуты.
+    /// Возвращает, встала ли буквица.
+    fileprivate func decorateOpening(
+        _ paragraph: NSMutableAttributedString, request: OpeningRequest, context: Context, input: Input
+    ) -> Bool {
+        let text = paragraph.string as NSString
+        var placed = false
+        var smallCapsStart = 0
+        var wrap: CGFloat = 0
+        if request.initial != .off, let unit = OpeningText.initialUnit(in: text),
+           paragraph.attribute(footnoteAttributeName, at: unit.letter.location, effectiveRange: nil) == nil,
+           paragraph.attribute(translationAttributeName, at: unit.letter.location, effectiveRange: nil) == nil,
+           let placement = makeInitial(paragraph, unit: unit, kind: request.initial == .raised ? .raised : .dropped,
+                                       context: context, input: input) {
+            let range = NSRange(location: 0, length: NSMaxRange(unit.letter))
+            let delegateKey = NSAttributedString.Key(kCTRunDelegateAttributeName as String)
+            paragraph.addAttribute(initialAttributeName, value: placement, range: range)
+            if let hidden = placement.makeHiddenDelegate() { paragraph.addAttribute(delegateKey, value: hidden, range: range) }
+            if placement.kind == .raised, let delegate = placement.makeDelegate() {
+                let head = text.rangeOfComposedCharacterSequence(at: 0)
+                paragraph.addAttribute(delegateKey, value: delegate, range: head)
+                paragraph.addAttribute(initialHeadAttributeName, value: true, range: head)
+            } else {
+                wrap = placement.wrapWidth
+            }
+            smallCapsStart = range.length
+            placed = true
+        }
+        if request.smallCaps != .off {
+            applyOpeningSmallCaps(paragraph, from: smallCapsStart, mode: request.smallCaps, wrap: wrap, context: context, input: input)
+        }
+        return placed
+    }
+
+    /// Буквица из знаков `unit`: кегль — чтобы прописная встала от высоты прописных
+    /// первой строки до базовой линии N-й. Кавычка или тире перед буквой — кеглем
+    /// текста на первой строке; при висячей пунктуации — за краем колонки, если
+    /// помещается в поле.
+    fileprivate func makeInitial(
+        _ paragraph: NSAttributedString, unit: (prefix: NSRange, letter: NSRange),
+        kind: InitialPlacement.Kind, context: Context, input: Input
+    ) -> InitialPlacement? {
+        let fontKey = NSAttributedString.Key(kCTFontAttributeName as String)
+        var bodyFont: CTFont
+        if !settings.bionic, let value = paragraph.attribute(fontKey, at: unit.letter.location, effectiveRange: nil),
+           CFGetTypeID(value as CFTypeRef) == CTFontGetTypeID() {
+            bodyFont = value as! CTFont
+        } else if let value = attributes(for: context)[fontKey] {
+            // «Опорные буквы» сделали начало слова жирным — буквица всё равно обычная.
+            bodyFont = value as! CTFont
+        } else {
+            return nil
+        }
+        // Буква в верхнем индексе (сноска, «1-й») — не буквица.
+        if paragraph.attribute(NSAttributedString.Key(kCTBaselineOffsetAttributeName as String),
+                               at: unit.letter.location, effectiveRange: nil) != nil { return nil }
+        let size = CTFontGetSize(bodyFont)
+        let bodyCap = CTFontGetCapHeight(bodyFont)
+        let advance = lineAdvance(context: context, input: input)
+        guard size > 0, bodyCap > 0, advance > 0 else { return nil }
+        let lines = settings.initialLines
+        let target = CGFloat(lines - 1) * advance + bodyCap
+        let capFont = CTFontCreateCopyWithAttributes(bodyFont, size * target / bodyCap, nil, nil)
+        let text = paragraph.string as NSString
+        let letterLine = Self.drawingLine(text.substring(with: unit.letter), font: capFont)
+        let ink = CTLineGetImageBounds(letterLine, nil)
+        guard !ink.isNull, ink.width > 0 else { return nil }
+        let letterWidth = CGFloat(CTLineGetTypographicBounds(letterLine, nil, nil, nil))
+        let ascent = CTFontGetAscent(bodyFont)
+        let descent = CTFontGetDescent(bodyFont)
+
+        var prefixLine: CTLine?
+        var prefixWidth: CGFloat = 0
+        if unit.prefix.length > 0 {
+            let line = Self.drawingLine(text.substring(with: unit.prefix), font: bodyFont)
+            prefixLine = line
+            prefixWidth = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
+        }
+        let hang = prefixLine != nil && settings.hangingPunctuation && prefixWidth <= CGFloat(settings.horizontalMargin) - 2
+        let prefixX: CGFloat = hang ? -prefixWidth : 0
+        let letterStart: CGFloat = hang ? 0 : prefixWidth
+
+        var pieces: [InitialPlacement.Piece] = []
+        var bounds: CGRect
+        var wrap: CGFloat = 0
+        var raisedAdvance: CGFloat = 0
+        var raisedAscent: CGFloat = 0
+        switch kind {
+        case .dropped:
+            // Буква — от края колонки (без её собственного поля слева), база — на N-й строке.
+            let origin = CGPoint(x: letterStart - ink.minX, y: -CGFloat(lines - 1) * advance)
+            pieces.append(.init(line: letterLine, offset: origin))
+            bounds = ink.offsetBy(dx: origin.x, dy: origin.y)
+            wrap = (origin.x + ink.maxX + size * 0.3).rounded(.up)
+        case .raised:
+            pieces.append(.init(line: letterLine, offset: CGPoint(x: letterStart, y: 0)))
+            bounds = ink.offsetBy(dx: letterStart, dy: 0)
+            raisedAdvance = letterStart + letterWidth
+            raisedAscent = max(ink.maxY + size * 0.1, ascent)
+        }
+        if let prefixLine {
+            pieces.insert(.init(line: prefixLine, offset: CGPoint(x: prefixX, y: 0)), at: 0)
+            bounds = bounds.union(CGRect(x: prefixX, y: -descent, width: prefixWidth, height: ascent + descent))
+        }
+        return InitialPlacement(
+            kind: kind, lines: lines, pieces: pieces, bounds: bounds, wrapWidth: wrap,
+            lineAdvance: advance, bodyCapHeight: bodyCap, advance: raisedAdvance, ascent: raisedAscent,
+            bodyAscent: ascent, bodyDescent: descent
+        )
+    }
+
+    /// Строка для отрисовки куска буквицы: цвет — из контекста, как у текста.
+    static func drawingLine(_ text: String, font: CTFont) -> CTLine {
+        CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [
+            NSAttributedString.Key(kCTFontAttributeName as String): font,
+            NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String): true,
+        ]))
+    }
+
+    /// Шаг базовых линий абзаца — меряем у CoreText, а не считаем: множитель
+    /// интерлиньяжа он применяет по-своему.
+    fileprivate func lineAdvance(context: Context, input: Input) -> CGFloat {
+        var plain = context
+        plain.spaceBefore = 0
+        plain.spaceAfter = 0
+        plain.firstLineIndent = 0
+        plain.marginLeading = 0
+        plain.marginTrailing = 0
+        var attributes = attributes(for: plain)
+        attributes[NSAttributedString.Key(kCTParagraphStyleAttributeName as String)] =
+            paragraphStyle(for: plain, columnWidth: 1000, wordWise: input.wordWise)
+        let sample = NSAttributedString(string: "Ж\u{2028}Ж\u{2028}Ж", attributes: attributes)
+        let framesetter = CTFramesetterCreateWithAttributedString(sample)
+        let frame = CTFramesetterCreateFrame(
+            framesetter, CFRange(), CGPath(rect: CGRect(x: 0, y: 0, width: 1000, height: 1000), transform: nil), nil
+        )
+        guard (CTFrameGetLines(frame) as? [CTLine])?.count == 3 else { return 0 }
+        var origins = [CGPoint](repeating: .zero, count: 3)
+        CTFrameGetLineOrigins(frame, CFRange(location: 0, length: 3), &origins)
+        return (origins[0].y - origins[2].y) / 2
+    }
+
+    /// Капитель: первые слова (до знака препинания, не больше трёх) или первая
+    /// строка. Первую строку подбираем: капитель шире строчных, и слово, которое
+    /// влезало строчными, может уехать — тогда капителью набираем на слово меньше.
+    fileprivate func applyOpeningSmallCaps(
+        _ paragraph: NSMutableAttributedString, from start: Int, mode: OpeningSmallCaps,
+        wrap: CGFloat, context: Context, input: Input
+    ) {
+        let text = paragraph.string as NSString
+        var limit = text.length
+        // Вставленный перевод (ADR-050) капителью не набирается.
+        paragraph.enumerateAttribute(translationAttributeName, in: NSRange(location: 0, length: text.length)) { value, range, stop in
+            if value != nil {
+                limit = range.location
+                stop.pointee = true
+            }
+        }
+        let ends = OpeningText.wordEnds(in: text, from: start, limit: 40).filter { $0 <= limit }
+        guard !ends.isEmpty else { return }
+        var count = 0
+        switch mode {
+        case .off:
+            return
+        case .words:
+            var wordStart = start
+            for end in ends {
+                count += 1
+                if count == 3 || OpeningText.endsPhrase(text, wordEnd: end, wordStart: wordStart) { break }
+                wordStart = end
+            }
+        case .line:
+            let emSize = settings.fontSize * context.fontScale
+            let indents = context.marginLeading + context.marginTrailing + (context.firstLineIndent ?? 0)
+            let width = CGFloat(input.columnWidth - indents * emSize) - wrap
+            guard width > 20 else { return }
+            let plain = Self.firstLineLength(paragraph, width: width)
+            count = ends.filter { $0 <= plain }.count
+            while count > 0 {
+                let trial = NSMutableAttributedString(attributedString: paragraph)
+                SmallCaps.apply(to: trial, range: NSRange(location: start, length: ends[count - 1] - start))
+                if Self.firstLineLength(trial, width: width) >= ends[count - 1] { break }
+                count -= 1
+            }
+        }
+        guard count > 0 else { return }
+        SmallCaps.apply(to: paragraph, range: NSRange(location: start, length: ends[count - 1] - start))
+    }
+
+    private static func firstLineLength(_ paragraph: NSAttributedString, width: CGFloat) -> Int {
+        let typesetter = CTTypesetterCreateWithAttributedString(paragraph)
+        return CTTypesetterSuggestLineBreak(typesetter, 0, Double(width))
+    }
+
+    /// Украшение под заголовком главы: место под него — интервалом после заголовка.
+    fileprivate func ornamentMark() -> OrnamentMark {
+        let kind = settings.chapterOrnament
+        let size = CGFloat(settings.fontSize)
+        var glyph: CTLine?
+        if kind == .asterism || kind == .fleuron,
+           let font = attributes(for: Context())[NSAttributedString.Key(kCTFontAttributeName as String)] {
+            glyph = Self.drawingLine(kind == .asterism ? "⁂" : "❦", font: font as! CTFont)
+        }
+        return OrnamentMark(kind: kind, gap: (size * 2.2).rounded(), glyph: glyph, ruleWidth: (size * 3.5).rounded())
     }
 
     // MARK: - Таблицы
@@ -761,6 +1119,7 @@ public struct AttributedBuilder {
 
     fileprivate func emitImage(_ ref: ResourceRef, alt: String?, context: Context, state: inout State) {
         state.flushParagraph(context: context, builder: self)
+        state.finishOpeningTitle(builder: self)
 
         // Картинка — всегда ровно один символ-заполнитель, даже если ресурс не
         // прочитался. Иначе длина главы зависела бы от того, удалось ли загрузить
@@ -1056,6 +1415,20 @@ public struct AttributedBuilder {
         var units: [String] = []
         private var seenUnits: Set<String> = []
         var translationRanges: [NSRange] = []
+        /// Начало главы (ADR-090): где мы относительно заголовка и первого абзаца.
+        var openingPhase: OpeningPhase = .start
+        /// Что сделать с абзацем, который сбросится следующим.
+        var openingRequest: OpeningRequest?
+        /// Последний абзац заголовка начала главы — под ним украшение.
+        var openingTitle: (range: NSRange, context: Context)?
+        var ornamentDecided = false
+        var ornamentSuppressed = false
+        var ornamentPlaced = false
+        var openingSink: CGFloat = 0
+        var keepBookInitials = false
+        var chapterHasBookInitials = false
+        var bookInitialPending = false
+        var hasInitials = false
 
         init(input: Input, settings: ReaderSettings) {
             self.input = input
@@ -1153,6 +1526,30 @@ public struct AttributedBuilder {
             paragraph.append(NSAttributedString(string: String(joined), attributes: hidden))
         }
 
+        /// Абзац-заголовок начала главы только что сброшен.
+        mutating func markOpeningTitle(context: Context, from location: Int) {
+            guard openingPhase != .done, let first = breaks.first(where: { $0.location >= location }) else { return }
+            openingPhase = .titled
+            openingTitle = (NSRange(location: first.location, length: first.length), context)
+        }
+
+        /// Заголовок начала главы кончился: под последним его абзацем — украшение.
+        mutating func finishOpeningTitle(builder: AttributedBuilder) {
+            guard openingPhase == .titled, let title = openingTitle, !ornamentDecided else { return }
+            ornamentDecided = true
+            guard settings.chapterOpening, settings.chapterOrnament != .none, !ornamentSuppressed, !input.textOnly else { return }
+            let mark = builder.ornamentMark()
+            var spaced = title.context
+            spaced.spaceAfter += Double(mark.gap) / (settings.fontSize * spaced.fontScale)
+            string.addAttribute(
+                NSAttributedString.Key(kCTParagraphStyleAttributeName as String),
+                value: builder.paragraphStyle(for: spaced, columnWidth: input.columnWidth, wordWise: input.wordWise),
+                range: title.range
+            )
+            string.addAttribute(ornamentAttributeName, value: mark, range: title.range)
+            ornamentPlaced = true
+        }
+
         mutating func flushParagraph(context: Context, builder: AttributedBuilder) {
             guard paragraph.length > 0 else { return }
             defer {
@@ -1183,6 +1580,15 @@ public struct AttributedBuilder {
             // Перевод после предложений и значки скрытых переводов встают внутрь
             // абзаца — до стиля абзаца, чтобы стиль лёг и на них (ADR-050).
             let below = hasImage || paragraphIsDisplayFormula ? nil : interleave(context: context, location: location, builder: builder)
+            // Буквица и капитель начала главы (ADR-090) — после вставок перевода:
+            // первая строка меряется такой, какой её нарисуют.
+            if let request = openingRequest {
+                openingRequest = nil
+                if !input.textOnly, !hasImage,
+                   builder.decorateOpening(paragraph, request: request, context: context, input: input) {
+                    hasInitials = true
+                }
+            }
             if !input.textOnly {
                 paragraph.addAttribute(
                     NSAttributedString.Key(kCTParagraphStyleAttributeName as String),

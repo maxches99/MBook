@@ -19055,6 +19055,166 @@
           }
         }
       }
+    },
+    "Опущенная" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dropped"
+          }
+        }
+      }
+    },
+    "Приподнятая" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Raised"
+          }
+        }
+      }
+    },
+    "Первые слова" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "First words"
+          }
+        }
+      }
+    },
+    "Первая строка" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "First line"
+          }
+        }
+      }
+    },
+    "Без украшения" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No ornament"
+          }
+        }
+      }
+    },
+    "Черта" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rule"
+          }
+        }
+      }
+    },
+    "Буквица" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drop cap"
+          }
+        }
+      }
+    },
+    "Высота буквицы" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drop cap height"
+          }
+        }
+      }
+    },
+    "2 строки" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "2 lines"
+          }
+        }
+      }
+    },
+    "3 строки" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3 lines"
+          }
+        }
+      }
+    },
+    "Капитель" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Small caps"
+          }
+        }
+      }
+    },
+    "Оформить начало главы" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Style chapter openings"
+          }
+        }
+      }
+    },
+    "Под заголовком" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Below the title"
+          }
+        }
+      }
+    },
+    "Буквицы книги" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Book’s own drop caps"
+          }
+        }
+      }
+    },
+    "Начало главы" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chapter opening"
+          }
+        }
+      }
+    },
+    "Буквица и капитель — у первого абзаца после заголовка и эпиграфа. Оформление начала главы опускает её на треть страницы, ставит заголовок по центру и убирает отступ первой строки. «Буквицы книги» — те, что размечены в самой книге: показывать их вместо своей." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The drop cap and small caps go on the first paragraph after the title and epigraph. Chapter opening styling starts the chapter a third of the way down the page, centers the title and removes the first-line indent. “Book’s own drop caps” shows the ones marked up in the book instead of ours."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

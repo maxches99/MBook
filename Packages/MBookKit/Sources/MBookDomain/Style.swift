@@ -24,6 +24,10 @@ public struct ComputedStyle: Sendable, Hashable {
     public var keepWithNext: Bool = false
     /// Гарнитура из `font-family` книги, уже разрешённая парсером; nil — наследуется.
     public var fontFamily: BookFontFamily?
+    /// Книга оформляет первую букву абзаца буквицей (ADR-090): `span.dropcap`,
+    /// `::first-letter` с крупным кеглем или `float: left`. Рисует её вёрстка —
+    /// своей буквицей, если читатель оставил «буквицы книги».
+    public var initialLetter: Bool = false
 
     public init() {}
 }

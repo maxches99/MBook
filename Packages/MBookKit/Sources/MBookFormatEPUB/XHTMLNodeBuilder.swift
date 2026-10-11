@@ -168,9 +168,16 @@ enum XHTMLNodeBuilder {
                 return [.block(.verse, attrs: attributes(Styles.verse()), children: inlines(in: element, baseDirectory: baseDirectory, filePath: filePath))]
             }
             // Якорь достаётся первому абзацу, остальные — продолжение того же <p>.
+            // Буквица книги (`<span class="dropcap">`) — тоже только первому.
+            let initial = startsWithInitial(element)
             return paragraphGroups(in: element, baseDirectory: baseDirectory, filePath: filePath).enumerated().map { index, group in
                 var attrs = attributes(Styles.paragraph())
-                if index > 0 { attrs.id = nil }
+                if index > 0 {
+                    attrs.id = nil
+                    attrs.style.initialLetter = false
+                } else if initial {
+                    attrs.style.initialLetter = true
+                }
                 return .block(.paragraph, attrs: attrs, children: group)
             }
 
@@ -244,6 +251,37 @@ enum XHTMLNodeBuilder {
             }
             return children
         }
+    }
+
+    /// Абзац начинается буквицей книги (ADR-090): первый непустой потомок — инлайн
+    /// с классом вроде `dropcap`/`initial` или со стилем буквицы (`float: left` и
+    /// крупный кегль). Сам текст буквы остаётся текстом абзаца.
+    static func startsWithInitial(_ element: MarkupElement, depth: Int = 0) -> Bool {
+        guard depth < 3 else { return false }
+        for content in element.children {
+            switch content {
+            case .text(let string):
+                if !TextNormalizer.isBlank(string) { return false }
+            case .element(let child):
+                guard !["img", "image", "svg", "br", "math"].contains(child.name) else { return false }
+                if isInitialMarkup(child) { return true }
+                // Обёртка без текста до буквицы: `<span class="first"><span class="dropcap">`.
+                return startsWithInitial(child, depth: depth + 1)
+            }
+        }
+        return false
+    }
+
+    private static func isInitialMarkup(_ element: MarkupElement) -> Bool {
+        let classes = (element["class"] ?? "").lowercased().split(whereSeparator: \.isWhitespace).map(String.init)
+        let named = classes.contains { name in
+            let compact = name.replacingOccurrences(of: "-", with: "").replacingOccurrences(of: "_", with: "")
+            return compact.hasPrefix("dropcap") || compact.hasPrefix("initial") || compact == "firstletter"
+                || compact == "lettrine" || compact == "bukvica" || compact == "drop"
+        }
+        if named { return true }
+        if Styles.parse(element["style"])?.initialLetter == true { return true }
+        return styles.resolve(element).style?.initialLetter == true
     }
 
     private static func inlines(in element: MarkupElement, baseDirectory: String, filePath: String) -> [DocumentNode] {
@@ -363,6 +401,7 @@ enum Styles {
             touched = true
         }
         guard let declaration, !declaration.isEmpty else { return touched ? style : nil }
+        var floatsLeft = false
         for chunk in declaration.split(separator: ";") {
             let parts = chunk.split(separator: ":", maxSplits: 1).map { $0.trimmed.lowercased() }
             guard parts.count == 2 else { continue }
@@ -400,10 +439,16 @@ enum Styles {
                 if let scale = fontScale(parts[1]) { style.fontScale = scale }
             case "page-break-after", "break-after":
                 if parts[1] == "avoid" { style.keepWithNext = true }
+            case "float":
+                floatsLeft = parts[1].hasPrefix("left") || parts[1].hasPrefix("start")
+            case "initial-letter", "-webkit-initial-letter":
+                if parts[1] != "normal" { style.initialLetter = true }
             default:
                 touched = touched || false
             }
         }
+        // Буквица книги (ADR-090): крупная буква, обтекаемая текстом.
+        if floatsLeft, style.fontScale >= 1.5 { style.initialLetter = true }
         return touched ? style : nil
     }
 
@@ -433,6 +478,7 @@ enum Styles {
         if override.keepWithNext { result.keepWithNext = true }
         if override.monospaced { result.monospaced = true }
         if let family = override.fontFamily { result.fontFamily = family }
+        if override.initialLetter { result.initialLetter = true }
         return result
     }
 

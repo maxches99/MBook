@@ -57,14 +57,31 @@ public final class PageLayout: @unchecked Sendable {
 
     private(set) var formulaFrames: [FormulaFrame] = []
 
+    /// Буквица на странице (ADR-090): от какой точки рисовать и что занимает.
+    struct InitialFrame {
+        let range: NSRange
+        let placement: InitialPlacement
+        let anchor: CGPoint
+        let rect: CGRect
+        let isLink: Bool
+    }
+
+    private(set) var initialFrames: [InitialFrame] = []
+
+    /// Украшение под заголовком главы: середина и что рисовать.
+    struct OrnamentFrame {
+        let mark: OrnamentMark
+        let center: CGPoint
+    }
+
+    private(set) var ornamentFrames: [OrnamentFrame] = []
+
     public init(page: PageBox, chapter: TypesetChapter, columnSize: CGSize) {
         let framesetter = CTFramesetterCreateWithAttributedString(chapter.attributed)
-        let path = CGPath(rect: CGRect(origin: .zero, size: columnSize), transform: nil)
-        frame = CTFramesetterCreateFrame(
+        frame = chapter.makeFrame(
             framesetter,
-            CFRange(location: page.range.location, length: page.range.length),
-            path,
-            nil
+            range: CFRange(location: page.range.location, length: page.range.length),
+            columnSize: columnSize
         )
         self.columnSize = columnSize
         lines = (CTFrameGetLines(frame) as? [CTLine]) ?? []
@@ -73,6 +90,66 @@ public final class PageLayout: @unchecked Sendable {
         self.origins = origins
         if chapter.hangingPunctuation { hangPunctuation(in: chapter) }
         if !chapter.formulaRanges.isEmpty { locateFormulas(in: chapter) }
+        if !chapter.initials.isEmpty { locateInitials(in: chapter) }
+        if chapter.hasOrnament { locateOrnaments(in: chapter) }
+    }
+
+    /// Где на странице буквицы (ADR-090). Опущенная привязана к левому краю колонки
+    /// и базовой линии строки, в которой лежат её знаки; приподнятая — к своему
+    /// знаку в строке.
+    private func locateInitials(in chapter: TypesetChapter) {
+        let visible = visibleRange
+        var frames: [InitialFrame] = []
+        for mark in chapter.initials where NSLocationInRange(mark.range.location, visible) {
+            guard let index = lines.firstIndex(where: { line in
+                let range = CTLineGetStringRange(line)
+                return mark.range.location >= range.location && mark.range.location < range.location + max(range.length, 1)
+            }) else { continue }
+            var anchor = CGPoint(x: 0, y: origins[index].y)
+            if mark.placement.kind == .raised {
+                anchor.x = origins[index].x + CTLineGetOffsetForStringIndex(lines[index], mark.range.location, nil)
+                for run in (CTLineGetGlyphRuns(lines[index]) as? [CTRun]) ?? [] {
+                    let attributes = CTRunGetAttributes(run) as NSDictionary
+                    guard attributes[initialHeadAttributeName] != nil, CTRunGetGlyphCount(run) > 0 else { continue }
+                    var position = CGPoint.zero
+                    CTRunGetPositions(run, CFRange(location: 0, length: 1), &position)
+                    anchor.x = origins[index].x + position.x
+                }
+            }
+            let isLink = chapter.attributed.attribute(linkAttributeName, at: mark.range.location, effectiveRange: nil) != nil
+                || chapter.attributed.attribute(externalLinkAttributeName, at: mark.range.location, effectiveRange: nil) != nil
+            frames.append(InitialFrame(
+                range: mark.range, placement: mark.placement, anchor: anchor,
+                rect: mark.placement.bounds.offsetBy(dx: anchor.x, dy: anchor.y), isLink: isLink
+            ))
+        }
+        initialFrames = frames
+    }
+
+    /// Украшение — посередине промежутка под последней строкой заголовка.
+    private func locateOrnaments(in chapter: TypesetChapter) {
+        var frames: [OrnamentFrame] = []
+        for (index, line) in lines.enumerated() {
+            let range = CTLineGetStringRange(line)
+            guard range.length > 0,
+                  let mark = chapter.attributed.attribute(ornamentAttributeName, at: range.location, effectiveRange: nil) as? OrnamentMark
+            else { continue }
+            if index + 1 < lines.count {
+                let next = CTLineGetStringRange(lines[index + 1])
+                if chapter.attributed.attribute(ornamentAttributeName, at: next.location, effectiveRange: nil) != nil { continue }
+            }
+            var descent: CGFloat = 0
+            CTLineGetTypographicBounds(line, nil, &descent, nil)
+            let bottom = origins[index].y - descent
+            var lower = bottom - mark.gap
+            if index + 1 < lines.count {
+                var ascent: CGFloat = 0
+                CTLineGetTypographicBounds(lines[index + 1], &ascent, nil, nil)
+                lower = max(origins[index + 1].y + ascent, bottom - mark.gap * 1.5)
+            }
+            frames.append(OrnamentFrame(mark: mark, center: CGPoint(x: columnSize.width / 2, y: (bottom + lower) / 2)))
+        }
+        ornamentFrames = frames
     }
 
     /// Где на странице стоят заполнители формул. Позиция — по глифу прогона, а не
@@ -194,16 +271,19 @@ public final class PageLayout: @unchecked Sendable {
     /// Задетая формула подсвечивается целиком: её текст в строке нулевой ширины.
     public func rects(for range: NSRange) -> [CGRect] {
         guard range.length > 0 else { return [] }
-        guard !formulaFrames.isEmpty else { return textRects(for: range) }
+        guard !formulaFrames.isEmpty || !initialFrames.isEmpty else { return textRects(for: range) }
+        // Формула и буквица подсвечиваются целиком: их знаки в строке нулевой ширины.
+        let boxes = (formulaFrames.map { ($0.range, $0.rect) } + initialFrames.map { ($0.range, $0.rect) })
+            .sorted { $0.0.location < $1.0.location }
         var result: [CGRect] = []
         var cursor = range.location
         let end = NSMaxRange(range)
-        for formula in formulaFrames where NSIntersectionRange(formula.range, range).length > 0 {
-            if formula.range.location > cursor {
-                result += textRects(for: NSRange(location: cursor, length: formula.range.location - cursor))
+        for (boxRange, rect) in boxes where NSIntersectionRange(boxRange, range).length > 0 {
+            if boxRange.location > cursor {
+                result += textRects(for: NSRange(location: cursor, length: boxRange.location - cursor))
             }
-            result.append(formula.rect)
-            cursor = max(cursor, NSMaxRange(formula.range))
+            result.append(rect)
+            cursor = max(cursor, NSMaxRange(boxRange))
         }
         if cursor < end { result += textRects(for: NSRange(location: cursor, length: end - cursor)) }
         return result
@@ -246,6 +326,10 @@ public final class PageLayout: @unchecked Sendable {
     /// или ниже текста прижимается к ближайшей строке.
     public func stringIndex(at point: CGPoint) -> Int? {
         guard !lines.isEmpty else { return nil }
+        // Буквица: левая половина — перед ней, правая — после.
+        if let initial = initialFrames.first(where: { $0.rect.contains(point) }) {
+            return point.x < initial.rect.midX ? initial.range.location : NSMaxRange(initial.range)
+        }
         var best = 0
         var bestDistance = CGFloat.greatestFiniteMagnitude
         for (index, line) in lines.enumerated() {
@@ -276,7 +360,9 @@ public final class PageLayout: @unchecked Sendable {
         if let formula = formulaFrames.first(where: { $0.rect.insetBy(dx: -2, dy: -2).contains(point) }) {
             return formula.range
         }
-        guard let index = stringIndex(at: point) else { return nil }
+        // Буквица — первая буква слова: слово выделяется целиком, вместе с ней.
+        let initial = initialFrames.first { $0.rect.insetBy(dx: -2, dy: -2).contains(point) }
+        guard let index = initial.map({ NSMaxRange($0.range) - 1 }) ?? stringIndex(at: point) else { return nil }
         if let range = chapter.formulaRange(containing: index) { return range }
         let string = chapter.attributed.string as NSString
         guard string.length > 0 else { return nil }
@@ -417,8 +503,9 @@ public struct PageRenderer: Sendable {
             }
             context.restoreGState()
         }
-        drawText(layout, context: context, theme: theme)
+        drawText(layout, chapter: chapter, context: context, theme: theme)
         drawHyphens(layout, chapter: chapter, context: context, theme: theme)
+        drawOpening(layout, context: context, theme: theme)
         drawImages(layout, context: context, images: images)
         drawFormulas(layout, context: context, theme: theme)
         // Подсказки над словами (ADR-065) — до линейки: приглушённая строка глушит и их.
@@ -453,13 +540,15 @@ public struct PageRenderer: Sendable {
 
     /// Текст рисуется по прогонам, а не одним `CTFrameDraw`: так цвет ссылок и сносок
     /// берётся из темы в момент отрисовки, и смена темы не требует перевёрстки.
-    private func drawText(_ layout: PageLayout, context: CGContext, theme: ReaderTheme) {
+    private func drawText(_ layout: PageLayout, chapter: TypesetChapter, context: CGContext, theme: ReaderTheme) {
+        let string = chapter.attributed.string as NSString
         for (index, line) in layout.lines.enumerated() {
             guard let runs = CTLineGetGlyphRuns(line) as? [CTRun] else { continue }
             for run in runs {
                 let attributes = CTRunGetAttributes(run) as NSDictionary
                 // Текст формулы в строке — для поиска и копирования; рисуется сама формула.
-                if attributes[formulaAttributeName] != nil { continue }
+                // Буквица (ADR-090) — так же: её знаки в строке, рисуется сама буква.
+                if attributes[formulaAttributeName] != nil || attributes[initialAttributeName] != nil { continue }
                 let isLink = attributes[footnoteAttributeName] != nil
                     || attributes[linkAttributeName] != nil
                     || attributes[externalLinkAttributeName] != nil
@@ -468,11 +557,45 @@ public struct PageRenderer: Sendable {
                 } else {
                     context.setFillColor(isLink ? theme.link : theme.foreground)
                 }
+                if let fallback = attributes[smallCapsAttributeName] as? SmallCapsFallback {
+                    SmallCaps.draw(run: run, fallback: fallback, string: string, origin: layout.origins[index], in: context)
+                    continue
+                }
                 context.textPosition = layout.origins[index]
                 CTRunDraw(run, context, CFRange(location: 0, length: 0))
             }
         }
         context.setFillColor(theme.foreground)
+    }
+
+    /// Буквицы и украшение под заголовком (ADR-090) — цветом текста темы.
+    private func drawOpening(_ layout: PageLayout, context: CGContext, theme: ReaderTheme) {
+        guard !layout.initialFrames.isEmpty || !layout.ornamentFrames.isEmpty else { return }
+        context.saveGState()
+        for initial in layout.initialFrames {
+            context.setFillColor(initial.isLink ? theme.link : theme.foreground)
+            initial.placement.draw(at: initial.anchor, in: context)
+        }
+        context.setFillColor(theme.foreground)
+        context.setStrokeColor(theme.foreground)
+        for ornament in layout.ornamentFrames {
+            let mark = ornament.mark
+            switch mark.kind {
+            case .none:
+                break
+            case .rule:
+                context.setLineWidth(0.75)
+                context.move(to: CGPoint(x: ornament.center.x - mark.ruleWidth / 2, y: ornament.center.y))
+                context.addLine(to: CGPoint(x: ornament.center.x + mark.ruleWidth / 2, y: ornament.center.y))
+                context.strokePath()
+            case .asterism, .fleuron:
+                guard let glyph = mark.glyph else { continue }
+                let bounds = CTLineGetImageBounds(glyph, nil)
+                context.textPosition = CGPoint(x: ornament.center.x - bounds.midX, y: ornament.center.y - bounds.midY)
+                CTLineDraw(glyph, context)
+            }
+        }
+        context.restoreGState()
     }
 
     /// CoreText разрывает строку по мягкому переносу, но сам дефис не рисует —

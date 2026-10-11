@@ -112,6 +112,19 @@ struct StyleSheet: Sendable {
                 .replacingOccurrences(of: " ", with: "")
                 .contains("display:none")
             for selector in prelude.split(separator: ",") {
+                // `p.first::first-letter { font-size: 3em; float: left }` — буквица книги
+                // (ADR-090): помечаем сам абзац, кегль буквы на абзац не переносим.
+                if let base = firstLetterBase(selector.trimmed) {
+                    guard let (tag, classes) = simpleSelector(base),
+                          style?.initialLetter == true || (style?.fontScale ?? 1) >= 1.4
+                            || declarations.lowercased().contains("float") else { continue }
+                    var marker = ComputedStyle()
+                    marker.initialLetter = true
+                    rules.append(Rule(tag: tag, classes: classes, specificity: classes.count * 10 + (tag == nil ? 0 : 1),
+                                      order: order, style: marker, hidden: false))
+                    order += 1
+                    continue
+                }
                 guard let (tag, classes) = simpleSelector(selector.trimmed) else { continue }
                 rules.append(Rule(tag: tag, classes: classes, specificity: classes.count * 10 + (tag == nil ? 0 : 1),
                                   order: order, style: style, hidden: hidden, fontFamilies: families))
@@ -172,6 +185,15 @@ struct StyleSheet: Sendable {
             index = source.index(after: index)
         }
         return (source[source.index(after: open)...], source.endIndex)
+    }
+
+    /// `p.first::first-letter` → `p.first`; селектор без первой буквы — nil.
+    private static func firstLetterBase(_ selector: String) -> String? {
+        let lowered = selector.lowercased()
+        for suffix in ["::first-letter", ":first-letter"] where lowered.hasSuffix(suffix) {
+            return String(selector.dropLast(suffix.count)).trimmed
+        }
+        return nil
     }
 
     /// `p`, `.title`, `div.epigraph`, `.a.b` → (тег, классы); остальное — nil.
