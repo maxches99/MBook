@@ -422,6 +422,42 @@ public final class ReaderViewModel {
         tracker?.resume(at: Date())
     }
 
+    // MARK: - Быстрое чтение по слову (ADR-079)
+
+    /// Глав в книге.
+    public var spineCount: Int { document.spine.count }
+
+    /// Язык текста — для слов и слогов быстрого чтения.
+    public var textLanguage: String? { record.language ?? document.metadata.language }
+
+    /// Сверстанная глава для быстрого чтения: та же строка, что на странице, поэтому
+    /// смещения кадров — смещения читателя. Текущая глава — без повторной вёрстки.
+    public func typesetChapter(at index: Int) async -> TypesetChapter? {
+        guard document.spine.indices.contains(index) else { return nil }
+        if let chapter, chapter.typeset.spineIndex == index { return chapter.typeset }
+        return try? await service.chapter(at: index).typeset
+    }
+
+    /// Быстрое чтение началось: время дальше — активное с пометкой режима, но не
+    /// участкам книги (тепловая карта) и не темпу.
+    public func beginRapidReading() {
+        tracker?.rapidReading(true, at: Date())
+    }
+
+    /// Быстрое чтение кончилось: время снова идёт обычному чтению.
+    public func endRapidReading() {
+        let now = Date()
+        tracker?.rapidReading(false, at: now)
+        tracker?.resume(at: now)
+        scheduleSessionSave()
+    }
+
+    /// Кадры идут — читатель читает, хотя экрана не касается.
+    public func noteRapidActivity() {
+        tracker?.activity(at: Date())
+        scheduleSessionSave()
+    }
+
     /// Сессию пишем по ходу чтения, не чаще раза в 20 секунд: если приложение
     /// выгрузят, потеряется не больше.
     private func scheduleSessionSave() {

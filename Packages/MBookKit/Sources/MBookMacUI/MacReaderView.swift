@@ -13,6 +13,8 @@ public struct MacReaderView: View {
     @State private var model: ReaderViewModel
     @State private var readAloud: ReadAloudController
     @State private var autoPage: AutoPageController
+    /// Быстрое чтение по слову (ADR-079).
+    @State private var rapid: RapidReadingController
     @State private var showsVoices = false
     @State private var sidebar = NavigationSplitViewVisibility.detailOnly
     @State private var sidebarTab = SidebarTab.contents
@@ -64,6 +66,14 @@ public struct MacReaderView: View {
         autoPage.onWillStart = { [weak listen] in listen?.stop() }
         listen.onWillStart = { [weak autoPage] in autoPage?.stop() }
         _autoPage = State(wrappedValue: autoPage)
+        let rapid = RapidReadingController(model: model)
+        // Слова идут сами — голос, «читать и слушать» и автолистание не нужны.
+        rapid.onWillStart = { [weak readAloud, weak listen, weak autoPage] in
+            readAloud?.stop()
+            listen?.stop()
+            autoPage?.stop()
+        }
+        _rapid = State(wrappedValue: rapid)
         _recap = State(wrappedValue: RecapController(reader: model))
         _relations = State(wrappedValue: RelationsController(reader: model))
         _listen = State(wrappedValue: listen)
@@ -120,6 +130,7 @@ public struct MacReaderView: View {
             case .active: if model.chapter != nil { pullKOReader() }
             case .background, .inactive:
                 autoPage.pause()
+                rapid.pause()
                 pushKOReader()
             @unknown default: break
             }
@@ -193,6 +204,7 @@ public struct MacReaderView: View {
             readAloud.stop()
             listen.stop()
             autoPage.stop()
+            rapid.abandon()
             recap.stop()
             relations.stop()
             model.close()
@@ -291,6 +303,15 @@ public struct MacReaderView: View {
         // Ушли в другое приложение — автолистание ждёт, вернуться к нему — кликом.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
             autoPage.pause()
+            rapid.pause()
+        }
+        // Быстрое чтение — поверх страницы и подвала; оглавление и панель остаются.
+        .overlay {
+            if rapid.isActive {
+                RapidReadingView(controller: rapid, settings: model.settings) {
+                    Task { await rapid.stop() }
+                }
+            }
         }
         .onChange(of: coversPage) { _, covered in if covered { autoPage.pause() } }
         .sheet(isPresented: $showsVoices) {
@@ -1056,6 +1077,14 @@ public struct MacReaderView: View {
             }
             .help(autoPage.isActive ? String(localized: "Выключить автолистание") : String(localized: "Автолистание"))
             .keyboardShortcut("a", modifiers: [.command, .shift])
+            Button {
+                Task { rapid.isActive ? await rapid.stop() : await rapid.start() }
+            } label: {
+                Image(systemName: rapid.isActive ? "eye.slash" : "eye")
+            }
+            .help(rapid.isActive ? String(localized: "Выйти из быстрого чтения") : String(localized: "Быстрое чтение"))
+            .keyboardShortcut("r", modifiers: [.command, .shift])
+            .disabled(model.chapter == nil)
             if model.record.pairedBookID != nil {
                 Button { showsParallel.toggle() } label: { Image(systemName: "rectangle.split.2x1") }
                     .help("Параллельно с переводом")

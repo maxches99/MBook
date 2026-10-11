@@ -314,6 +314,15 @@ public let externalLinkAttributeName = NSAttributedString.Key("MBookExternalLink
 /// Подпись картинки для VoiceOver: в текст страницы она не попадает, чтобы не
 /// сдвигать смещения, но озвучить её надо.
 public let imageAltAttributeName = NSAttributedString.Key("MBookImageAlt")
+/// Чем был абзац в книге, если не обычным текстом: значение — `BlockRole.rawValue`.
+/// Вёрстке не нужен; по нему быстрое чтение (ADR-079) показывает заголовок отдельным
+/// кадром, а таблицу пропускает.
+public let blockRoleAttributeName = NSAttributedString.Key("MBookBlockRole")
+
+/// Роль абзаца в строке главы (`blockRoleAttributeName`).
+public enum BlockRole: String, Sendable {
+    case heading, table
+}
 
 public struct AttributedBuilder {
     public struct Input: Sendable {
@@ -383,6 +392,8 @@ public struct AttributedBuilder {
         var listCounter: Int?
         /// Позиции колонок таблицы от начала строки, в точках.
         var tabStops: [CGFloat] = []
+        /// Заголовок или таблица — помечается атрибутом `blockRoleAttributeName`.
+        var role: BlockRole?
     }
 
     let settings: ReaderSettings
@@ -505,6 +516,7 @@ public struct AttributedBuilder {
             }
             inner.keepWithNext = true
             inner.firstLineIndent = 0
+            inner.role = .heading
             emitLeaf(children, attrs: attrs, context: inner, state: &state)
 
         case .paragraph, .codeBlock, .verse:
@@ -596,6 +608,7 @@ public struct AttributedBuilder {
         base.firstLineIndent = 0
         base.spaceBefore = 0
         base.spaceAfter = 0.25
+        base.role = .table
         let emSize = settings.fontSize * context.fontScale
         let gap = CGFloat(1.2 * emSize)
         let available = CGFloat(state.input.columnWidth) - CGFloat((context.marginLeading + context.marginTrailing) * emSize)
@@ -863,6 +876,9 @@ public struct AttributedBuilder {
         }
         if let footnoteID = context.footnoteID {
             attributes[footnoteAttributeName] = footnoteID
+        }
+        if let role = context.role {
+            attributes[blockRoleAttributeName] = role.rawValue
         }
         switch context.link {
         case .internalAnchor(let target)?: attributes[linkAttributeName] = target
@@ -1361,6 +1377,22 @@ public struct AttributedBuilder {
         let text = TextNormalizer.normalize(raw.replacingOccurrences(of: "\n", with: " "))
             .trimmingCharacters(in: .whitespaces)
         return allowsHyphenation(context) ? hyphenate(text, language: layout.targetLanguage) : text
+    }
+}
+
+/// Точки переноса в слове по системному словарю — для тех, кому мягкие переносы
+/// главы не годятся: быстрое чтение (ADR-079) дробит длинное слово по слогам и
+/// там, где вёрстка переносов не ставила (выключка влево, переносы выключены).
+public enum WordHyphenation {
+    /// Позиции (UTF-16) внутри слова, перед которыми можно перенести, по возрастанию.
+    /// Пусто — словаря для языка нет или слово не делится.
+    public static func points(in word: String, language: String?) -> [Int] {
+        let identifier = language?.isEmpty == false ? language! : "ru"
+        let units = Array(word.utf16)
+        guard units.count >= 4, let locale = Hyphenation.locale(for: identifier) else { return [] }
+        return Hyphenation.points(in: units[...], locale: locale, localeID: identifier)
+            .filter { $0 > 0 && $0 < units.count }
+            .sorted()
     }
 }
 

@@ -186,7 +186,9 @@ public struct BookHeatmap: Hashable, Sendable {
         let scale = Double(count) / Double(ReadingSpan.binCount)
 
         for session in sessions {
-            if let spans = session.spans, !spans.isEmpty {
+            // Сессия с быстрым чтением по слову (ADR-079) — новая, даже если участков
+            // нет: её время по книге не раскладывается, его на карте нет вовсе.
+            if let spans = session.spans, !spans.isEmpty || session.rapidSeconds != nil {
                 for span in spans {
                     // Участки сессии — всегда по 1 %; при другой сетке — в ту, куда попадает середина.
                     let index = min(Int((Double(span.bin) + 0.5) * scale), count - 1)
