@@ -236,6 +236,16 @@ public enum DialogueMarkup {
         if after < end, string.character(at: after) == 0x2C { after += 1 }
         while after < end, isSpace(string.character(at: after)) { after += 1 }
         if after < end, dashes.contains(string.character(at: after)) { return true }
+        // Ремарка внутри кавычек в начале абзаца: «Пойдём, — сказал он, — пора», и встал.
+        if before < paragraph.location {
+            var scan = inner.location + 1
+            let innerEnd = inner.location + inner.length - 1
+            while scan < innerEnd {
+                if dashes.contains(string.character(at: scan)), isSpace(string.character(at: scan - 1)),
+                   isSpace(string.character(at: scan + 1)) { return true }
+                scan += 1
+            }
+        }
         // Кавычки во весь абзац.
         return before < paragraph.location && after >= end
     }

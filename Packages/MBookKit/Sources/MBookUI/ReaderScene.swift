@@ -491,11 +491,7 @@ public struct ReaderScene: View {
                 .presentationDetents([.medium, .large])
                 .preferredColorScheme(model.settings.theme.isDarkContent ? .dark : .light)
         }
-        .sheet(isPresented: $showsRoles) {
-            RolePlaySheet(roles: readAloud.roles, export: readAloud.roleExport) { showsRoles = false }
-                .presentationDetents([.medium, .large])
-                .preferredColorScheme(model.settings.theme.isDarkContent ? .dark : .light)
-        }
+        .modifier(RolesSheet(isPresented: $showsRoles, readAloud: readAloud, isDark: model.settings.theme.isDarkContent))
         .onDisappear { settingsStore.stopClock() }
         // Время в фоне — не время чтения.
         .onChange(of: scenePhase) { _, phase in
@@ -530,27 +526,29 @@ public struct ReaderScene: View {
             listen.positionChanged(to: position)
             autoPage.positionChanged()
         }
-        .onDisappear {
-            together?.detach(model)
-            readAloud.stop()
-            listen.stop()
-            autoPage.stop()
-            rapid.abandon()
-            UIApplication.shared.isIdleTimerDisabled = false
-            recap.stop()
-            relations.stop()
-            atlas.stop()
-            model.close()
-            var closed = model.record
-            closed.progression = model.progression
-            ReturnReminder.schedule(for: closed)
-            if let export { Task { await export.autoExport(await model.notesDocument()) } }
-            activity.end()
-            pushKOReader()
-            let store = model.store
-            Task { await WidgetPublisher.publish(store) }
-            Task { await model.saveNow() }
-        }
+        .onDisappear { handleDisappear() }
+    }
+
+    private func handleDisappear() {
+        together?.detach(model)
+        readAloud.stop()
+        listen.stop()
+        autoPage.stop()
+        rapid.abandon()
+        UIApplication.shared.isIdleTimerDisabled = false
+        recap.stop()
+        relations.stop()
+        atlas.stop()
+        model.close()
+        var closed = model.record
+        closed.progression = model.progression
+        ReturnReminder.schedule(for: closed)
+        if let export { Task { await export.autoExport(await model.notesDocument()) } }
+        activity.end()
+        pushKOReader()
+        let store = model.store
+        Task { await WidgetPublisher.publish(store) }
+        Task { await model.saveNow() }
     }
 
     /// Системный перевод появился в iOS 17.4; на более ранних пункта в меню нет.
@@ -560,8 +558,11 @@ public struct ReaderScene: View {
 
     /// Что-то закрыло страницу: лист, панели, меню, «Конец книги».
     private var coversPage: Bool {
-        showsChrome || showsTOC || showsSearch || showsTypography || showsRecap || showsRelations || showsAtlas || showsParallel || showsVoices || showsRoles || showsFriends
-            || translation != nil || question != nil || model.reachedEnd || wordCard != nil || showsWordWise
+        let sheets: [Bool] = [showsChrome, showsTOC, showsSearch, showsTypography, showsRecap, showsRelations,
+                              showsAtlas, showsParallel, showsVoices, showsRoles, showsFriends]
+        if sheets.contains(true) { return true }
+        let overlays: [Bool] = [translation != nil, question != nil, model.reachedEnd, wordCard != nil, showsWordWise]
+        return overlays.contains(true)
     }
 
     /// Автолистание из меню или ⌘⇧A: панели прячем — страница должна быть видна.
@@ -1381,6 +1382,21 @@ struct TypographyView: View {
         }
     }
 }
+
+/// Лист «Голоса персонажей» (ADR-104) — отдельным модификатором: цепочка `body` и так длинная.
+private struct RolesSheet: ViewModifier {
+    @Binding var isPresented: Bool
+    let readAloud: ReadAloudController
+    let isDark: Bool
+
+    func body(content: Content) -> some View {
+        content.sheet(isPresented: $isPresented) {
+            RolePlaySheet(roles: readAloud.roles, export: readAloud.roleExport) { isPresented = false }
+                .presentationDetents([.medium, .large])
+                .preferredColorScheme(isDark ? .dark : .light)
+        }
+    }
+}
 #endif
 
 #if canImport(UIKit) && canImport(Translation)
@@ -1413,3 +1429,4 @@ struct QuestionSeed: Identifiable {
     let send: Bool
 }
 #endif
+
