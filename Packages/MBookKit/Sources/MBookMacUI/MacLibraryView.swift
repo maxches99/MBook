@@ -1025,6 +1025,8 @@ public struct MacSettingsView: View {
             ThemeScheduleSection(settings: $store.settings)
             // Именованное оформление — общее для всех устройств (ADR-074).
             ReaderPresetsSection(settings: $store.settings)
+            // Подбор по замеру темпа (ADR-106).
+            CalibrationSettingsSection(settings: $store.settings)
             // После перерыва — карточка «Вы не открывали книгу…» (ADR-089).
             ReturnRecapSettingsSection()
             // Уснул под книгу — вернуться к месту; на Mac — только по бездействию (ADR-096).

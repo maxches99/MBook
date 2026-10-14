@@ -1263,6 +1263,8 @@ struct TypographyView: View {
             Form {
                 // Именованное оформление — общее для всех устройств (ADR-074).
                 ReaderPresetsSection(settings: $settings)
+                // Подбор по замеру темпа (ADR-106).
+                CalibrationSettingsSection(settings: $settings)
 
                 Section("Шрифт") {
                     FontFamilyRows(settings: $settings)

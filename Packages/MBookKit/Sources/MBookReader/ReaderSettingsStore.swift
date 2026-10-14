@@ -16,7 +16,11 @@ public final class ReaderSettingsStore {
     private static let key = "reader.settings"
 
     public var settings: ReaderSettings {
-        didSet { persist() }
+        didSet {
+            persist()
+            // Лента наборов для пассивной подсказки (ADR-106); пишет, только если она включена.
+            TypographyCalibration.shared.note(settings)
+        }
     }
 
     /// Тёмное ли сейчас оформление системы и который час — от них зависит
@@ -25,9 +29,12 @@ public final class ReaderSettingsStore {
     public private(set) var now = Date()
     private var clock: Task<Void, Never>?
 
-    /// То, что видит страница: тема по времени суток, тёплый оттенок ночью.
+    /// То, что видит страница: тема по времени суток, тёплый оттенок ночью и ночной
+    /// набор, подобранный калибровкой (ADR-106).
     public var effective: ReaderSettings {
-        settings.resolved(systemIsDark: systemIsDark, now: now).focused(by: FocusFilterState.shared.filter)
+        settings
+            .withNightTypography(TypographyCalibration.shared.nightSet, systemIsDark: systemIsDark, now: now)
+            .resolved(systemIsDark: systemIsDark, now: now).focused(by: FocusFilterState.shared.filter)
     }
 
     /// Пока открыта книга — сверяемся с системой и часами раз в 15 секунд:
