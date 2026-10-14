@@ -17,6 +17,9 @@ public struct MacReaderView: View {
     /// Быстрое чтение по слову (ADR-079).
     @State private var rapid: RapidReadingController
     @State private var showsVoices = false
+    /// Персонажи и голоса чтения по ролям (ADR-104).
+    @State private var showsRoles = false
+    @AppStorage(RolePlaySettings.enabledKey) private var rolePlayEnabled = false
     @State private var sidebar = NavigationSplitViewVisibility.detailOnly
     @State private var sidebarTab = SidebarTab.contents
     @State private var query = ""
@@ -311,7 +314,7 @@ public struct MacReaderView: View {
 
     /// Лист поверх страницы: заметка, карточка, «Что было раньше», конец книги.
     private var coversPage: Bool {
-        noteTarget != nil || tagTarget != nil || cardText != nil || showsRecap || showsRelations || showsAtlas || showsFriends || showsVoices || question != nil || translating != nil || model.reachedEnd || showsPassComparison
+        noteTarget != nil || tagTarget != nil || cardText != nil || showsRecap || showsRelations || showsAtlas || showsFriends || showsVoices || showsRoles || question != nil || translating != nil || model.reachedEnd || showsPassComparison
     }
 
     // MARK: - KOReader и Handoff
@@ -436,6 +439,9 @@ public struct MacReaderView: View {
         .onChange(of: coversPage) { _, covered in if covered { autoPage.pause() } }
         .sheet(isPresented: $showsVoices) {
             VoicePickerView(language: model.bookLanguage) { readAloud.voiceChanged() }
+        }
+        .sheet(isPresented: $showsRoles) {
+            RolePlaySheet(roles: readAloud.roles, export: readAloud.roleExport) { showsRoles = false }
         }
     }
 
@@ -563,8 +569,10 @@ public struct MacReaderView: View {
             Button { readAloud.skip(forward: true) } label: { Image(systemName: "forward.fill") }
             Button(readAloud.rate.formatted() + "×") { readAloud.cycleRate() }.monospacedDigit()
             SleepTimerMenu(readAloud: readAloud).menuStyle(.borderlessButton).fixedSize()
-            Button { showsVoices = true } label: { Image(systemName: "person.wave.2") }
-                .help("Голос для чтения вслух")
+            Button { if readAloud.byRoles { showsRoles = true } else { showsVoices = true } } label: {
+                Image(systemName: readAloud.byRoles ? "theatermasks" : "person.wave.2")
+            }
+            .help(readAloud.byRoles ? String(localized: "Голоса персонажей") : String(localized: "Голос для чтения вслух"))
             Button { readAloud.stop() } label: { Image(systemName: "xmark") }
         }
         .buttonStyle(.borderless)
@@ -1306,6 +1314,19 @@ public struct MacReaderView: View {
                 Image(systemName: readAloud.isActive ? "speaker.slash" : "speaker.wave.2")
             }
             .help(readAloud.isActive ? String(localized: "Остановить чтение вслух") : String(localized: "Читать вслух"))
+            if rolePlayEnabled {
+                Menu {
+                    Button("Читать по ролям") {
+                        listen.stop()
+                        readAloud.start(byRoles: true)
+                    }
+                    .disabled(readAloud.isActive && readAloud.byRoles)
+                    Button("Голоса персонажей…") { showsRoles = true }
+                } label: {
+                    Image(systemName: "theatermasks")
+                }
+                .help("Радиоспектакль")
+            }
             if InterlinearController.isSupported {
                 Button { showsInterlinear.toggle() } label: {
                     Image(systemName: "text.insert")

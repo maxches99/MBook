@@ -13,6 +13,11 @@ import Observation
 public final class ReadAloudController {
     public private(set) var state: Speaker.State = .idle
     public var isActive: Bool { state != .idle }
+    /// Читаем по ролям (ADR-104): реплики — голосами персонажей, слова автора — рассказчиком.
+    public private(set) var byRoles = false
+    /// Состав и голоса «радиоспектакля» и экспорт в M4B.
+    @ObservationIgnored public let roles: RolePlayController
+    @ObservationIgnored public let roleExport: RoleExportController
 
     /// Скорость, запоминается между книгами.
     public private(set) var rate: Double = UserDefaults.standard.object(forKey: "readAloud.rate") as? Double ?? 1
@@ -69,6 +74,8 @@ public final class ReadAloudController {
 
     public init(model: ReaderViewModel) {
         self.model = model
+        roles = RolePlayController(reader: model)
+        roleExport = RoleExportController(reader: model, roles: roles)
         speaker.rate = rate
         speaker.onSentence = { [weak self] sentence in self?.sentenceStarted(sentence) }
         speaker.onFinished = { [weak self] in self?.chapterFinished() }
@@ -79,12 +86,30 @@ public final class ReadAloudController {
             // Голос зазвучал — прослушивание идёт (ADR-096); паузу и стоп центр узнаёт от нас.
             if state == .speaking { SleepCenter.shared.begin(self) }
         }
+        // Правка голоса или ответ модели — текущая фраза переговаривается уже новым голосом.
+        roles.onCastChange = { [weak self] in
+            guard let self, self.byRoles else { return }
+            self.voiceChanged()
+        }
     }
 
     // MARK: - Управление
 
-    public func start() {
+    public func start(byRoles: Bool = false) {
         guard let model, model.visibleRange != nil else { return }
+        let roles = byRoles && RolePlaySettings.isEnabled
+        if roles != self.byRoles, isActive { speaker.stop() }
+        self.byRoles = roles
+        guard roles else { begin(); return }
+        // Имена книги и голоса — до первой фразы: «Имена» считаются один раз на книгу.
+        Task {
+            await self.roles.prepare()
+            guard self.byRoles else { return }
+            self.begin()
+        }
+    }
+
+    private func begin() {
         onWillStart?()
         activateAudio()
         registerRemoteCommands()
@@ -100,7 +125,7 @@ public final class ReadAloudController {
         case .paused:
             speaker.volume = 1
             speaker.resume()
-        case .idle: start()
+        case .idle: start(byRoles: byRoles)
         }
     }
 
@@ -114,6 +139,8 @@ public final class ReadAloudController {
         sleepTimer = nil
         sleepDeadline = nil
         speaker.stop()
+        byRoles = false
+        roles.stop()
         model?.speechRange = nil
         expectedPosition = nil
         unregisterRemoteCommands()
@@ -161,9 +188,15 @@ public final class ReadAloudController {
     private func speakFromVisible() {
         guard let model, let chapter = model.chapter, let visible = model.visibleRange else { return }
         expectedPosition = model.position
-        let sentences = SentenceSplitter.sentences(in: chapter.typeset, from: visible.location)
         let wasPaused = state == .paused
-        speaker.speak(sentences, language: model.bookLanguage)
+        if byRoles {
+            let plan = roles.plan(for: chapter.typeset, from: visible.location)
+            speaker.speak(plan.sentences, language: model.bookLanguage) { [weak roles] index in
+                plan.lines.indices.contains(index) ? roles?.style(spine: plan.spine, line: plan.lines[index]) : nil
+            }
+        } else {
+            speaker.speak(SentenceSplitter.sentences(in: chapter.typeset, from: visible.location), language: model.bookLanguage)
+        }
         if wasPaused { speaker.pause() }
     }
 

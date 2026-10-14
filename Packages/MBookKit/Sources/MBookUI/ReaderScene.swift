@@ -14,6 +14,9 @@ public struct ReaderScene: View {
     /// Быстрое чтение по слову (ADR-079).
     @State private var rapid: RapidReadingController
     @State private var showsVoices = false
+    /// Персонажи и голоса чтения по ролям (ADR-104).
+    @State private var showsRoles = false
+    @AppStorage(RolePlaySettings.enabledKey) private var rolePlayEnabled = false
     @State private var showsChrome = false
     @State private var showsTOC = false
     @State private var showsTypography = false
@@ -488,6 +491,11 @@ public struct ReaderScene: View {
                 .presentationDetents([.medium, .large])
                 .preferredColorScheme(model.settings.theme.isDarkContent ? .dark : .light)
         }
+        .sheet(isPresented: $showsRoles) {
+            RolePlaySheet(roles: readAloud.roles, export: readAloud.roleExport) { showsRoles = false }
+                .presentationDetents([.medium, .large])
+                .preferredColorScheme(model.settings.theme.isDarkContent ? .dark : .light)
+        }
         .onDisappear { settingsStore.stopClock() }
         // Время в фоне — не время чтения.
         .onChange(of: scenePhase) { _, phase in
@@ -552,7 +560,7 @@ public struct ReaderScene: View {
 
     /// Что-то закрыло страницу: лист, панели, меню, «Конец книги».
     private var coversPage: Bool {
-        showsChrome || showsTOC || showsSearch || showsTypography || showsRecap || showsRelations || showsAtlas || showsParallel || showsVoices || showsFriends
+        showsChrome || showsTOC || showsSearch || showsTypography || showsRecap || showsRelations || showsAtlas || showsParallel || showsVoices || showsRoles || showsFriends
             || translation != nil || question != nil || model.reachedEnd || wordCard != nil || showsWordWise
     }
 
@@ -728,6 +736,19 @@ public struct ReaderScene: View {
                 Label("Читать вслух", systemImage: "headphones")
             }
             .disabled(readAloud.isActive)
+            if rolePlayEnabled {
+                Button {
+                    withAnimation(.easeOut(duration: 0.18)) { showsChrome = false }
+                    listen.stop()
+                    readAloud.start(byRoles: true)
+                } label: {
+                    Label("Читать по ролям", systemImage: "theatermasks")
+                }
+                .disabled(readAloud.isActive && readAloud.byRoles)
+                Button { showsRoles = true } label: {
+                    Label("Голоса персонажей", systemImage: "person.2.wave.2")
+                }
+            }
             Button { showsVoices = true } label: {
                 Label("Голос для чтения вслух", systemImage: "person.wave.2")
             }
@@ -1017,8 +1038,10 @@ public struct ReaderScene: View {
 
             SleepTimerMenu(readAloud: readAloud)
 
-            Button { showsVoices = true } label: { Image(systemName: "person.wave.2") }
-                .accessibilityLabel("Голос")
+            Button { if readAloud.byRoles { showsRoles = true } else { showsVoices = true } } label: {
+                Image(systemName: readAloud.byRoles ? "theatermasks" : "person.wave.2")
+            }
+            .accessibilityLabel(readAloud.byRoles ? String(localized: "Голоса персонажей") : String(localized: "Голос"))
 
             Divider().frame(height: 14)
 

@@ -20,6 +20,8 @@ public struct RecapRequest: Sendable, Equatable {
         case answer
         /// Связи персонажей и события куска главы.
         case relations
+        /// Кто говорит реплики куска главы (ADR-104).
+        case roles
     }
 
     public let kind: Kind

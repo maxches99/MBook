@@ -1029,6 +1029,7 @@ public struct MacSettingsView: View {
             ReturnRecapSettingsSection()
             // Уснул под книгу — вернуться к месту; на Mac — только по бездействию (ADR-096).
             SleepSettingsSection()
+            RolePlaySettingsSection()
             // Уровень текста и новые слова на обложках книг на иностранном языке (ADR-087).
             BookDifficultyBadgeToggle()
         }
