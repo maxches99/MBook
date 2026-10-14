@@ -67,6 +67,10 @@ public final class ReaderViewModel {
 
     /// Пометки друзей на полях без спойлеров (ADR-098).
     public let club: BookClubReader
+    /// Маршруты чтения (ADR-108): своя последовательность глав поверх порядка книги.
+    public let routes = RouteController()
+    /// Идёт переход по маршруту: время до него — прежнему месту, а не «возврат назад».
+    @ObservationIgnored var routeJumping = false
     /// Значок ветки друзей и диапазон её текста в строке вёрстки текущей главы.
     public struct ClubMarkRange: Hashable, Sendable {
         public let mark: BookClubReader.Mark
@@ -253,6 +257,7 @@ public final class ReaderViewModel {
         club.chapterText = { [search] index in await search.chapterText(at: index) }
         club.ownHighlights = { [weak self] in self?.annotations.highlights ?? [] }
         club.onChange = { [weak self] in self?.recomputeChapterHighlights() }
+        routes.reader = self
 
         interlinear.onChapterUpdated = { [weak self] spine in
             // Пришёл перевод главы на экране: перевёрстка держится за якорь чтения.
@@ -404,6 +409,7 @@ public final class ReaderViewModel {
     public func close() {
         isClosed = true
         club.close()
+        routes.close()
         interlinear.stop()
         wordWise.stop()
         if let syncObserver { NotificationCenter.default.removeObserver(syncObserver) }
@@ -436,7 +442,9 @@ public final class ReaderViewModel {
         // Самое дальнее место прошлых сессий: время позади него — перечитывание (ADR-060).
         // Только нынешнего прочтения (ADR-099): перечитывание книги целиком — не
         // «перечитывание» участков, а новое чтение.
-        let furthest = currentPassSessions(bookSessions).map { max($0.startProgression, $0.endProgression) }.max()
+        // По маршруту (ADR-108) место прыгает по книге — «позади самого дальнего» не значит «перечитывает».
+        let furthest = routes.isActive ? nil
+            : currentPassSessions(bookSessions).map { max($0.startProgression, $0.endProgression) }.max()
         tracker = ReadingTracker(bookID: record.id, progression: progression, furthest: furthest, now: Date())
         await store.saveOutline(outline, for: record.id)
     }
@@ -765,6 +773,7 @@ public final class ReaderViewModel {
             annotations = await store.annotations(for: record.id)
             layers = await store.layers(for: record.id)
             wordWise.setVocabulary(annotations.words)
+            await routes.loadSaved()
             let start = (await store.book(id: record.id) ?? record).locator
             await club.load(initial: start.map { ReadPoint(spineIndex: $0.spineIndex, offset: $0.characterOffset) })
         }
@@ -850,6 +859,15 @@ public final class ReaderViewModel {
     /// тянут. Глава соседа обычно уже прогрета предзагрузкой.
     public func neighbour(forward: Bool) async -> (chapter: TypesetService.Chapter, pageIndex: Int)? {
         guard let chapter else { return nil }
+        // По маршруту соседняя страница — начало следующего куска или конец предыдущего (ADR-108).
+        switch routeTurn(forward: forward) {
+        case .end, .start: return nil
+        case .jump(_, let spine, let offset, _):
+            guard let loaded = try? await service.chapter(at: spine), !loaded.pages.isEmpty else { return nil }
+            let page = max(0, Paginator.pageIndex(for: loaded.typeset.index(forPlainOffset: offset), in: loaded.pages))
+            return (loaded, Self.spreadStart(page, columns: columns))
+        case .normal: break
+        }
         let start = spreadStart
         if forward {
             if start + columns < chapter.pages.count { return (chapter, start + columns) }
@@ -872,6 +890,17 @@ public final class ReaderViewModel {
         // Экран, который дочитали, — до перехода: его символы идут в темп.
         let finished = visibleRange.map { chapter.typeset.plainOffset(for: $0.location + $0.length)
             - chapter.typeset.plainOffset(for: $0.location) } ?? 0
+        switch routeTurn(forward: true) {
+        case .end:
+            routes.didReachEnd()
+            // Маршрут через всю книгу (второе прочтение Кортасара) кончился — книга дочитана.
+            if routes.active?.coversBook == true { reachedEnd = true }
+            return false
+        case .jump(let cursor, let spine, let offset, let fromEnd):
+            await routeJump(cursor, spine: spine, offset: offset, fromEnd: fromEnd, forward: true, characters: finished)
+            return true
+        case .start, .normal: break
+        }
         if spreadStart + columns < chapter.pages.count {
             position.pageIndex = spreadStart + columns
             highlight = nil
@@ -892,6 +921,13 @@ public final class ReaderViewModel {
 
     @discardableResult
     public func goToPreviousPage() async -> Bool {
+        switch routeTurn(forward: false) {
+        case .start: return false
+        case .jump(let cursor, let spine, let offset, let fromEnd):
+            await routeJump(cursor, spine: spine, offset: offset, fromEnd: fromEnd, forward: false, characters: 0)
+            return true
+        case .end, .normal: break
+        }
         if spreadStart > 0 {
             position.pageIndex = spreadStart - columns
             highlight = nil
@@ -905,6 +941,18 @@ public final class ReaderViewModel {
         notePageTurn(forward: false, characters: 0)
             placeRuler(forward: false)
         return true
+    }
+
+    /// Перелистывание за край куска маршрута (ADR-108): к следующему куску — как к
+    /// следующей странице, знаки дочитанного экрана — в темп, без записи в «Назад».
+    private func routeJump(_ cursor: RouteCursor, spine: Int, offset: Int, fromEnd: Bool, forward: Bool, characters: Int) async {
+        routes.willJump(to: cursor)
+        routeJumping = true
+        await load(spineIndex: spine, restoring: offset > 0 ? ReadingLocator(spineIndex: spine, characterOffset: offset) : nil,
+                   pageFromEnd: fromEnd && offset == 0)
+        routeJumping = false
+        notePageTurn(forward: forward, characters: characters)
+        placeRuler(forward: forward)
     }
 
     public func go(to entry: TOCEntry) async {
@@ -1043,7 +1091,7 @@ public final class ReaderViewModel {
         updateRereadOffer()
         // Время до сдвига — прежнему месту: переходы по оглавлению и цитатам не
         // листание, а участок книги у времени должен быть свой (ADR-060).
-        tracker?.moved(to: progression, at: Date())
+        if routeJumping { tracker?.jumped(to: progression, at: Date()) } else { tracker?.moved(to: progression, at: Date()) }
         // Якорь остаётся, пока он на видимой странице: так переход к закладке или
         // цитате держится за саму цель, а листание переносит якорь на новую страницу.
         let screenEnd = visibleRange.map { $0.location + $0.length } ?? (page.range.location + page.range.length)
@@ -1061,8 +1109,10 @@ public final class ReaderViewModel {
                 elementID: chapter.typeset.anchor(before: page.range.location)
             )
         }
+        routeScreenChanged()
         guard var locator = readingAnchor else { return }
-        locator.progression = progression
+        // По маршруту доля в записи книги — прочитанный по нему текст, а не место в порядке книги.
+        locator.progression = routes.bookFraction ?? progression
         scheduleSave(locator)
     }
 
@@ -1124,6 +1174,7 @@ public final class ReaderViewModel {
             await preparePasses()
         }
         recomputeChapterHighlights()
+        await routes.reloadSaved()
         guard let fresh = await store.book(id: record.id), let device = fresh.syncedFrom,
               let locator = fresh.locator, isMoved(locator) else { return }
         let here = readingAnchor ?? currentLocator()
@@ -1381,7 +1432,9 @@ public final class ReaderViewModel {
             truncated = progress.isTruncated
             if progress.isFinished { break }
         }
-        let words = hits.filter(BookSearch.startsWord)
+        var words = hits.filter(BookSearch.startsWord)
+        // По маршруту — только прочитанное по нему, первое — в его порядке (ADR-108).
+        if let read = routeMentions(words) { words = read }
         return Mentions(name: name, query: query, first: words.first, count: words.count, isTruncated: truncated)
     }
 

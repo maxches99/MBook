@@ -224,7 +224,8 @@ public actor SyncEngine {
             deadline: record.deadlineUpdatedAt.map { SyncedDeadline(deadline: record.deadline, updatedAt: $0) },
             chapters: await store.chapterMarkup(for: record.id), chaptersRevision: record.chaptersRevision,
             paperEdition: record.paperEdition,
-            passes: record.readingPasses.map { SyncedPasses(passes: $0, updatedAt: record.readingPassesUpdatedAt ?? record.addedAt) }
+            passes: record.readingPasses.map { SyncedPasses(passes: $0, updatedAt: record.readingPassesUpdatedAt ?? record.addedAt) },
+            routes: await store.readingRoutes(for: record.id)
         )
     }
 
@@ -309,13 +310,22 @@ public actor SyncEngine {
             changed = true
         }
 
+        // Маршруты чтения (ADR-108): места в знаках глав — только от копий в той же нарезке.
+        let localRoutes = await store.readingRoutes(for: record.id)
+        let routes = ReadingRoutes.merged([localRoutes].compactMap { $0 } + remote.compactMap(\.routes))
+        if let routes, routes != localRoutes {
+            await store.saveReadingRoutes(routes, for: record.id)
+            changed = true
+        }
+
         // Своя копия — со слитыми цитатами: устройство, которое давно не
         // включали, получит всё сразу, даже если другие уже убрали свои файлы.
         try await transport.push(BookSyncState(
             bookHash: record.contentHash, title: record.title, deviceID: device.id,
             deviceName: device.name, progress: progress, annotations: merged, review: review,
             spineVersion: record.spineVersion, deadline: deadline,
-            chapters: markup, chaptersRevision: record.chaptersRevision, paperEdition: paper, passes: passes
+            chapters: markup, chaptersRevision: record.chaptersRevision, paperEdition: paper, passes: passes,
+            routes: routes
         ))
         if changed {
             let id = record.id

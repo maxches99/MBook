@@ -632,7 +632,8 @@ public struct ReaderScene: View {
                     if let capsule = activeCapsule {
                         capsuleView(capsule)
                     } else {
-                        Text(model.title)
+                        // По маршруту — «Маршрут: Арья · 3 из 24» (ADR-108).
+                        Text(model.routes.headline ?? model.title)
                             .font(.footnote.weight(.semibold))
                             .foregroundStyle(foreground.opacity(0.8))
                             .lineLimit(1)
@@ -641,7 +642,7 @@ public struct ReaderScene: View {
                 .padding(.horizontal, (canDraw ? 90 : 48) + model.windowControlsInset)
             } else {
                 // На первой странице главы её название и так стоит заголовком.
-                Text(model.spreadStart == 0 ? "" : model.chapterTitle)
+                Text(model.spreadStart == 0 ? (model.routes.headline ?? "") : model.chapterTitle)
                     .font(.caption)
                     .foregroundStyle(foreground.opacity(0.45))
                     .lineLimit(1)

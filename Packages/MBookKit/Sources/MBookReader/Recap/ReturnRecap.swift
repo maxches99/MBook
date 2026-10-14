@@ -144,16 +144,12 @@ public enum ReturnRecapBuilder {
     /// Последний абзац перед `stop`; короткий — вместе с предыдущим. Если место —
     /// в самом начале главы, то конец предыдущей главы с текстом.
     public static func lastParagraphs(before stop: RecapLimit, text: ChapterText) async -> (text: String, spine: Int)? {
-        var spine = stop.spineIndex
-        var looked = 0
-        while spine >= 0, looked < 4 {
+        for spine in stop.chaptersBackward().prefix(4) {
             let full = await text(spine)
             if let part = RecapText.readPart(of: full, spineIndex: spine, limit: stop) {
                 let paragraphs = lastParagraphs(of: part)
                 if !paragraphs.isEmpty { return (paragraphs, spine) }
             }
-            spine -= 1
-            looked += 1
         }
         return nil
     }
@@ -178,7 +174,7 @@ public enum ReturnRecapBuilder {
     public static func notes(_ highlights: [Highlight], upTo limit: RecapLimit, max: Int = 3,
                              title: (Int) -> String) -> [ReturnRecapCard.Note] {
         highlights
-            .filter { $0.spineIndex < limit.spineIndex || ($0.spineIndex == limit.spineIndex && $0.endOffset <= limit.offset) }
+            .filter { limit.contains(spine: $0.spineIndex, start: $0.startOffset, end: $0.endOffset) }
             .sorted { ($0.spineIndex, $0.startOffset) > ($1.spineIndex, $1.startOffset) }
             .prefix(max)
             .map { highlight in
@@ -194,14 +190,12 @@ public enum ReturnRecapBuilder {
     static func recentText(upTo limit: RecapLimit, length: Int, text: ChapterText) async -> String {
         var parts: [String] = []
         var total = 0
-        var spine = limit.spineIndex
-        while spine >= 0, total < length {
+        for spine in limit.chaptersBackward() where total < length {
             let full = await text(spine)
             if let part = RecapText.readPart(of: full, spineIndex: spine, limit: limit) {
                 parts.insert(part, at: 0)
                 total += (part as NSString).length
             }
-            spine -= 1
         }
         let joined = parts.joined(separator: "\n") as NSString
         guard joined.length > length else { return joined as String }
@@ -238,7 +232,9 @@ public enum ReturnRecapBuilder {
     /// Мало имён рядом — окно шире.
     public static func people(_ names: [NameIndex.Entry], upTo limit: RecapLimit, max: Int = 5,
                               text: ChapterText) async -> [ReturnRecapCard.Person] {
-        let known = names.filter { ($0.firstSpine, $0.firstOffset) < (limit.spineIndex, limit.offset) }
+        // По маршруту первое упоминание бывает в непрочитанной главе: имя берём, если оно
+        // есть в прочитанном недавно тексте, — это проверяет счёт упоминаний ниже.
+        let known = limit.route != nil ? names : names.filter { ($0.firstSpine, $0.firstOffset) < (limit.spineIndex, limit.offset) }
         guard !known.isEmpty else { return [] }
         var picked: [ReturnRecapCard.Person] = []
         for window in [recentWindow, wideWindow] {
@@ -260,7 +256,17 @@ public enum ReturnRecapBuilder {
 
     /// Строчка с первым упоминанием — как в «Кто это?», но обрезанная по месту чтения.
     public static func snippet(in chapterText: String, at offset: Int, spine: Int, limit: RecapLimit) -> String {
-        guard let part = RecapText.readPart(of: chapterText, spineIndex: spine, limit: limit) else { return "" }
+        var offset = offset
+        let part: String
+        if let route = limit.route {
+            // По маршруту — только прочитанный кусок вокруг упоминания, смещение — в нём.
+            guard let slice = route.slice(of: chapterText, spine: spine, around: offset) else { return "" }
+            part = slice.text
+            offset = slice.offset
+        } else {
+            guard let read = RecapText.readPart(of: chapterText, spineIndex: spine, limit: limit) else { return "" }
+            part = read
+        }
         let string = part as NSString
         guard offset < string.length else { return "" }
         var start = max(0, offset - 70)

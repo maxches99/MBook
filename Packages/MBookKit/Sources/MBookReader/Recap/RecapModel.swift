@@ -20,6 +20,8 @@ public struct RecapRequest: Sendable, Equatable {
         case answer
         /// Связи персонажей и события куска главы.
         case relations
+        /// Маршруты чтения (ADR-108): чья глава, когда она происходит.
+        case route
     }
 
     public let kind: Kind

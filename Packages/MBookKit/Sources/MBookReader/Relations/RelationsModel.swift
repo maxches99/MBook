@@ -164,8 +164,10 @@ public struct RelationsSnapshot: Sendable, Equatable {
             guard isVisible(spine: fact.spine, offset: fact.offset, limit: limit),
                   let first = resolver.entry(for: fact.relation.a), let second = resolver.entry(for: fact.relation.b),
                   first.id != second.id,
-                  isVisible(spine: first.firstSpine, offset: first.firstOffset, limit: limit),
-                  isVisible(spine: second.firstSpine, offset: second.firstOffset, limit: limit)
+                  // По маршруту первое упоминание может быть в непрочитанной главе, а факт
+                  // взят из прочитанного куска, где оба имени есть (`grounded`).
+                  limit.route != nil || isVisible(spine: first.firstSpine, offset: first.firstOffset, limit: limit),
+                  limit.route != nil || isVisible(spine: second.firstSpine, offset: second.firstOffset, limit: limit)
             else { continue }
             entries[first.id] = first
             entries[second.id] = second
@@ -226,7 +228,8 @@ public struct RelationsSnapshot: Sendable, Equatable {
 
     /// Порог спойлеров: позиция не дальше места чтения.
     public static func isVisible(spine: Int, offset: Int, limit: RecapLimit) -> Bool {
-        (spine, offset) <= (limit.spineIndex, limit.offset)
+        if let route = limit.route { return route.contains(spine: spine, offset: offset) }
+        return (spine, offset) <= (limit.spineIndex, limit.offset)
     }
 }
 

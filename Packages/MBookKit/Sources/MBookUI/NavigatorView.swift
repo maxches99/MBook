@@ -53,7 +53,9 @@ struct NavigatorView: View {
                 .padding(.vertical, 8)
 
                 switch tab {
-                case .contents: contents
+                case .contents:
+                    // Порядок книги или маршрут (ADR-108).
+                    RouteAwareContents(routes: model.routes, onGo: onClose) { contents }
                 case .heatmap:
                     ReaderHeatmapList(model: model) { progression in
                         onClose()

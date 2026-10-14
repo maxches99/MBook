@@ -140,6 +140,9 @@ public struct BookSyncState: Codable, Hashable, Sendable {
     /// Прочтения книги (ADR-099); у копий старых версий и у книг, которые явно не
     /// перечитывали, — нет: тогда прочтения выводятся из дат на каждом устройстве.
     public var passes: SyncedPasses?
+    /// Маршруты чтения (ADR-108): выбранный, места по маршрутам, свои маршруты.
+    /// У копий старых версий — нет.
+    public var routes: ReadingRoutes?
 
     public init(
         bookHash: String,
@@ -154,8 +157,10 @@ public struct BookSyncState: Codable, Hashable, Sendable {
         chapters: ChapterMarkup? = nil,
         chaptersRevision: UUID? = nil,
         paperEdition: PaperEdition? = nil,
-        passes: SyncedPasses? = nil
+        passes: SyncedPasses? = nil,
+        routes: ReadingRoutes? = nil
     ) {
+        self.routes = routes
         self.paperEdition = paperEdition
         self.passes = passes
         self.chapters = chapters

@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import MBookLibrary
 import MBookTypeset
 
 /// Место чтения — граница, дальше которой пересказ и ответы не заглядывают.
@@ -8,10 +9,14 @@ import MBookTypeset
 public struct RecapLimit: Sendable, Hashable {
     public var spineIndex: Int
     public var offset: Int
+    /// Читают по маршруту (ADR-108): прочитано только пройденное по нему, а не всё
+    /// до места в порядке книги. nil — обычный порядок.
+    public var route: RouteCoverage?
 
-    public init(spineIndex: Int, offset: Int) {
+    public init(spineIndex: Int, offset: Int, route: RouteCoverage? = nil) {
         self.spineIndex = spineIndex
         self.offset = max(0, offset)
+        self.route = route
     }
 }
 
@@ -66,6 +71,7 @@ public enum RecapText {
     /// Прочитанная часть главы: вся глава до места чтения, часть — в главе
     /// с местом чтения, nil — глава ещё впереди.
     public static func readPart(of text: String, spineIndex: Int, limit: RecapLimit) -> String? {
+        if let route = limit.route { return route.readPart(of: text, spine: spineIndex) }
         if spineIndex < limit.spineIndex { return text }
         guard spineIndex == limit.spineIndex else { return nil }
         return prefix(text, utf16: limit.offset)
