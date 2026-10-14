@@ -50,7 +50,10 @@ public struct WordWiseSettingsView: View {
             } footer: {
                 Text("Уровень и плотность общие для всех книг. Слова из словарика подсказываются, пока не выучены; выученные и отмеченные «знаю» — никогда.")
             }
-            .disabled(!controller.settings.isEnabled)
+            .disabled(!controller.settings.isEnabled && !controller.gloss.settings.isEnabled)
+
+            // Подстрочник (ADR-107): та же вёрстка и уровень, глосса над каждым словом.
+            GlossSettingsSection(controller: controller.gloss)
 
             if controller.settings.isEnabled {
                 Section {

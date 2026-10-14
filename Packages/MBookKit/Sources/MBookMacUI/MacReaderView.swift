@@ -775,6 +775,7 @@ public struct MacReaderView: View {
                 cardText = text
             },
         ] + lookupActions(text, range: range, rect: rect, in: view, close: close)
+            + MacGlossActions.actions(model: model, range: range, rect: rect, in: view, close: close)
     }
 
     /// Выделение во вставленном переводе (ADR-050): только скопировать или скрыть перевод.
@@ -1333,7 +1334,7 @@ public struct MacReaderView: View {
                 Button { showsWordWise.toggle() } label: {
                     Image(systemName: "character.bubble")
                 }
-                .help("Подсказки над словами")
+                .help("Подсказки и подстрочник")
                 .popover(isPresented: $showsWordWise, arrowEdge: .bottom) {
                     WordWiseSettingsView(controller: model.wordWise)
                         .frame(width: 400, height: 520)

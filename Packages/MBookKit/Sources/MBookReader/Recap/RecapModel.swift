@@ -20,6 +20,12 @@ public struct RecapRequest: Sendable, Equatable {
         case answer
         /// Связи персонажей и события куска главы.
         case relations
+        /// Глоссы подстрочника для предложения, где выравнивание ненадёжно (ADR-107).
+        case gloss
+        /// Разбор предложения: формы слов, грамматика, выражения (ADR-107).
+        case analysis
+        /// Абзац проще, на уровне читателя (ADR-107).
+        case simplify
     }
 
     public let kind: Kind

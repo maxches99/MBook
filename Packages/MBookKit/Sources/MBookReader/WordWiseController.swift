@@ -49,6 +49,9 @@ public final class WordWiseController {
     /// Язык подсказок — язык читателя.
     public let targetLanguage: String
     public let broker: InterlinearBroker
+    /// Подстрочник (ADR-107): тот же зазор, переводчик и кэш слов, глосса над каждым словом.
+    /// Включённый, он заменяет подсказки на странице.
+    public let gloss: GlossController
 
     /// Включили или выключили режим: место под подсказки в вёрстке изменилось.
     var onLayoutChanged: (() async -> Void)?
@@ -109,16 +112,32 @@ public final class WordWiseController {
         frequencyFor = frequency
         settings = WordWiseSettings.load(book: bookID, defaults: defaults)
         translateIsInjected = translate != nil
-        self.translate = translate ?? { texts, source, target in
+        let translator: Translate = translate ?? { texts, source, target in
             try await broker.translate(texts, from: source, to: target)
         }
+        self.translate = translator
+        // Кэш глосс — рядом с кэшем слов: `Caches/gloss` у `Caches/wordwise`.
+        let glossRoot = cache.root.lastPathComponent == "wordwise"
+            ? cache.root.deletingLastPathComponent().appendingPathComponent("gloss", isDirectory: true)
+            : cache.root.appendingPathComponent("gloss", isDirectory: true)
+        gloss = GlossController(
+            bookID: bookID, sourceLanguage: sourceLanguage, service: service, targetLanguage: targetLanguage,
+            translate: translator, wordCache: cache, defaults: defaults, cacheRoot: glossRoot
+        )
+        if translate != nil { gloss.useTranslator(translator) }
         adopt(language: WordFrequency.baseLanguage(sourceLanguage))
+        gloss.onChange = { [weak self] in self?.revision += 1 }
+        gloss.onLayoutNeeded = { [weak self] in
+            guard let self else { return }
+            if await self.applyLayout() { await self.onLayoutChanged?() }
+        }
     }
 
     /// Для тестов: переводить своей функцией и считать режим поддержанным.
     func useTranslator(_ translate: @escaping Translate) {
         self.translate = translate
         translateIsInjected = true
+        gloss.useTranslator(translate)
     }
 
     /// Режим действует: включён, поддержан, язык известен, список есть, и книга не на языке читателя.
@@ -161,14 +180,16 @@ public final class WordWiseController {
     /// книга открылась сразу с зазором, а не перевёрстывалась на глазах.
     func prepare(spine: Int) async {
         currentSpine = spine
+        await gloss.prepare(spine: spine)
         if settings.isEnabled { await resolveLanguage(spine: spine) }
         await applyLayout()
         refreshStatus()
     }
 
+    /// Зазор между строками нужен подсказкам и подстрочнику — одно место на двоих.
     @discardableResult
     private func applyLayout() async -> Bool {
-        await service.update(wordWise: isActive)
+        await service.update(wordWise: isActive || gloss.isActive)
     }
 
     /// Язык книги, если метаданные его не назвали: по тексту первых абзацев.
@@ -191,8 +212,10 @@ public final class WordWiseController {
     func chapterShown(_ spine: Int) {
         hasShownChapter = true
         currentSpine = spine
+        gloss.chapterShown(spine)
         refreshStatus()
-        guard isActive else { return }
+        // Подстрочник подписывает и трудные слова — подсказкам работы нет.
+        guard isActive, !gloss.isActive else { return }
         queue.removeAll { $0 == spine || $0 == spine + 1 }
         queue.insert(contentsOf: [spine, spine + 1], at: 0)
         guard worker == nil else { return }
@@ -209,6 +232,7 @@ public final class WordWiseController {
     /// впереди, а не то, что он уже пролистал.
     public func focus(plainOffset: Int) {
         focusOffset = plainOffset
+        gloss.focus(plainOffset: plainOffset)
     }
 
     private func isWanted(_ spine: Int) -> Bool {
@@ -324,6 +348,12 @@ public final class WordWiseController {
     /// Подсказки, слова которых начинаются в `range` строки вёрстки `typeset`.
     /// Слова без перевода и отмеченные «знаю» не возвращаются.
     public func hints(in typeset: TypesetChapter, range: NSRange) -> [WordHint] {
+        if gloss.isActive {
+            var knowledge = vocabulary
+            knowledge.known = gloss.language == language ? knownWords
+                : gloss.language.map { known.words(language: $0) } ?? []
+            return gloss.hints(in: typeset, range: range, level: settings.level, knowledge: knowledge)
+        }
         guard isActive, let plan = plans[typeset.spineIndex], !plan.isEmpty else { return [] }
         let from = typeset.plainOffset(for: range.location)
         let to = typeset.plainOffset(for: range.location + range.length)
@@ -357,17 +387,18 @@ public final class WordWiseController {
 
     /// «Знаю»: подсказки этому слову больше не показываются, в какой бы книге оно ни встретилось.
     public func markKnown(_ hint: WordHint) {
-        guard let language else { return }
+        // Язык подстрочника — если подсказки выключены и свой язык не определяли.
+        guard let language = language ?? gloss.language else { return }
         known.insert(hint.lemma, language: language)
         if WordWiseKey.make(hint.surface) != WordWiseKey.make(hint.lemma) { known.insert(hint.surface, language: language) }
-        knownWords = known.words(language: language)
+        if language == self.language { knownWords = known.words(language: language) }
         knownCount = knownWords.count
         revision += 1
     }
 
     /// Вернуть слово: снова подсказывать.
     public func unmarkKnown(_ hint: WordHint) {
-        guard let language else { return }
+        guard let language = language ?? gloss.language else { return }
         known.remove(hint.lemma, language: language)
         known.remove(hint.surface, language: language)
         knownWords = known.words(language: language)
@@ -460,6 +491,7 @@ public final class WordWiseController {
 
     /// Книгу закрыли.
     func stop() {
+        gloss.stop()
         queue.removeAll()
         worker?.cancel()
         worker = nil

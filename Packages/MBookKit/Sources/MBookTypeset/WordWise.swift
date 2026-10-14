@@ -16,12 +16,16 @@ public struct WordHint: Sendable, Hashable {
     public let lemma: String
     /// Слово так, как стоит в тексте.
     public let surface: String
+    /// Глосса подстрочника (ADR-107): стоит над каждым словом, а не над трудным, —
+    /// расставляется плотнее и при нехватке места сжимается, а не пропадает.
+    public let isGloss: Bool
 
-    public init(range: NSRange, text: String, lemma: String, surface: String) {
+    public init(range: NSRange, text: String, lemma: String, surface: String, isGloss: Bool = false) {
         self.range = range
         self.text = text
         self.lemma = lemma
         self.surface = surface
+        self.isGloss = isGloss
     }
 }
 
@@ -67,6 +71,8 @@ public enum WordWiseLayout {
 /// Где подсказка нарисована на странице, в координатах колонки (ось Y вверх).
 public struct HintPlacement: @unchecked Sendable {
     public let hint: WordHint
+    /// Что нарисовано: текст подсказки, у глоссы — может быть обрезан под место (ADR-107).
+    public let label: String
     /// Левый край текста подсказки и его базовая линия.
     public let origin: CGPoint
     public let width: CGFloat
@@ -90,6 +96,7 @@ extension PageLayout {
     /// соседнюю слева, не рисуется: порядок слева направо, побеждает та, что левее.
     public func hintPlacements(_ hints: [WordHint], in chapter: TypesetChapter) -> [HintPlacement] {
         guard !hints.isEmpty, !lines.isEmpty else { return [] }
+        if hints.contains(where: \.isGloss) { return glossPlacements(hints, in: chapter) }
         let visible = visibleRange
         let string = chapter.attributed
         let fontKey = NSAttributedString.Key(kCTFontAttributeName as String)
@@ -159,7 +166,7 @@ extension PageLayout {
                 height: hitTop - hitBottom
             )
             result.append(HintPlacement(
-                hint: hint, origin: CGPoint(x: x, y: baseline), width: width,
+                hint: hint, label: hint.text, origin: CGPoint(x: x, y: baseline), width: width,
                 ascent: ascent, descent: descent, hitRect: hit, font: font
             ))
         }
@@ -184,7 +191,7 @@ extension PageRenderer {
         context.saveGState()
         for placement in placements {
             let line = CTLineCreateWithAttributedString(NSAttributedString(
-                string: placement.hint.text,
+                string: placement.label,
                 attributes: [
                     NSAttributedString.Key(kCTFontAttributeName as String): placement.font,
                     NSAttributedString.Key(kCTForegroundColorAttributeName as String): theme.translation,
