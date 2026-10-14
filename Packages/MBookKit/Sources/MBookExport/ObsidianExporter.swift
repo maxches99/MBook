@@ -63,6 +63,9 @@ public enum ObsidianExporter {
                 lines.append(line)
             }
         }
+        if let state = document.activeReading {
+            lines += ActiveReadingMarkdown.lines(state, chapterTitle: document.chapterTitle)
+        }
         return lines.joined(separator: "\n") + "\n"
     }
 

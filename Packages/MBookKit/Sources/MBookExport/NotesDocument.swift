@@ -7,16 +7,21 @@ public struct NotesDocument: Sendable {
     public let annotations: BookAnnotations
     /// Название главы по номеру в spine.
     public let chapterTitles: [Int: String]
+    /// Вопросы, ответы и карта аргументов (ADR-110); nil — активное чтение не включали.
+    public let activeReading: ActiveReadingState?
 
-    public init(record: BookRecord, annotations: BookAnnotations, chapterTitles: [Int: String]) {
+    public init(record: BookRecord, annotations: BookAnnotations, chapterTitles: [Int: String], activeReading: ActiveReadingState? = nil) {
         self.record = record
         self.annotations = annotations
         self.chapterTitles = chapterTitles
+        self.activeReading = activeReading
     }
 
     public func chapterTitle(_ index: Int) -> String { chapterTitles[index] ?? String(localized: "Глава \(index + 1)") }
 
-    public var isEmpty: Bool { annotations.highlights.isEmpty && annotations.bookmarks.isEmpty }
+    public var isEmpty: Bool {
+        annotations.highlights.isEmpty && annotations.bookmarks.isEmpty && (activeReading?.isEmpty ?? true)
+    }
 
     /// Цитаты по главам в порядке чтения.
     var chapters: [(title: String, highlights: [Highlight])] {
@@ -38,6 +43,7 @@ public struct NotesDocument: Sendable {
         }
             + annotations.sortedBookmarks.map { "\($0.id)|\($0.note ?? "")" }
             + [record.title, record.authorLine, String(record.rating ?? 0), record.review ?? ""]
+            + (activeReading.map { [ActiveReadingMarkdown.fingerprint($0)] } ?? [])
         // FNV-1a: Hasher в Swift со случайным зерном, а отпечаток должен жить между запусками.
         return String(parts.joined(separator: "\n").utf8.reduce(UInt64(1469598103934665603)) { ($0 ^ UInt64($1)) &* 1099511628211 }, radix: 16)
     }

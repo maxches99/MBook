@@ -33,6 +33,8 @@ public struct QuoteDigestView: View {
                 ForEach(items) { item in
                     Section { row(item) }
                 }
+                // Вопросы активного чтения на сегодня (ADR-110).
+                ComprehensionReviewLink(store: store)
                 Section {
                     NavigationLink {
                         QuoteTagsView(store: store, onOpen: onOpen.map { open in

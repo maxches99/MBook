@@ -29,6 +29,8 @@ struct NavigatorView: View {
     var onFind: (() -> Void)?
     /// Открыть атлас книги — места из «Имён» на карте (ADR-101).
     var onAtlas: (() -> Void)?
+    /// Карта аргументов глав — лист рядом с оглавлением (ADR-110); nil — активное чтение выключено.
+    var onArguments: (() -> Void)?
 
     @State private var tab: Tab = .contents
     @State private var editingNote: EditingNote?
@@ -89,6 +91,12 @@ struct NavigatorView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Закрыть", action: onClose)
+                }
+                if tab == .contents, let onArguments {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button(action: onArguments) { Image(systemName: "list.bullet.indent") }
+                            .accessibilityLabel("Карта аргументов")
+                    }
                 }
                 if tab == .bookmarks || tab == .quotes, !isEmptyAnnotations {
                     ToolbarItem(placement: .primaryAction) {
