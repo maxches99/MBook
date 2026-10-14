@@ -21,10 +21,13 @@ import Foundation
 struct TypographicLayout {
     /// Расширение глифов: до ±1 % шагами по 0,5 % — шрифтов-вариантов немного, а глаз
     /// разницы в форме буквы не видит.
-    static let expansionLimit: CGFloat = 0.01
+    static let expansionLimit: CGFloat = 0.02
     static let expansionStep: CGFloat = 0.005
-    /// Межбуквенный интервал: до ±1 % ширины букв строки.
-    static let trackingLimit: CGFloat = 0.01
+    /// Межбуквенный интервал (`kern` на буквах) отдан расширению глифов: с `kern` на каждой
+    /// букве типсеттер главы строится в 4–5 раз дольше (TrackRuns), а бюджет вёрстки главы
+    /// (ARCHITECTURE §4.6) этого не выдерживает. `kern` остался только на пробелах сжатых
+    /// строк и под дефис переноса.
+    static let trackingLimit: CGFloat = 0
     /// Запас по ширине, чтобы погрешность измерения не заставила CoreText разорвать
     /// строку раньше: остаток он всё равно раздаст пробелам при выключке.
     static let safety: CGFloat = 0.5
@@ -117,11 +120,11 @@ struct TypographicLayout {
                     copy.addAttribute(fontKey, value: wide, range: run)
                 }
             }
-            if edit.kern != 0 || edit.spaceKern != 0, edit.last > edit.start {
-                addKern(copy, range: NSRange(location: edit.start, length: edit.last - edit.start), key: kernKey) { index in
-                    if edit.silent.contains(index) { return 0 }
+            if edit.spaceKern != 0, edit.last > edit.start {
+                for index in edit.start..<edit.last {
                     let unit = units[index]
-                    return edit.kern + (unit == 0x20 || unit == 0xA0 || unit == 0x202F ? edit.spaceKern : 0)
+                    guard unit == 0x20 || unit == 0xA0 || unit == 0x202F else { continue }
+                    addKern(copy, range: NSRange(location: index, length: 1), key: kernKey) { _ in edit.spaceKern }
                 }
             }
             if edit.lastKern != 0 {
@@ -365,7 +368,8 @@ struct TypographicLayout {
             let expansion = min(max(steps, -Int(Self.expansionLimit / Self.expansionStep)), Int(Self.expansionLimit / Self.expansionStep))
             let scale = CGFloat(expansion) * Self.expansionStep
             let tracking = flex - scale
-            let kern = visible > 0 ? tracking * letters / CGFloat(visible) : 0
+            let kern: CGFloat = 0 // остаток растяжения CoreText раздаст пробелам при выключке
+            _ = tracking
             let expected = natural * (1 + scale) + kern * CGFloat(visible) + hyphen
 
             // CoreText видит ширину без висячей пунктуации: строку, которую выключат шире
@@ -395,6 +399,32 @@ struct TypographicLayout {
 final class FrameStringCache: @unchecked Sendable {
     private let box = LockedBox<(width: CGFloat, string: NSAttributedString, report: TypographicLayout.Report)?>(nil)
 
+    private let setter = LockedBox<(width: CGFloat, framesetter: CTFramesetter)?>(nil)
+    /// Главы, за которыми сейчас держится типсеттер: не больше двух на процесс (текущая и
+    /// соседняя) — типсеттер главы стоит десятков мегабайт.
+    private static let holders = LockedBox<[Weak]>([])
+
+    private final class Weak {
+        weak var cache: FrameStringCache?
+        init(_ cache: FrameStringCache) { self.cache = cache }
+    }
+
+    func framesetter(width: CGFloat, make: () -> CTFramesetter) -> CTFramesetter {
+        if let cached = setter.value, abs(cached.width - width) < 0.01 { return cached.framesetter }
+        let made = make()
+        setter.mutate { $0 = (width, made) }
+        var dropped: [FrameStringCache] = []
+        Self.holders.mutate { holders in
+            holders.removeAll { $0.cache == nil || $0.cache === self }
+            holders.append(Weak(self))
+            while holders.count > 2 {
+                if let old = holders.removeFirst().cache { dropped.append(old) }
+            }
+        }
+        for cache in dropped { cache.setter.mutate { $0 = nil } }
+        return made
+    }
+
     func value(width: CGFloat, make: () -> (NSAttributedString, TypographicLayout.Report)) -> (NSAttributedString, TypographicLayout.Report) {
         if let cached = box.value, abs(cached.width - width) < 0.01 { return (cached.string, cached.report) }
         let made = make()
@@ -418,7 +448,17 @@ extension TypesetChapter {
     /// типсеттер по умолчанию при разбиении на строки не учитывает `kern` и трекинг —
     /// сжатая пробелами строка Кнута — Пласса у него «не влезает», и CoreText рвёт её
     /// раньше (проверено на macOS 26: граница — 10 240 знаков всей строки).
-    func makeFramesetter(width: CGFloat) -> CTFramesetter {
+    func makeFramesetter(width: CGFloat, retained: Bool = false) -> CTFramesetter {
+        guard typographic else { return CTFramesetterCreateWithAttributedString(attributed) }
+        // Типсеттер на всю главу дорог и по времени, и по памяти (глифы всей главы), а
+        // `CTFramesetter` потокобезопасен и неизменен. Раскладка страниц (`retained`) держит
+        // его за главой — листание не пересоздаёт его на каждую страницу; пагинатор берёт
+        // временный и отпускает вместе с главой, иначе фоновая пагинация копила бы их все.
+        guard retained else { return makeTypographicFramesetter(width: width) }
+        return frameCache.framesetter(width: width) { self.makeTypographicFramesetter(width: width) }
+    }
+
+    private func makeTypographicFramesetter(width: CGFloat) -> CTFramesetter {
         let string = frameString(width: width)
         guard typographic,
               let typesetter = CTTypesetterCreateWithAttributedStringAndOptions(

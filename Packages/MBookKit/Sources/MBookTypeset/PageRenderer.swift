@@ -99,7 +99,7 @@ public final class PageLayout: @unchecked Sendable {
     let moreFont: CTFont?
 
     public init(page: PageBox, chapter: TypesetChapter, columnSize: CGSize) {
-        let framesetter = chapter.makeFramesetter(width: columnSize.width)
+        let framesetter = chapter.makeFramesetter(width: columnSize.width, retained: true)
         // Под сноски внизу (ADR-084) текст верстается в укороченной колонке — той
         // же высоты, что у пагинатора, иначе строки разъедутся с диапазоном страницы.
         // Кадр — тот же, что у пагинатора: со спуском и вырезом под буквицу (ADR-090).

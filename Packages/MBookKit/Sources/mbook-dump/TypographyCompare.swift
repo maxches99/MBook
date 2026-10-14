@@ -4,17 +4,19 @@ import MBookDomain
 import MBookLibrary
 import MBookTypeset
 
-/// `mbook-dump --typography книга [--chapters N] [--width W] [--size K] [--font F] [--no-hanging]`
+/// `mbook-dump --typography книга [--chapters N] [--from K] [--repeat R] [--width W] [--size K] [--font F] [--no-hanging]`
 /// — обычная и типографская вёрстка (ADR-105) на одних и тех же главах: переносы, лесенки,
 /// разброс пробелов, разреженные строки, реки и время вёрстки. Колонка и кегль по
 /// умолчанию — как в `--bench` (iPhone 17).
 enum TypographyCompare {
     static func run(_ arguments: [String]) async throws {
         guard arguments.count >= 2 else {
-            print("usage: mbook-dump --typography книга [--chapters N] [--width W] [--size K] [--font F] [--no-hanging]")
+            print("usage: mbook-dump --typography книга [--chapters N] [--from K] [--repeat R] [--width W] [--size K] [--font F] [--no-hanging]")
             exit(2)
         }
         var limit = Int.max
+        var from = 0
+        var repeats = 1
         var width = Bench.column.width
         var height = Bench.column.height
         var base = ReaderSettings()
@@ -22,6 +24,8 @@ enum TypographyCompare {
         var rest = arguments.dropFirst(2)
         while let argument = rest.popFirst() {
             switch argument {
+            case "--from": from = rest.popFirst().flatMap(Int.init) ?? from
+            case "--repeat": repeats = rest.popFirst().flatMap(Int.init) ?? repeats
             case "--chapters": limit = rest.popFirst().flatMap(Int.init) ?? limit
             case "--width": width = rest.popFirst().flatMap(Double.init).map { CGFloat($0) } ?? width
             case "--height": height = rest.popFirst().flatMap(Double.init).map { CGFloat($0) } ?? height
@@ -36,7 +40,7 @@ enum TypographyCompare {
         let format = try BookFormatDetector.detect(url: url, data: data)
         let document = try await BookOpener.open(data: data, format: format).0
         let column = CGSize(width: width, height: height)
-        let items = Array(document.spine.prefix(limit))
+        let items = Array(document.spine.dropFirst(from).prefix(limit))
         print("«\(document.metadata.title)»: глав \(items.count) из \(document.spine.count), колонка "
               + "\(Int(width))×\(Int(height)), \(base.fontFamily) \(Int(base.fontSize)), висячая пунктуация "
               + (base.hangingPunctuation ? "да" : "нет"))
@@ -48,7 +52,7 @@ enum TypographyCompare {
             var total = TypographyMetrics()
             var times: [Double] = []
             var pages = 0
-            for item in items {
+            for item in Array(repeating: items, count: repeats).flatMap({ $0 }) {
                 let node = try await document.content(of: item)
                 let clock = Bench.Clock()
                 let chapter = AttributedBuilder(settings: settings).build(.init(
