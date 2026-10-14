@@ -108,7 +108,7 @@ extension ReaderPageController: UIGestureRecognizerDelegate, @preconcurrency UIE
     }
 
     /// Нормализация — общая с Mac, в модели читалки.
-    private func setSelection(_ range: NSRange) {
+    func setSelection(_ range: NSRange) {
         guard let range = model.normalizedSelection(range, within: page.visibleRange) else { return }
         selection = range
         refresh()
@@ -168,7 +168,7 @@ extension ReaderPageController: UIGestureRecognizerDelegate, @preconcurrency UIE
 
     // MARK: - Меню
 
-    private func presentSelectionMenu() {
+    func presentSelectionMenu() {
         guard let selection, let rect = page.rects(for: selection).first else { return }
         menuHighlight = nil
         let union = page.rects(for: selection).reduce(rect) { $0.union($1) }

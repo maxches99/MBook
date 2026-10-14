@@ -73,6 +73,8 @@ public struct ReaderScene: View {
     @State private var showsAudioSync = false
     /// Сравнение прочтений (ADR-099).
     @State private var showsPassComparison = false
+    /// Читалка видит читателя: взгляд и расстояние через TrueDepth (ADR-103).
+    @State private var gaze = GazeController()
 
     public init(
         record: BookRecord,
@@ -130,6 +132,8 @@ public struct ReaderScene: View {
                 canListenAlong = await listen.isAvailable()
             }
             .onChange(of: listen.isActive) { activity.update(activityState, force: true) }
+            // Читалка видит читателя (ADR-103): камера, пока страница видна; кегль по расстоянию.
+            .modifier(GazeReaderModifier(gaze: gaze, model: model, settingsStore: settingsStore, covered: coversPage))
     }
 
     private var page: some View {
@@ -151,7 +155,8 @@ public struct ReaderScene: View {
                 onWordHint: { hint in wordCard = model.wordHintCard(for: hint) },
                 onClose: close,
                 autoPage: autoPage,
-                onAutoPage: toggleAutoPage
+                onAutoPage: toggleAutoPage,
+                gaze: gaze
             )
             .ignoresSafeArea()
 
@@ -407,7 +412,7 @@ public struct ReaderScene: View {
                 endHeatmap = await model.heatmap()
             }
         }
-        .onChange(of: settingsStore.effective) { _, new in model.settings = new }
+        .onChange(of: settingsStore.effective) { _, new in model.settings = gaze.adjusted(new) }
         .onAppear { settingsStore.startClock() }
         .onAppear { together?.attach(model) }
         .modifier(ReadTogetherPrompts(center: together, place: .reader))
@@ -1191,9 +1196,11 @@ struct PageHostView: UIViewControllerRepresentable {
     let onClose: () -> Void
     let autoPage: AutoPageController
     let onAutoPage: () -> Void
+    let gaze: GazeController
 
     func makeUIViewController(context: Context) -> ReaderPageController {
         let controller = ReaderPageController(model: model)
+        controller.attachGaze(gaze)
         controller.autoPage = autoPage
         controller.onAutoPage = onAutoPage
         // Автолистание листает так же, как тап: с анимацией из настроек.

@@ -257,7 +257,7 @@ final class PageView: UIView {
         return CGPoint(x: point.x - columnOriginX(column), y: bounds.height - point.y - bottom)
     }
 
-    private func viewRect(_ rect: CGRect, column: Int) -> CGRect {
+    func viewRect(_ rect: CGRect, column: Int) -> CGRect {
         let bottom = content?.insets.bottom ?? 0
         return CGRect(
             x: rect.minX + columnOriginX(column),
@@ -376,7 +376,7 @@ final class PageView: UIView {
     // MARK: - Рукописные заметки
 
     /// Раскладки под текущее содержимое — когда их спрашивают до отрисовки.
-    private func ensureLayouts() -> [PageLayout] {
+    func ensureLayouts() -> [PageLayout] {
         guard let content else { return [] }
         let column = columnSize
         guard column.width > 1, column.height > 1 else { return [] }
