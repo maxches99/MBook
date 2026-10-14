@@ -1,4 +1,5 @@
 import Foundation
+import MBookDomain
 
 /// Общие кирпичики правок: слова — непрерывные буквы (с ударениями), всё остальное
 /// переносится как есть. Работает по скалярам Юникода: быстрее, чем по `Character`,
@@ -78,6 +79,20 @@ enum TextRewriting {
         if letters.count > 1, letters.allSatisfy(isUpper) { return word.uppercased() }
         if isUpper(first) { return word.prefix(1).uppercased() + word.dropFirst() }
         return word
+    }
+
+    /// Текст по листовым блокам: `plainText` клеит строки без разделителя, и «ули-» + «цы»
+    /// превращается в «ули-цы» — в частотах это выглядело бы словом с дефисом.
+    static func blockTexts(_ node: DocumentNode) -> [String] {
+        switch node {
+        case let .block(_, _, children):
+            if children.contains(where: { if case .block = $0 { true } else { false } }) {
+                return children.flatMap(blockTexts)
+            }
+            return [node.plainText]
+        default:
+            return [node.plainText]
+        }
     }
 
     /// Слова и их частоты — для переносов и «rn»: что в книге встречается, то и слово.

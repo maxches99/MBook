@@ -74,9 +74,11 @@ struct TextLayerTests {
         #expect(cleaned.textLayer == "c\(TextCleanupOptions.rulesVersion)uty")
         #expect(cleaned.layoutKey != oldKey)
         let after = await Self.texts(try await store.open(cleaned))
-        let joined = after.joined()
+        let raw = after.joined()
+        // Неразрывные пробелы у коротких слов — часть типографики; для поиска фраз сводим к обычным.
+        let joined = raw.replacingOccurrences(of: "\u{00A0}", with: " ")
         #expect(joined.contains("Он шёл по улице и думал о том, что завтра будет новый день"))
-        #expect(joined.contains("«Ещё немного»,\u{00A0}— сказал"))
+        #expect(raw.contains("«Ещё немного»,\u{00A0}— сказал") || raw.contains("«Ещё\u{00A0}немного»,\u{00A0}— сказал"))
         #expect(joined.contains("окна улицы."))
         #expect(joined.contains("нашёл её"))
 
@@ -126,10 +128,10 @@ struct TextLayerTests {
         #expect(document is PDFReflowDocument)
         #expect(document.layout == .reflowable)
         let texts = await Self.texts(document)
-        // Место — начало второй страницы: продолжение второго абзаца.
+        // Место — начало второй страницы: хвост второго абзаца, перешедшего со страницы.
         let locator = try #require(reflowed.locator)
-        #expect((texts[locator.spineIndex] as NSString).substring(from: locator.characterOffset).hasPrefix("следующей странице")
-            || (texts[locator.spineIndex] as NSString).substring(from: locator.characterOffset).contains("странице"))
+        let tail = (texts[locator.spineIndex] as NSString).substring(from: locator.characterOffset)
+        #expect(tail.contains("вовсе.") && !tail.hasPrefix("Второй") && !tail.hasPrefix("Первый"))
         let highlight = try #require(await store.annotations(for: record.id).highlights.first)
         #expect((texts[highlight.spineIndex] as NSString).substring(with: NSRange(location: highlight.startOffset,
                                                                                   length: highlight.endOffset - highlight.startOffset)) == quote)

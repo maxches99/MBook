@@ -20,6 +20,7 @@ public struct TextOffsetMap: Sendable {
 
     static let window = 64
     static let probe = 8
+    static let shortProbe = 3
 
     public init(old: String, new: String) {
         self.init(old: Array(old.utf16), new: Array(new.utf16))
@@ -31,11 +32,11 @@ public struct TextOffsetMap: Sendable {
         var segments: [Segment] = []
         var i = 0
         var j = 0
-        func matches(_ x: Int, _ y: Int) -> Bool {
-            let length = min(Self.probe, a.count - x, b.count - y)
+        func matches(_ x: Int, _ y: Int, _ probe: Int) -> Bool {
+            let length = min(probe, a.count - x, b.count - y)
             guard length > 0 else { return false }
             // Совпадение до конца обоих текстов тоже считается: правка была последней.
-            if length < Self.probe, !(x + length == a.count && y + length == b.count) { return false }
+            if length < probe, !(x + length == a.count && y + length == b.count) { return false }
             for k in 0..<length where a[x + k] != b[y + k] { return false }
             return true
         }
@@ -52,7 +53,9 @@ public struct TextOffsetMap: Sendable {
             }
             // Расхождение: ближайшая точка нового совпадения по сумме сдвигов.
             var found: (Int, Int)?
-            search: for distance in 1...(2 * Self.window) {
+            // Сначала строгая проба, потом короткая: правки могут стоять чаще, чем через `probe` знаков.
+            search: for probe in [Self.probe, Self.shortProbe] {
+            for distance in 1...(2 * Self.window) {
                 for di in max(0, distance - Self.window)...min(distance, Self.window) {
                     let dj = distance - di
                     if i + di > a.count || j + dj > b.count { continue }
@@ -60,11 +63,12 @@ public struct TextOffsetMap: Sendable {
                         found = (di, dj)
                         break search
                     }
-                    if matches(i + di, j + dj) {
+                    if matches(i + di, j + dj, probe) {
                         found = (di, dj)
                         break search
                     }
                 }
+            }
             }
             if let (di, dj) = found {
                 i += di

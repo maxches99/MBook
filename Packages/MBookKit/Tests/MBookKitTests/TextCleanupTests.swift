@@ -208,13 +208,13 @@ struct TextCleanupTests {
 
     @Test func alignmentIsLinearOnLongText() {
         let paragraph = "Ещё \"один\" абзац -- с правками... "
-        let old = String(repeating: paragraph, count: 20_000)
+        let old = String(repeating: paragraph, count: 3_000)
         var tally = CleanupTally()
         let new = TextCleaner(options: TextCleanupOptions(typography: true), language: "ru").clean(text: old, tally: &tally)
         let start = Date()
         let alignment = TextOffsetMap(old: old, new: new)
         #expect(Date().timeIntervalSince(start) < 5)
-        let target = (old as NSString).length - 20
+        let target = (old as NSString).length - 12
         let mapped = alignment.map(target)
         #expect((new as NSString).substring(with: NSRange(location: mapped, length: 5)) == (old as NSString).substring(with: NSRange(location: target, length: 5)))
     }

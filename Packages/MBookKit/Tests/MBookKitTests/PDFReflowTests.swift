@@ -107,7 +107,19 @@ enum SyntheticPDF {
 
     static func draw(_ context: CGContext, _ string: NSAttributedString, x: CGFloat, top: CGFloat, justify: CGFloat? = nil) {
         var line = CTLineCreateWithAttributedString(string)
-        if let justify, let justified = CTLineCreateJustifiedLine(line, 1.0, Double(justify)) { line = justified }
+        if let justify {
+            // Выключка пробелами (kern у пробела), а не по буквам: так набирает большинство PDF.
+            let natural = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
+            let spaces = (string.string as NSString).components(separatedBy: " ").count - 1
+            if spaces > 0, justify > natural {
+                let extra = (justify - natural) / CGFloat(spaces)
+                let spaced = NSMutableAttributedString(attributedString: string)
+                for index in 0..<spaced.length where (spaced.string as NSString).character(at: index) == 0x20 {
+                    spaced.addAttribute(kCTKernAttributeName as NSAttributedString.Key, value: extra, range: NSRange(location: index, length: 1))
+                }
+                line = CTLineCreateWithAttributedString(spaced)
+            }
+        }
         context.textPosition = CGPoint(x: x, y: size.height - top - body)
         CTLineDraw(line, context)
     }
@@ -119,7 +131,7 @@ enum SyntheticPDF {
     static let paragraphA = "Первый абзац начинается здесь и тянется через всю левую колонку страницы, переходя затем в правую колонку без всякого отступа, как и положено сплошному тексту книги; здесь стоит сноска^1 и сразу после неё слово, которое разорвано пере|носом, чтобы проверить склейку слов на границе строк."
     static let paragraphB = "Второй абзац начинается с красной строки в правой колонке и продолжается на следующей странице, потому что текста в нём больше, чем помещается в остаток колонки, и читатель не должен заметить этого разрыва между страницами книги вовсе."
     static let paragraphC = "Третий абзац короткий и заканчивает левую колонку второй страницы."
-    static let paragraphD = "Четвёртый абзац стоит под картинкой в правой колонке."
+    static let paragraphD = "Четвёртый абзац стоит под картинкой в правой колонке и тянется на несколько строк, чтобы страница выглядела как настоящая двухколонная."
     static let paragraphE = "Во второй главе текст идёт одной широкой колонкой, а заголовок набран крупным жирным шрифтом."
 
     /// Ожидаемый текст абзаца: переносы склеены, знак сноски — цифрой.
@@ -137,8 +149,8 @@ enum SyntheticPDF {
         let column: CGFloat = 155
         // Две колонки на первых двух страницах.
         let slots = [
-            Slot(page: 0, x: left, width: column, top: 90, bottom: 260),
-            Slot(page: 0, x: right, width: column, top: 90, bottom: 260),
+            Slot(page: 0, x: left, width: column, top: 90, bottom: 207),
+            Slot(page: 0, x: right, width: column, top: 90, bottom: 207),
             Slot(page: 1, x: left, width: column, top: 50, bottom: 260),
         ]
         let placed = flow([(paragraphA, false), (paragraphB, true), (paragraphC, true)], into: slots)

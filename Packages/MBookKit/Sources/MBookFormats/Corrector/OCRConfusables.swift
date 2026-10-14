@@ -73,14 +73,31 @@ public enum OCRConfusables {
     static func rnToM(_ word: String, dictionary: Dictionary) -> String? {
         guard word.contains("rn"), word.unicodeScalars.allSatisfy(TextRewriting.isLatin) else { return nil }
         let lower = word.lowercased()
-        let candidate = lower.replacingOccurrences(of: "rn", with: "m")
+        // «rn» может быть настоящим («modern» → «rnodern»): пробуем заменять каждое вхождение
+        // по отдельности и все сразу, берём самое частое слово.
+        var candidates: [String] = []
+        var searchRange = lower.startIndex..<lower.endIndex
+        while let range = lower.range(of: "rn", range: searchRange) {
+            candidates.append(lower.replacingCharacters(in: range, with: "m"))
+            searchRange = range.upperBound..<lower.endIndex
+        }
+        candidates.append(lower.replacingOccurrences(of: "rn", with: "m"))
+        var best: String?
         if let isWord = dictionary.isWord {
-            guard !isWord(lower), isWord(candidate) else { return nil }
+            guard !isWord(lower) else { return nil }
+            best = candidates.first(where: isWord)
         } else {
             let original = dictionary.frequencies[lower] ?? 0
-            let fixed = dictionary.frequencies[candidate] ?? 0
-            guard fixed >= 2, fixed >= 3 * max(original, 1) else { return nil }
+            var bestCount = 0
+            for candidate in candidates {
+                let fixed = dictionary.frequencies[candidate] ?? 0
+                if fixed >= 2, fixed >= 3 * max(original, 1), fixed > bestCount {
+                    best = candidate
+                    bestCount = fixed
+                }
+            }
         }
+        guard let candidate = best else { return nil }
         return TextRewriting.applyCase(of: word, to: candidate)
     }
 }

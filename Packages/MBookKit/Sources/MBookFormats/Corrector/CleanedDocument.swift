@@ -49,7 +49,7 @@ public final class CleanedDocument: BookDocument, @unchecked Sendable {
         if options.unwrapLines || options.ocrFixes {
             var texts: [String] = []
             for item in base.spine {
-                if let node = try? await base.content(of: item) { texts.append(node.plainText) }
+                if let node = try? await base.content(of: item) { texts.append(contentsOf: TextRewriting.blockTexts(node)) }
             }
             dictionary.frequencies = TextRewriting.frequencies(texts)
         }
@@ -96,7 +96,7 @@ public final class CleanedDocument: BookDocument, @unchecked Sendable {
             if let node = try? await base.content(of: item) { nodes.append(node) }
         }
         var dictionary = OCRConfusables.Dictionary(isWord: isWord)
-        if options.unwrapLines || options.ocrFixes { dictionary.frequencies = TextRewriting.frequencies(nodes.map(\.plainText)) }
+        if options.unwrapLines || options.ocrFixes { dictionary.frequencies = TextRewriting.frequencies(nodes.flatMap(TextRewriting.blockTexts)) }
         let cleaner = TextCleaner(options: options, language: base.metadata.language, dictionary: dictionary)
         for (index, node) in nodes.enumerated() {
             if Task.isCancelled { break }

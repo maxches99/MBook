@@ -214,17 +214,23 @@ public enum ReflowAssembler {
         return String(marker.map { superscripts[$0] ?? $0 })
     }
 
+    /// Разделители срезаются только в начале: точка в конце сноски — её собственная.
+    private static func trimmedLeading(_ text: String, _ separators: CharacterSet) -> String {
+        let scalars = text.unicodeScalars.drop(while: { separators.contains($0) })
+        return String(String.UnicodeScalarView(scalars)).trimmingCharacters(in: .whitespaces)
+    }
+
     /// Текст сноски без знака в начале.
     static func textAfterMarker(_ line: ReflowLine) -> String {
         let separators = CharacterSet(charactersIn: " .)\t")
         if let first = line.runs.firstIndex(where: { !$0.text.trimmingCharacters(in: .whitespaces).isEmpty }),
            line.runs.count > first + 1, isMarker(line.runs[first].text.trimmingCharacters(in: .whitespaces)) {
-            return line.runs[(first + 1)...].map(\.text).joined().trimmingCharacters(in: separators)
+            return trimmedLeading(line.runs[(first + 1)...].map(\.text).joined(), separators)
         }
         let text = line.text
         guard let match = markerPattern.firstMatch(in: text, range: NSRange(location: 0, length: (text as NSString).length)),
               let range = Range(match.range, in: text) else { return text.trimmingCharacters(in: .whitespaces) }
-        return String(text[range.upperBound...]).trimmingCharacters(in: separators)
+        return trimmedLeading(String(text[range.upperBound...]), separators)
     }
 
     /// Строки страницы → основной текст и сноски внизу.
