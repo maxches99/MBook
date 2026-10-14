@@ -225,7 +225,8 @@ public actor SyncEngine {
             chapters: await store.chapterMarkup(for: record.id), chaptersRevision: record.chaptersRevision,
             paperEdition: record.paperEdition,
             passes: record.readingPasses.map { SyncedPasses(passes: $0, updatedAt: record.readingPassesUpdatedAt ?? record.addedAt) },
-            routes: await store.readingRoutes(for: record.id)
+            routes: await store.readingRoutes(for: record.id),
+            textLayer: record.textLayer
         )
     }
 
@@ -250,7 +251,9 @@ public actor SyncEngine {
         // Места копии в другой нарезке на главы (ещё не открытая после обновления
         // книга, старая версия приложения, другая разметка глав) здесь указывали бы
         // не туда — их не берём. Оценка и «прочитано» от нарезки не зависят.
-        let remote = states.filter { $0.spineVersion == record.spineVersion && $0.chaptersRevision == record.chaptersRevision }
+        let remote = states.filter {
+            $0.spineVersion == record.spineVersion && $0.chaptersRevision == record.chaptersRevision && $0.textLayer == record.textLayer
+        }
         let local = await store.annotations(for: record.id)
         let merged = SyncMerge.annotations(remote, local: local)
         if merged != local {
@@ -325,7 +328,8 @@ public actor SyncEngine {
             deviceName: device.name, progress: progress, annotations: merged, review: review,
             spineVersion: record.spineVersion, deadline: deadline,
             chapters: markup, chaptersRevision: record.chaptersRevision, paperEdition: paper, passes: passes,
-            routes: routes
+            routes: routes,
+            textLayer: record.textLayer
         ))
         if changed {
             let id = record.id

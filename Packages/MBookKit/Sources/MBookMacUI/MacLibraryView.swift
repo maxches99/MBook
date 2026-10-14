@@ -242,6 +242,7 @@ public struct MacLibraryView: View {
     @State private var lookingUp: BookRecord?
     /// Разметка глав и склейка файлов (ADR-085).
     @State private var markingChapters: BookRecord?
+    @State private var correctingText: BookRecord?
     @State private var showsMergeFiles = false
     /// Слои чужих заметок книги (ADR-063).
     @State private var layersFor: BookRecord?
@@ -288,7 +289,7 @@ public struct MacLibraryView: View {
     }
 
     /// Разметка глав или склейка файлов (ADR-085).
-    private var isMarkingChapters: Bool { markingChapters != nil || showsMergeFiles }
+    private var isMarkingChapters: Bool { markingChapters != nil || showsMergeFiles || correctingText != nil }
 
     public init(store: LibraryStore, downloads: DownloadCenter? = nil, sampleBookURL: URL? = nil) {
         _model = State(wrappedValue: MacLibraryModel(store: store))
@@ -646,6 +647,9 @@ public struct MacLibraryView: View {
         .sheet(item: $markingChapters) { record in
             ChapterMarkupView(store: model.store, bookID: record.id, title: record.title)
         }
+        .sheet(item: $correctingText) { record in
+            TextCorrectorView(store: model.store, bookID: record.id, title: record.title)
+        }
         .sheet(isPresented: $showsMergeFiles) {
             MergeFilesView(store: model.store) { _ in Task { await model.refresh() } }
         }
@@ -756,6 +760,11 @@ public struct MacLibraryView: View {
         Button("Найти сведения…") { lookingUp = record }
         if LibraryStore.canMarkChapters(record) {
             Button("Разметить главы…") { markingChapters = record }
+        }
+        if TextLayer.supports(record) {
+            Button(record.format == .pdf ? String(localized: "Вашей вёрсткой и исправить текст…") : String(localized: "Исправить текст…")) {
+                correctingText = record
+            }
         }
         Button(selection.count > 1 && selection.contains(record.id)
                ? String(localized: "Дополнить сведения (\(selection.count))…") : String(localized: "Дополнить сведения…")) {

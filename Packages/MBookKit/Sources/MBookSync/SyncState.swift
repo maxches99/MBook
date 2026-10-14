@@ -144,6 +144,11 @@ public struct BookSyncState: Codable, Hashable, Sendable {
     /// У копий старых версий — нет.
     public var routes: ReadingRoutes?
 
+    /// Слой текста, в котором места этой копии (ADR-109): PDF своей вёрсткой, исправленный
+    /// текст. Как и нарезка: копии в разных слоях местами не обмениваются. Сами тумблеры
+    /// не синхронизируются.
+    public var textLayer: String?
+
     public init(
         bookHash: String,
         title: String,
@@ -158,9 +163,11 @@ public struct BookSyncState: Codable, Hashable, Sendable {
         chaptersRevision: UUID? = nil,
         paperEdition: PaperEdition? = nil,
         passes: SyncedPasses? = nil,
-        routes: ReadingRoutes? = nil
+        routes: ReadingRoutes? = nil,
+        textLayer: String? = nil
     ) {
         self.routes = routes
+        self.textLayer = textLayer
         self.paperEdition = paperEdition
         self.passes = passes
         self.chapters = chapters

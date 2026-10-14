@@ -127,9 +127,11 @@ public struct LibraryIndexer: Sendable {
         }
         let data = try Data(contentsOf: fileURL, options: .mappedIfSafe)
         let (file, _) = try await BookOpener.open(data: data, format: record.format, name: record.originalFileName)
+        // Слой текста — как в читалке: вёрстка PDF и исправленный текст (ADR-109).
+        let layered = await TextLayer.apply(file, record: record, nextTo: fileURL)
         // Главы — как в читалке: по своей разметке, если она есть (ADR-085).
         let markup = LibraryStore.canMarkChapters(record) ? ChapterMarkup.load(nextTo: fileURL) : nil
-        let document = await ChapterMarkupDocument.open(base: file, markup: markup)
+        let document = await ChapterMarkupDocument.open(base: layered, markup: markup)
         return try await index(record, document: document, progress: progress)
     }
 

@@ -23,6 +23,7 @@ public struct ReaderScene: View {
     @State private var showsSearch = false
     /// Разметка глав (ADR-085).
     @State private var showsChapterMarkup = false
+    @State private var showsCorrector = false
     /// Текст, который просили перевести, — пока открыт лист перевода.
     @State private var translation: String?
     @State private var sliderValue: Double = 0
@@ -126,6 +127,12 @@ public struct ReaderScene: View {
             .sheet(isPresented: $showsChapterMarkup) {
                 ChapterMarkupView(store: model.store, bookID: model.record.id, title: model.title) {
                     // Место — до переноса: книга откроется заново уже в новых главах.
+                    await model.saveNow()
+                }
+            }
+            // «Исправить текст» и вид PDF (ADR-109): место — до переноса, книга откроется заново.
+            .sheet(isPresented: $showsCorrector) {
+                TextCorrectorView(store: model.store, bookID: model.record.id, title: model.title) {
                     await model.saveNow()
                 }
             }
@@ -770,6 +777,12 @@ public struct ReaderScene: View {
             if model.canMarkChapters {
                 Button { showsChapterMarkup = true } label: {
                     Label("Разметить главы", systemImage: "list.bullet.indent")
+                }
+            }
+            if TextLayer.supports(model.record) {
+                Button { showsCorrector = true } label: {
+                    Label(model.record.format == .pdf ? String(localized: "Страницы или вёрстка") : String(localized: "Исправить текст"),
+                          systemImage: "wand.and.stars")
                 }
             }
             Button {

@@ -1126,12 +1126,12 @@ public final class ReaderViewModel {
         guard isMoved(locator) else { return }
         let store = store
         let id = record.id
-        let chapters = record.chaptersRevision
+        let key = record.layoutKey
         saveTask = Task {
             try? await Task.sleep(for: .seconds(1))
             guard !Task.isCancelled else { return }
             self.savedPosition = (locator.spineIndex, locator.characterOffset)
-            await store.updateProgress(bookID: id, locator: locator, chaptersRevision: chapters)
+            await store.updateProgress(bookID: id, locator: locator, layoutKey: key)
         }
     }
 
@@ -1146,7 +1146,7 @@ public final class ReaderViewModel {
         }
         guard let locator = anchored ?? currentLocator(), isMoved(locator) else { return }
         savedPosition = (locator.spineIndex, locator.characterOffset)
-        await store.updateProgress(bookID: record.id, locator: locator, chaptersRevision: record.chaptersRevision)
+        await store.updateProgress(bookID: record.id, locator: locator, layoutKey: record.layoutKey)
     }
 
     private func isMoved(_ locator: ReadingLocator) -> Bool {
@@ -1831,13 +1831,13 @@ public final class ReaderViewModel {
         let snapshot = annotations
         let store = store
         let id = record.id
-        let chapters = record.chaptersRevision
+        let key = record.layoutKey
         let previous = annotationsSave
         annotationsSave = Task {
             await previous?.value
             // Разметку глав сменили, пока книга открыта (ADR-085): места этой
             // читалки — в старых главах, хранилище их не примет.
-            try? await store.save(snapshot, for: id, chaptersRevision: chapters)
+            try? await store.save(snapshot, for: id, layoutKey: key)
         }
         // Цитаты и заметки уходят в клуб одним проходом чуть позже (ADR-098).
         club.publishSoon()

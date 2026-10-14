@@ -18,6 +18,7 @@ Packages/MBookKit/           локальный SPM-пакет
   ├── MBookFormatFB2         парсер FB2 / FB2.ZIP → MBookDomain
   ├── MBookFormats           TXT, HTML, RTF, DOCX, ODT, MOBI, комиксы, PDF, DjVu; «взгляд» на книгу
   │                          (BookGlancer: сведения и обложка без открытия, ADR-070)
+  │                          PDF своей вёрсткой и «Исправить текст» — производный слой (ADR-109)
   ├── MBookTypeset           вёрстка: дерево → NSAttributedString → страницы
   ├── MBookLibrary           хранилище: SQLite (GRDB), файлы, импорт
   ├── MBookOPDS              клиент OPDS 1.2 / 2.0

@@ -69,6 +69,7 @@ public struct MacReaderView: View {
     @State private var showsAudioSync = false
     /// Разметка глав (ADR-085).
     @State private var showsChapterMarkup = false
+    @State private var showsCorrector = false
     /// Сравнение прочтений (ADR-099).
     @State private var showsPassComparison = false
     @Environment(ExportController.self) private var export: ExportController?
@@ -115,6 +116,11 @@ public struct MacReaderView: View {
         window
             .sheet(isPresented: $showsChapterMarkup) {
                 ChapterMarkupView(store: model.store, bookID: model.record.id, title: model.title) {
+                    await model.saveNow()
+                }
+            }
+            .sheet(isPresented: $showsCorrector) {
+                TextCorrectorView(store: model.store, bookID: model.record.id, title: model.title) {
                     await model.saveNow()
                 }
             }
@@ -1514,6 +1520,10 @@ public struct MacReaderView: View {
             if model.canMarkChapters {
                 Button { showsChapterMarkup = true } label: { Image(systemName: "list.bullet.indent") }
                     .help("Разметить главы")
+            }
+            if TextLayer.supports(model.record) {
+                Button { showsCorrector = true } label: { Image(systemName: "wand.and.stars") }
+                    .help(model.record.format == .pdf ? String(localized: "Страницы или вёрстка") : String(localized: "Исправить текст"))
             }
             Button {
                 sidebar = .all
