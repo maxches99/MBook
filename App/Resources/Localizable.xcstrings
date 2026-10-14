@@ -27992,6 +27992,456 @@
           }
         }
       }
+    },
+    "«Как у чтения вслух» — голос, выбранный для языка книги, в том числе «Мой голос»." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "\"Same as Read Aloud\" uses the voice chosen for the book's language, including Personal Voice."
+          }
+        }
+      }
+    },
+    "«Читать вслух» получает режим «По ролям»: реплики персонажей звучат разными голосами системы, слова автора — голосом рассказчика. Кто говорит, определяется по ремаркам и чередованию реплик, неясное — моделью на устройстве." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read Aloud gets a \"By Roles\" mode: characters' lines are spoken in different system voices, the author's words by the narrator. Who is speaking is worked out from attributions and turn-taking, and anything unclear by the on-device model."
+          }
+        }
+      }
+    },
+    "·" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "·"
+          }
+        }
+      }
+    },
+    "Без модели работают ремарки («сказал Пьер») и чередование реплик." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Without the model, attributions (\"said Pierre\") and turn-taking still work."
+          }
+        }
+      }
+    },
+    "Вместе с: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Merged with: %@"
+          }
+        }
+      }
+    },
+    "Вся книга" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Whole book"
+          }
+        }
+      }
+    },
+    "Говорящий известен у %lld из %lld реплик. Остальные звучат голосом «Неизвестный» нужного пола." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Speaker is known for %1$lld of %2$lld lines. The rest use the matching \"Unknown\" voice."
+          }
+        }
+      }
+    },
+    "Голоса персонажей" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Character voices"
+          }
+        }
+      }
+    },
+    "Голоса персонажей…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Character voices…"
+          }
+        }
+      }
+    },
+    "Готовим текст…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preparing the text…"
+          }
+        }
+      }
+    },
+    "Другие" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Others"
+          }
+        }
+      }
+    },
+    "Женский" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Female"
+          }
+        }
+      }
+    },
+    "Забыть ручные правки, объединения и ответы модели для этой книги." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Forget manual changes, merges and model answers for this book."
+          }
+        }
+      }
+    },
+    "Как у чтения вслух" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Same as Read Aloud"
+          }
+        }
+      }
+    },
+    "Модель на устройстве" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On-device model"
+          }
+        }
+      }
+    },
+    "Мужской" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Male"
+          }
+        }
+      }
+    },
+    "Неизвестная" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unknown (she)"
+          }
+        }
+      }
+    },
+    "Неизвестно кто" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unknown speaker"
+          }
+        }
+      }
+    },
+    "Неизвестный" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unknown (he)"
+          }
+        }
+      }
+    },
+    "Объединить с…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Merge with…"
+          }
+        }
+      }
+    },
+    "Озвучить ещё" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voice more"
+          }
+        }
+      }
+    },
+    "Озвучка по ролям в файл M4B с главами — быстрее, чем вслух, но долгая книга займёт время. Приложение должно оставаться открытым." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Role-based narration to an M4B file with chapters. Faster than real time, but a long book takes a while. Keep the app open."
+          }
+        }
+      }
+    },
+    "Отсюда до конца" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "From here to the end"
+          }
+        }
+      }
+    },
+    "Персонажи" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Characters"
+          }
+        }
+      }
+    },
+    "Персонажи появятся, когда начнётся чтение по ролям." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Characters appear once role reading starts."
+          }
+        }
+      }
+    },
+    "Поделиться файлом" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share file"
+          }
+        }
+      }
+    },
+    "Пол" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gender"
+          }
+        }
+      }
+    },
+    "Пол неизвестен" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gender unknown"
+          }
+        }
+      }
+    },
+    "Прослушать" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preview"
+          }
+        }
+      }
+    },
+    "Радиоспектакль" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Radio play"
+          }
+        }
+      }
+    },
+    "Раздать голоса заново" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reassign voices"
+          }
+        }
+      }
+    },
+    "Раздать голоса заново?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reassign voices?"
+          }
+        }
+      }
+    },
+    "Раздать заново" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reassign"
+          }
+        }
+      }
+    },
+    "Разъединить" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unmerge"
+          }
+        }
+      }
+    },
+    "Рассказчик" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Narrator"
+          }
+        }
+      }
+    },
+    "Собираем M4B с главами…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Building M4B with chapters…"
+          }
+        }
+      }
+    },
+    "Сохранить аудиокнигу M4B" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save M4B audiobook"
+          }
+        }
+      }
+    },
+    "Уточняет, кто говорит в этой главе" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Working out who speaks in this chapter"
+          }
+        }
+      }
+    },
+    "Читать по ролям" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read by roles"
+          }
+        }
+      }
+    },
+    "Чтение по ролям" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read by roles"
+          }
+        }
+      }
+    },
+    "Что озвучить" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What to voice"
+          }
+        }
+      }
+    },
+    "Эта глава" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This chapter"
+          }
+        }
+      }
+    },
+    "премиум" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "premium"
+          }
+        }
+      }
+    },
+    "тон изменён" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "tone changed"
+          }
+        }
+      }
+    },
+    "улучшенный" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "enhanced"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

@@ -14,6 +14,9 @@ public struct ReaderScene: View {
     /// Быстрое чтение по слову (ADR-079).
     @State private var rapid: RapidReadingController
     @State private var showsVoices = false
+    /// Персонажи и голоса чтения по ролям (ADR-104).
+    @State private var showsRoles = false
+    @AppStorage(RolePlaySettings.enabledKey) private var rolePlayEnabled = false
     @State private var showsChrome = false
     @State private var showsTOC = false
     @State private var showsTypography = false
@@ -500,6 +503,7 @@ public struct ReaderScene: View {
                 .presentationDetents([.medium, .large])
                 .preferredColorScheme(model.settings.theme.isDarkContent ? .dark : .light)
         }
+        .modifier(RolesSheet(isPresented: $showsRoles, readAloud: readAloud, isDark: model.settings.theme.isDarkContent))
         .onDisappear { settingsStore.stopClock() }
         // Время в фоне — не время чтения.
         .onChange(of: scenePhase) { _, phase in
@@ -534,27 +538,29 @@ public struct ReaderScene: View {
             listen.positionChanged(to: position)
             autoPage.positionChanged()
         }
-        .onDisappear {
-            together?.detach(model)
-            readAloud.stop()
-            listen.stop()
-            autoPage.stop()
-            rapid.abandon()
-            UIApplication.shared.isIdleTimerDisabled = false
-            recap.stop()
-            relations.stop()
-            atlas.stop()
-            model.close()
-            var closed = model.record
-            closed.progression = model.progression
-            ReturnReminder.schedule(for: closed)
-            if let export { Task { await export.autoExport(await model.notesDocument()) } }
-            activity.end()
-            pushKOReader()
-            let store = model.store
-            Task { await WidgetPublisher.publish(store) }
-            Task { await model.saveNow() }
-        }
+        .onDisappear { handleDisappear() }
+    }
+
+    private func handleDisappear() {
+        together?.detach(model)
+        readAloud.stop()
+        listen.stop()
+        autoPage.stop()
+        rapid.abandon()
+        UIApplication.shared.isIdleTimerDisabled = false
+        recap.stop()
+        relations.stop()
+        atlas.stop()
+        model.close()
+        var closed = model.record
+        closed.progression = model.progression
+        ReturnReminder.schedule(for: closed)
+        if let export { Task { await export.autoExport(await model.notesDocument()) } }
+        activity.end()
+        pushKOReader()
+        let store = model.store
+        Task { await WidgetPublisher.publish(store) }
+        Task { await model.saveNow() }
     }
 
     /// Системный перевод появился в iOS 17.4; на более ранних пункта в меню нет.
@@ -564,9 +570,12 @@ public struct ReaderScene: View {
 
     /// Что-то закрыло страницу: лист, панели, меню, «Конец книги».
     private var coversPage: Bool {
-        showsChrome || showsTOC || showsSearch || showsTypography || showsRecap || showsRelations || showsAtlas || showsParallel || showsVoices || showsFriends
-            || translation != nil || question != nil || model.reachedEnd || wordCard != nil || showsWordWise
-            || activeReadingSheet != nil || activeReading.card?.expanded == true
+        let sheets: [Bool] = [showsChrome, showsTOC, showsSearch, showsTypography, showsRecap, showsRelations,
+                              showsAtlas, showsParallel, showsVoices, showsRoles, showsFriends]
+        if sheets.contains(true) { return true }
+        let overlays: [Bool] = [translation != nil, question != nil, model.reachedEnd, wordCard != nil, showsWordWise,
+                              activeReadingSheet != nil, activeReading.card?.expanded == true]
+        return overlays.contains(true)
     }
 
     /// Автолистание из меню или ⌘⇧A: панели прячем — страница должна быть видна.
@@ -742,6 +751,19 @@ public struct ReaderScene: View {
                 Label("Читать вслух", systemImage: "headphones")
             }
             .disabled(readAloud.isActive)
+            if rolePlayEnabled {
+                Button {
+                    withAnimation(.easeOut(duration: 0.18)) { showsChrome = false }
+                    listen.stop()
+                    readAloud.start(byRoles: true)
+                } label: {
+                    Label("Читать по ролям", systemImage: "theatermasks")
+                }
+                .disabled(readAloud.isActive && readAloud.byRoles)
+                Button { showsRoles = true } label: {
+                    Label("Голоса персонажей", systemImage: "person.2.wave.2")
+                }
+            }
             Button { showsVoices = true } label: {
                 Label("Голос для чтения вслух", systemImage: "person.wave.2")
             }
@@ -1042,8 +1064,10 @@ public struct ReaderScene: View {
 
             SleepTimerMenu(readAloud: readAloud)
 
-            Button { showsVoices = true } label: { Image(systemName: "person.wave.2") }
-                .accessibilityLabel("Голос")
+            Button { if readAloud.byRoles { showsRoles = true } else { showsVoices = true } } label: {
+                Image(systemName: readAloud.byRoles ? "theatermasks" : "person.wave.2")
+            }
+            .accessibilityLabel(readAloud.byRoles ? String(localized: "Голоса персонажей") : String(localized: "Голос"))
 
             Divider().frame(height: 14)
 
@@ -1385,6 +1409,21 @@ struct TypographyView: View {
         }
     }
 }
+
+/// Лист «Голоса персонажей» (ADR-104) — отдельным модификатором: цепочка `body` и так длинная.
+private struct RolesSheet: ViewModifier {
+    @Binding var isPresented: Bool
+    let readAloud: ReadAloudController
+    let isDark: Bool
+
+    func body(content: Content) -> some View {
+        content.sheet(isPresented: $isPresented) {
+            RolePlaySheet(roles: readAloud.roles, export: readAloud.roleExport) { isPresented = false }
+                .presentationDetents([.medium, .large])
+                .preferredColorScheme(isDark ? .dark : .light)
+        }
+    }
+}
 #endif
 
 #if canImport(UIKit) && canImport(Translation)
@@ -1417,3 +1456,4 @@ struct QuestionSeed: Identifiable {
     let send: Bool
 }
 #endif
+

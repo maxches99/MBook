@@ -31,6 +31,10 @@ public final class Speaker: NSObject {
     private var queue: [SpokenSentence] = []
     private var index = 0
     private var voice: AVSpeechSynthesisVoice?
+    /// Чтение по ролям (ADR-104): голос, высота и темп фразы по её номеру. Спрашивается
+    /// перед отдачей фразы синтезатору — правка голоса персонажа слышна со следующей фразы.
+    private var style: ((Int) -> SpeechStyle?)?
+    private var styleVoices: [String: AVSpeechSynthesisVoice] = [:]
     /// Сколько предложений отдаём синтезатору вперёд: всю главу сразу — лишняя
     /// память и долгий `stop`, по одному — паузы между предложениями.
     private let lookahead = 3
@@ -56,7 +60,8 @@ public final class Speaker: NSObject {
         return chosen.flatMap { AVSpeechSynthesisVoice(identifier: $0.id) } ?? AVSpeechSynthesisVoice(language: code)
     }
 
-    public func speak(_ sentences: [SpokenSentence], language: String?) {
+    public func speak(_ sentences: [SpokenSentence], language: String?, style: ((Int) -> SpeechStyle?)? = nil) {
+        self.style = style
         stopSynthesizer()
         generation += 1
         queue = sentences
@@ -130,12 +135,24 @@ public final class Speaker: NSObject {
             let utterance = AVSpeechUtterance(string: queue[nextToEnqueue].text)
             utterance.voice = voice
             utterance.rate = Self.utteranceRate(rate)
+            if let style = style?(nextToEnqueue) {
+                if let id = style.voiceID, let styled = styleVoice(id) { utterance.voice = styled }
+                utterance.pitchMultiplier = min(max(style.pitch, 0.5), 2)
+                utterance.rate = Self.utteranceRate(rate * Double(style.rate))
+            }
             utterance.postUtteranceDelay = 0.05
             utterance.volume = volume
             enqueued[ObjectIdentifier(utterance)] = generation << 32 | nextToEnqueue
             synthesizer.speak(utterance)
             nextToEnqueue += 1
         }
+    }
+
+    private func styleVoice(_ id: String) -> AVSpeechSynthesisVoice? {
+        if let cached = styleVoices[id] { return cached }
+        let voice = AVSpeechSynthesisVoice(identifier: id)
+        styleVoices[id] = voice
+        return voice
     }
 
     /// Шкала синтезатора нелинейна: обычная скорость — 0,5 из 0…1.

@@ -33,6 +33,7 @@ public struct AppSettingsView: View {
                 ReturnRecapSettingsSection()
                 // Уснул под книгу — утром вернуться к месту (ADR-096).
                 SleepSettingsSection()
+                RolePlaySettingsSection()
                 SharingSettingsSection()
                 Section("Подборка дня") { QuoteDigestSettingsSection(store: LibraryStore()) }
                 Section {
