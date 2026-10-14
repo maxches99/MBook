@@ -134,7 +134,9 @@ public struct ReaderScene: View {
             .onChange(of: listen.isActive) { activity.update(activityState, force: true) }
     }
 
-    private var page: some View {
+    /// Страница с панелями. Тело разрезано на три части (`pageBase`, `pageSheets`, `page`):
+    /// одна цепочка модификаторов не проверялась компилятором за разумное время.
+    private var pageBase: some View {
         ZStack {
             Color(cgColor: model.settings.theme.background).ignoresSafeArea()
 
@@ -251,6 +253,10 @@ public struct ReaderScene: View {
                 Task { await rapid.stop() }
             }
         }
+    }
+
+    private var pageSheets: some View {
+        pageBase
         .sheet(isPresented: $showsTOC) {
             NavigatorView(model: model, onClose: { showsTOC = false }, onFind: {
                 Task {
@@ -423,6 +429,10 @@ public struct ReaderScene: View {
                 endHeatmap = await model.heatmap()
             }
         }
+    }
+
+    private var page: some View {
+        pageSheets
         .onChange(of: settingsStore.effective) { _, new in model.settings = new }
         .onAppear { settingsStore.startClock() }
         .onAppear { together?.attach(model) }
