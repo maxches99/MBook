@@ -57,11 +57,21 @@ public final class PDFReaderModel {
         saveTask?.cancel()
         let store = store
         let id = record.id
+        let key = record.layoutKey
         saveTask = Task {
             try? await Task.sleep(for: .seconds(1))
             guard !Task.isCancelled else { return }
-            await store.updateProgress(bookID: id, locator: locator)
+            // Только в том виде, в каком книга открыта: переключили на вёрстку — не писать (ADR-109).
+            await store.updateProgress(bookID: id, locator: locator, layoutKey: key)
         }
+    }
+
+    /// Записать страницу сразу — перед переключением вида (ADR-109).
+    public func saveNow() async {
+        saveTask?.cancel()
+        let locator = ReadingLocator(spineIndex: pageIndex, characterOffset: 0,
+                                     progression: Double(pageIndex + 1) / Double(max(pageCount, 1)))
+        await store.updateProgress(bookID: record.id, locator: locator, layoutKey: record.layoutKey)
     }
 
     public func open() async {
@@ -269,6 +279,7 @@ struct PDFKitView: PlatformViewRepresentable {
 
 public struct PDFReaderView: View {
     @State private var model: PDFReaderModel
+    @State private var showsCorrector = false
     let onClose: (() -> Void)?
 
     public init(record: BookRecord, data: Data?, store: LibraryStore, onClose: (() -> Void)? = nil) {
@@ -297,12 +308,19 @@ public struct PDFReaderView: View {
                 ToolbarItem(placement: .primaryAction) {
                     Menu("Текст", systemImage: "text.viewfinder") {
                         Button("Текст страницы", systemImage: "text.alignleft") { model.showText(page: model.pageIndex) }
+                        // Своей вёрсткой: шрифт, кегль, темы, как у EPUB (ADR-109).
+                        Button("Вашей вёрсткой…", systemImage: "text.justify.leading") { showsCorrector = true }
                         OCRReaderMenu(record: model.record)
                     }
                 }
             }
         }
         .task { await model.open() }
+        .sheet(isPresented: $showsCorrector) {
+            TextCorrectorView(store: model.store, bookID: model.record.id, title: model.record.title) {
+                await model.saveNow()
+            }
+        }
         .sheet(isPresented: Binding(get: { model.textPage != nil }, set: { if !$0 { model.textPage = nil } })) {
             if let page = model.textPage {
                 RecognizedTextView(model: {

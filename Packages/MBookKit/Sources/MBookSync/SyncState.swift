@@ -140,6 +140,10 @@ public struct BookSyncState: Codable, Hashable, Sendable {
     /// Прочтения книги (ADR-099); у копий старых версий и у книг, которые явно не
     /// перечитывали, — нет: тогда прочтения выводятся из дат на каждом устройстве.
     public var passes: SyncedPasses?
+    /// Слой текста, в котором места этой копии (ADR-109): PDF своей вёрсткой, исправленный
+    /// текст. Как и нарезка: копии в разных слоях местами не обмениваются. Сами тумблеры
+    /// не синхронизируются.
+    public var textLayer: String?
 
     public init(
         bookHash: String,
@@ -154,8 +158,10 @@ public struct BookSyncState: Codable, Hashable, Sendable {
         chapters: ChapterMarkup? = nil,
         chaptersRevision: UUID? = nil,
         paperEdition: PaperEdition? = nil,
-        passes: SyncedPasses? = nil
+        passes: SyncedPasses? = nil,
+        textLayer: String? = nil
     ) {
+        self.textLayer = textLayer
         self.paperEdition = paperEdition
         self.passes = passes
         self.chapters = chapters

@@ -117,6 +117,8 @@ public final class OCRCenter {
     public func configure(store: LibraryStore) {
         dependencies.books = { await store.books() }
         dependencies.fileURL = { await store.fileURL(for: $0) }
+        // Распознанный текст — и для PDF «вашей вёрсткой» (ADR-109).
+        OCRReflow.register()
     }
 
     public func state(for bookID: UUID) -> State {

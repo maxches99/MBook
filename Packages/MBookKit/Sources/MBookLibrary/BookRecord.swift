@@ -91,6 +91,9 @@ public struct BookRecord: Sendable, Codable, Identifiable, Hashable {
     public var deadlineUpdatedAt: Date?
     /// Ревизия разметки глав, в которой сохранены места (ADR-085); nil — главы как в файле.
     public var chaptersRevision: UUID?
+    /// Производный слой текста, в котором сохранены места (ADR-109): PDF «вашей вёрсткой»
+    /// и/или «Исправить текст» — отпечаток тумблеров; nil — текст как в файле.
+    public var textLayer: String?
     /// Бумажное издание (ADR-097): отметки «это место — страница N»; синхронизируется объединением.
     public var paperEdition: PaperEdition?
     /// Прочтения книги (ADR-099): начала и концы, по которым сессии, цитаты и закладки
@@ -142,7 +145,11 @@ public struct BookRecord: Sendable, Codable, Identifiable, Hashable {
     public var isOffloaded: Bool { offloadedAt != nil }
     /// Ключ кэшей, которые держатся за главы (пагинация, переводы, пересказы):
     /// хеш файла, а при своей разметке глав — ещё и её ревизия (ADR-085).
-    public var layoutKey: String { chaptersRevision.map { "\(contentHash)-\($0.uuidString.prefix(8))" } ?? contentHash }
+    /// И слой текста (ADR-109): исправленный текст — другие страницы и смещения.
+    public var layoutKey: String {
+        let base = chaptersRevision.map { "\(contentHash)-\($0.uuidString.prefix(8))" } ?? contentHash
+        return textLayer.map { "\(base)-\($0)" } ?? base
+    }
     public var isComic: Bool { [.cbz, .cbr, .cb7, .cbt].contains(format) }
 
     public var isFinished: Bool { finishedAt != nil || progression >= Shelf.finishedThreshold }

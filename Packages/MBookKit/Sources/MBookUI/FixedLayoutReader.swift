@@ -1103,10 +1103,10 @@ struct BookReader: View {
                 AudiobookPlayerView(record: record, document: audiobook, store: store,
                                     onClose: onClose ?? { dismiss() }, onOpenBook: onOpenBook)
             }
-        } else if let pdf = document as? PDFBookDocument {
-            NavigationStack {
-                PDFReaderView(record: record, data: pdf.data, store: store, onClose: onClose ?? { dismiss() })
-            }
+        } else if document is PDFBookDocument {
+            // Страницы PDF; переключили на «вашу вёрстку» (ADR-109) — книга откроется заново обычной читалкой.
+            ReopeningReaderScene(opened: .init(record: record, document: document), store: store,
+                                 settingsStore: settingsStore, onClose: onClose, onOpenBook: onOpenBook)
         } else if let djvu = document as? DjVuBookDocument {
             NavigationStack {
                 DjVuReaderView(record: record, document: djvu, store: store, onClose: onClose ?? { dismiss() })
@@ -1121,7 +1121,7 @@ struct BookReader: View {
 }
 
 /// Обычная читалка, которая открывает книгу заново, когда сменилась разметка глав
-/// (ADR-085): места и заметки уже перенесены в новые главы, старая модель их больше
+/// (ADR-085) или слой текста — у PDF и вид: страницы или своя вёрстка (ADR-109): места и заметки уже перенесены в новые главы, старая модель их больше
 /// не пишет — хранилище не примет места из прежней нарезки.
 struct ReopeningReaderScene: View {
     struct Opened: Identifiable {
@@ -1136,9 +1136,19 @@ struct ReopeningReaderScene: View {
     var onClose: (() -> Void)?
     var onOpenBook: ((BookRecord) -> Void)?
 
+    @Environment(\.dismiss) private var dismiss
+
     var body: some View {
-        ReaderScene(record: opened.record, document: opened.document, store: store, settingsStore: settingsStore,
-                    onClose: onClose, onOpenBook: onOpenBook)
+        Group {
+            if let pdf = opened.document as? PDFBookDocument {
+                NavigationStack {
+                    PDFReaderView(record: opened.record, data: pdf.data, store: store, onClose: onClose ?? { dismiss() })
+                }
+            } else {
+                ReaderScene(record: opened.record, document: opened.document, store: store, settingsStore: settingsStore,
+                            onClose: onClose, onOpenBook: onOpenBook)
+            }
+        }
             .id(opened.id)
             .onReceive(NotificationCenter.default.publisher(for: .libraryChaptersChanged)) { note in
                 guard note.userInfo?["bookID"] as? UUID == opened.record.id else { return }

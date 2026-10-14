@@ -170,7 +170,8 @@ public actor LibraryStore {
         let (document, _) = try await BookOpener.open(data: data, format: record.format)
         await upgradeSpine(bookID: record.id, document: document, data: data)
         noteMediaOverlay(bookID: record.id, document: document)
-        return document
+        // PDF своей вёрсткой и исправленный текст (ADR-109) — слой поверх файла.
+        return await withTextLayer(document, record: record)
     }
 
     /// Книга, добавленная до озвучки (ADR-078), узнаёт о ней при первом открытии —

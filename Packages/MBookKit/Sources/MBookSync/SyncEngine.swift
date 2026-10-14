@@ -224,7 +224,8 @@ public actor SyncEngine {
             deadline: record.deadlineUpdatedAt.map { SyncedDeadline(deadline: record.deadline, updatedAt: $0) },
             chapters: await store.chapterMarkup(for: record.id), chaptersRevision: record.chaptersRevision,
             paperEdition: record.paperEdition,
-            passes: record.readingPasses.map { SyncedPasses(passes: $0, updatedAt: record.readingPassesUpdatedAt ?? record.addedAt) }
+            passes: record.readingPasses.map { SyncedPasses(passes: $0, updatedAt: record.readingPassesUpdatedAt ?? record.addedAt) },
+            textLayer: record.textLayer
         )
     }
 
@@ -249,7 +250,9 @@ public actor SyncEngine {
         // Места копии в другой нарезке на главы (ещё не открытая после обновления
         // книга, старая версия приложения, другая разметка глав) здесь указывали бы
         // не туда — их не берём. Оценка и «прочитано» от нарезки не зависят.
-        let remote = states.filter { $0.spineVersion == record.spineVersion && $0.chaptersRevision == record.chaptersRevision }
+        let remote = states.filter {
+            $0.spineVersion == record.spineVersion && $0.chaptersRevision == record.chaptersRevision && $0.textLayer == record.textLayer
+        }
         let local = await store.annotations(for: record.id)
         let merged = SyncMerge.annotations(remote, local: local)
         if merged != local {
@@ -315,7 +318,8 @@ public actor SyncEngine {
             bookHash: record.contentHash, title: record.title, deviceID: device.id,
             deviceName: device.name, progress: progress, annotations: merged, review: review,
             spineVersion: record.spineVersion, deadline: deadline,
-            chapters: markup, chaptersRevision: record.chaptersRevision, paperEdition: paper, passes: passes
+            chapters: markup, chaptersRevision: record.chaptersRevision, paperEdition: paper, passes: passes,
+            textLayer: record.textLayer
         ))
         if changed {
             let id = record.id

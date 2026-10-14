@@ -15,6 +15,7 @@ struct BookDetailView: View {
     @State private var editing = false
     @State private var findsMetadata = false
     @State private var marksChapters = false
+    @State private var correctsText = false
     /// Слои чужих заметок: сколько их — для строки в карточке (ADR-063).
     @State private var layerCount = 0
     @State private var confirmsDelete = false
@@ -62,6 +63,9 @@ struct BookDetailView: View {
                 if let record {
                     DeadlineEditor(store: model.store, book: record) { _ in Task { await model.refresh() } }
                 }
+            }
+            .sheet(isPresented: $correctsText) {
+                if let record { TextCorrectorView(store: model.store, bookID: record.id, title: record.title) }
             }
             .sheet(isPresented: $marksChapters) {
                 if let record { ChapterMarkupView(store: model.store, bookID: record.id, title: record.title) }
@@ -318,6 +322,16 @@ struct BookDetailView: View {
                     Button("Разметить главы…", systemImage: "list.bullet.indent") { marksChapters = true }
                 } footer: {
                     Text("Если оглавления нет или вся книга — одна глава: найти заголовки по подсказкам или своему выражению. Файл не меняется.")
+                }
+            }
+
+            // Исправить текст и PDF своей вёрсткой (ADR-109).
+            if TextLayer.supports(record) {
+                Section {
+                    Button(record.format == .pdf ? String(localized: "Вашей вёрсткой и исправить текст…") : String(localized: "Исправить текст…"),
+                           systemImage: "wand.and.stars") { correctsText = true }
+                } footer: {
+                    Text("Расклеить строки, тире и кавычки, «ё», дореформенная орфография, ошибки распознавания — с предпросмотром. Файл не меняется.")
                 }
             }
 
