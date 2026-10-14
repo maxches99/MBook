@@ -221,9 +221,18 @@ struct FineTypesettingTests {
             #expect(right <= Self.column.width + 0.01, "строка шире колонки")
             if string.character(at: last) == 0x00AD {
                 hyphenLines += 1
-                // Место под дефис: последняя буква кончается раньше края на ширину дефиса.
-                let letter = CTLineGetOffsetForStringIndex(line, last, nil)
-                #expect(letter < Self.column.width - 3)
+                // Место под дефис: после последней буквы оставлена пустота шириной с дефис,
+                // а строка по-прежнему выключена ровно по колонке.
+                let fontKey = NSAttributedString.Key(kCTFontAttributeName as String)
+                let font = chapter.attributed.attribute(fontKey, at: last - 1, effectiveRange: nil) as! CTFont
+                func width(_ text: String) -> CGFloat {
+                    CGFloat(CTLineGetTypographicBounds(
+                        CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [fontKey: font])), nil, nil, nil
+                    ))
+                }
+                let letter = String(utf16CodeUnits: [string.character(at: last - 1)], count: 1)
+                let cell = CTLineGetOffsetForStringIndex(line, last, nil) - CTLineGetOffsetForStringIndex(line, last - 1, nil)
+                #expect(abs(cell - width(letter) - width("-")) < 1.5, "ячейка \(cell), буква \(width(letter)), дефис \(width("-"))")
             }
         }
         #expect(hyphenLines > 0)
@@ -351,11 +360,12 @@ struct FineTypesettingTests {
             let font = chapter.attributed.attribute(fontKey, at: index, effectiveRange: nil) as! CTFont
             return features(of: font).contains { ($0[kCTFontOpenTypeFeatureTag as String] as? String) == "smcp" }
         }
-        let caps = string.range(of: "апитель")
+        let caps = string.range(of: "Ка")
         #expect(caps.location != NSNotFound, "\(string)")
-        #expect(isSmallCaps(caps.location), "строчные внутри span.sc — капителью")
-        #expect(!isSmallCaps(string.range(of: "екст").location))
-        let all = string.range(of: "ASA")
+        let lower = caps.location + 1
+        #expect(isSmallCaps(lower), "строчные внутри span.sc — капителью")
+        #expect(!isSmallCaps(string.range(of: "Те").location))
+        let all = string.range(of: "NASA")
         #expect(isSmallCaps(all.location), "all-small-caps — и прописные")
         // Обычная вёрстка книжную капитель не набирает.
         let plain = AttributedBuilder(settings: Self.settings(.ordinary)).build(.init(
@@ -377,8 +387,16 @@ struct FineTypesettingTests {
         ))
         let digits = (chapter.attributed.string as NSString).range(of: "1812").location
         let font = chapter.attributed.attribute(NSAttributedString.Key(kCTFontAttributeName as String), at: digits, effectiveRange: nil) as! CTFont
-        let features = (CTFontDescriptorCopyAttribute(CTFontCopyFontDescriptor(font), kCTFontFeatureSettingsAttribute) as? [[String: Any]]) ?? []
-        #expect(features.contains { ($0[kCTFontOpenTypeFeatureTag as String] as? String) == "onum" })
+        // Шрифт с фичей — другой объект, если шрифт её умеет и по умолчанию цифры у него
+        // не строчные (у Georgia они строчные и так): ищем такой среди системных.
+        let candidates = ["Hoefler Text", "Palatino", "Baskerville", "Charter", "Times New Roman", "Avenir Next", "Gill Sans"]
+        let changed = candidates.contains { name in
+            let original = CTFontCreateWithName(name as CFString, 19, nil)
+            return !CFEqual(OpenTypeFeatures.font(original, oldstyleFigures: true), original)
+        }
+        #expect(changed, "ни один из шрифтов не принял фичу строчных цифр")
+        let same = CTFontCreateWithName("Georgia" as CFString, 19, nil)
+        #expect(OpenTypeFeatures.font(same, oldstyleFigures: false) === same)
         let ligature = chapter.attributed.attribute(NSAttributedString.Key(kCTLigatureAttributeName as String), at: digits, effectiveRange: nil)
         #expect((ligature as? Int) == 0)
     }

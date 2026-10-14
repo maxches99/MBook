@@ -70,8 +70,14 @@ enum OpenTypeFeatures {
         let name = CTFontCopyPostScriptName(font) as String
         let key = "\(name)|\(CTFontGetSize(font))|onum"
         if let cached = cache.read({ $0[key] }) { return cached }
-        let descriptor = CTFontDescriptorCreateWithAttributes([
-            kCTFontFeatureSettingsAttribute: [[
+        // Фича «строчные цифры»: AAT-селектор (его понимают шрифты Apple) и OpenType-тег
+        // `onum` (его — шрифты книги). Обе просьбы безвредны для шрифта без этой фичи.
+        let base = CTFontCopyFontDescriptor(font)
+        let aat = CTFontDescriptorCreateCopyWithFeature(
+            base, kNumberCaseType as CFNumber, kLowerCaseNumbersSelector as CFNumber
+        )
+        let descriptor = CTFontDescriptorCreateCopyWithAttributes(aat, [
+            kCTFontFeatureSettingsAttribute: ((CTFontDescriptorCopyAttribute(aat, kCTFontFeatureSettingsAttribute) as? [[String: Any]]) ?? []) + [[
                 kCTFontOpenTypeFeatureTag: "onum",
                 kCTFontOpenTypeFeatureValue: 1,
             ]],
