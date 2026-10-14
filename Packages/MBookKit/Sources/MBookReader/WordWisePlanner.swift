@@ -171,8 +171,9 @@ public struct WordWisePlanner: Sendable {
 
     /// Слова текста: буквы, а внутри слова — дефис и апостроф. У французского и
     /// итальянского апостроф — граница («l'homme», «un'altra»), у остальных он часть
-    /// слова, а слова с ним («don't») слишком частые, чтобы их подсказывать.
-    static func tokens(in text: String, language: String) -> [Token] {
+    /// слова, а слова с ним («don't») слишком частые, чтобы их подсказывать. Подстрочнику
+    /// (ADR-107) нужны все слова — `keepApostrophes` их оставляет.
+    static func tokens(in text: String, language: String, keepApostrophes: Bool = false) -> [Token] {
         let string = text as NSString
         let length = string.length
         let splitsApostrophe = language == "fr" || language == "it"
@@ -203,7 +204,7 @@ public struct WordWisePlanner: Sendable {
             let range = NSRange(location: start, length: index - start)
             // Апостроф французского и итальянского остаётся за словом слева.
             if splitsApostrophe, index < length, [0x27, 0x2019].contains(string.character(at: index)) { index += 1 }
-            guard !hasApostrophe else { continue }
+            guard keepApostrophes || !hasApostrophe else { continue }
             let surface = string.substring(with: range)
             // «aujourd'hui» — одно слово, хотя апостроф в нём режет остальные.
             if splitsApostrophe, surface.lowercased() == "aujourd" { continue }

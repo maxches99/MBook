@@ -291,7 +291,7 @@ public struct ReaderScene: View {
         .sheet(isPresented: $showsWordWise) {
             NavigationStack {
                 WordWiseSettingsView(controller: model.wordWise)
-                    .navigationTitle("Подсказки над словами")
+                    .navigationTitle("Подсказки и подстрочник")
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {
@@ -802,7 +802,7 @@ public struct ReaderScene: View {
             // Подсказки над трудными словами, как Word Wise в Kindle.
             if WordWiseController.isSupported {
                 Button { showsWordWise = true } label: {
-                    Label("Подсказки над словами", systemImage: "character.bubble")
+                    Label("Подсказки и подстрочник", systemImage: "character.bubble")
                 }
             }
             if model.record.pairedBookID != nil {
