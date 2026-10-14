@@ -214,6 +214,16 @@ public struct ReadingTracker: Sendable {
         relocate(to: progression)
     }
 
+    /// Переход по маршруту чтения (ADR-108) к куску в другом месте книги: время до
+    /// него — прежнему месту, шаг назад по книге — не возврат, и дальше — не перечитывание.
+    public mutating func jumped(to progression: Double, at now: Date) {
+        accumulate(until: now)
+        if lastEvent != nil { lastEvent = now }
+        previous = session.endProgression
+        session.endProgression = progression
+        furthest = progression
+    }
+
     /// Уход в фон или закрытие: время до этого момента засчитано, дальше — нет.
     public mutating func pause(at now: Date) {
         accumulate(until: now)

@@ -7,6 +7,8 @@ extension ReaderViewModel {
     /// видит — это не спойлер; дальше — ни знака. Пока глава не свёрстана —
     /// сохранённое место чтения.
     public var recapLimit: RecapLimit? {
+        // По маршруту прочитано пройденное по нему, а не всё до места в порядке книги (ADR-108).
+        if let limit = routeRecapLimit { return limit }
         if let chapter, let range = visibleRange, chapter.typeset.spineIndex == position.spineIndex {
             return RecapLimit(spineIndex: position.spineIndex,
                               offset: chapter.typeset.plainOffset(for: range.location + range.length))

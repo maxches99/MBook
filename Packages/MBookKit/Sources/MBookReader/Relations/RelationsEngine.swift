@@ -36,6 +36,10 @@ public actor RelationsEngine {
     static func eligible(
         chunks: [RecapText.Chunk], spine: Int, limit: RecapLimit, maxPerChapter: Int
     ) -> [RecapText.Chunk] {
+        if let route = limit.route {
+            let planned = chunks.count <= maxPerChapter ? chunks : (0..<maxPerChapter).map { chunks[$0 * chunks.count / maxPerChapter] }
+            return planned.filter { route.contains(spine: spine, start: $0.range.location, end: $0.range.location + $0.range.length) }
+        }
         guard spine <= limit.spineIndex else { return [] }
         let planned: [RecapText.Chunk]
         if chunks.count <= maxPerChapter {
@@ -60,7 +64,7 @@ public actor RelationsEngine {
         guard book.chapterCount > 0 else { return facts }
         // Сначала считаем план целиком, чтобы полоса хода не прыгала.
         var plan: [(spine: Int, chunks: [RecapText.Chunk])] = []
-        for spine in 0...min(limit.spineIndex, book.chapterCount - 1) {
+        for spine in limit.chaptersInReadingOrder(count: book.chapterCount) {
             try Task.checkCancellation()
             let text = await book.text(spine)
             let chunks = Self.eligible(chunks: RecapText.chunks(of: text, spineIndex: spine, size: budget.chunk),

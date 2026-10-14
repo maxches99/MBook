@@ -26,6 +26,8 @@ public struct RecapRequest: Sendable, Equatable {
         case analysis
         /// Абзац проще, на уровне читателя (ADR-107).
         case simplify
+        /// Маршруты чтения (ADR-108): чья глава, когда она происходит.
+        case route
     }
 
     public let kind: Kind

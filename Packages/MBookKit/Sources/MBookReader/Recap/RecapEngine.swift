@@ -125,6 +125,8 @@ public actor RecapEngine {
     public func prepareChapter(_ spine: Int, upTo limit: RecapLimit) async throws {
         guard spine < limit.spineIndex else { return }
         let text = await book.text(spine)
+        // По маршруту глава может быть прочитана не вся — конспект целой главы не готовим.
+        if let route = limit.route, !route.contains(spine: spine, start: 0, end: text.utf16.count) { return }
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         _ = try await chapterSummary(spine: spine, text: text)
     }
@@ -192,7 +194,7 @@ public actor RecapEngine {
     func readParts(upTo limit: RecapLimit) async throws -> [(spine: Int, text: String)] {
         guard book.chapterCount > 0 else { return [] }
         var result: [(spine: Int, text: String)] = []
-        for spine in 0...min(limit.spineIndex, book.chapterCount - 1) {
+        for spine in limit.chaptersInReadingOrder(count: book.chapterCount) {
             try Task.checkCancellation()
             let text = await book.text(spine)
             guard let part = RecapText.readPart(of: text, spineIndex: spine, limit: limit),

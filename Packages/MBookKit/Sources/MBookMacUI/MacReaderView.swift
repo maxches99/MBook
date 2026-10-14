@@ -179,7 +179,7 @@ public struct MacReaderView: View {
             page
         }
         .navigationTitle(model.title)
-        .navigationSubtitle(model.chapterTitle)
+        .navigationSubtitle(windowSubtitle)
         .toolbar { toolbar }
         .onChange(of: settingsStore.effective) { _, new in model.settings = new }
         .onAppear { settingsStore.startClock() }
@@ -1129,7 +1129,7 @@ public struct MacReaderView: View {
             .labelsHidden()
             .padding(8)
             switch sidebarTab {
-            case .contents: contents
+            case .contents: RouteAwareContents(routes: model.routes, onGo: {}) { contents }
             case .arguments:
                 // Карта аргументов глав рядом с оглавлением (ADR-110).
                 ArgumentMapPanel(controller: activeReading) { anchor in activeReading.show(anchor) }
@@ -1160,6 +1160,12 @@ public struct MacReaderView: View {
     }
 
     private func flatten(_ entries: [TOCEntry]) -> [TOCEntry] { entries.flatMap { [$0] + flatten($0.children) } }
+
+    /// Подзаголовок окна: глава, а по маршруту — «Маршрут: Арья · 3 из 24 · глава» (ADR-108).
+    private var windowSubtitle: String {
+        guard let headline = model.routes.headline else { return model.chapterTitle }
+        return headline + " · " + model.chapterTitle
+    }
 
     private var contents: some View {
         List(flatten(model.toc)) { entry in

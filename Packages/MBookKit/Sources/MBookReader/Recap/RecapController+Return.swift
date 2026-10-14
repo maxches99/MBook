@@ -22,7 +22,7 @@ extension RecapController {
 
         // Место чтения — начало страницы, на которой остановились: «на чём
         // остановились» и пересказ — до него, имена и цитаты — до конца экрана.
-        let stop = RecapLimit(spineIndex: locator.spineIndex, offset: min(locator.characterOffset, limit.offset))
+        let stop = RecapLimit(spineIndex: locator.spineIndex, offset: min(locator.characterOffset, limit.offset), route: limit.route)
         let search = reader.search
         let text: ReturnRecapBuilder.ChapterText = { await search.chapterText(at: $0) }
         let reader = reader
@@ -56,9 +56,12 @@ extension RecapController {
         for index in people.indices {
             let person = people[index]
             let chapter = await text(person.firstSpine)
-            people[index].firstChapter = reader.title(forSpineIndex: person.firstSpine)
             people[index].firstSnippet = ReturnRecapBuilder.snippet(in: chapter, at: person.firstOffset,
                                                                     spine: person.firstSpine, limit: limit)
+            // По маршруту первое упоминание бывает в непрочитанной главе — её не называем.
+            if limit.contains(spine: person.firstSpine, offset: person.firstOffset) {
+                people[index].firstChapter = reader.title(forSpineIndex: person.firstSpine)
+            }
         }
         guard !Task.isCancelled, returnCard != nil else { return }
         returnCard?.people = people
@@ -100,7 +103,7 @@ extension RecapController {
     nonisolated static func returnKey(engine: RecapEngine, stop: RecapLimit, language: String) async -> String {
         let chapter = await engine.book.text(stop.spineIndex)
         let part = RecapText.readPart(of: chapter, spineIndex: stop.spineIndex, limit: stop) ?? ""
-        return RecapCache.key(.returnRecap, spine: stop.spineIndex, text: language + "|" + part)
+        return RecapCache.key(.returnRecap, spine: stop.spineIndex, text: language + "|" + stop.routeTag + part)
     }
 
     /// Книгу закрывают: пересказ до места, где остановились, готовим в фоне, чтобы
@@ -110,7 +113,7 @@ extension RecapController {
     func precomputeReturnRecap() {
         guard ReturnRecapSettings.days > 0, availability.isAvailable, let engine, let cache,
               let language = engineLanguage, let locator = reader.handoffLocator else { return }
-        let stop = RecapLimit(spineIndex: locator.spineIndex, offset: locator.characterOffset)
+        let stop = RecapLimit(spineIndex: locator.spineIndex, offset: locator.characterOffset, route: reader.recapLimit?.route)
         Task.detached(priority: .background) {
             guard await cache.isStarted else { return }
             let key = await Self.returnKey(engine: engine, stop: stop, language: language)
