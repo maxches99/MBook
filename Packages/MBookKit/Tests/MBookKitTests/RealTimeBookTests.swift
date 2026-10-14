@@ -317,9 +317,11 @@ struct RealTimeBookTests {
     func noticeWindow() {
         let daily = (0..<60).map { RealTimeFragment(spineIndex: $0, offset: 0, date: nil, label: "Глава \($0 + 1)", characters: 3400) }
         let start = Self.day(2026, 10, 12)
-        let first = RealTimeNotices.Book(id: UUID(), title: "Бедные люди",
+        // Идентификаторы заданы: при равном времени уведомления идут по идентификатору, и со
+        // случайными UUID итог («23 у первой») выпадал бы через раз.
+        let first = RealTimeNotices.Book(id: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, title: "Бедные люди",
                                          edition: RealTimeEdition(mode: .chapters, start: start, fragments: daily, spineCharacters: []))
-        let second = RealTimeNotices.Book(id: UUID(), title: "Дракула",
+        let second = RealTimeNotices.Book(id: UUID(uuidString: "00000000-0000-0000-0000-000000000002")!, title: "Дракула",
                                           edition: RealTimeEdition(mode: .chapters, start: start.adding(5), fragments: daily, spineCharacters: []))
         let now = Self.calendar.date(from: DateComponents(year: 2026, month: 10, day: 11, hour: 12))!
         let plan = RealTimeNotices.plan([first, second], minutes: 9 * 60, now: now, calendar: Self.calendar,
