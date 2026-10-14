@@ -251,6 +251,9 @@ public struct MacLibraryView: View {
     @State private var deadlineFor: BookRecord?
     /// Прочтения книги и сравнение (ADR-099).
     @State private var passesFor: BookRecord?
+    /// «Что изменилось в новой версии» (ADR-111): у каких книг есть сводка и лист.
+    @State private var versionChangesFor: BookRecord?
+    @State private var versionChangeIDs: Set<UUID> = []
 
     struct MetadataBatch: Identifiable {
         let id = UUID()
@@ -281,7 +284,7 @@ public struct MacLibraryView: View {
         isImporterPresented || newCollection != nil || showsLinkImport || editing != nil || showsDuplicates
             || showsCalibre || showsFicbook || showsComics || showsBubble || showsDigest || editingSmart != nil
             || metadataBatch != nil || lookingUp != nil || difficultyFor != nil || deadlineFor != nil
-            || passesFor != nil || model.errorMessage != nil || model.isImporting || isMarkingChapters
+            || passesFor != nil || versionChangesFor != nil || model.errorMessage != nil || model.isImporting || isMarkingChapters
     }
 
     /// Разметка глав или склейка файлов (ADR-085).
@@ -626,6 +629,16 @@ public struct MacLibraryView: View {
         .sheet(item: $deadlineFor) { record in
             DeadlineEditor(store: model.store, book: record) { _ in Task { await model.refresh() } }
         }
+        .sheet(item: $versionChangesFor) { record in
+            VersionChangesBookSheet(record: record, store: model.store) { locator in
+                IntentRouter.shared.handoff = HandoffJump(bookID: record.id, locator: locator)
+                openWindow(value: record.id)
+            }
+        }
+        .task(id: model.books.count) { versionChangeIDs = await model.store.booksWithVersionChanges() }
+        .onReceive(NotificationCenter.default.publisher(for: .bookVersionChangesUpdated)) { _ in
+            Task { versionChangeIDs = await model.store.booksWithVersionChanges() }
+        }
         .sheet(item: $passesFor) { record in
             ReadingPassesView(record: record, store: model.store) { Task { await model.refresh() } }
                 .frame(minWidth: 520, minHeight: 520)
@@ -769,6 +782,9 @@ public struct MacLibraryView: View {
         // Прочтения (ADR-099): у перечитанной или дочитанной книги.
         if !record.format.isAudio, record.isFinished || record.progression > 0.001 {
             Button("Прочтения…") { passesFor = record }
+        }
+        if versionChangeIDs.contains(record.id) {
+            Button("Что изменилось…") { versionChangesFor = record }
         }
         // Сканы PDF и DjVu: распознавание текста (ADR-062); у остальных книг пункта нет.
         OCRReaderMenu(record: record)

@@ -9,13 +9,15 @@ import MBookTypeset
 /// статистика, словарик, коллекции, оценка, отзыв и связи с переводом и
 /// аудиоверсией. А вот места в тексте проверяются заново: главы могли
 /// переписать, и смещение, верное для старого файла, в новом указывает не туда.
-/// Перенос мест — `TextRelocator`: цитата по своему тексту, закладка и место
-/// чтения — по фразе, на которой остановились, и только если её нет — по доле книги.
+/// Перенос мест — `VersionMigration` (ADR-111): по выравниванию абзацев двух
+/// версий, цитата — с проверкой своего текста и поиском по нему.
 public struct BookVersionUpdater: Sendable {
     public struct Result: Sendable, Equatable {
         public var movedHighlights = 0
-        /// Цитаты, которых в новом тексте не нашлось: остались на прежних смещениях.
+        /// Цитаты, которым не нашлось места вовсе: остались на прежних смещениях.
         public var lostHighlights = 0
+        /// Цитаты, чьего текста в новой версии нет (ADR-111): стоят, где он был, с пометкой.
+        public var changedHighlights = 0
         public var movedBookmarks = 0
         /// Место чтения нашлось по тексту (или не сдвинулось).
         public var placeKept = true
@@ -31,47 +33,37 @@ public struct BookVersionUpdater: Sendable {
     @discardableResult
     public func update(_ existingID: UUID, with incomingID: UUID) async throws -> Result {
         guard let existing = await store.book(id: existingID), let incoming = await store.book(id: incomingID) else { return Result() }
-        let relocator = await TextRelocator.make(old: try await store.open(existing), new: try await store.open(incoming))
+        // Сравнение по абзацам (ADR-111): по нему переносятся цитаты, закладки и место,
+        // и оно же остаётся у книги сводкой «Что изменилось».
+        let migration = await VersionMigration.make(
+            old: try await store.open(existing), oldHash: existing.contentHash,
+            new: try await store.open(incoming), newHash: incoming.contentHash
+        )
 
         // Текст прибавился — книга снова «читаю»; другая редакция — «прочитано» остаётся.
-        let reopen = relocator.grew
+        let reopen = migration.grew
         let file = await store.fileURL(for: incoming)
         guard try await store.replaceFile(bookID: existingID, with: file, reopen: reopen) != nil else { return Result() }
         var result = Result()
 
-        let now = Date()
-        var annotations = await store.annotations(for: existingID)
-        let moved = await relocator.relocate(&annotations, at: now)
-        result.movedHighlights = moved.highlights
-        result.lostHighlights = moved.lostHighlights.count
-        result.movedBookmarks = moved.bookmarks
+        // Место чтения — по своему слову; в новой копии читали дальше — её место, оно
+        // уже в этом файле.
+        let readFurther = incoming.locator != nil && incoming.progression > existing.progression + 0.001
+        let outcome = try await migration.migrate(bookID: existingID, previousLocator: readFurther ? nil : existing.locator, store: store)
+        result.movedHighlights = outcome.moved.highlights
+        result.changedHighlights = outcome.moved.changedHighlights + outcome.moved.removedHighlights
+        result.lostHighlights = outcome.moved.lostHighlights.count
+        result.movedBookmarks = outcome.moved.bookmarks
+        result.placeKept = outcome.placeKept
+        if readFurther, let locator = incoming.locator { await store.updateProgress(bookID: existingID, locator: locator) }
+
         // Заметки, сделанные уже в новой копии (её читали, пока она стояла рядом), —
         // файл у прежней теперь тот же, смещения верны как есть (ADR-077).
         let incomingNotes = await store.annotations(for: incomingID)
-        let ownNotes = !(incomingNotes.highlights.isEmpty && incomingNotes.bookmarks.isEmpty
-            && incomingNotes.words.isEmpty && incomingNotes.inks.isEmpty)
-        if ownNotes { BookMerger.absorb(incomingNotes, into: &annotations) }
-        if moved.any || ownNotes { try await store.save(annotations, for: existingID) }
-        // Слои чужих заметок (ADR-063) — те же места, тот же поиск по тексту; в отчёт не идут.
-        var layers = await store.layers(for: existingID)
-        for index in layers.indices {
-            var notes = layers[index].annotations
-            _ = await relocator.relocate(&notes, at: now)
-            layers[index].annotations = notes
-        }
-        if !layers.isEmpty { try await store.saveLayers(layers, for: existingID) }
-
-        // Место чтения — по фразе, на которой остановились; в новой копии читали
-        // дальше — её место, оно уже в этом файле.
-        if let locator = incoming.locator, incoming.progression > existing.progression + 0.001 {
-            await store.updateProgress(bookID: existingID, locator: locator)
-        } else if let locator = existing.locator {
-            let target = await relocator.point(spine: locator.spineIndex, offset: locator.characterOffset)
-            result.placeKept = target.exact
-            let progression = min(relocator.progression(spine: target.spine, offset: target.offset), reopen ? 0.96 : 1)
-            await store.updateProgress(bookID: existingID, locator: ReadingLocator(
-                spineIndex: target.spine, characterOffset: target.offset, progression: progression
-            ))
+        if !(incomingNotes.highlights.isEmpty && incomingNotes.bookmarks.isEmpty && incomingNotes.words.isEmpty && incomingNotes.inks.isEmpty) {
+            var annotations = await store.annotations(for: existingID)
+            BookMerger.absorb(incomingNotes, into: &annotations)
+            try await store.save(annotations, for: existingID)
         }
 
         // Источник — откуда пришла новая версия: оттуда же придёт следующая.

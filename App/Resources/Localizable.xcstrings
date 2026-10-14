@@ -26389,6 +26389,396 @@
           }
         }
       }
+    },
+    "Абзац изменён" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paragraph edited"
+          }
+        }
+      }
+    },
+    "Абзац переписан" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paragraph rewritten"
+          }
+        }
+      }
+    },
+    "Новый абзац" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New paragraph"
+          }
+        }
+      }
+    },
+    "Абзац удалён" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paragraph removed"
+          }
+        }
+      }
+    },
+    "Мелкая правка" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Minor edit"
+          }
+        }
+      }
+    },
+    "Новая глава" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New chapter"
+          }
+        }
+      }
+    },
+    "Было:" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Before:"
+          }
+        }
+      }
+    },
+    "Было: " : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Before: "
+          }
+        }
+      }
+    },
+    "Этой главы не было в прежней версии." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This chapter wasn't in the previous version."
+          }
+        }
+      }
+    },
+    "Этого абзаца не было в прежней версии." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This paragraph wasn't in the previous version."
+          }
+        }
+      }
+    },
+    "Следующее изменение" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next change"
+          }
+        }
+      }
+    },
+    "Предыдущее изменение" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Previous change"
+          }
+        }
+      }
+    },
+    "Изменение %lld из %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change %1$lld of %2$lld"
+          }
+        }
+      }
+    },
+    "Изменений: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Changes: %lld"
+          }
+        }
+      }
+    },
+    "Закончить просмотр изменений" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop reviewing changes"
+          }
+        }
+      }
+    },
+    "Сравнение с прежней версией от %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compared with the previous version from %@."
+          }
+        }
+      }
+    },
+    "Читать с первого изменения" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read from the first change"
+          }
+        }
+      }
+    },
+    "Пометки на полях" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Marks in the margin"
+          }
+        }
+      }
+    },
+    "Мелкие правки (пунктуация)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Minor edits (punctuation)"
+          }
+        }
+      }
+    },
+    "Удалённые главы" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Removed chapters"
+          }
+        }
+      }
+    },
+    "Убрать пометки об изменениях" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove change marks"
+          }
+        }
+      }
+    },
+    "Убрать пометки об изменениях?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove change marks?"
+          }
+        }
+      }
+    },
+    "Сведений об изменениях нет." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No information about changes."
+          }
+        }
+      }
+    },
+    "Что изменилось" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What's changed"
+          }
+        }
+      }
+    },
+    "Что изменилось…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What's Changed…"
+          }
+        }
+      }
+    },
+    "Сводка и полосы на полях пропадут. Текст книги и ваши цитаты не изменятся." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The summary and the margin bars will disappear. The book text and your quotes stay as they are."
+          }
+        }
+      }
+    },
+    "Только изменения" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Changes only"
+          }
+        }
+      }
+    },
+    "Нечего показать." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing to show."
+          }
+        }
+      }
+    },
+    "Что изменилось в новой версии" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What's changed in the new version"
+          }
+        }
+      }
+    },
+    "новая" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "new"
+          }
+        }
+      }
+    },
+    "переписана, %lld%%" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "rewritten, %lld%%"
+          }
+        }
+      }
+    },
+    "правки, %lld%%" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "edits, %lld%%"
+          }
+        }
+      }
+    },
+    "переставлена" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "moved"
+          }
+        }
+      }
+    },
+    "переименована" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "renamed"
+          }
+        }
+      }
+    },
+    "мелкие правки" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "minor edits"
+          }
+        }
+      }
+    },
+    "Сводка появляется после обновления книги новой версией — по ссылке или файлом. В книге изменённые абзацы отмечены полосой на полях." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The summary appears after the book is updated to a new version, by link or from a file. Changed paragraphs are marked with a bar in the margin."
+          }
+        }
+      }
+    },
+    "Текст удалён в новой версии" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text removed in the new version"
+          }
+        }
+      }
+    },
+    "Текст изменён в новой версии" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text changed in the new version"
+          }
+        }
+      }
+    },
+    "Цитат, чей текст изменён или удалён в новой версии: %lld — они помечены и стоят там, где был текст" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quotes whose text was changed or removed in the new version: %lld — they're marked and stay where the text was"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

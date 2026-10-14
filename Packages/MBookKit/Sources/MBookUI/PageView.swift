@@ -37,6 +37,8 @@ final class PageView: UIView {
         var marks: [MarginMark] = []
         /// Отметки прошлого прочтения на полях (ADR-099).
         var pastMarks: [PastMark] = []
+        /// Полосы изменений новой версии на полях (ADR-111).
+        var changeBars: [ChangeBar] = []
 
         var page: PageBox { pages[0] }
 
@@ -47,7 +49,7 @@ final class PageView: UIView {
                 && insets == other.insets && gutter == other.gutter && columns == other.columns
                 && highlights == other.highlights && images.count == other.images.count
                 && focusLine == other.focusLine && inks == other.inks && hints == other.hints && marks == other.marks
-                && pastMarks == other.pastMarks
+                && pastMarks == other.pastMarks && changeBars == other.changeBars
         }
     }
 
@@ -129,6 +131,10 @@ final class PageView: UIView {
                 focusLine: focus.map { $0.column == index ? $0.line : -2 },
                 hints: content.hints
             )
+            if !content.changeBars.isEmpty {
+                renderer.drawChangeBars(layout.changeBarPlacements(content.changeBars, margin: margin(ofColumn: index)),
+                                        in: context, theme: content.theme)
+            }
             if !content.pastMarks.isEmpty {
                 renderer.drawPastMarks(
                     layout.pastMarkPlacements(content.pastMarks, margin: margin(ofColumn: index)),
@@ -289,6 +295,20 @@ final class PageView: UIView {
             let local = columnPoint(point, column: index)
             if let placement = layout.pastMark(at: local, among: content.pastMarks, margin: margin(ofColumn: index)) {
                 return PastMarkHit(marks: placement.marks, rect: viewRect(placement.rect, column: index))
+            }
+        }
+        return nil
+    }
+
+    // MARK: - Полосы изменений (ADR-111)
+
+    /// Полоса изменения под пальцем: id и где она — для стрелки поповера.
+    func changeBar(at point: CGPoint) -> (id: Int, rect: CGRect)? {
+        guard let content, !content.changeBars.isEmpty else { return nil }
+        for (index, layout) in ensureLayouts().enumerated() {
+            let local = columnPoint(point, column: index)
+            if let placement = layout.changeBar(at: local, among: content.changeBars, margin: margin(ofColumn: index)) {
+                return (placement.bar.id, viewRect(placement.rect, column: index))
             }
         }
         return nil

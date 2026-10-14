@@ -151,6 +151,12 @@ if arguments.first?.hasPrefix("--perf-") == true {
     exit(0)
 }
 
+if arguments.first == "--version-diff" {
+    // Сравнение версий по абзацам (ADR-111): время, перенос мест, сводка.
+    try await VersionDiffBench.run(arguments)
+    exit(0)
+}
+
 if arguments.first == "--bench", arguments.count >= 2 {
     // mbook-dump --bench книга [--runs N] [--query слово]… — таблица против бюджетов §4.6 (ADR-061).
     var runs = 3

@@ -426,6 +426,7 @@ struct NavigatorView: View {
                             .foregroundStyle(.secondary)
                     }
                     TagLine(highlight.tags, highlighted: tagFilter.map { [$0] } ?? [])
+                    HighlightVersionLabel(highlight.versionNote)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

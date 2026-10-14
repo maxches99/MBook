@@ -53,6 +53,8 @@ public final class BookVersionCenter {
     /// Растёт после каждого применения — полке пора перечитаться.
     public private(set) var revision = 0
     public private(set) var isApplying = false
+    /// Что изменилось в новой версии по сравнению с прежней (ADR-111) — по id новой книги.
+    public private(set) var diffs: [UUID: VersionDiff] = [:]
 
     private let store: LibraryStore
     private var queue: [UUID] = []
@@ -97,6 +99,15 @@ public final class BookVersionCenter {
                 let store = store
                 if let offer = await Task.detached(priority: .utility, operation: { await BookVersions.offer(for: id, in: store) }).value {
                     found.append(offer)
+                    // Сводка «что изменилось» — у продолжения и другой редакции; ляжет в кэш
+                    // по паре хешей, и обновление её не пересчитает.
+                    if case .same = offer.relation {} else if case .older = offer.relation {} else {
+                        diffs[id] = await Task.detached(priority: .utility) {
+                            guard let old = try? await store.open(offer.existing), let new = try? await store.open(offer.incoming) else { return nil }
+                            return await VersionMigration.diff(old: old, oldHash: offer.existing.contentHash,
+                                                              new: new, newHash: offer.incoming.contentHash)
+                        }.value as VersionDiff?
+                    }
                 }
             }
         }
@@ -111,6 +122,7 @@ public final class BookVersionCenter {
         var updated = 0, removed = 0, kept = 0
         var failures: [String] = []
         var lostQuotes = 0
+        var changedQuotes = 0
         for offer in offers {
             let choice = choices[offer.id] ?? VersionChoice.options(for: offer.relation)[0]
             do {
@@ -118,7 +130,9 @@ public final class BookVersionCenter {
                 case .update:
                     // Две новые версии одной книги в пачке: прежнюю могла уже заменить первая.
                     guard let existing = await currentExisting(for: offer) else { kept += 1; continue }
-                    lostQuotes += try await BookVersionUpdater(store: store).update(existing, with: offer.incoming.id).lostHighlights
+                    let result = try await BookVersionUpdater(store: store).update(existing, with: offer.incoming.id)
+                    lostQuotes += result.lostHighlights
+                    changedQuotes += result.changedHighlights
                     updated += 1
                 case .keepExisting:
                     if let incoming = await store.book(id: offer.incoming.id) { await store.delete(incoming) }
@@ -133,12 +147,16 @@ public final class BookVersionCenter {
         offers.removeAll()
         revision += 1
         // Одно решение — всё видно и так; пачка — короткий отчёт.
-        guard updated + removed + kept > 1 || !failures.isEmpty || lostQuotes > 0 else { return }
+        diffs.removeAll()
+        guard updated + removed + kept > 1 || !failures.isEmpty || lostQuotes > 0 || changedQuotes > 0 else { return }
         var lines: [String] = []
         if updated > 0 { lines.append(String(localized: "Обновлено книг: \(updated)")) }
         if removed > 0 { lines.append(String(localized: "Лишних копий убрано: \(removed)")) }
         if kept > 0 { lines.append(String(localized: "Оставлено рядом: \(kept)")) }
         if lostQuotes > 0 { lines.append(String(localized: "Цитат не нашлось в новом тексте: \(lostQuotes) — они на прежних местах")) }
+        if changedQuotes > 0 {
+            lines.append(String(localized: "Цитат, чей текст изменён или удалён в новой версии: \(changedQuotes) — они помечены и стоят там, где был текст"))
+        }
         lines += failures
         report = lines.joined(separator: "\n")
     }
@@ -146,6 +164,7 @@ public final class BookVersionCenter {
     /// Ничего не менять — все новые книги остаются рядом с прежними.
     public func keepAll() {
         offers.removeAll()
+        diffs.removeAll()
         report = nil
     }
 
@@ -247,6 +266,11 @@ struct BookVersionsSheet: View {
                 Text(Self.explanation(offer))
                 row(offer)
             }
+            if let diff = center.diffs[offer.id], !diff.details.isEmpty {
+                Section("Что изменилось") {
+                    ForEach(diff.details, id: \.self) { Text($0).font(.callout) }
+                }
+            }
             Section {
                 ForEach(VersionChoice.options(for: offer.relation)) { choice in
                     Button {
@@ -297,7 +321,7 @@ struct BookVersionsSheet: View {
     }
 
     private func details(_ offer: VersionOffer) -> String {
-        var parts = [offer.relation.summary, offer.incoming.format.rawValue.uppercased()]
+        var parts = [center.diffs[offer.id]?.headline ?? offer.relation.summary, offer.incoming.format.rawValue.uppercased()]
         if offer.existing.progression > 0.001 {
             parts.append(String(localized: "на полке прочитано \(Int(offer.existing.progression * 100))%"))
         }

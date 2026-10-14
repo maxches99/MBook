@@ -67,6 +67,8 @@ public final class ReaderViewModel {
 
     /// Пометки друзей на полях без спойлеров (ADR-098).
     public let club: BookClubReader
+    /// «Что изменилось» в новой версии книги (ADR-111): полосы на полях, переходы.
+    public let versionChanges: VersionChangesReader
     /// Значок ветки друзей и диапазон её текста в строке вёрстки текущей главы.
     public struct ClubMarkRange: Hashable, Sendable {
         public let mark: BookClubReader.Mark
@@ -228,6 +230,7 @@ public final class ReaderViewModel {
         )
         search = BookSearchService(document: document, settings: settings)
         club = BookClubReader(store: store, record: record)
+        versionChanges = VersionChangesReader(store: store, bookID: record.id)
         interlinear = InterlinearController(
             bookID: record.id,
             bookKey: record.layoutKey,
@@ -253,6 +256,7 @@ public final class ReaderViewModel {
         club.chapterText = { [search] index in await search.chapterText(at: index) }
         club.ownHighlights = { [weak self] in self?.annotations.highlights ?? [] }
         club.onChange = { [weak self] in self?.recomputeChapterHighlights() }
+        versionChanges.onChange = { [weak self] in self?.recomputeChapterHighlights() }
 
         interlinear.onChapterUpdated = { [weak self] spine in
             // Пришёл перевод главы на экране: перевёрстка держится за якорь чтения.
@@ -1698,9 +1702,11 @@ public final class ReaderViewModel {
             clubMarks = []
             pastRanges = []
             pastMarks = []
+            recomputeVersionBars(nil)
             return
         }
         recomputePastLayer(chapter.typeset)
+        recomputeVersionBars(chapter.typeset)
         let foreign = visibleLayers.flatMap(\.highlights).filter { $0.spineIndex == position.spineIndex }
         let foreignIndices = chapter.typeset.indices(forPlainOffsets: foreign.flatMap { [$0.startOffset, $0.endOffset] })
         layerRanges = foreign.indices.compactMap { number in

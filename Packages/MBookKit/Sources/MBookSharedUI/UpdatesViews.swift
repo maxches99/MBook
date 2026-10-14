@@ -35,7 +35,7 @@ public struct UpdatesBanner: View {
                     HStack(spacing: 10) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(update.title).lineLimit(1)
-                            Text(update.summary).font(.caption).foregroundStyle(.secondary)
+                            Text(updates.summary(for: update)).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                         }
                         Spacer()
                         if applying == update.bookID {

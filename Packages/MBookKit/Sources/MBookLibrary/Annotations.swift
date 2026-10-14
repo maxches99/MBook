@@ -55,6 +55,14 @@ public struct Bookmark: Codable, Hashable, Identifiable, Sendable {
     public var updatedAt: Date { modifiedAt ?? createdAt }
 }
 
+/// Что стало с текстом цитаты в новой версии книги (ADR-111).
+public enum HighlightVersionNote: String, Codable, Sendable, Hashable {
+    /// Абзац есть, но слова под цитатой переписаны.
+    case changed
+    /// Абзац или глава удалены.
+    case removed
+}
+
 /// Цитата — выделенный кусок текста. Текст хранится копией: цитата должна
 /// пережить и смену парсера, и удаление книги из библиотеки (ARCHITECTURE §6).
 public struct Highlight: Codable, Hashable, Identifiable, Sendable {
@@ -76,6 +84,9 @@ public struct Highlight: Codable, Hashable, Identifiable, Sendable {
     public let createdAt: Date
     /// Когда меняли цвет, заметку или теги, — для синхронизации.
     public var modifiedAt: Date?
+    /// Книгу обновили, а текста цитаты в новой версии нет (ADR-111): цитата стоит на
+    /// месте, где он был, и хранит прежний текст. nil — текст на месте.
+    public var versionNote: HighlightVersionNote?
 
     public init(
         id: UUID = UUID(),
@@ -101,7 +112,7 @@ public struct Highlight: Codable, Hashable, Identifiable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, spineIndex, startOffset, endOffset, text, color, note, tags, tagDates, createdAt, modifiedAt
+        case id, spineIndex, startOffset, endOffset, text, color, note, tags, tagDates, createdAt, modifiedAt, versionNote
     }
 
     // Старые файлы без тегов читаются с пустым списком; пустые теги не пишутся —
@@ -119,6 +130,7 @@ public struct Highlight: Codable, Hashable, Identifiable, Sendable {
         tagDates = try c.decodeIfPresent([String: Date].self, forKey: .tagDates) ?? [:]
         createdAt = try c.decode(Date.self, forKey: .createdAt)
         modifiedAt = try c.decodeIfPresent(Date.self, forKey: .modifiedAt)
+        versionNote = try? c.decodeIfPresent(HighlightVersionNote.self, forKey: .versionNote)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -134,6 +146,7 @@ public struct Highlight: Codable, Hashable, Identifiable, Sendable {
         if !tagDates.isEmpty { try c.encode(tagDates, forKey: .tagDates) }
         try c.encode(createdAt, forKey: .createdAt)
         try c.encodeIfPresent(modifiedAt, forKey: .modifiedAt)
+        try c.encodeIfPresent(versionNote, forKey: .versionNote)
     }
 
     public var locator: ReadingLocator {
@@ -180,6 +193,7 @@ public struct Highlight: Codable, Hashable, Identifiable, Sendable {
         copy.tags = tags
         copy.tagDates = tagDates
         copy.modifiedAt = modifiedAt
+        copy.versionNote = versionNote
         return copy
     }
 
