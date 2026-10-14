@@ -1660,10 +1660,14 @@ public final class ReaderViewModel {
     /// глав, в которых есть цитаты или закладки.
     public func notesDocument() async -> NotesDocument {
         let fresh = await store.book(id: record.id) ?? record
+        // Вопросы и карта аргументов (ADR-110) — разделом в тех же заметках.
+        let active = await store.activeReading(for: record.id)
         let chapters = Set(annotations.highlights.map(\.spineIndex) + annotations.bookmarks.map(\.spineIndex))
+            .union(active.chapters.map(\.spine)).union(active.maps.map(\.spine))
         return NotesDocument(
             record: fresh, annotations: annotations,
-            chapterTitles: Dictionary(uniqueKeysWithValues: chapters.map { ($0, title(forSpineIndex: $0)) })
+            chapterTitles: Dictionary(uniqueKeysWithValues: chapters.map { ($0, title(forSpineIndex: $0)) }),
+            activeReading: active.isEmpty ? nil : active
         )
     }
 

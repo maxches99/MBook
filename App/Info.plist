@@ -52,6 +52,8 @@
         <key>NSAllowsArbitraryLoads</key>
         <true/>
     </dict>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>Чтобы ответить голосом на вопрос по главе: речь распознаётся на устройстве, звук не записывается и никуда не отправляется.</string>
     <key>NSSpeechRecognitionUsageDescription</key>
     <string>Чтобы сопоставить аудиокнигу с текстом: речь распознаётся на устройстве и никуда не отправляется.</string>
     <!-- «Где я уснул» (ADR-096): только чтение сна, только по включённой настройке. -->

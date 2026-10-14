@@ -52,6 +52,9 @@ public struct MacReaderView: View {
     @State private var atlas: AtlasController
     @State private var showsAtlas = false
     @State private var recapAutoStart = false
+    /// Активное чтение нон-фикшна (ADR-110) и его лист.
+    @State private var activeReading: ActiveReadingController
+    @State private var activeReadingSheet: ActiveReadingSheet.Tab?
     /// С какой подробности начать пересказ: с карточки после перерыва — «Подробно».
     @State private var recapMode = RecapMode.brief
     @State private var question: MacQuestionSeed?
@@ -73,7 +76,7 @@ public struct MacReaderView: View {
     @Environment(\.openWindow) private var openWindow
     private let settingsStore: ReaderSettingsStore
 
-    enum SidebarTab: Hashable { case contents, bookmarks, search, names, words, heatmap }
+    enum SidebarTab: Hashable { case contents, bookmarks, search, names, words, heatmap, arguments }
 
     public init(record: BookRecord, document: any BookDocument, store: LibraryStore, settingsStore: ReaderSettingsStore) {
         let model = ReaderViewModel(record: record, document: document, store: store, settings: settingsStore.effective)
@@ -97,6 +100,7 @@ public struct MacReaderView: View {
         _recap = State(wrappedValue: RecapController(reader: model))
         _realTime = State(wrappedValue: RealTimeController(reader: model))
         _relations = State(wrappedValue: RelationsController(reader: model))
+        _activeReading = State(wrappedValue: ActiveReadingController(reader: model))
         _atlas = State(wrappedValue: AtlasController(reader: model))
         _listen = State(wrappedValue: listen)
         self.settingsStore = settingsStore
@@ -120,6 +124,8 @@ public struct MacReaderView: View {
             .onAppear { together?.attach(model) }
             .onDisappear { together?.detach(model) }
             .modifier(ReadTogetherPrompts(center: together, place: .reader))
+            .modifier(ActiveReadingHost(controller: activeReading, sheet: $activeReadingSheet,
+                                        isDark: model.settings.theme.isDarkContent))
     }
 
     private var window: some View {
@@ -312,6 +318,7 @@ public struct MacReaderView: View {
     /// Лист поверх страницы: заметка, карточка, «Что было раньше», конец книги.
     private var coversPage: Bool {
         noteTarget != nil || tagTarget != nil || cardText != nil || showsRecap || showsRelations || showsAtlas || showsFriends || showsVoices || question != nil || translating != nil || model.reachedEnd || showsPassComparison
+            || activeReadingSheet != nil || activeReading.card?.expanded == true
     }
 
     // MARK: - KOReader и Handoff
@@ -1113,12 +1120,18 @@ public struct MacReaderView: View {
                 Image(systemName: "person.2").tag(SidebarTab.names).help("Имена")
                 Image(systemName: "character.book.closed").tag(SidebarTab.words).help("Словарик книги")
                 Image(systemName: "chart.bar.xaxis").tag(SidebarTab.heatmap).help("Карта чтения")
+                if activeReading.isOn {
+                    Image(systemName: "list.bullet.indent").tag(SidebarTab.arguments).help("Карта аргументов")
+                }
             }
             .pickerStyle(.segmented)
             .labelsHidden()
             .padding(8)
             switch sidebarTab {
             case .contents: contents
+            case .arguments:
+                // Карта аргументов глав рядом с оглавлением (ADR-110).
+                ArgumentMapPanel(controller: activeReading) { anchor in activeReading.show(anchor) }
             case .heatmap:
                 ReaderHeatmapList(model: model) { progression in
                     Task { await model.go(toProgression: progression) }
@@ -1363,6 +1376,15 @@ public struct MacReaderView: View {
                     .help("Вопрос по книге")
                 Button { showsRelations = true } label: { Image(systemName: "point.3.connected.trianglepath.dotted") }
                     .help("Связи и события")
+            }
+            // Активное чтение нон-фикшна (ADR-110): тумблер книги и лист вопросов и карты.
+            if activeReading.isVisible {
+                Menu {
+                    Toggle("Активное чтение", isOn: Binding(get: { activeReading.isOn }, set: { activeReading.setEnabled($0) }))
+                    Button("Вопросы и карта аргументов…") { activeReadingSheet = .questions }
+                        .disabled(!activeReading.isOn)
+                } label: { Image(systemName: "brain.head.profile") }
+                    .help("Активное чтение")
             }
             // Атлас — без модели: словарь имён и геокодер (ADR-101).
             Button { showsAtlas = true } label: { Image(systemName: "map") }

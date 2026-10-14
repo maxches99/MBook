@@ -26389,6 +26389,836 @@
           }
         }
       }
+    },
+    "## Активное чтение" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "## Active reading"
+          }
+        }
+      }
+    },
+    "### Вопросы по главам" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "### Chapter questions"
+          }
+        }
+      }
+    },
+    "### Карта аргументов" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "### Argument map"
+          }
+        }
+      }
+    },
+    "> **По тексту:** %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "> **In the text:** %@"
+          }
+        }
+      }
+    },
+    "> _%@_" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "> _%@_"
+          }
+        }
+      }
+    },
+    "«%@» · вопросов: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” · questions: %lld"
+          }
+        }
+      }
+    },
+    "Активное чтение" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Active reading"
+          }
+        }
+      }
+    },
+    "Активное чтение для этой книги" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Active reading for this book"
+          }
+        }
+      }
+    },
+    "Ваш ответ" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your answer"
+          }
+        }
+      }
+    },
+    "Верно" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Correct"
+          }
+        }
+      }
+    },
+    "Верно %lld из %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld of %lld correct"
+          }
+        }
+      }
+    },
+    "Вопрос %lld из %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Question %lld of %lld"
+          }
+        }
+      }
+    },
+    "Вопрос вернётся на повторение — сначала завтра." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The question will come back for review, first tomorrow."
+          }
+        }
+      }
+    },
+    "Вопросов по этой главе не получилось: в ней мало текста или модель не нашла, о чём спросить." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No questions for this chapter: it has little text, or the model found nothing to ask about."
+          }
+        }
+      }
+    },
+    "Вопросы" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questions"
+          }
+        }
+      }
+    },
+    "Вопросы активного чтения, которые в прошлый раз не дались." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Active reading questions you missed last time."
+          }
+        }
+      }
+    },
+    "Вопросы и карта аргументов" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questions and argument map"
+          }
+        }
+      }
+    },
+    "Вопросы и карта аргументов…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questions and argument map…"
+          }
+        }
+      }
+    },
+    "Вопросы на повторение: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questions to review: %lld"
+          }
+        }
+      }
+    },
+    "Вопросы по прочитанному, которые в прошлый раз не дались." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questions about what you read that you missed last time."
+          }
+        }
+      }
+    },
+    "Вопросы появятся, когда дочитаете первую главу." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questions will appear once you finish the first chapter."
+          }
+        }
+      }
+    },
+    "Вопросы пропущены. К ним можно вернуться из «Активного чтения»." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questions skipped. You can return to them from “Active reading”."
+          }
+        }
+      }
+    },
+    "Вопросы, которые в прошлый раз не дались" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questions you missed last time"
+          }
+        }
+      }
+    },
+    "Вопросы, на которые ответили неверно или частично, возвращаются через день, потом через неделю и реже. Ответили верно — интервал растёт." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questions answered incorrectly or partially come back after a day, then a week, and less often. Answer correctly and the interval grows."
+          }
+        }
+      }
+    },
+    "Впереди" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ahead"
+          }
+        }
+      }
+    },
+    "Вся книга" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Whole book"
+          }
+        }
+      }
+    },
+    "Готовлю распознавание речи…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preparing speech recognition…"
+          }
+        }
+      }
+    },
+    "Данные" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Data"
+          }
+        }
+      }
+    },
+    "Для нон-фикшна: в конце главы — три вопроса по ней (факт, связь, применение), ответ текстом или голосом; карта аргументов главы; то, что не далось, вернётся на повторение через день и через неделю. Всё делает модель на устройстве и только по прочитанным главам. Вопросы можно пропускать." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For non-fiction: three questions at the end of a chapter (fact, connection, application), answered by text or voice; a chapter argument map; what you missed comes back for review after a day and a week. Done by the on-device model, only for chapters you have read. Questions can be skipped."
+          }
+        }
+      }
+    },
+    "Довод" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Argument"
+          }
+        }
+      }
+    },
+    "Карта аргументов" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Argument map"
+          }
+        }
+      }
+    },
+    "Карту составила модель на устройстве по тексту главы; нажмите на пункт, чтобы открыть его место в книге." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The on-device model built this map from the chapter text; tap an item to open its place in the book."
+          }
+        }
+      }
+    },
+    "Контраргумент" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Counterargument"
+          }
+        }
+      }
+    },
+    "Модели на устройстве нет — сравните ответ с текстом сами:" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No on-device model available. Compare your answer with the text yourself:"
+          }
+        }
+      }
+    },
+    "Модель не нашла в этой главе доводов: похоже, это рассказ, вступление или справка." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The model found no arguments in this chapter: it looks like narrative, an introduction or reference material."
+          }
+        }
+      }
+    },
+    "Модель не смогла оценить ответ. Сравните сами:" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The model could not grade the answer. Compare it yourself:"
+          }
+        }
+      }
+    },
+    "На сегодня повторять нечего." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing to review today."
+          }
+        }
+      }
+    },
+    "Не надо" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No thanks"
+          }
+        }
+      }
+    },
+    "Неверно" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Incorrect"
+          }
+        }
+      }
+    },
+    "Нет доступа к микрофону. Его можно дать в Настройках → Конфиденциальность → Микрофон." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No microphone access. You can grant it in Settings → Privacy → Microphone."
+          }
+        }
+      }
+    },
+    "Неусвоенное вернётся на повторение: завтра, потом через неделю — с абзацем, где был ответ." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What you missed will come back for review: tomorrow, then in a week, with the paragraph holding the answer."
+          }
+        }
+      }
+    },
+    "Остановить диктовку" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop dictation"
+          }
+        }
+      }
+    },
+    "Ответа нет — посмотрите, что сказано в тексте." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No answer given. See what the text says."
+          }
+        }
+      }
+    },
+    "Ответить голосом" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Answer by voice"
+          }
+        }
+      }
+    },
+    "Открыть место в книге" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open place in book"
+          }
+        }
+      }
+    },
+    "Перечитать абзац" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reread paragraph"
+          }
+        }
+      }
+    },
+    "По тексту" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In the text"
+          }
+        }
+      }
+    },
+    "Повторение вопросов" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Question review"
+          }
+        }
+      }
+    },
+    "Повторить: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Review: %lld"
+          }
+        }
+      }
+    },
+    "Повторять нечего" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing to review"
+          }
+        }
+      }
+    },
+    "Показать в тексте" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show in text"
+          }
+        }
+      }
+    },
+    "Понимание" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comprehension"
+          }
+        }
+      }
+    },
+    "Понимание: %lld%% · верно %lld, частично %lld, неверно %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comprehension: %lld%% · correct %lld, partial %lld, incorrect %lld"
+          }
+        }
+      }
+    },
+    "Пора повторить" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Time to review"
+          }
+        }
+      }
+    },
+    "Похоже, это нон-фикшн. В конце главы — три вопроса по ней и карта аргументов, а то, что не далось, вернётся на повторение. Можно включить и позже в меню книги." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This looks like non-fiction. At the end of a chapter: three questions and an argument map, and what you missed comes back for review. You can also turn it on later in the book menu."
+          }
+        }
+      }
+    },
+    "Применение" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Application"
+          }
+        }
+      }
+    },
+    "Пример" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Example"
+          }
+        }
+      }
+    },
+    "Проверить" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check"
+          }
+        }
+      }
+    },
+    "Проверь себя" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Test yourself"
+          }
+        }
+      }
+    },
+    "Проверяю ответ…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checking the answer…"
+          }
+        }
+      }
+    },
+    "Пропустить" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skip"
+          }
+        }
+      }
+    },
+    "Прочитанные главы" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chapters read"
+          }
+        }
+      }
+    },
+    "Распознавание речи на этом устройстве не знает язык ответа." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Speech recognition on this device does not support the answer language."
+          }
+        }
+      }
+    },
+    "Распознаватель не принял звук микрофона." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The recognizer did not accept the microphone audio."
+          }
+        }
+      }
+    },
+    "Сводка появится, когда будут карты дочитанных глав." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The summary will appear once maps of finished chapters exist."
+          }
+        }
+      }
+    },
+    "Связь" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connection"
+          }
+        }
+      }
+    },
+    "Следующее повторение — %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next review: %@."
+          }
+        }
+      }
+    },
+    "Слушаю — говорите ответ. Речь распознаётся на устройстве." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Listening. Say your answer. Speech is recognized on the device."
+          }
+        }
+      }
+    },
+    "Составить карту главы" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Build chapter map"
+          }
+        }
+      }
+    },
+    "Составляю карту главы…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Building the chapter map…"
+          }
+        }
+      }
+    },
+    "Сюда возвращаются вопросы активного чтения, на которые вы ответили неверно или частично." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Active reading questions you answered incorrectly or partially return here."
+          }
+        }
+      }
+    },
+    "Тезис" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thesis"
+          }
+        }
+      }
+    },
+    "Труднее всего даются вопросы типа «%@»." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questions of type “%@” are the hardest."
+          }
+        }
+      }
+    },
+    "Факт" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fact"
+          }
+        }
+      }
+    },
+    "Частично" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partially"
+          }
+        }
+      }
+    },
+    "без доводов" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "no arguments"
+          }
+        }
+      }
+    },
+    "в повторении %lld · усвоено %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "in review %lld · learned %lld"
+          }
+        }
+      }
+    },
+    "доводов %lld · примеров и данных %lld · контраргументов %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "arguments %lld · examples and data %lld · counterarguments %lld"
+          }
+        }
+      }
+    },
+    "не отвечали" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "unanswered"
+          }
+        }
+      }
+    },
+    "ответ" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "answer"
+          }
+        }
+      }
+    },
+    "ответов: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "answers: %lld"
+          }
+        }
+      }
+    },
+    "повторение" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "review"
+          }
+        }
+      }
+    },
+    "понимание по первым ответам" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "comprehension by first answers"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

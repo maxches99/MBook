@@ -64,6 +64,9 @@ public struct ReaderScene: View {
     @State private var atlas: AtlasController
     @State private var showsAtlas = false
     @State private var recapAutoStart = false
+    /// Активное чтение нон-фикшна (ADR-110) и его лист.
+    @State private var activeReading: ActiveReadingController
+    @State private var activeReadingSheet: ActiveReadingSheet.Tab?
     /// С какой подробности начать пересказ: с карточки после перерыва — «Подробно».
     @State private var recapMode = RecapMode.brief
     @State private var question: QuestionSeed?
@@ -106,6 +109,7 @@ public struct ReaderScene: View {
         _recap = State(wrappedValue: RecapController(reader: model))
         _realTime = State(wrappedValue: RealTimeController(reader: model))
         _relations = State(wrappedValue: RelationsController(reader: model))
+        _activeReading = State(wrappedValue: ActiveReadingController(reader: model))
         _atlas = State(wrappedValue: AtlasController(reader: model))
         _listen = State(wrappedValue: listen)
     }
@@ -130,6 +134,8 @@ public struct ReaderScene: View {
                 canListenAlong = await listen.isAvailable()
             }
             .onChange(of: listen.isActive) { activity.update(activityState, force: true) }
+            .modifier(ActiveReadingHost(controller: activeReading, sheet: $activeReadingSheet,
+                                        isDark: model.settings.theme.isDarkContent))
     }
 
     private var page: some View {
@@ -252,7 +258,13 @@ public struct ReaderScene: View {
                     try? await Task.sleep(for: .milliseconds(400))
                     showsAtlas = true
                 }
-            })
+            }, onArguments: activeReading.isOn ? {
+                showsTOC = false
+                Task {
+                    try? await Task.sleep(for: .milliseconds(400))
+                    activeReadingSheet = .map
+                }
+            } : nil)
             .preferredColorScheme(model.settings.theme.isDarkContent ? .dark : .light)
         }
         .sheet(isPresented: $showsSearch) {
@@ -554,6 +566,7 @@ public struct ReaderScene: View {
     private var coversPage: Bool {
         showsChrome || showsTOC || showsSearch || showsTypography || showsRecap || showsRelations || showsAtlas || showsParallel || showsVoices || showsFriends
             || translation != nil || question != nil || model.reachedEnd || wordCard != nil || showsWordWise
+            || activeReadingSheet != nil || activeReading.card?.expanded == true
     }
 
     /// Автолистание из меню или ⌘⇧A: панели прячем — страница должна быть видна.
@@ -786,6 +799,17 @@ public struct ReaderScene: View {
                 }
                 Button { showsRelations = true } label: {
                     Label("Связи и события", systemImage: "point.3.connected.trianglepath.dotted")
+                }
+            }
+            // Активное чтение нон-фикшна (ADR-110): тумблер книги и лист вопросов и карты.
+            if activeReading.isVisible {
+                Toggle(isOn: Binding(get: { activeReading.isOn }, set: { activeReading.setEnabled($0) })) {
+                    Label("Активное чтение", systemImage: "brain.head.profile")
+                }
+                if activeReading.isOn {
+                    Button { activeReadingSheet = .questions } label: {
+                        Label("Вопросы и карта аргументов", systemImage: "checklist")
+                    }
                 }
             }
             // Атлас — без модели: словарь имён и геокодер (ADR-101).
