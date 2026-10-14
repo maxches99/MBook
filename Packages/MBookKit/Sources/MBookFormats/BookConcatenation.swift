@@ -115,6 +115,8 @@ public enum BookConcatenation {
                 case .code: return "<code>\(inner)</code>"
                 case .subscriptText: return "<sub>\(inner)</sub>"
                 case .superscriptText: return "<sup>\(inner)</sup>"
+                case .smallCaps(let all):
+                    return "<span style=\"font-variant-caps: \(all ? "all-small-caps" : "small-caps")\">\(inner)</span>"
                 case let .link(.external(url)): return "<a href=\"\(EPUBWriter.escape(url.absoluteString))\">\(inner)</a>"
                 case .link, .footnote, .anchor: return inner
                 }

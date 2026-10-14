@@ -302,6 +302,7 @@ enum XHTMLNodeBuilder {
         if let style = sheet.style {
             if style.italic { nodes = [.inline(.emphasis, children: nodes)] }
             if style.weight == .bold { nodes = [.inline(.strong, children: nodes)] }
+            if style.caps != .normal { nodes = [.inline(.smallCaps(all: style.caps == .allSmall), children: nodes)] }
         }
         guard let id = element["id"], !id.isEmpty else { return nodes }
         return [.inline(.anchor(id: id), children: [])] + nodes
@@ -441,6 +442,12 @@ enum Styles {
                 if parts[1] == "avoid" { style.keepWithNext = true }
             case "float":
                 floatsLeft = parts[1].hasPrefix("left") || parts[1].hasPrefix("start")
+            case "font-variant", "font-variant-caps":
+                if parts[1].contains("all-small-caps") {
+                    style.caps = .allSmall
+                } else if parts[1].contains("small-caps") {
+                    style.caps = .small
+                }
             case "initial-letter", "-webkit-initial-letter":
                 if parts[1] != "normal" { style.initialLetter = true }
             default:
@@ -477,6 +484,7 @@ enum Styles {
         if override.fontScale != 1 { result.fontScale = override.fontScale }
         if override.keepWithNext { result.keepWithNext = true }
         if override.monospaced { result.monospaced = true }
+        if override.caps != .normal { result.caps = override.caps }
         if let family = override.fontFamily { result.fontFamily = family }
         if override.initialLetter { result.initialLetter = true }
         return result

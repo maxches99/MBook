@@ -1282,6 +1282,8 @@ struct TypographyView: View {
 
                 ParagraphSettingsSection(settings: $settings)
 
+                TypographySettingsSection(settings: $settings)
+
                 ChapterOpeningSection(settings: $settings)
 
                 FootnoteSettingsSection(settings: $settings)

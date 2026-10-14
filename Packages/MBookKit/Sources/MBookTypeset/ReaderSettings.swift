@@ -232,6 +232,12 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
     /// Сноски: поповером по тапу или внизу страницы, как в бумажной книге (ADR-084).
     /// Внизу — часть вёрстки: место под сноски меняет разбивку на страницы.
     public var footnotePlacement: FootnotePlacement
+    /// Вёрстка строк (ADR-105): жадная CoreText или типографская — Кнут — Пласс,
+    /// микротипографика, переносы по словарям Ляна, стихи и капитель как в наборе.
+    public var typesetting: Typesetting
+    /// OpenType-фичи шрифта (ADR-105): старостильные цифры и лигатуры.
+    public var oldstyleFigures: Bool
+    public var ligatures: LigatureStyle
 
     public init(
         fontFamily: String = "Georgia",
@@ -265,7 +271,10 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
         chapterOpening: Bool = false,
         chapterOrnament: ChapterOrnament = .none,
         bookInitials: Bool = true,
-        footnotePlacement: FootnotePlacement = .popover
+        footnotePlacement: FootnotePlacement = .popover,
+        typesetting: Typesetting = .typographic,
+        oldstyleFigures: Bool = false,
+        ligatures: LigatureStyle = .standard
     ) {
         self.fontFamily = fontFamily
         self.fontSize = fontSize
@@ -299,6 +308,9 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
         self.chapterOrnament = chapterOrnament
         self.bookInitials = bookInitials
         self.footnotePlacement = footnotePlacement
+        self.typesetting = typesetting
+        self.oldstyleFigures = oldstyleFigures
+        self.ligatures = ligatures
     }
 
     /// Ночь ли сейчас — по выбранному способу автосмены.
@@ -350,6 +362,9 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
         let chapterOrnament: ChapterOrnament
         let bookInitials: Bool
         let footnotePlacement: FootnotePlacement
+        let typesetting: Typesetting
+        let oldstyleFigures: Bool
+        let ligatures: LigatureStyle
     }
 
     public var layout: Layout {
@@ -361,7 +376,8 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
             hangingPunctuation: hangingPunctuation, bionic: bionic, bookFonts: bookFonts,
             initialLetter: initialLetter, initialLines: initialLines, openingSmallCaps: openingSmallCaps,
             chapterOpening: chapterOpening, chapterOrnament: chapterOrnament, bookInitials: bookInitials,
-            footnotePlacement: footnotePlacement
+            footnotePlacement: footnotePlacement,
+            typesetting: typesetting, oldstyleFigures: oldstyleFigures, ligatures: ligatures
         )
     }
 
@@ -377,6 +393,7 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
         case bookFonts
         case initialLetter, initialLines, openingSmallCaps, chapterOpening, chapterOrnament, bookInitials
         case footnotePlacement
+        case typesetting, oldstyleFigures, ligatures
     }
 
     public init(from decoder: Decoder) throws {
@@ -416,6 +433,9 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
         chapterOrnament = (try? c.decodeIfPresent(ChapterOrnament.self, forKey: .chapterOrnament)) ?? defaults.chapterOrnament
         bookInitials = try c.decodeIfPresent(Bool.self, forKey: .bookInitials) ?? defaults.bookInitials
         footnotePlacement = (try? c.decodeIfPresent(FootnotePlacement.self, forKey: .footnotePlacement)) ?? defaults.footnotePlacement
+        typesetting = (try? c.decodeIfPresent(Typesetting.self, forKey: .typesetting)) ?? defaults.typesetting
+        oldstyleFigures = try c.decodeIfPresent(Bool.self, forKey: .oldstyleFigures) ?? defaults.oldstyleFigures
+        ligatures = (try? c.decodeIfPresent(LigatureStyle.self, forKey: .ligatures)) ?? defaults.ligatures
     }
 
     /// Версия вёрстки: меняется вместе с парсерами и сборкой строки — всё, что
@@ -452,7 +472,7 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
         // Сноски внизу (ADR-084) — другие страницы. Поповер подписи не меняет:
         // кэш, посчитанный до этой настройки, остаётся годным.
         let footnotes = footnotePlacement == .bottom ? ["fn\(Self.footnoteLayoutVersion)"] : []
-        return (parts + footnotes).joined(separator: "|")
+        return (parts + footnotes + typographySignature).joined(separator: "|")
     }
 
     /// Начало главы (ADR-090): буквица, капитель, спуск и украшение меняют разбивку.

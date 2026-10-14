@@ -38,6 +38,9 @@ public enum InlineKind: Sendable, Equatable {
     case footnote(id: String)
     /// Якорь внутри абзаца (`<a id>`, `<span id>`): цель для ссылок, сам текста не несёт.
     case anchor(id: String)
+    /// Капитель из оформления книги (`font-variant: small-caps`, ADR-105): строчные
+    /// капителью, а с `all` (`all-small-caps`) — и прописные.
+    case smallCaps(all: Bool)
 }
 
 public enum LinkTarget: Sendable, Hashable {

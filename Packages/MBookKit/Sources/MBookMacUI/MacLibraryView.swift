@@ -1016,6 +1016,7 @@ public struct MacSettingsView: View {
             Toggle("Переносы", isOn: $store.settings.hyphenation)
             Toggle("Уважать оформление книги", isOn: $store.settings.respectBookStyles)
             ParagraphSettingsSection(settings: $store.settings)
+            TypographySettingsSection(settings: $store.settings)
             ChapterOpeningSection(settings: $store.settings)
             FootnoteSettingsSection(settings: $store.settings)
             FocusSettingsSection(settings: $store.settings)

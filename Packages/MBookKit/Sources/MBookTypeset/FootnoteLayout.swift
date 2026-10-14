@@ -55,7 +55,7 @@ public final class FootnoteBody: @unchecked Sendable {
         self.label = label
         self.typeset = typeset
         let height: CGFloat = 100_000
-        let framesetter = CTFramesetterCreateWithAttributedString(typeset.attributed)
+        let framesetter = typeset.makeFramesetter(width: max(width, 1))
         let frame = CTFramesetterCreateFrame(
             framesetter, CFRange(location: 0, length: 0),
             CGPath(rect: CGRect(x: 0, y: 0, width: max(width, 1), height: height), transform: nil), nil

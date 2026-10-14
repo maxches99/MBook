@@ -65,6 +65,10 @@ public final class TypesetChapter: @unchecked Sendable {
     /// Сноски внизу страницы (ADR-084): тела сносок главы мелким кеглем. nil —
     /// сноски поповером, страницы как раньше. Ставится до пагинации и больше не меняется.
     public internal(set) var footnoteArea: FootnoteArea?
+    /// Типографская вёрстка (ADR-105): строки абзацев по Кнуту — Плассу, кадры страниц —
+    /// из `frameString(width:)`. Ставится сборкой и больше не меняется.
+    public internal(set) var typographic = false
+    let frameCache = FrameStringCache()
 
     init(
         spineIndex: Int,
@@ -314,6 +318,8 @@ public final class TypesetChapter: @unchecked Sendable {
 }
 
 public let imageAttributeName = NSAttributedString.Key("MBookImage")
+/// Временная метка капители книги (ADR-105): снимается при сбросе абзаца.
+let bookSmallCapsAttributeName = NSAttributedString.Key("MBookBookSmallCaps")
 /// Ссылка на сноску: значение — идентификатор сноски в книге.
 public let footnoteAttributeName = NSAttributedString.Key("MBookFootnote")
 /// Внутренняя ссылка: значение — цель в формате документа (`LinkTarget.internalAnchor`).
@@ -424,10 +430,16 @@ public struct AttributedBuilder {
         /// Внутри эпиграфа, цитаты, стихов, списка, таблицы, иллюстрации: начало
         /// главы (ADR-090) здесь не ищем.
         var inAside = false
+        /// Капитель книги (ADR-105).
+        var caps: FontCaps = .normal
+        /// Строка стиха: при типографской вёрстке строфа держится вместе (ADR-105).
+        var verse = false
     }
 
     let settings: ReaderSettings
     private let fonts = FontProvider()
+    /// Висячий отступ переехавшей части строки стиха, в кеглях (ADR-105).
+    static let verseHang = 1.2
 
     public init(settings: ReaderSettings) {
         self.settings = settings
@@ -444,6 +456,7 @@ public struct AttributedBuilder {
         emitBlocks([input.node], context: context, state: &state)
         state.flushParagraph(context: Context(), builder: self)
         state.finishOpeningTitle(builder: self)
+        state.keepStanzasTogether()
         // Диапазоны формул — по готовой строке: перевод мог вклиниться в абзац после них.
         var formulaRanges: [NSRange] = []
         if state.hasFormulas, !input.textOnly {
@@ -463,6 +476,7 @@ public struct AttributedBuilder {
             formulaRanges: formulaRanges
         )
         chapter.hangingPunctuation = settings.hangingPunctuation && !input.textOnly
+        chapter.typographic = settings.typesetting == .typographic && !input.textOnly
         if !input.textOnly {
             chapter.openingSink = state.openingSink
             chapter.hasOrnament = state.ornamentPlaced
@@ -561,6 +575,7 @@ public struct AttributedBuilder {
             inner.spaceBefore = style.spaceBefore
             inner.spaceAfter = style.spaceAfter
             inner.keepWithNext = style.keepWithNext
+            if style.caps != .normal { inner.caps = style.caps }
         } else {
             inner.fontScale = 1
             inner.firstLineIndent = context.firstLineIndent
@@ -621,6 +636,16 @@ public struct AttributedBuilder {
             }
             // У стиха свой отступ из парсера (висячий), сбрасывать его нельзя.
             if kind == .verse { inner.atomic = true }
+            // Типографская вёрстка (ADR-105): стих — влево, переехавшая часть длинной
+            // строки — с висячим отступом, строфа держится вместе.
+            if kind == .verse, settings.typesetting == .typographic {
+                inner.alignment = .leading
+                inner.verse = true
+                if (inner.firstLineIndent ?? 0) >= 0 {
+                    inner.marginLeading += Self.verseHang + (inner.firstLineIndent ?? 0)
+                    inner.firstLineIndent = -Self.verseHang
+                }
+            }
             // Код не выключаем по формату: растянутые пробелы ломают выравнивание.
             if kind == .codeBlock {
                 inner.monospaced = true
@@ -1116,6 +1141,7 @@ public struct AttributedBuilder {
             state.anchors[id] = state.string.length + state.paragraph.length
             return
         case .strikethrough: break
+        case .smallCaps(let all): inner.caps = all ? .allSmall : .small
         }
         emitBlocks(children, context: inner, state: &state)
     }
@@ -1227,9 +1253,18 @@ public struct AttributedBuilder {
             monospaced: context.monospaced
         )
         var attributes: [NSAttributedString.Key: Any] = [
-            NSAttributedString.Key(kCTFontAttributeName as String): font,
+            NSAttributedString.Key(kCTFontAttributeName as String):
+                OpenTypeFeatures.font(font, oldstyleFigures: settings.oldstyleFigures && !context.monospaced),
             NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String): true,
         ]
+        if settings.ligatures != .standard, !context.monospaced {
+            attributes[NSAttributedString.Key(kCTLigatureAttributeName as String)] = settings.ligatures.attributeValue
+        }
+        // Капитель книги (ADR-105) — только при типографской вёрстке: метка, по которой
+        // сброс абзаца наберёт кусок капителью, когда шрифты абзаца уже известны.
+        if context.caps != .normal, settings.typesetting == .typographic {
+            attributes[bookSmallCapsAttributeName] = context.caps == .allSmall
+        }
         // kCTSuperscriptAttributeName у большинства шрифтов ничего не сдвигает —
         // поднимаем явно, сдвигом базовой линии.
         if context.baseline != 0 {
@@ -1360,7 +1395,11 @@ public struct AttributedBuilder {
     fileprivate func hyphenate(_ text: String, language: String?) -> String {
         guard settings.hyphenation, text.count > 4 else { return text }
         let identifier = (language?.isEmpty == false ? language! : "ru")
-        guard let locale = Hyphenation.locale(for: identifier) else { return text }
+        // Типографская вёрстка (ADR-105): словари Ляна, системный — если своего нет.
+        let liang = settings.typesetting == .typographic ? LiangPatterns.forLanguage(identifier) : nil
+        let locale = liang == nil ? Hyphenation.locale(for: identifier) : nil
+        guard liang != nil || locale != nil else { return text }
+        let shortest = liang == nil ? 6 : LiangPatterns.minimumWord
 
         var units = Array(text.utf16)
         var positions: [Int] = []
@@ -1374,8 +1413,10 @@ public struct AttributedBuilder {
                 if wordStart == nil { wordStart = index }
                 continue
             }
-            if let start = wordStart, index - start >= 6 {
-                for point in Hyphenation.points(in: units[start..<index], locale: locale, localeID: identifier) {
+            if let start = wordStart, index - start >= shortest {
+                let points = liang?.points(inCompound: units[start..<index])
+                    ?? Hyphenation.points(in: units[start..<index], locale: locale!, localeID: identifier)
+                for point in points {
                     positions.append(start + point)
                 }
             }
@@ -1432,10 +1473,34 @@ public struct AttributedBuilder {
         var chapterHasBookInitials = false
         var bookInitialPending = false
         var hasInitials = false
+        /// Строки стихов (ADR-105): номер границы блока и есть ли промежуток до и после.
+        var verseBreaks: [(index: Int, gapBefore: Bool, gapAfter: Bool)] = []
 
         init(input: Input, settings: ReaderSettings) {
             self.input = input
             self.settings = settings
+        }
+
+        /// Строфа держится вместе (ADR-105): строка стиха, за которой без промежутка идёт
+        /// следующая строка, не остаётся последней на странице — пагинатор уводит
+        /// строфу на следующую целиком, если та на ней поместится.
+        mutating func keepStanzasTogether() {
+            for (current, next) in zip(verseBreaks, verseBreaks.dropFirst())
+            where next.index == current.index + 1 && !current.gapAfter && !next.gapBefore {
+                breaks[current.index].keepWithNext = true
+            }
+        }
+
+        /// Капитель книги (ADR-105) по меткам, которые поставили атрибуты контекста.
+        static func applyBookSmallCaps(_ paragraph: NSMutableAttributedString) {
+            let whole = NSRange(location: 0, length: paragraph.length)
+            var pieces: [(NSRange, Bool)] = []
+            paragraph.enumerateAttribute(bookSmallCapsAttributeName, in: whole) { value, range, _ in
+                if let all = value as? Bool { pieces.append((range, all)) }
+            }
+            guard !pieces.isEmpty else { return }
+            paragraph.removeAttribute(bookSmallCapsAttributeName, range: whole)
+            for (range, all) in pieces { SmallCaps.applyBook(to: paragraph, range: range, all: all) }
         }
 
         /// Текст как есть, без нормализации: табуляция между ячейками таблицы.
@@ -1583,6 +1648,7 @@ public struct AttributedBuilder {
             // Перевод после предложений и значки скрытых переводов встают внутрь
             // абзаца — до стиля абзаца, чтобы стиль лёг и на них (ADR-050).
             let below = hasImage || paragraphIsDisplayFormula ? nil : interleave(context: context, location: location, builder: builder)
+            if !input.textOnly { Self.applyBookSmallCaps(paragraph) }
             // Буквица и капитель начала главы (ADR-090) — после вставок перевода:
             // первая строка меряется такой, какой её нарисуют.
             if let request = openingRequest {
@@ -1611,6 +1677,9 @@ public struct AttributedBuilder {
                 keepWithNext: context.keepWithNext,
                 atomic: context.atomic || images[location] != nil
             ))
+            if context.verse {
+                verseBreaks.append((breaks.count - 1, context.spaceBefore > 0, context.spaceAfter > 0))
+            }
             if let below { appendTranslationParagraph(below, context: context, builder: builder) }
             paragraph = NSMutableAttributedString()
             paragraphStart = string.length

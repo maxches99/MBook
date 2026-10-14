@@ -99,7 +99,7 @@ public final class PageLayout: @unchecked Sendable {
     let moreFont: CTFont?
 
     public init(page: PageBox, chapter: TypesetChapter, columnSize: CGSize) {
-        let framesetter = CTFramesetterCreateWithAttributedString(chapter.attributed)
+        let framesetter = chapter.makeFramesetter(width: columnSize.width)
         // Под сноски внизу (ADR-084) текст верстается в укороченной колонке — той
         // же высоты, что у пагинатора, иначе строки разъедутся с диапазоном страницы.
         // Кадр — тот же, что у пагинатора: со спуском и вырезом под буквицу (ADR-090).
@@ -739,7 +739,11 @@ public struct PageRenderer: Sendable {
                     NSAttributedString.Key(kCTForegroundColorAttributeName as String): color,
                 ]
             ))
-            context.textPosition = CGPoint(x: origins[index].x + width, y: origins[index].y)
+            // Типографская вёрстка без висячей пунктуации (ADR-105) оставляет под дефис
+            // место в строке: рисуем его внутри колонки, а не за краем.
+            let inside = chapter.typographic && !chapter.hangingPunctuation
+                ? CGFloat(CTLineGetTypographicBounds(hyphen, nil, nil, nil)) : 0
+            context.textPosition = CGPoint(x: origins[index].x + width - inside, y: origins[index].y)
             CTLineDraw(hyphen, context)
         }
     }
