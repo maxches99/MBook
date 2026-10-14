@@ -27362,6 +27362,636 @@
           }
         }
       }
+    },
+    "%@, %@ пт, интерлиньяж %@, поля %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@, %@ pt, line height %@, margins %@"
+          }
+        }
+      }
+    },
+    ", и читать удобнее" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : ", and it is more comfortable to read"
+          }
+        }
+      }
+    },
+    "Mac" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac"
+          }
+        }
+      }
+    },
+    "iPad" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPad"
+          }
+        }
+      }
+    },
+    "iPhone" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone"
+          }
+        }
+      }
+    },
+    "«%@», с места чтения" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@”, from where you left off"
+          }
+        }
+      }
+    },
+    "Ваш набор" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your set"
+          }
+        }
+      }
+    },
+    "Ваши нынешние настройки — лучшие из проверенных: другие варианты заметной разницы не дали." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your current settings are the best of those tried: other variants made no noticeable difference."
+          }
+        }
+      }
+    },
+    "Включать ночной набор" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use the night set"
+          }
+        }
+      }
+    },
+    "Включать ночью" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use at night"
+          }
+        }
+      }
+    },
+    "Вопросов не было — понимание не сравнивалось, только темп и удобство." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "There were no questions, so comprehension was not compared, only pace and comfort."
+          }
+        }
+      }
+    },
+    "Встроенные тексты на английском" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Built-in texts in English"
+          }
+        }
+      }
+    },
+    "Встроенные тексты на русском" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Built-in texts in Russian"
+          }
+        }
+      }
+    },
+    "Вёрстка по замеру" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Layout by measurement"
+          }
+        }
+      }
+    },
+    "Гарнитурой %@ вместо %@ вы читаете %@%@%@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "With the %@ typeface instead of %@ you read %@%@%@."
+          }
+        }
+      }
+    },
+    "Готовим отрывки…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preparing passages…"
+          }
+        }
+      }
+    },
+    "Закончить сейчас" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finish now"
+          }
+        }
+      }
+    },
+    "Из этой книги отрывки не набрались — возьмите встроенные тексты." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not gather passages from this book. Use the built-in texts."
+          }
+        }
+      }
+    },
+    "История калибровок" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Calibration history"
+          }
+        }
+      }
+    },
+    "Короткие отрывки в разных кеглях, интерлиньяжах, полях и гарнитурах, замер темпа и пара вопросов. Подсказка по обычному чтению считает только темп сессий при разных настройках; данные остаются на устройстве." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Short passages in different sizes, line heights, margins and typefaces, a pace measurement and a couple of questions. The hint from regular reading only compares session pace under different settings; data stays on the device."
+          }
+        }
+      }
+    },
+    "Мой набор · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "My set · %@"
+          }
+        }
+      }
+    },
+    "На кегле %@ вместо %@ вы читаете %@%@%@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "At size %@ instead of %@ you read %@%@%@."
+          }
+        }
+      }
+    },
+    "Начать заново" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start over"
+          }
+        }
+      }
+    },
+    "Не учтено: %lld — прерванные или слишком быстрые и медленные для вас." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not counted: %lld, interrupted or too fast or slow for you."
+          }
+        }
+      }
+    },
+    "Неудобно" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uncomfortable"
+          }
+        }
+      }
+    },
+    "Нормально" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Okay"
+          }
+        }
+      }
+    },
+    "Ночной набор лучше подбирать вечером: страница — в ночной теме." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Better to tune the night set in the evening: the page uses the night theme."
+          }
+        }
+      }
+    },
+    "Ночной набор работает вместе с автосменой темы: включите её в оформлении." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The night set works together with automatic theme switching: turn it on in appearance."
+          }
+        }
+      }
+    },
+    "Отрывки" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passages"
+          }
+        }
+      }
+    },
+    "Отрывки — следующие страницы книги с места чтения. Вопросы к ним пишет модель на устройстве; если её нет — только темп и удобство." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passages are the next pages of the book from where you left off. Questions are written by the on-device model; without it, only pace and comfort are measured."
+          }
+        }
+      }
+    },
+    "Отрывок %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passage %lld"
+          }
+        }
+      }
+    },
+    "Подбор вёрстки" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Layout tuning"
+          }
+        }
+      }
+    },
+    "Подобрать вёрстку на ночь" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tune layout for night"
+          }
+        }
+      }
+    },
+    "Подобрать вёрстку под меня" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tune layout for me"
+          }
+        }
+      }
+    },
+    "Подсказывать по обычному чтению" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hint from regular reading"
+          }
+        }
+      }
+    },
+    "Покажем короткие отрывки в разной вёрстке — кегль, интерлиньяж, поля, гарнитура — и замерим, как быстро вы читаете. После отрывка — пара вопросов на понимание и оценка «удобно ли». Подбор идёт шагами от ваших нынешних настроек, а не перебором: 5–8 минут. Можно прервать и продолжить позже." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "We show short passages in different layouts (size, line height, margins, typeface) and measure how fast you read. After each passage, a couple of comprehension questions and a comfort rating. Tuning proceeds in steps from your current settings rather than trying everything: 5 to 8 minutes. You can stop and continue later."
+          }
+        }
+      }
+    },
+    "Похоже, гарнитурой %@ вы читаете быстрее, чем %@, — на %lld %% по %lld сессиям." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It looks like you read faster in %@ than in %@, by %lld %% over %lld sessions."
+          }
+        }
+      }
+    },
+    "Похоже, на кегле %@ вы читаете быстрее, чем на %@, — на %lld %% по %lld сессиям." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It looks like you read faster at size %@ than at %@, by %lld %% over %lld sessions."
+          }
+        }
+      }
+    },
+    "Похоже, с интерлиньяжем %@ вы читаете быстрее, чем с %@, — на %lld %% по %lld сессиям." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It looks like you read faster with line height %@ than with %@, by %lld %% over %lld sessions."
+          }
+        }
+      }
+    },
+    "Похоже, с полями %@ вы читаете быстрее, чем с %@, — на %lld %% по %lld сессиям." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It looks like you read faster with margins %@ than with %@, by %lld %% over %lld sessions."
+          }
+        }
+      }
+    },
+    "Прерванный отрывок не учитывается — этот вариант покажется ещё раз с другим текстом." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An interrupted passage is not counted; this variant will be shown again with a different text."
+          }
+        }
+      }
+    },
+    "Применено" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Applied"
+          }
+        }
+      }
+    },
+    "Применить снова" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apply again"
+          }
+        }
+      }
+    },
+    "Продолжить начатую" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continue the one in progress"
+          }
+        }
+      }
+    },
+    "Продолжить позже" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continue later"
+          }
+        }
+      }
+    },
+    "Прочитал" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Done reading"
+          }
+        }
+      }
+    },
+    "Разминка" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Warm-up"
+          }
+        }
+      }
+    },
+    "С интерлиньяжем %@ вместо %@ вы читаете %@%@%@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "With line height %@ instead of %@ you read %@%@%@."
+          }
+        }
+      }
+    },
+    "С полями %@ вместо %@ вы читаете %@%@%@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "With margins %@ instead of %@ you read %@%@%@."
+          }
+        }
+      }
+    },
+    "С этим набором вы читаете %@ %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "With this set you read %@ %@."
+          }
+        }
+      }
+    },
+    "С этим набором вы читаете %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "With this set you read %@."
+          }
+        }
+      }
+    },
+    "Стало" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Now"
+          }
+        }
+      }
+    },
+    "Тексты" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Texts"
+          }
+        }
+      }
+    },
+    "Удобно" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comfortable"
+          }
+        }
+      }
+    },
+    "Учтено отрывков: %lld." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passages counted: %lld."
+          }
+        }
+      }
+    },
+    "Читать было удобно?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Was it comfortable to read?"
+          }
+        }
+      }
+    },
+    "без потерь в понимании" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "with no loss in comprehension"
+          }
+        }
+      }
+    },
+    "и отвечаете на вопросы точнее" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "and answer questions more accurately"
+          }
+        }
+      }
+    },
+    "на %lld %% быстрее" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld %% faster"
+          }
+        }
+      }
+    },
+    "на %lld %% медленнее" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld %% slower"
+          }
+        }
+      }
+    },
+    "но отвечаете на вопросы хуже" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "but answer questions less well"
+          }
+        }
+      }
+    },
+    "осталось ~%lld мин" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "about %lld min left"
+          }
+        }
+      }
+    },
+    "с той же скоростью" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "at the same speed"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
