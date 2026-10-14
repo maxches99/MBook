@@ -52,7 +52,7 @@ public struct Paginator: Sendable {
             return paginate(chapter, columnSize: columnSize, footnotes: FootnoteFlow(area: area))
         }
 
-        let framesetter = CTFramesetterCreateWithAttributedString(chapter.attributed)
+        let framesetter = chapter.makeFramesetter(width: columnSize.width)
         var pages: [PageBox] = []
         var start = 0
         // Кадр следующей страницы, уже сверстанный проверкой висячей строки: если
@@ -119,7 +119,7 @@ public struct Paginator: Sendable {
     /// (или, если не влезла ни строкой, первой на следующей).
     private func paginate(_ chapter: TypesetChapter, columnSize: CGSize, footnotes flow: FootnoteFlow) -> [PageBox] {
         let length = chapter.attributed.length
-        let framesetter = CTFramesetterCreateWithAttributedString(chapter.attributed)
+        let framesetter = chapter.makeFramesetter(width: columnSize.width)
         let cap = flow.area.cap(columnHeight: columnSize.height)
         var pages: [PageBox] = []
         var start = 0
@@ -251,6 +251,14 @@ public struct Paginator: Sendable {
         if let last = chapter.breaks.last(where: { $0.location < candidate && $0.end >= candidate }),
            last.keepWithNext, last.location > start {
             candidate = last.location
+            // Типографская вёрстка (ADR-105): цепочка — строфа стиха целиком, а не одна
+            // строка. Слишком длинную строфу отсечёт предохранитель ниже.
+            if chapter.typographic {
+                while let previous = chapter.breaks.last(where: { $0.end == candidate }),
+                      previous.keepWithNext, previous.location > start {
+                    candidate = previous.location
+                }
+            }
         }
 
         // 4. Опущенная буквица (ADR-090) не обрезается низом страницы: её строки —

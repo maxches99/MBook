@@ -29280,6 +29280,96 @@
           }
         }
       }
+    },
+    "Без лигатур" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No ligatures"
+          }
+        }
+      }
+    },
+    "Все, со старинными" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All, including historical"
+          }
+        }
+      }
+    },
+    "Вёрстка" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Typesetting"
+          }
+        }
+      }
+    },
+    "Лигатуры" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ligatures"
+          }
+        }
+      }
+    },
+    "Обычная" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Standard"
+          }
+        }
+      }
+    },
+    "Стандартные" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Standard"
+          }
+        }
+      }
+    },
+    "Старостильные цифры" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oldstyle figures"
+          }
+        }
+      }
+    },
+    "Типографская" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Typographic"
+          }
+        }
+      }
+    },
+    "Типографская вёрстка подбирает переносы строк сразу для всего абзаца, а не строка за строкой: пробелы ровнее, переносов подряд меньше. Буквы в строке чуть сжимаются или растягиваются, чтобы не было дыр; стихи — с висячим отступом, строфа не рвётся между страницами. Старостильные цифры и лигатуры — если они есть в шрифте." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Typographic typesetting picks line breaks for the whole paragraph at once rather than line by line: spacing is more even and there are fewer consecutive hyphens. Letters are slightly squeezed or stretched within a line to avoid gaps; verse gets a hanging indent and a stanza stays on one page. Oldstyle figures and ligatures apply when the font has them."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

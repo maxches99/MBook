@@ -185,7 +185,8 @@ struct TypesetTests {
         let chapter = Self.chapter(paragraphs: 5)
         #expect(chapter.anchors["p3"] != nil)
         let offset = try! #require(chapter.anchors["p3"])
-        #expect(chapter.attributed.string.dropFirst(offset).hasPrefix("Абзац номер 3"))
+        // Переносы Ляна (ADR-105) ставят мягкие дефисы и в «Абзац».
+        #expect(chapter.attributed.string.dropFirst(offset).replacingOccurrences(of: "\u{00AD}", with: "").hasPrefix("Абзац номер 3"))
     }
 
     @Test("Ключ кэша пагинации меняется вместе с настройками")

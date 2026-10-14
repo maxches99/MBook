@@ -173,6 +173,12 @@ if arguments.first == "--bench", arguments.count >= 2 {
     exit(0)
 }
 
+if arguments.first == "--typography" {
+    // mbook-dump --typography книга [--chapters N] — обычная и типографская вёрстка рядом (ADR-105).
+    try await TypographyCompare.run(arguments)
+    exit(0)
+}
+
 if arguments.first == "--bench-run", arguments.count >= 2 {
     // Один прогон замера в своём процессе — его запускает `--bench`.
     var run = 1

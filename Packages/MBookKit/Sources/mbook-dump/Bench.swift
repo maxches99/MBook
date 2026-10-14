@@ -150,6 +150,8 @@ enum Bench {
         let format = try BookFormatDetector.detect(url: url, data: data)
         var settings = ReaderSettings()
         settings.hyphenation = true
+        // MBOOK_BENCH_TYPESETTING=ordinary — замер обычной вёрстки для сравнения (ADR-105).
+        if ProcessInfo.processInfo.environment["MBOOK_BENCH_TYPESETTING"] == "ordinary" { settings.typesetting = .ordinary }
         let context = makeContext()
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("mbook-bench-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }

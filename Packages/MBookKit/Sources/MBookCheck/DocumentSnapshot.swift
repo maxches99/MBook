@@ -134,6 +134,7 @@ public enum DocumentSnapshot {
         case .code: ["inline": "code"]
         case .subscriptText: ["inline": "subscript"]
         case .superscriptText: ["inline": "superscript"]
+        case .smallCaps(let all): ["inline": all ? "allSmallCaps" : "smallCaps"]
         case .link(.internalAnchor(let target)): ["link": target]
         case .link(.external(let url)): ["link": url.absoluteString, "external": true]
         case .footnote(let id): ["footnote": id]

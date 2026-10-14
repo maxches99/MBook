@@ -28,8 +28,19 @@ public struct ComputedStyle: Sendable, Hashable {
     /// `::first-letter` с крупным кеглем или `float: left`. Рисует её вёрстка —
     /// своей буквицей, если читатель оставил «буквицы книги».
     public var initialLetter: Bool = false
+    /// Капитель (`font-variant: small-caps`, `font-variant-caps`, ADR-105).
+    public var caps: FontCaps = .normal
 
     public init() {}
+}
+
+/// Капитель из CSS книги (ADR-105).
+public enum FontCaps: Sendable, Hashable {
+    case normal
+    /// Строчные — капителью (`small-caps`).
+    case small
+    /// Все буквы — капителью (`all-small-caps`).
+    case allSmall
 }
 
 /// Шрифт, который просит книга (ADR «Встроенные шрифты EPUB»). Разрешается в
