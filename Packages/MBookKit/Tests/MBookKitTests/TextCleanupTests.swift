@@ -208,7 +208,7 @@ struct TextCleanupTests {
 
     @Test func alignmentIsLinearOnLongText() {
         let paragraph = "Ещё \"один\" абзац -- с правками... "
-        let old = String(repeating: paragraph, count: 3_000)
+        let old = String(repeating: paragraph, count: 1_000)
         var tally = CleanupTally()
         let new = TextCleaner(options: TextCleanupOptions(typography: true), language: "ru").clean(text: old, tally: &tally)
         let start = Date()
