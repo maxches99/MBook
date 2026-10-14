@@ -34,6 +34,8 @@ public struct AppSettingsView: View {
                 // Уснул под книгу — утром вернуться к месту (ADR-096).
                 SleepSettingsSection()
                 RolePlaySettingsSection()
+                // Читалка видит читателя: взгляд и расстояние через TrueDepth (ADR-103).
+                GazeSettingsSection()
                 SharingSettingsSection()
                 Section("Подборка дня") { QuoteDigestSettingsSection(store: LibraryStore()) }
                 Section {

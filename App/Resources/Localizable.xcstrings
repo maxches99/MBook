@@ -33,6 +33,7 @@
       }
     },
     " от обычной" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -793,6 +794,7 @@
       }
     },
     "%lld из %lld%@" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -989,6 +991,7 @@
       }
     },
     "%lld процентов" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -999,6 +1002,7 @@
       }
     },
     "%lld процентов от вашего" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -2475,6 +2479,7 @@
       }
     },
     "Анимация" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -3685,6 +3690,7 @@
       }
     },
     "Вернуться: %@, страница %lld" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -3791,6 +3797,7 @@
       }
     },
     "Включено «Уменьшение движения»: вместо анимации — растворение." : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -5503,6 +5510,7 @@
       }
     },
     "Днём" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -6629,6 +6637,7 @@
       }
     },
     "Загиб тянется за пальцем с края страницы, как в Apple Books." : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -6809,6 +6818,7 @@
       }
     },
     "Закрыть поиск" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -7576,6 +7586,7 @@
       }
     },
     "Интерлиньяж: %@" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -8363,6 +8374,7 @@
       }
     },
     "Кегль: %lld" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -8483,6 +8495,7 @@
       }
     },
     "Книга в реальном времени…" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -9622,6 +9635,7 @@
       }
     },
     "Листание" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -9652,6 +9666,7 @@
       }
     },
     "Листать свайпом" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -9908,6 +9923,7 @@
       }
     },
     "Меню читалки" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -10460,6 +10476,7 @@
       }
     },
     "На странице закладка" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -10550,6 +10567,7 @@
       }
     },
     "Набор" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -10650,6 +10668,7 @@
       }
     },
     "Назад · %@, стр. %lld" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -11142,6 +11161,7 @@
       }
     },
     "Начать автолистание" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -12089,6 +12109,7 @@
       }
     },
     "Новое прочтение: прошлые цитаты и отметки будут видны отдельным слоем" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -12750,6 +12771,7 @@
       }
     },
     "Оглавление и заметки" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -13904,6 +13926,7 @@
       }
     },
     "Оформление и листание" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -14406,6 +14429,7 @@
       }
     },
     "Перейти к месту чтения с устройства %@" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -14416,6 +14440,7 @@
       }
     },
     "Переключить: номер страницы, время до конца главы или книги, план к сроку, страница бумажной книги" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -15681,6 +15706,7 @@
       }
     },
     "Ползунок приглушает страницу сильнее, чем позволяет яркость экрана." : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -15781,6 +15807,7 @@
       }
     },
     "Поля: %lld" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -16391,6 +16418,7 @@
       }
     },
     "Предыдущее предложение" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -16401,6 +16429,7 @@
       }
     },
     "Предыдущее совпадение" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -16721,6 +16750,7 @@
       }
     },
     "Прогресс по книге" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -17511,6 +17541,7 @@
       }
     },
     "Результаты поиска" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -17571,6 +17602,7 @@
       }
     },
     "Рисовать" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -17891,6 +17923,7 @@
       }
     },
     "Свайпы тоже выключены — листать можно только кнопками клавиатуры." : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -18849,6 +18882,7 @@
       }
     },
     "Скорость чтения" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -19049,6 +19083,7 @@
       }
     },
     "Следующее предложение" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -19059,6 +19094,7 @@
       }
     },
     "Следующее совпадение" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -20679,6 +20715,7 @@
       }
     },
     "Тап по левой трети страницы — назад, по правой — вперёд." : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -20689,6 +20726,7 @@
       }
     },
     "Тап по любому краю листает вперёд — удобно держать телефон одной рукой." : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -20719,6 +20757,7 @@
       }
     },
     "Тап по центру показывает и прячет панели." : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -20749,6 +20788,7 @@
       }
     },
     "Тапы не листают страницы." : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -20759,6 +20799,7 @@
       }
     },
     "Тапы по краям" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -23287,6 +23328,7 @@
       }
     },
     "Читать вслух ${minutes} минут" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -23710,6 +23752,7 @@
       }
     },
     "Шрифт" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -24230,6 +24273,7 @@
       }
     },
     "Яркость страницы" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -28043,16 +28087,6 @@
         }
       }
     },
-    "Вся книга" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Whole book"
-          }
-        }
-      }
-    },
     "Говорящий известен у %lld из %lld реплик. Остальные звучат голосом «Неизвестный» нужного пола." : {
       "localizations" : {
         "en" : {
@@ -28442,7 +28476,31 @@
           }
         }
       }
-    }
+    },
+    "%lld с" : {},
+    "Без калибровки работает только шрифт по расстоянию: чтобы листать взглядом и находить строку, читалке нужно знать, куда вы смотрите." : {},
+    "Взгляд" : {},
+    "Выделяет трудное слово строки и открывает словарь, перевод и «Кто это?»" : {},
+    "Держите устройство так, как обычно читаете, и следите глазами за точкой: она побывает в углах экрана и в центре. Это около десяти секунд. Камера ничего не записывает." : {},
+    "Если не смотрели на экран" : {},
+    "Калибровка" : {},
+    "Калибровка взгляда" : {},
+    "Листать взглядом" : {},
+    "Лицо не видно — держите устройство перед собой" : {},
+    "На Mac нет камеры TrueDepth: эта возможность есть только на iPhone и iPad с Face ID." : {},
+    "Не получилось: взгляд не сошёлся с точками. Держите устройство неподвижно, на обычном для чтения расстоянии, и попробуйте ещё раз." : {},
+    "Нет доступа к камере. Разрешите его в Настройках → MBook." : {},
+    "Нужна камера TrueDepth — она есть у iPhone и iPad с Face ID." : {},
+    "Откалибровать взгляд" : {},
+    "Откалибровать заново" : {},
+    "Подсвечивать строку после паузы" : {},
+    "Подсказка при перечитывании" : {},
+    "Пока открыта книга, камера TrueDepth следит, куда вы смотрите и как далеко лицо: дочитали страницу — она листается, отвлеклись — при возвращении мелькнёт строка, где остановились. Всё считается на устройстве: камера ничего не записывает, кадры не сохраняются и никуда не уходят. В фоне, в режиме энергосбережения и при заряде ниже 20 % камера выключена." : {},
+    "Посмотрите в разные места экрана: кружок должен идти за взглядом. Точность — несколько строк, не слово." : {},
+    "Разобрать строку" : {},
+    "Точка калибровки" : {},
+    "Читалка видит читателя" : {},
+    "Шрифт по расстоянию до лица" : {}
   },
   "version" : "1.0"
 }

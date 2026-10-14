@@ -79,6 +79,8 @@ public struct ReaderScene: View {
     @State private var showsAudioSync = false
     /// Сравнение прочтений (ADR-099).
     @State private var showsPassComparison = false
+    /// Читалка видит читателя: взгляд и расстояние через TrueDepth (ADR-103).
+    @State private var gaze = GazeController()
 
     public init(
         record: BookRecord,
@@ -139,72 +141,83 @@ public struct ReaderScene: View {
             .onChange(of: listen.isActive) { activity.update(activityState, force: true) }
             .modifier(ActiveReadingHost(controller: activeReading, sheet: $activeReadingSheet,
                                         isDark: model.settings.theme.isDarkContent))
+            // Читалка видит читателя (ADR-103): камера, пока страница видна; кегль по расстоянию.
+            .modifier(GazeReaderModifier(gaze: gaze, model: model, settingsStore: settingsStore, covered: coversPage))
     }
 
-    private var page: some View {
+    private var pageHost: some View {
+        PageHostView(
+            model: model,
+            onToggleChrome: { withAnimation(.easeOut(duration: 0.18)) { showsChrome.toggle() } },
+            onFind: { showsSearch = true },
+            onContents: { showsTOC = true },
+            onTranslate: Self.canTranslate ? { translation = $0 } : nil,
+            onAsk: recap.isVisible ? { text in
+                let seed = RecapController.question(about: text)
+                question = QuestionSeed(text: seed.text, send: seed.send)
+            } : nil,
+            onTextTap: listen.isActive ? { listen.seek(toTypesetIndex: $0) }
+                : model.together.isPointing ? { model.point(atTypesetIndex: $0) } : nil,
+            onWordHint: { hint in wordCard = model.wordHintCard(for: hint) },
+            onClose: close,
+            autoPage: autoPage,
+            onAutoPage: toggleAutoPage,
+            gaze: gaze
+        )
+        .ignoresSafeArea()
+    }
+
+    @ViewBuilder private var pageOverlays: some View {
+        // Тёплый оттенок ночью — умножением: белое желтеет, чёрное остаётся чёрным.
+        if model.settings.warmth > 0 {
+            WarmthOverlay(warmth: model.settings.warmth).ignoresSafeArea()
+        }
+
+        // Приглушение — поверх страницы, но под панелями: кнопки остаются видны.
+        if model.settings.dimming > 0 {
+            Color.black
+                .opacity(model.settings.dimming)
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+
+        if let message = model.errorMessage {
+            ContentUnavailableView("Не открывается", systemImage: "exclamationmark.triangle", description: Text(message))
+        }
+
+        // После перерыва — «Вы не открывали книгу 12 дней» (ADR-089).
+        if let card = recap.returnCard, !showsRecap {
+            ReturnRecapCardView(
+                card: card,
+                onMore: recap.isVisible ? {
+                    recap.dismissReturn()
+                    recapAutoStart = true
+                    recapMode = .detailed
+                    showsRecap = true
+                } : nil,
+                onContinue: { withAnimation(.easeOut(duration: 0.18)) { recap.dismissReturn() } }
+            )
+            .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+        }
+
+        // Книга в реальном времени: дальше открытого — «Откроется 5 мая» (ADR-102).
+        if let lock = realTime.lock {
+            RealTimeLockView(
+                lock: lock, today: realTime.today,
+                onOpen: { Task { await realTime.openEarly() } },
+                onBack: realTime.canGoBack ? { Task { await realTime.backToOpen() } } : nil
+            )
+        }
+    }
+
+    private var pageCore: some View {
         ZStack {
             Color(cgColor: model.settings.theme.background).ignoresSafeArea()
 
-            PageHostView(
-                model: model,
-                onToggleChrome: { withAnimation(.easeOut(duration: 0.18)) { showsChrome.toggle() } },
-                onFind: { showsSearch = true },
-                onContents: { showsTOC = true },
-                onTranslate: Self.canTranslate ? { translation = $0 } : nil,
-                onAsk: recap.isVisible ? { text in
-                    let seed = RecapController.question(about: text)
-                    question = QuestionSeed(text: seed.text, send: seed.send)
-                } : nil,
-                onTextTap: listen.isActive ? { listen.seek(toTypesetIndex: $0) }
-                    : model.together.isPointing ? { model.point(atTypesetIndex: $0) } : nil,
-                onWordHint: { hint in wordCard = model.wordHintCard(for: hint) },
-                onClose: close,
-                autoPage: autoPage,
-                onAutoPage: toggleAutoPage
-            )
-            .ignoresSafeArea()
+            pageHost
 
-            // Тёплый оттенок ночью — умножением: белое желтеет, чёрное остаётся чёрным.
-            if model.settings.warmth > 0 {
-                WarmthOverlay(warmth: model.settings.warmth).ignoresSafeArea()
-            }
-
-            // Приглушение — поверх страницы, но под панелями: кнопки остаются видны.
-            if model.settings.dimming > 0 {
-                Color.black
-                    .opacity(model.settings.dimming)
-                    .ignoresSafeArea()
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
-
-            if let message = model.errorMessage {
-                ContentUnavailableView("Не открывается", systemImage: "exclamationmark.triangle", description: Text(message))
-            }
-
-            // После перерыва — «Вы не открывали книгу 12 дней» (ADR-089).
-            if let card = recap.returnCard, !showsRecap {
-                ReturnRecapCardView(
-                    card: card,
-                    onMore: recap.isVisible ? {
-                        recap.dismissReturn()
-                        recapAutoStart = true
-                        recapMode = .detailed
-                        showsRecap = true
-                    } : nil,
-                    onContinue: { withAnimation(.easeOut(duration: 0.18)) { recap.dismissReturn() } }
-                )
-                .dynamicTypeSize(...DynamicTypeSize.accessibility2)
-            }
-
-            // Книга в реальном времени: дальше открытого — «Откроется 5 мая» (ADR-102).
-            if let lock = realTime.lock {
-                RealTimeLockView(
-                    lock: lock, today: realTime.today,
-                    onOpen: { Task { await realTime.openEarly() } },
-                    onBack: realTime.canGoBack ? { Task { await realTime.backToOpen() } } : nil
-                )
-            }
+            pageOverlays
 
             // Шапка и подвал — в полях страницы, которые вёрстка оставила пустыми
             // (ReaderLayout): ни панели, ни плашки не ложатся на текст.
@@ -279,6 +292,10 @@ public struct ReaderScene: View {
             .presentationDetents([.medium, .large])
             .preferredColorScheme(model.settings.theme.isDarkContent ? .dark : .light)
         }
+    }
+
+    private var page: some View {
+        pageCore
         .sheet(isPresented: $showsTypography) {
             TypographyView(settings: Binding(
                 get: { settingsStore.settings },
@@ -422,7 +439,7 @@ public struct ReaderScene: View {
                 endHeatmap = await model.heatmap()
             }
         }
-        .onChange(of: settingsStore.effective) { _, new in model.settings = new }
+        .onChange(of: settingsStore.effective) { _, new in model.settings = gaze.adjusted(new) }
         .onAppear { settingsStore.startClock() }
         .onAppear { together?.attach(model) }
         .modifier(ReadTogetherPrompts(center: together, place: .reader))
@@ -1240,9 +1257,11 @@ struct PageHostView: UIViewControllerRepresentable {
     let onClose: () -> Void
     let autoPage: AutoPageController
     let onAutoPage: () -> Void
+    let gaze: GazeController
 
     func makeUIViewController(context: Context) -> ReaderPageController {
         let controller = ReaderPageController(model: model)
+        controller.attachGaze(gaze)
         controller.autoPage = autoPage
         controller.onAutoPage = onAutoPage
         // Автолистание листает так же, как тап: с анимацией из настроек.
