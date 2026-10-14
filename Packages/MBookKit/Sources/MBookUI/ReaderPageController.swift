@@ -251,7 +251,9 @@ public final class ReaderPageController: UIViewController {
         var highlights: [PageHighlight] = []
         var marks: [MarginMark] = []
         var pastMarks: [PastMark] = []
+        var changeBars: [ChangeBar] = []
         if chapter.typeset === model.chapter?.typeset {
+            changeBars = model.versionChanges.bars
             // Прошлое прочтение (ADR-099) — снизу, бледно: нынешняя цитата на том же месте поверх.
             highlights = model.pastRanges
                 .filter { NSIntersectionRange($0.range, range).length > 0 }
@@ -301,7 +303,8 @@ public final class ReaderPageController: UIViewController {
             inks: inks,
             hints: model.wordHints(in: chapter.typeset, range: range),
             marks: marks,
-            pastMarks: pastMarks
+            pastMarks: pastMarks,
+            changeBars: changeBars
         )
     }
 
@@ -339,6 +342,11 @@ public final class ReaderPageController: UIViewController {
         // Значок друга на полях или его подчёркнутая цитата — ветка с ответами (ADR-098).
         if let mark = page.marginMark(at: gesture.location(in: page)) {
             showClubThread(mark.id, rect: mark.rect)
+            return
+        }
+        // Полоса изменения новой версии (ADR-111) — что было на этом месте.
+        if let bar = page.changeBar(at: gesture.location(in: page)) {
+            showVersionChange(bar.id, rect: bar.rect)
             return
         }
         // Отметка прошлого прочтения на поле (ADR-099) — что тогда было здесь.
@@ -575,6 +583,30 @@ public final class ReaderPageController: UIViewController {
         page.layer.shadowRadius = 8
         page.layer.shadowOffset = CGSize(width: -3, height: 0)
         page.layer.shadowPath = visible ? UIBezierPath(rect: page.bounds).cgPath : nil
+    }
+
+    // MARK: - Что изменилось (ADR-111)
+
+    private func showVersionChange(_ id: Int, rect: CGRect) {
+        guard presentedViewController == nil else { return }
+        let settings = model.settings
+        let change = id >= 0 ? model.versionChange(id: id) : nil
+        let host = UIHostingController(rootView: VersionChangePopover(change: change, onNext: { [weak self] in
+            guard let self else { return }
+            self.dismiss(animated: true)
+            self.model.versionChanges.isNavigating = true
+            Task { await self.model.goToAdjacentChange(forward: true) }
+        }))
+        host.modalPresentationStyle = .popover
+        host.preferredContentSize = CGSize(width: min(view.bounds.width - 32, 380), height: min(CGFloat(140 + (change?.old?.count ?? 0) / 2), view.bounds.height * 0.5))
+        host.overrideUserInterfaceStyle = settings.theme.isDarkContent ? .dark : .light
+        if let popover = host.popoverPresentationController {
+            popover.sourceView = page
+            popover.sourceRect = rect.insetBy(dx: -4, dy: -2)
+            popover.permittedArrowDirections = [.left, .up, .down]
+            popover.delegate = self
+        }
+        present(host, animated: !UIAccessibility.isReduceMotionEnabled)
     }
 
     // MARK: - Прошлое прочтение (ADR-099)

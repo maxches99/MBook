@@ -2,6 +2,7 @@ import Foundation
 import MBookDomain
 import MBookLibrary
 import MBookOPDS
+import MBookReader
 import MBookUpdates
 import Observation
 import UserNotifications
@@ -15,6 +16,8 @@ import UserNotifications
 public final class UpdateCenter {
     /// Найденные новые версии книг: ждут «Обновить».
     public private(set) var bookUpdates: [UUID: BookUpdate] = [:]
+    /// Что изменилось в найденных версиях (ADR-111) — сводка для плашки и уведомления.
+    public internal(set) var versionDiffs: [UUID: VersionDiff] = [:]
     public private(set) var subscriptions: [FeedSubscription] = []
     /// Колокольчики на сериях источников по правилам.
     public internal(set) var seriesSubscriptions: [RuleSeriesSubscription] = []
@@ -115,7 +118,8 @@ public final class UpdateCenter {
         for record in due where bookUpdates[record.id] == nil {
             if let update = try? await updater.check(record) {
                 bookUpdates[record.id] = update
-                found.append("«\(update.title)»: \(update.summary)")
+                let diff = await summarize(update)
+                found.append("«\(update.title)»: \(diff?.headline ?? update.summary)")
             }
         }
 
@@ -155,6 +159,7 @@ public final class UpdateCenter {
     public func check(_ record: BookRecord) async -> BookUpdate? {
         guard let update = try? await BookUpdater(store: store).check(record) else { return nil }
         bookUpdates[record.id] = update
+        _ = await summarize(update)
         return update
     }
 
@@ -162,12 +167,15 @@ public final class UpdateCenter {
     public func apply(_ bookID: UUID) async throws {
         guard let update = bookUpdates[bookID] else { return }
         defer { try? FileManager.default.removeItem(at: update.file.deletingLastPathComponent()) }
-        try await store.replaceFile(bookID: bookID, with: update.file)
+        // Цитаты, закладки и место — по сравнению абзацев; сводка ложится к книге (ADR-111).
+        try await VersionMigration.update(bookID: bookID, with: update.file, store: store)
+        versionDiffs[bookID] = nil
         if let chapters = update.sourceChapters { await store.setSourceChapters(bookID: bookID, count: chapters) }
         bookUpdates[bookID] = nil
     }
 
     public func dismiss(_ bookID: UUID) {
+        versionDiffs[bookID] = nil
         if let update = bookUpdates.removeValue(forKey: bookID) {
             try? FileManager.default.removeItem(at: update.file.deletingLastPathComponent())
         }

@@ -64,6 +64,8 @@ public struct ReaderScene: View {
     @State private var showsRelations = false
     /// «Пометки друзей» (ADR-098).
     @State private var showsFriends = false
+    /// «Что изменилось» в новой версии (ADR-111).
+    @State private var showsVersionChanges = false
     @State private var atlas: AtlasController
     @State private var showsAtlas = false
     @State private var recapAutoStart = false
@@ -139,6 +141,7 @@ public struct ReaderScene: View {
                 canListenAlong = await listen.isAvailable()
             }
             .onChange(of: listen.isActive) { activity.update(activityState, force: true) }
+            .modifier(VersionChangesSheetHost(model: model, isPresented: $showsVersionChanges))
             .modifier(ActiveReadingHost(controller: activeReading, sheet: $activeReadingSheet,
                                         isDark: model.settings.theme.isDarkContent))
             // Читалка видит читателя (ADR-103): камера, пока страница видна; кегль по расстоянию.
@@ -199,6 +202,15 @@ public struct ReaderScene: View {
                 onContinue: { withAnimation(.easeOut(duration: 0.18)) { recap.dismissReturn() } }
             )
             .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+        }
+
+        // Чтение изменений новой версии (ADR-111): «‹ изменение 3 из 12 ›» над подвалом.
+        if model.versionChanges.isNavigating {
+            VStack {
+                Spacer()
+                VersionChangeNavigator(model: model)
+                    .padding(.bottom, ReaderLayout.footerHeight + 4)
+            }
         }
 
         // Книга в реальном времени: дальше открытого — «Откроется 5 мая» (ADR-102).
@@ -790,6 +802,11 @@ public struct ReaderScene: View {
                     Label("Пометки друзей", systemImage: "text.bubble")
                 }
             }
+            if model.versionChanges.diff != nil {
+                Button { showsVersionChanges = true } label: {
+                    Label("Что изменилось", systemImage: "doc.badge.clock")
+                }
+            }
             // Перечитывание (ADR-099): слой прошлого прочтения и сравнение.
             if model.hasPastReading {
                 Toggle(isOn: Binding(get: { model.showsPastReading }, set: { model.showsPastReading = $0 })) {
@@ -1292,6 +1309,8 @@ struct PageHostView: UIViewControllerRepresentable {
         // Слой прошлого прочтения включили или выключили, пришли его отметки (ADR-099).
         _ = model.showsPastReading
         _ = model.pastMarks
+        // Полосы изменений новой версии (ADR-111).
+        _ = model.versionChanges.bars
         // Отметки «Читать вместе» (ADR-100): чужое выделение, указка, строка ведущего.
         _ = model.together.marks
         _ = model.together.isActive
@@ -1476,3 +1495,18 @@ struct QuestionSeed: Identifiable {
 }
 #endif
 
+
+/// Лист «Что изменилось» (ADR-111) отдельным модификатором: цепочка листов `ReaderScene`
+/// и так на пределе того, что компилятор проверяет за разумное время.
+struct VersionChangesSheetHost: ViewModifier {
+    let model: ReaderViewModel
+    @Binding var isPresented: Bool
+
+    func body(content: Content) -> some View {
+        content.sheet(isPresented: $isPresented) {
+            VersionChangesReaderSheet(model: model, onClose: { isPresented = false })
+                .presentationDetents([.medium, .large])
+                .preferredColorScheme(model.settings.theme.isDarkContent ? .dark : .light)
+        }
+    }
+}

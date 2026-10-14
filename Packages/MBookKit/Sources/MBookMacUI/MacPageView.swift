@@ -32,12 +32,16 @@ final class MacPageView: NSView {
         var marks: [MarginMark] = []
         /// Отметки прошлого прочтения на полях (ADR-099).
         var pastMarks: [PastMark] = []
+        /// Полосы изменений новой версии на полях (ADR-111).
+        var changeBars: [ChangeBar] = []
     }
 
     enum Click {
         case footnote(FootnoteMark, rect: CGRect)
         /// Клик по отметке прошлого прочтения на поле (ADR-099): отметки строки и где знак.
         case pastMarks([PastMark], rect: CGRect)
+        /// Клик по полосе изменения новой версии (ADR-111): id полосы и где она.
+        case versionChange(Int, rect: CGRect)
         /// Клик по подсказке над словом (ADR-065): подсказка и где она нарисована.
         case hint(WordHint, rect: CGRect)
         case link(LinkMark)
@@ -133,6 +137,10 @@ final class MacPageView: NSView {
             renderer.draw(layout: layout, chapter: content.chapter, in: context, theme: content.theme,
                           images: content.images, highlights: highlights,
                           focusLine: focus.map { $0.column == index ? $0.line : -2 }, hints: content.hints)
+            if !content.changeBars.isEmpty {
+                renderer.drawChangeBars(layout.changeBarPlacements(content.changeBars, margin: margin(ofColumn: index)),
+                                        in: context, theme: content.theme)
+            }
             if !content.pastMarks.isEmpty {
                 renderer.drawPastMarks(
                     layout.pastMarkPlacements(content.pastMarks, margin: margin(ofColumn: index)),
@@ -329,6 +337,16 @@ final class MacPageView: NSView {
                 }
             }
         }
+        // Полоса изменения (ADR-111) — тоже на поле, раньше зон листания.
+        if let content, !content.changeBars.isEmpty {
+            for (index, layout) in layouts.enumerated() {
+                let local = CGPoint(x: point.x - columnOriginX(index), y: point.y - content.insets.bottom)
+                if let placement = layout.changeBar(at: local, among: content.changeBars, margin: margin(ofColumn: index)) {
+                    return .versionChange(placement.bar.id,
+                                          rect: placement.rect.offsetBy(dx: columnOriginX(index), dy: content.insets.bottom))
+                }
+            }
+        }
         // Знак на поле (ADR-099) — раньше зон листания: поле и есть край страницы.
         if let content, !content.pastMarks.isEmpty {
             for (index, layout) in layouts.enumerated() {
@@ -480,7 +498,7 @@ struct MacPageRepresentable: NSViewRepresentable {
             && a.insets.left == b.insets.left && a.insets.top == b.insets.top && a.highlights.map(\.range) == b.highlights.map(\.range)
             && a.highlights.map(\.color) == b.highlights.map(\.color) && a.quotes == b.quotes && a.focusLine == b.focusLine
             && a.images.count == b.images.count && a.inks == b.inks && a.hints == b.hints && a.marks == b.marks
-            && a.pastMarks == b.pastMarks && a.highlights.map(\.style) == b.highlights.map(\.style)
+            && a.pastMarks == b.pastMarks && a.changeBars == b.changeBars && a.highlights.map(\.style) == b.highlights.map(\.style)
     }
 }
 #endif

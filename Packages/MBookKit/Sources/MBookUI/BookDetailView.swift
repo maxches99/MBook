@@ -110,6 +110,13 @@ struct BookDetailView: View {
 
             deadline(record)
 
+            // Что изменилось при последнем обновлении (ADR-111).
+            VersionChangesSection(record: record, store: model.store) { locator in
+                IntentRouter.shared.handoff = HandoffJump(bookID: record.id, locator: locator)
+                dismiss()
+                onRead(record)
+            }
+
             // Прочтения книги, перечитывание и сравнение (ADR-099).
             ReadingPassesSection(record: record, store: model.store) {
                 Task {

@@ -52,6 +52,8 @@ public struct MacReaderView: View {
     @State private var showsRelations = false
     /// «Пометки друзей» (ADR-098).
     @State private var showsFriends = false
+    /// «Что изменилось» в новой версии (ADR-111).
+    @State private var showsVersionChanges = false
     @State private var atlas: AtlasController
     @State private var showsAtlas = false
     @State private var recapAutoStart = false
@@ -141,6 +143,9 @@ public struct MacReaderView: View {
         content
             .sheet(isPresented: $showsAtlas) {
                 AtlasSheet(controller: atlas, onClose: { showsAtlas = false })
+            }
+            .sheet(isPresented: $showsVersionChanges) {
+                VersionChangesReaderSheet(model: model, onClose: { showsVersionChanges = false })
             }
             .sheet(isPresented: $showsFriends) {
                 FriendLayersView(club: model.club, screenEnd: model.screenEndPoint) { note in
@@ -320,7 +325,7 @@ public struct MacReaderView: View {
 
     /// Лист поверх страницы: заметка, карточка, «Что было раньше», конец книги.
     private var coversPage: Bool {
-        noteTarget != nil || tagTarget != nil || cardText != nil || showsRecap || showsRelations || showsAtlas || showsFriends || showsVoices || showsRoles || question != nil || translating != nil || model.reachedEnd || showsPassComparison
+        noteTarget != nil || tagTarget != nil || cardText != nil || showsRecap || showsRelations || showsAtlas || showsFriends || showsVersionChanges || showsVoices || showsRoles || question != nil || translating != nil || model.reachedEnd || showsPassComparison
             || activeReadingSheet != nil || activeReading.card?.expanded == true
     }
 
@@ -412,6 +417,12 @@ public struct MacReaderView: View {
                     } : nil,
                     onContinue: { withAnimation(.easeOut(duration: 0.18)) { recap.dismissReturn() } }
                 )
+            }
+        }
+        // Чтение изменений новой версии (ADR-111): «‹ изменение 3 из 12 ›» внизу страницы.
+        .overlay(alignment: .bottom) {
+            if model.versionChanges.isNavigating {
+                VersionChangeNavigator(model: model).padding(.bottom, 34)
             }
         }
         // Книга в реальном времени: дальше открытого — «Откроется 5 мая» (ADR-102).
@@ -646,7 +657,8 @@ public struct MacReaderView: View {
             inks: model.inks(inSpine: chapter.typeset.spineIndex),
             hints: { _ = model.wordWise.revision; return model.wordHints(in: chapter.typeset, range: visible) }(),
             marks: marks,
-            pastMarks: model.pastMarks
+            pastMarks: model.pastMarks,
+            changeBars: model.versionChanges.bars
         )
     }
 
@@ -684,6 +696,8 @@ public struct MacReaderView: View {
             showClubThread(threadID, rect: rect, in: view)
         case .pastMarks(let marks, let rect):
             showPastMarks(model.pastReadingMarks(marks), rect: rect, in: view)
+        case .versionChange(let id, let rect):
+            showVersionChange(id, rect: rect, in: view)
         case .quote(let range, let rect):
             guard let highlight = model.chapterHighlights.first(where: { $0.range == range })?.highlight else { return }
             guard let page = view as? MacPageView else { return }
@@ -1075,6 +1089,23 @@ public struct MacReaderView: View {
         popover.show(relativeTo: rect.insetBy(dx: -2, dy: -2), of: view, preferredEdge: .maxX)
     }
 
+    /// Что было на этом месте в прежней версии (ADR-111).
+    private func showVersionChange(_ id: Int, rect: CGRect, in view: NSView) {
+        let popover = NSPopover()
+        popover.behavior = .transient
+        let change = id >= 0 ? model.versionChange(id: id) : nil
+        popover.contentViewController = NSHostingController(rootView:
+            VersionChangePopover(change: change, onNext: { [model] in
+                popover.performClose(nil)
+                model.versionChanges.isNavigating = true
+                Task { await model.goToAdjacentChange(forward: true) }
+            })
+            .frame(width: 360)
+            .frame(maxHeight: 360)
+        )
+        popover.show(relativeTo: rect.insetBy(dx: -2, dy: -2), of: view, preferredEdge: .maxX)
+    }
+
     /// Что было здесь в прошлый раз (ADR-099).
     private func showPastMarks(_ marks: [PastReadingMark], rect: CGRect, in view: NSView) {
         guard !marks.isEmpty else { return }
@@ -1221,6 +1252,7 @@ public struct MacReaderView: View {
                                         Text(note).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                                     }
                                     TagLine(highlight.tags, highlighted: filter.map { [$0] } ?? [])
+                                    HighlightVersionLabel(highlight.versionNote)
                                 }
                             }
                         }
@@ -1444,6 +1476,10 @@ public struct MacReaderView: View {
                     Button("Текст и аудиокнига…", systemImage: "text.badge.checkmark") { showsAudioSync = true }
                 } label: { Image(systemName: "headphones.circle") }
                     .help("Аудиокнига")
+            }
+            if model.versionChanges.diff != nil {
+                Button { showsVersionChanges = true } label: { Image(systemName: "doc.badge.clock") }
+                    .help("Что изменилось в новой версии")
             }
             if model.club.isConfigured || model.club.hasLayers {
                 Button { showsFriends = true } label: { Image(systemName: "text.bubble") }
