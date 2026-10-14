@@ -1493,8 +1493,6 @@ struct QuestionSeed: Identifiable {
     let text: String
     let send: Bool
 }
-#endif
-
 
 /// Лист «Что изменилось» (ADR-111) отдельным модификатором: цепочка листов `ReaderScene`
 /// и так на пределе того, что компилятор проверяет за разумное время.
@@ -1510,3 +1508,4 @@ struct VersionChangesSheetHost: ViewModifier {
         }
     }
 }
+#endif
