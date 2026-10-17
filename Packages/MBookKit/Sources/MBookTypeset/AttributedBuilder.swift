@@ -1529,10 +1529,14 @@ public struct AttributedBuilder {
             let hyphenated = builder.allowsHyphenation(context)
                 ? builder.hyphenate(piece, language: context.lang)
                 : piece
+            let start = paragraph.length
             paragraph.append(NSAttributedString(
                 string: hyphenated,
                 attributes: input.textOnly ? [:] : builder.attributes(for: context)
             ))
+            if !input.textOnly, hyphenated.utf16.contains(where: { $0 == 0x0301 || $0 == 0x0300 }) {
+                StressMarks.fix(paragraph, range: NSRange(location: start, length: paragraph.length - start))
+            }
         }
 
         mutating func appendImage(
