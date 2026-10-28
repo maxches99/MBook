@@ -62,12 +62,15 @@ public struct OCRRunner: Sendable {
         self.budget = budget
     }
 
+    /// `only` — распознать только эти страницы (оглавление скана, ADR-113: начало и конец
+    /// книги, где обычно «Содержание», и страницы для проверки пунктов); ход — по ним.
     public func run(
-        source: any ScanPageSource, hash: String, languages: [String],
+        source: any ScanPageSource, hash: String, languages: [String], only: Set<Int>? = nil,
         progress: @Sendable (Progress) -> Void = { _ in }
     ) async -> Outcome {
-        let needed = ScanDetector.pagesNeedingOCR(source)
-        try? store.writeMeta(.init(pagesNeeded: needed.count, pageCount: source.pageCount, languages: languages), hash: hash)
+        let all = ScanDetector.pagesNeedingOCR(source)
+        try? store.writeMeta(.init(pagesNeeded: all.count, pageCount: source.pageCount, languages: languages), hash: hash)
+        let needed = only.map { subset in all.filter { subset.contains($0) } } ?? all
         let finished = store.donePages(hash: hash)
         var done = needed.filter { finished.contains($0) }.count
         progress(Progress(done: done, total: needed.count))

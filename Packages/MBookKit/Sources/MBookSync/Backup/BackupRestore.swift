@@ -311,6 +311,11 @@ public enum BackupRestore {
                     let missing = theirs.filter { layer in !mine.contains { $0.id == layer.id } }
                     if !missing.isEmpty { try await library.saveLayers(mine + missing, for: live.id) }
                 }
+                // Собранное оглавление скана (ADR-113) — из копии, если здесь его нет: с ним
+                // приходят и ручные правки, а собрать заново можно, только распознав книгу.
+                if await library.autoTOC(for: live.id) == nil, let toc = await staged.autoTOC(for: record.id) {
+                    await library.saveAutoTOC(toc, for: live.id)
+                }
                 // Своя обложка из копии — если здесь обложки нет.
                 if !live.hasCover, record.hasCover, let cover = await staged.coverData(for: record) {
                     try await library.setCover(bookID: live.id, data: cover)

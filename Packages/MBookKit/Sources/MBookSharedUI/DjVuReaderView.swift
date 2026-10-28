@@ -262,6 +262,7 @@ public struct DjVuReaderView: View {
     @State private var zoom: CGFloat = 1
     @State private var pinch: CGFloat = 1
     @State private var visiblePage: Int?
+    @State private var showsOutline = false
     let onClose: (() -> Void)?
 
     public init(record: BookRecord, document: DjVuBookDocument, store: LibraryStore, onClose: (() -> Void)? = nil) {
@@ -333,16 +334,19 @@ public struct DjVuReaderView: View {
                     Button("Текст страницы", systemImage: "text.alignleft") { model.showText(page: model.pageIndex) }
                     OCRReaderMenu(record: model.record)
                 }
-                if !model.outline.isEmpty {
-                    Menu("Оглавление", systemImage: "list.bullet") {
-                        ForEach(model.outline) { entry in
-                            Button(String(repeating: "    ", count: entry.level) + entry.title) { model.go(to: entry.spineIndex) }
-                        }
-                    }
-                }
+                // Своё оглавление (NAVM) или собранное по тексту страниц (ADR-113).
+                Button("Оглавление", systemImage: "list.bullet") { showsOutline = true }
             }
         }
-        .task { await model.open() }
+        .task {
+            await model.open()
+            // Своего оглавления нет — собрать по уже имеющемуся тексту, в фоне (ADR-113).
+            if model.outline.isEmpty { AutoTOCCenter.shared.prepare(model.record, library: model.store) }
+        }
+        .sheet(isPresented: $showsOutline) {
+            PageOutlineView(record: model.record, library: model.store, fileOutline: model.outline,
+                            currentPage: model.pageIndex, pageCount: model.pageCount) { model.go(to: $0) }
+        }
         .sheet(isPresented: Binding(get: { model.textPage != nil }, set: { if !$0 { model.textPage = nil } })) {
             if let page = model.textPage {
                 RecognizedTextView(model: {
@@ -372,6 +376,7 @@ public struct DjVuReaderView: View {
                 Divider().frame(height: 14)
             }
             OCRProgressChip(record: model.record)
+            PrintedPageChip(bookID: model.record.id, page: model.pageIndex)
             Text("\(model.pageIndex + 1) / \(model.pageCount)")
                 .monospacedDigit()
         }
