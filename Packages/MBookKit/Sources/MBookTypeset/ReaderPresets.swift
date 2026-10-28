@@ -30,6 +30,9 @@ extension ReaderSettings {
         result.transitionDuration = transitionDuration
         result.dimming = dimming
         result.readingRuler = readingRuler
+        // Именованный пресет заменяет оформление целиком — «Лёгкое чтение» (ADR-112)
+        // им выключается: возвращать настройки до него больше не к месту.
+        result.easyReading = nil
         return result
     }
 }

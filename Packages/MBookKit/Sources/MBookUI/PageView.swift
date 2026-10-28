@@ -39,6 +39,8 @@ final class PageView: UIView {
         var pastMarks: [PastMark] = []
         /// Полосы изменений новой версии на полях (ADR-111).
         var changeBars: [ChangeBar] = []
+        /// Цветные строки (ADR-112): переход цвета по строкам кадра.
+        var lineTint = false
 
         var page: PageBox { pages[0] }
 
@@ -49,7 +51,7 @@ final class PageView: UIView {
                 && insets == other.insets && gutter == other.gutter && columns == other.columns
                 && highlights == other.highlights && images.count == other.images.count
                 && focusLine == other.focusLine && inks == other.inks && hints == other.hints && marks == other.marks
-                && pastMarks == other.pastMarks && changeBars == other.changeBars
+                && pastMarks == other.pastMarks && changeBars == other.changeBars && lineTint == other.lineTint
         }
     }
 
@@ -129,7 +131,8 @@ final class PageView: UIView {
                 images: content.images,
                 highlights: content.highlights,
                 focusLine: focus.map { $0.column == index ? $0.line : -2 },
-                hints: content.hints
+                hints: content.hints,
+                lineTint: content.lineTint
             )
             if !content.changeBars.isEmpty {
                 renderer.drawChangeBars(layout.changeBarPlacements(content.changeBars, margin: margin(ofColumn: index)),

@@ -1,0 +1,15 @@
+Шрифты для «Лёгкого чтения» (ADR-112, docs/DECISIONS.md).
+
+Сюда кладутся файлы TTF/OTF — только под SIL Open Font License 1.1, вместе с её
+текстом рядом (имя-семейства-OFL.txt). Регистрируются при первом обращении
+(BundledFonts), семейства берутся из самих файлов; кириллица проверяется по
+таблице символов шрифта. Без файлов пресет набирает системной Verdana.
+
+Что положить (Google Fonts, github.com/google/fonts, папка ofl/):
+  ofl/atkinsonhyperlegiblenext/AtkinsonHyperlegibleNext[wght].ttf
+  ofl/atkinsonhyperlegiblenext/AtkinsonHyperlegibleNext-Italic[wght].ttf
+  ofl/atkinsonhyperlegiblenext/OFL.txt   -> AtkinsonHyperlegibleNext-OFL.txt
+  ofl/andika/Andika-Regular.ttf, -Bold.ttf, -Italic.ttf, -BoldItalic.ttf
+  ofl/andika/OFL.txt                     -> Andika-OFL.txt
+По желанию — OpenDyslexic (github.com/antijingoist/opendyslexic, OFL), если
+у нужной версии есть кириллица.

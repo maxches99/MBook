@@ -664,7 +664,8 @@ public struct MacReaderView: View {
             hints: { _ = model.wordWise.revision; return model.wordHints(in: chapter.typeset, range: visible) }(),
             marks: marks,
             pastMarks: model.pastMarks,
-            changeBars: model.versionChanges.bars
+            changeBars: model.versionChanges.bars,
+            lineTint: model.settings.lineGradient
         )
     }
 

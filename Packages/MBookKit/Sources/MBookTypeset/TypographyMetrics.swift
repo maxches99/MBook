@@ -186,7 +186,9 @@ public struct TypographyMetrics: Sendable {
             CTRunGetGlyphs(run, CFRange(location: 0, length: 0), &ids)
             let attributes = CTRunGetAttributes(run) as NSDictionary
             let font = attributes[kCTFontAttributeName as String].map { $0 as! CTFont }
-            for glyph in 0..<count { glyphs.append((indices[glyph], positions[glyph].x, font, ids[glyph])) }
+            // Позиции прогона со шрифтом с матрицей — в пространстве его текстовой матрицы.
+            let matrix = CTRunGetTextMatrix(run)
+            for glyph in 0..<count { glyphs.append((indices[glyph], positions[glyph].applying(matrix).x, font, ids[glyph])) }
         }
         glyphs.sort { $0.x < $1.x }
         var lastVisible = end - 1

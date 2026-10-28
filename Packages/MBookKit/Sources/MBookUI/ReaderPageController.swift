@@ -304,7 +304,8 @@ public final class ReaderPageController: UIViewController {
             hints: model.wordHints(in: chapter.typeset, range: range),
             marks: marks,
             pastMarks: pastMarks,
-            changeBars: changeBars
+            changeBars: changeBars,
+            lineTint: model.settings.lineGradient
         )
     }
 

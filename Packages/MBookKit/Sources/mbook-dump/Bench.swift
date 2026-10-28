@@ -78,7 +78,8 @@ enum Bench {
         context.textMatrix = .identity
         context.setFillColor(ReaderTheme.light.background)
         context.fill(CGRect(origin: .zero, size: column))
-        PageRenderer().draw(layout: layout, chapter: chapter.typeset, in: context, theme: .light, images: chapter.images)
+        PageRenderer().draw(layout: layout, chapter: chapter.typeset, in: context, theme: .light, images: chapter.images,
+                            lineTint: ProcessInfo.processInfo.environment["MBOOK_BENCH_EASY"] == "1")
         context.restoreGState()
     }
 
@@ -152,6 +153,12 @@ enum Bench {
         settings.hyphenation = true
         // MBOOK_BENCH_TYPESETTING=ordinary — замер обычной вёрстки для сравнения (ADR-105).
         if ProcessInfo.processInfo.environment["MBOOK_BENCH_TYPESETTING"] == "ordinary" { settings.typesetting = .ordinary }
+        // MBOOK_BENCH_EASY=1 — замер «Лёгкого чтения» (ADR-112): интервалы на каждой букве,
+        // левый край, крупный кегль; переносы оставлены, чтобы замер был построже.
+        if ProcessInfo.processInfo.environment["MBOOK_BENCH_EASY"] == "1" {
+            settings = settings.withEasyReading(font: "Verdana")
+            settings.hyphenation = true
+        }
         let context = makeContext()
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("mbook-bench-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }

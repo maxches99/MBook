@@ -29370,6 +29370,66 @@
           }
         }
       }
+    },
+    "Лёгкое чтение" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Easy reading"
+          }
+        }
+      }
+    },
+    "Между буквами" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Letter spacing"
+          }
+        }
+      }
+    },
+    "Между словами" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Word spacing"
+          }
+        }
+      }
+    },
+    "Цветные строки" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Colored lines"
+          }
+        }
+      }
+    },
+    "обычный" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "normal"
+          }
+        }
+      }
+    },
+    "Лёгкое чтение ставит шрифт с хорошо различимыми буквами, кегль и интервалы крупнее, левый край без выключки и переносов и цветные строки; выключение возвращает прежние настройки, кроме тех, что вы поменяли сами. Интервалы — в долях кегля. Цветные строки переливаются от оттенка к оттенку: конец строки и начало следующей одного цвета, глаз не теряет строку." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Easy reading switches to a font with clearly distinct letters, a larger size and wider spacing, a ragged right edge without justification or hyphenation, and colored lines; turning it off restores your previous settings, except those you changed yourself. Spacing is a fraction of the font size. Colored lines shift from one tint to another: a line ends in the same color the next one starts with, so your eye does not lose its place."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

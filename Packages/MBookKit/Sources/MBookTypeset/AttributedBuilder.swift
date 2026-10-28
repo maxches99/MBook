@@ -68,6 +68,9 @@ public final class TypesetChapter: @unchecked Sendable {
     /// Типографская вёрстка (ADR-105): строки абзацев по Кнуту — Плассу, кадры страниц —
     /// из `frameString(width:)`. Ставится сборкой и больше не меняется.
     public internal(set) var typographic = false
+    /// Межбуквенный или межсловный интервал (ADR-112): `kern` по всей строке главы —
+    /// кадры строятся типсеттером без предела длины, как у типографской вёрстки.
+    public internal(set) var spaced = false
     let frameCache = FrameStringCache()
 
     init(
@@ -477,6 +480,7 @@ public struct AttributedBuilder {
         )
         chapter.hangingPunctuation = settings.hangingPunctuation && !input.textOnly
         chapter.typographic = settings.typesetting == .typographic && !input.textOnly
+        chapter.spaced = settings.hasSpacing && !input.textOnly
         if !input.textOnly {
             chapter.openingSink = state.openingSink
             chapter.hasOrnament = state.ornamentPlaced
@@ -1661,6 +1665,10 @@ public struct AttributedBuilder {
                    builder.decorateOpening(paragraph, request: request, context: context, input: input) {
                     hasInitials = true
                 }
+            }
+            // Интервалы (ADR-112) — после буквицы: её знаки скрыты и ширины не получают.
+            if !input.textOnly, settings.hasSpacing {
+                TextSpacing.apply(to: paragraph, letter: settings.letterSpacing, word: settings.wordSpacing)
             }
             if !input.textOnly {
                 paragraph.addAttribute(

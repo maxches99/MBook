@@ -36,6 +36,12 @@ public struct FontFamilyRows: View {
             Text("Как в книге").tag("")
             Divider()
             ForEach(ReaderSettings.builtInFonts, id: \.self) { Text($0).font(.custom($0, size: 15)).tag($0) }
+            // Шрифты для лёгкого чтения из комплекта приложения (ADR-112).
+            let bundled = BundledFonts.shared.families
+            if !bundled.isEmpty {
+                Divider()
+                ForEach(bundled, id: \.self) { Text($0).font(.custom($0, size: 15)).tag($0) }
+            }
             let own = FontLibrary.shared.families
             if !own.isEmpty {
                 Divider()
@@ -188,6 +194,44 @@ public struct FocusSettingsSection: View {
             #else
             Text("Опорные буквы — начало слова полужирным: глаз быстрее идёт по строке. Линейка приглушает всё, кроме одной строки; ведётся свайпом вверх и вниз, с края листает страницу.")
             #endif
+        }
+    }
+}
+
+/// Лёгкое чтение (ADR-112): пресет одной кнопкой, интервалы и цветные строки.
+/// Одна и та же на iPhone и Mac.
+public struct EasyReadingSection: View {
+    @Binding var settings: ReaderSettings
+
+    public init(settings: Binding<ReaderSettings>) {
+        _settings = settings
+    }
+
+    private var easyReading: Binding<Bool> {
+        Binding(
+            get: { settings.isEasyReading },
+            set: { on in settings = on ? settings.withEasyReading() : settings.withoutEasyReading() }
+        )
+    }
+
+    private func spacing(_ value: Double) -> String {
+        value == 0 ? String(localized: "обычный") : value.formatted(.percent.precision(.fractionLength(0)))
+    }
+
+    public var body: some View {
+        Section {
+            Toggle("Лёгкое чтение", isOn: easyReading)
+            Stepper(value: $settings.letterSpacing, in: 0...0.12, step: 0.01) {
+                LabeledContent("Между буквами", value: spacing(settings.letterSpacing))
+            }
+            Stepper(value: $settings.wordSpacing, in: 0...0.32, step: 0.04) {
+                LabeledContent("Между словами", value: spacing(settings.wordSpacing))
+            }
+            Toggle("Цветные строки", isOn: $settings.lineGradient)
+        } header: {
+            Text("Лёгкое чтение")
+        } footer: {
+            Text("Лёгкое чтение ставит шрифт с хорошо различимыми буквами, кегль и интервалы крупнее, левый край без выключки и переносов и цветные строки; выключение возвращает прежние настройки, кроме тех, что вы поменяли сами. Интервалы — в долях кегля. Цветные строки переливаются от оттенка к оттенку: конец строки и начало следующей одного цвета, глаз не теряет строку.")
         }
     }
 }
