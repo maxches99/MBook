@@ -2619,6 +2619,16 @@
         }
       }
     },
+    "Без выдачи" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No results"
+          }
+        }
+      }
+    },
     "Без галочки остаётся как в MBook. С галочкой — возьмётся из файла." : {
       "localizations" : {
         "en" : {
@@ -6446,6 +6456,16 @@
         }
       }
     },
+    "Ещё отвечают каталоги" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Catalogs are still responding"
+          }
+        }
+      }
+    },
     "Ещё раз" : {
       "localizations" : {
         "en" : {
@@ -7612,6 +7632,16 @@
         }
       }
     },
+    "Искать во всех каталогах" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search all catalogs"
+          }
+        }
+      }
+    },
     "Использовать iCloud Drive / %@" : {
       "localizations" : {
         "en" : {
@@ -7808,6 +7838,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Searching what you've read…"
+          }
+        }
+      }
+    },
+    "Ищу во всех каталогах…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Searching all catalogs…"
           }
         }
       }
@@ -8349,6 +8389,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No Catalogs"
+          }
+        }
+      }
+    },
+    "Каталогов нет — добавьте OPDS-каталог, искать будем в нём." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No catalogs — add an OPDS catalog to search it."
+          }
+        }
+      }
+    },
+    "Качается" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloading"
           }
         }
       }
@@ -10724,6 +10784,16 @@
         }
       }
     },
+    "Название или автор" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Title or author"
+          }
+        }
+      }
+    },
     "Название или серия" : {
       "localizations" : {
         "en" : {
@@ -10790,6 +10860,32 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Books found"
+          }
+        }
+      }
+    },
+    "Найдено книг: %lld в каталогах: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Books found: %1$lld in catalogs: %2$lld"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Найдено книг: %1$lld в каталогах: %2$lld"
+          }
+        }
+      }
+    },
+    "Найдено: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Found: %lld"
           }
         }
       }
@@ -11491,6 +11587,16 @@
         }
       }
     },
+    "Не ответил вовремя" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Timed out"
+          }
+        }
+      }
+    },
     "Не открывается" : {
       "localizations" : {
         "en" : {
@@ -11988,6 +12094,16 @@
       }
     },
     "Ниже — только то, что система знает сама: словарная форма и часть речи. Форм слов (время, падеж) без модели нет." : {},
+    "Ничего" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing"
+          }
+        }
+      }
+    },
     "Ничего не добавлено." : {
       "localizations" : {
         "en" : {
@@ -12439,6 +12555,16 @@
         }
       }
     },
+    "Нужен вход" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign-in needed"
+          }
+        }
+      }
+    },
     "Нужен логин" : {
       "localizations" : {
         "en" : {
@@ -12781,6 +12907,26 @@
         }
       }
     },
+    "Один запрос — во все каталоги OPDS, где есть поиск" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "One query to every OPDS catalog with search"
+          }
+        }
+      }
+    },
+    "Один запрос — во все каталоги, где есть поиск. Каталоги без поиска не трогаем, пароль спрашивать не будем: каталог, где нужен вход, просто помечается." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "One query goes to every catalog that supports search. Catalogs without search are skipped, and no password is asked: a catalog that needs sign-in is just marked."
+          }
+        }
+      }
+    },
     "Один и тот же файл" : {
       "localizations" : {
         "en" : {
@@ -12827,6 +12973,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "One copy is the beginning of another. Keep the full one: your reading position and notes will move to it. Frees %@."
+          }
+        }
+      }
+    },
+    "Одним списком" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Single list"
           }
         }
       }
@@ -14026,6 +14182,16 @@
         }
       }
     },
+    "Ошибка" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Error"
+          }
+        }
+      }
+    },
     "Ошибки" : {
       "localizations" : {
         "en" : {
@@ -14751,6 +14917,16 @@
         }
       }
     },
+    "По каталогам" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "By catalog"
+          }
+        }
+      }
+    },
     "По книгам (CSV)" : {
       "localizations" : {
         "en" : {
@@ -15385,12 +15561,32 @@
         }
       }
     },
+    "Поиск не поддерживается" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search not supported"
+          }
+        }
+      }
+    },
     "Поиск по источнику" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Search Source"
+          }
+        }
+      }
+    },
+    "Поиск по каталогам" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Catalog Search"
           }
         }
       }
@@ -18741,6 +18937,16 @@
         }
       }
     },
+    "Скачать: выбрать каталог и формат" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Download: choose catalog and format"
+          }
+        }
+      }
+    },
     "Скачивается" : {
       "localizations" : {
         "en" : {
@@ -21936,12 +22142,32 @@
         }
       }
     },
+    "Уже качается" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Already downloading"
+          }
+        }
+      }
+    },
     "Уже на полке" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Already on the shelf"
+          }
+        }
+      }
+    },
+    "Уже на полке. Скачать ещё раз" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Already on the shelf. Download again"
           }
         }
       }
@@ -26910,6 +27136,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No answer given. See what the text says."
+          }
+        }
+      }
+    },
+    "Ответили %lld из %lld, найдено книг: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld of %2$lld responded, books found: %3$lld"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Ответили %1$lld из %2$lld, найдено книг: %3$lld"
           }
         }
       }

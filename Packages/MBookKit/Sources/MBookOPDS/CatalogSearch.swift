@@ -66,17 +66,31 @@ public enum CatalogSearch {
     }
 
     /// Выдача поиска: книги сразу или разделы «книги / авторы / серии» (так у
-    /// Флибусты) — тогда заходим в раздел книг.
-    static func booksInResults(_ url: URL, client: OPDSClient) async throws -> [OPDSEntry] {
+    /// Флибусты) — тогда заходим в раздел книг. `resolving` > 0: выдача — одни ссылки
+    /// на карточки книг (так у Project Gutenberg: «War and Peace» ведёт на фид книги, где
+    /// уже ссылки на файлы) — открываем первые `resolving` ссылок по одной и берём из
+    /// каждой книгу. Разделы «Авторы», «Темы» книг не дают и пропускаются.
+    static func booksInResults(_ url: URL, client: some CatalogTransport, resolving: Int = 0) async throws -> [OPDSEntry] {
         let feed = try await client.feed(at: url)
         let books = feed.entries.filter(\.isBook)
         if !books.isEmpty { return Array(books.prefix(30)) }
         let section = feed.entries.first { entry in
             guard entry.navigationURL != nil else { return false }
             let title = entry.title.lowercased()
+            // Раздел — короткая подпись («Поиск книг», «Books»), а не книга с «Book 01» в названии.
+            guard title.split(whereSeparator: \.isWhitespace).count <= 3 else { return false }
             return title.contains("книг") || title.contains("book") || title.contains("title")
         }
-        guard let target = section?.navigationURL else { return [] }
-        return Array(try await client.feed(at: target).entries.filter(\.isBook).prefix(30))
+        if let target = section?.navigationURL {
+            return Array(try await client.feed(at: target).entries.filter(\.isBook).prefix(30))
+        }
+        guard resolving > 0 else { return [] }
+        var resolved: [OPDSEntry] = []
+        for link in feed.entries.compactMap(\.navigationURL).prefix(resolving) {
+            try Task.checkCancellation()
+            guard let card = try? await client.feed(at: link), let book = card.entries.first(where: \.isBook) else { continue }
+            if !resolved.contains(where: { $0.id == book.id }) { resolved.append(book) }
+        }
+        return resolved
     }
 }

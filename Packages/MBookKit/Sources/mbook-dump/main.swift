@@ -37,6 +37,41 @@ if arguments.first == "--opds", arguments.count >= 2, let url = URL(string: argu
     exit(0)
 }
 
+// mbook-dump --opds-all "запрос" URL1 URL2 … [--merged] — общий поиск по каталогам (ADR-114):
+// статусы по мере ответа, итог по каталогам и, с --merged, одним списком (одна книга из
+// разных каталогов схлопнута по названию и фамилии автора, форматы — лучший первым).
+if arguments.first == "--opds-all", arguments.count >= 3 {
+    let query = arguments[1]
+    let merged = arguments.contains("--merged")
+    let catalogs = arguments.dropFirst(2).filter { $0 != "--merged" }.compactMap(URL.init(string:))
+        .map { OPDSCatalog(title: $0.host() ?? $0.absoluteString, url: $0) }
+    let targets = catalogs.map { FederatedSearch.Target(catalog: $0, transport: OPDSClient(timeout: 15)) }
+    var board = FederatedSearch.Board(catalogs: catalogs)
+    let started = ContinuousClock.now
+    for await update in FederatedSearch.run(targets, query: query) {
+        board.apply(update)
+        guard update.status.isFinished, let group = board.groups.first(where: { $0.catalog.id == update.catalogID }) else { continue }
+        print("[\(ContinuousClock.now - started)] \(group.catalog.title): \(update.status)")
+    }
+    for group in board.groups {
+        print("\n«\(group.catalog.title)» — \(group.status)")
+        for entry in group.entries.filter(\.isBook).prefix(10) {
+            print("  [\(entry.preferredFormat?.title ?? "не наш формат")] \(entry.title)\(entry.authors.isEmpty ? "" : " — " + entry.authors.joined(separator: ", "))")
+        }
+    }
+    if merged {
+        let items = board.merged { hits in
+            Duplicates.clusters(hits) { Duplicates.MatchKey(title: $0.entry.title, authors: $0.entry.authors) }
+        }
+        print("\nОдним списком: \(items.count) книг из \(board.hitCount) выдач")
+        for item in items.prefix(25) {
+            let offers = item.offers.map { "\($0.format.title)@\($0.catalog.title)" }.joined(separator: ", ")
+            print("  \(item.title) — \(item.authors.joined(separator: ", ")) [\(offers.isEmpty ? "скачать нечего" : offers)]")
+        }
+    }
+    exit(0)
+}
+
 // mbook-dump --metadata fantlab|openlibrary "название автор" — живой поиск сведений (ADR-059):
 // выдача, сведения о первой книге и её цикл по порядку. Комиксы и манга (ADR-092):
 // mangaupdates|anilist "серия", metron|comicvine "Saga #12" — токен и ключ из

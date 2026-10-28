@@ -93,8 +93,11 @@ public enum Duplicates {
     }
 
     static func sameAuthors(_ a: BookRecord, _ b: BookRecord) -> Bool {
-        let x = BookMatching.Key(title: a.title, authors: a.authors)
-        let y = BookMatching.Key(title: b.title, authors: b.authors)
+        sameAuthors(BookMatching.Key(title: a.title, authors: a.authors), BookMatching.Key(title: b.title, authors: b.authors))
+    }
+
+    /// Хотя бы одна общая фамилия (она может стоять и первой, и последней), или авторов нет у обоих.
+    static func sameAuthors(_ x: BookMatching.Key, _ y: BookMatching.Key) -> Bool {
         if x.surnames.isEmpty || y.surnames.isEmpty { return x.surnames.isEmpty && y.surnames.isEmpty }
         return !x.surnames.isDisjoint(with: y.nameWords) || !y.surnames.isDisjoint(with: x.nameWords)
     }
@@ -284,5 +287,93 @@ extension LibraryStore {
         var removed = removedBookHashes()
         guard removed.removeValue(forKey: hash) != nil else { return }
         try? writeJSON(removed, to: removedBooksURL)
+    }
+}
+
+// MARK: - То же самое для того, чего на полке нет (ADR-114)
+
+extension Duplicates {
+    /// Ключ сопоставления книги, у которой нет записи на полке, — например, найденной
+    /// в каталоге: та же нормализация, что у групп дубликатов (название без приписок
+    /// и том, фамилии авторов). Сравнивается функцией `sameBook(_:_:)`.
+    public struct MatchKey: Hashable, Sendable {
+        /// Название без регистра, «ё», знаков и приписок в скобках; пустое — сравнивать нечего.
+        public let title: String
+        /// Корзина: название, том и «аудио» — как у дубликатов на полке.
+        public let bucket: String
+        let names: BookMatching.Key
+
+        public init(title raw: String, authors: [String], isAudio: Bool = false) {
+            let parsed = Duplicates.title(raw)
+            title = parsed.base
+            bucket = parsed.base + "#" + (parsed.volume ?? "") + (isAudio ? "|audio" : "")
+            names = BookMatching.Key(title: raw, authors: authors)
+        }
+    }
+
+    public static func matchKey(_ book: BookRecord) -> MatchKey {
+        MatchKey(title: book.title, authors: book.authors, isAudio: book.format.isAudio)
+    }
+
+    /// Та же книга: то же название и том и хотя бы одна общая фамилия (или авторов нет у обеих).
+    public static func sameBook(_ a: MatchKey, _ b: MatchKey) -> Bool {
+        !a.title.isEmpty && a.bucket == b.bucket && sameAuthors(a.names, b.names)
+    }
+
+    /// Разбивка на группы одной книги: номера элементов, каждая группа — по возрастанию,
+    /// группы — по первому элементу. Одиночки — тоже группы: ничего не теряется.
+    public static func clusters<T>(_ items: [T], key: (T) -> MatchKey) -> [[Int]] {
+        let keys = items.map(key)
+        var parent = Array(items.indices)
+        func root(_ i: Int) -> Int {
+            var i = i
+            while parent[i] != i {
+                parent[i] = parent[parent[i]]
+                i = parent[i]
+            }
+            return i
+        }
+        for bucket in Dictionary(grouping: items.indices, by: { keys[$0].bucket }).values where bucket.count > 1 {
+            for (n, i) in bucket.enumerated() {
+                for j in bucket[(n + 1)...] where sameBook(keys[i], keys[j]) {
+                    let (x, y) = (root(i), root(j))
+                    // Корень — меньший номер: порядок групп и их состав не зависят от словаря.
+                    if x != y { parent[max(x, y)] = min(x, y) }
+                }
+            }
+        }
+        return Dictionary(grouping: items.indices, by: root).values
+            .map { $0.sorted() }
+            .sorted { $0[0] < $1[0] }
+    }
+
+    /// Полка для вопроса «эта книга уже есть?» по ключу `MatchKey`: книги разложены по
+    /// корзинам заранее, проверка одной найденной книги не перебирает всю полку.
+    public struct ShelfIndex: Sendable {
+        struct Item: Sendable {
+            let key: MatchKey
+            let id: UUID
+        }
+
+        private var buckets: [String: [Item]] = [:]
+
+        public init(_ books: [BookRecord] = []) {
+            for book in books {
+                let key = Duplicates.matchKey(book)
+                guard !key.title.isEmpty else { continue }
+                buckets[key.bucket, default: []].append(Item(key: key, id: book.id))
+            }
+        }
+
+        public var isEmpty: Bool { buckets.isEmpty }
+
+        /// Книга полки, совпадающая с ключом.
+        public func book(matching key: MatchKey) -> UUID? {
+            buckets[key.bucket]?.first { Duplicates.sameBook($0.key, key) }?.id
+        }
+
+        public func contains(title: String, authors: [String]) -> Bool {
+            book(matching: MatchKey(title: title, authors: authors)) != nil
+        }
     }
 }

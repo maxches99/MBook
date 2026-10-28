@@ -213,6 +213,8 @@ public struct MacLibraryView: View {
         /// Поиск по тексту всех книг, цитатам и заметкам (ADR-051).
         case textSearch
         case catalogs
+        /// Поиск сразу по всем каталогам (ADR-114): поле — в боковой панели.
+        case catalogSearch
         case stats
         case digest, vocabulary
         case wishlist
@@ -234,6 +236,9 @@ public struct MacLibraryView: View {
     @State private var showsFicbook = false
     @State private var showsComics = false
     @State private var showsBubble = false
+    /// Поле общего поиска по каталогам в боковой панели и отправленный запрос.
+    @State private var catalogSearchText = ""
+    @State private var catalogQuery = ""
     @State private var showsDigest = false
     @State private var showsReadingImport = false
     @State private var editingSmart: SmartEdit?
@@ -433,6 +438,14 @@ public struct MacLibraryView: View {
                         Label("Каталоги", systemImage: "globe")
                             .badge(downloads?.activeCount ?? 0)
                             .tag(Pane.catalogs)
+                        TextField("Искать во всех каталогах", text: $catalogSearchText)
+                            .textFieldStyle(.roundedBorder)
+                            .onSubmit {
+                                catalogQuery = catalogSearchText.trimmingCharacters(in: .whitespacesAndNewlines)
+                                pane = .catalogSearch
+                            }
+                            .help("Один запрос — во все каталоги OPDS, где есть поиск")
+                            .tag(Pane.catalogSearch)
                     }
                     Label("Статистика", systemImage: "chart.bar").tag(Pane.stats)
                     Label("Подборка дня", systemImage: "quote.bubble").tag(Pane.digest)
@@ -459,6 +472,10 @@ public struct MacLibraryView: View {
                         catalogStore: downloads.catalogStore, downloads: downloads,
                         libraryTitles: Set(model.books.map { $0.title.lowercased() }), isEmbedded: true
                     )
+                }
+            case .catalogSearch:
+                if let downloads {
+                    AllCatalogsSearchView(downloads: downloads, query: catalogQuery)
                 }
             case .stats:
                 StatsView(store: model.store, books: model.books, isEmbedded: true) { id, locator in
