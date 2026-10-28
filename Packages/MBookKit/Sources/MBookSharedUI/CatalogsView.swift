@@ -35,6 +35,7 @@ public struct CatalogsView: View {
         self.libraryTitles = libraryTitles
         self.isEmbedded = isEmbedded
         ruleStore = RuleSourceStore.shared(root: catalogStore.root)
+        _allSearch = State(initialValue: AllCatalogsSearch(downloads: downloads))
     }
 
     let ruleStore: RuleSourceStore
@@ -48,6 +49,10 @@ public struct CatalogsView: View {
     @State private var ruleEditing: RuleSourcesSection.EditTarget?
     @State private var ruleReload = 0
     @State private var showsDownloads = false
+    /// Поиск сразу по всем каталогам (ADR-114) — из поля поиска этого экрана.
+    @State private var allSearch: AllCatalogsSearch
+    @State private var searchText = ""
+    @State private var selectedHit: FederatedSearch.Hit?
     @Environment(UpdateCenter.self) private var updates: UpdateCenter?
     @Environment(\.dismiss) private var dismiss
 
@@ -69,59 +74,15 @@ public struct CatalogsView: View {
     public var body: some View {
         NavigationStack(path: $path) {
             List {
-                if catalogs.isEmpty {
-                    Section {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("Каталоги OPDS")
-                                .font(.headline)
-                            Text("Свой Calibre, домашний сервер или публичная библиотека: книги из каталога скачиваются прямо на полку.")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                        }
-                        .padding(.vertical, 4)
-                        Button {
-                            editing = .new(prefill: nil)
-                        } label: {
-                            Label("Добавить по адресу", systemImage: "plus")
-                        }
-                        Button {
-                            editing = .new(prefill: Self.gutenberg)
-                        } label: {
-                            Label("Попробовать Project Gutenberg", systemImage: "books.vertical")
-                        }
-                    }
+                if allSearch.isActive {
+                    AllCatalogsResults(search: allSearch, selected: $selectedHit)
                 } else {
-                    Section {
-                        ForEach(catalogs) { catalog in
-                            catalogRow(catalog)
-                        }
-                    }
-                    if let updates, !updates.subscriptions.isEmpty {
-                        Section("Подписки") {
-                            ForEach(updates.subscriptions) { subscription in
-                                Button { Task { await open(subscription) } } label: {
-                                    HStack {
-                                        Label(subscription.title, systemImage: "bell")
-                                        Spacer()
-                                        if !subscription.newEntries.isEmpty {
-                                            Text("+\(subscription.newEntries.count)")
-                                                .font(.caption.weight(.semibold))
-                                                .padding(.horizontal, 7).padding(.vertical, 2)
-                                                .background(Color.accentColor.opacity(0.15), in: Capsule())
-                                        }
-                                    }
-                                    .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                    }
+                    catalogSections
                 }
-                if let updates, !updates.seriesSubscriptions.isEmpty {
-                    seriesSubscriptions(updates)
-                }
-                RuleSourcesSection(store: ruleStore, reloadToken: ruleReload) { ruleEditing = $0 }
             }
+            .allCatalogsSearchField($searchText, search: allSearch)
+            .catalogHitDetail($selectedHit, search: allSearch)
+            .onChange(of: downloads.importedCount) { Task { await allSearch.refreshShelf() } }
             .navigationTitle("Каталоги")
             .inlineNavigationTitle()
             .toolbar {
@@ -183,6 +144,63 @@ public struct CatalogsView: View {
             ruleReload += 1
             Task { await reload(opening: nil) }
         }
+    }
+
+    /// Список каталогов, подписок и источников по правилам — когда общий поиск не идёт.
+    @ViewBuilder
+    private var catalogSections: some View {
+        if catalogs.isEmpty {
+            Section {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Каталоги OPDS")
+                        .font(.headline)
+                    Text("Свой Calibre, домашний сервер или публичная библиотека: книги из каталога скачиваются прямо на полку.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 4)
+                Button {
+                    editing = .new(prefill: nil)
+                } label: {
+                    Label("Добавить по адресу", systemImage: "plus")
+                }
+                Button {
+                    editing = .new(prefill: Self.gutenberg)
+                } label: {
+                    Label("Попробовать Project Gutenberg", systemImage: "books.vertical")
+                }
+            }
+        } else {
+            Section {
+                ForEach(catalogs) { catalog in
+                    catalogRow(catalog)
+                }
+            }
+            if let updates, !updates.subscriptions.isEmpty {
+                Section("Подписки") {
+                    ForEach(updates.subscriptions) { subscription in
+                        Button { Task { await open(subscription) } } label: {
+                            HStack {
+                                Label(subscription.title, systemImage: "bell")
+                                Spacer()
+                                if !subscription.newEntries.isEmpty {
+                                    Text("+\(subscription.newEntries.count)")
+                                        .font(.caption.weight(.semibold))
+                                        .padding(.horizontal, 7).padding(.vertical, 2)
+                                        .background(Color.accentColor.opacity(0.15), in: Capsule())
+                                }
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+        if let updates, !updates.seriesSubscriptions.isEmpty {
+            seriesSubscriptions(updates)
+        }
+        RuleSourcesSection(store: ruleStore, reloadToken: ruleReload) { ruleEditing = $0 }
     }
 
     /// Колокольчики на сериях источников по правилам: «+N» новых глав, переход к серии.
@@ -433,5 +451,23 @@ struct CatalogEditor: View {
         } catch {
             self.error = error.localizedDescription
         }
+    }
+}
+
+private extension View {
+    /// Поле общего поиска по каталогам (ADR-114). На iPhone и iPad — поле поиска экрана
+    /// «Каталоги»; на Mac у окна своё поле в панели инструментов (поиск по полке), а
+    /// общий поиск — в боковой панели.
+    @ViewBuilder
+    func allCatalogsSearchField(_ text: Binding<String>, search: AllCatalogsSearch) -> some View {
+        #if os(iOS)
+        searchable(text: text, prompt: Text("Искать во всех каталогах"))
+            .onSubmit(of: .search) { search.search(text.wrappedValue) }
+            .onChange(of: text.wrappedValue) { _, value in
+                if value.trimmingCharacters(in: .whitespaces).isEmpty { search.reset() }
+            }
+        #else
+        self
+        #endif
     }
 }
