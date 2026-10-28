@@ -1392,6 +1392,8 @@ struct TypographyView: View {
 
                 FocusSettingsSection(settings: $settings)
 
+                EasyReadingSection(settings: $settings)
+
                 ThemeScheduleSection(settings: $settings)
 
                 Section {

@@ -112,7 +112,9 @@ struct TypographicLayout {
                 for (run, font) in runs {
                     let key = ExpandedKey(font: Unmanaged.passUnretained(font).toOpaque(), step: edit.expansion)
                     let wide = expanded[key] ?? {
-                        var matrix = CGAffineTransform(scaleX: 1 + CGFloat(edit.expansion) * Self.expansionStep, y: 1)
+                        // Поверх своей матрицы шрифта: растянутый пробел межсловного интервала
+                        // (ADR-112) должен остаться растянутым.
+                        var matrix = CTFontGetMatrix(font).scaledBy(x: 1 + CGFloat(edit.expansion) * Self.expansionStep, y: 1)
                         let made = CTFontCreateCopyWithAttributes(font, 0, &matrix, nil)
                         expanded[key] = made
                         return made
@@ -215,9 +217,13 @@ struct TypographicLayout {
             var indices = [CFIndex](repeating: 0, count: count)
             CTRunGetPositions(run, CFRange(location: 0, length: 0), &positions)
             CTRunGetStringIndices(run, CFRange(location: 0, length: 0), &indices)
+            // У прогона со шрифтом с матрицей (растянутый пробел межсловного интервала,
+            // ADR-112) позиции — в пространстве его текстовой матрицы: вернуть в строку.
+            let matrix = CTRunGetTextMatrix(run)
             for glyph in 0..<count where indices[glyph] < length {
                 let index = indices[glyph]
-                if xs[index].isNaN || positions[glyph].x < xs[index] { xs[index] = positions[glyph].x }
+                let x = positions[glyph].applying(matrix).x
+                if xs[index].isNaN || x < xs[index] { xs[index] = x }
             }
         }
         xs[length] = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
@@ -448,8 +454,11 @@ extension TypesetChapter {
     /// типсеттер по умолчанию при разбиении на строки не учитывает `kern` и трекинг —
     /// сжатая пробелами строка Кнута — Пласса у него «не влезает», и CoreText рвёт её
     /// раньше (проверено на macOS 26: граница — 10 240 знаков всей строки).
+    ///
+    /// То же нужно обычной вёрстке с интервалами (ADR-112): `kern` стоит на каждой букве,
+    /// и без этого длинная глава вылезала бы строками за колонку.
     func makeFramesetter(width: CGFloat, retained: Bool = false) -> CTFramesetter {
-        guard typographic else { return CTFramesetterCreateWithAttributedString(attributed) }
+        guard typographic || spaced else { return CTFramesetterCreateWithAttributedString(attributed) }
         // Типсеттер на всю главу дорог и по времени, и по памяти (глифы всей главы), а
         // `CTFramesetter` потокобезопасен и неизменен. Раскладка страниц (`retained`) держит
         // его за главой — листание не пересоздаёт его на каждую страницу; пагинатор берёт
@@ -460,7 +469,7 @@ extension TypesetChapter {
 
     private func makeTypographicFramesetter(width: CGFloat) -> CTFramesetter {
         let string = frameString(width: width)
-        guard typographic,
+        guard typographic || spaced,
               let typesetter = CTTypesetterCreateWithAttributedStringAndOptions(
                 string, [kCTTypesetterOptionAllowUnboundedLayout: true] as CFDictionary
               ) else { return CTFramesetterCreateWithAttributedString(string) }

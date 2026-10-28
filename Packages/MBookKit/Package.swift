@@ -26,7 +26,8 @@ let package = Package(
         .target(name: "MBookFormatFB2", dependencies: ["MBookDomain", "MBookXML"]),
         .target(name: "MBookFormatEPUB", dependencies: ["MBookDomain", "MBookXML"]),
         // Словари переносов Ляна (TeX hyph-utf8) для типографской вёрстки (ADR-105).
-        .target(name: "MBookTypeset", dependencies: ["MBookDomain"], resources: [.copy("Resources/Hyphenation")]),
+        // Шрифты для лёгкого чтения (ADR-112): только OFL, что лежит в Resources/Fonts.
+        .target(name: "MBookTypeset", dependencies: ["MBookDomain"], resources: [.copy("Resources/Hyphenation"), .copy("Resources/Fonts")]),
         // Системный libarchive (RAR, 7z, tar): в SDK iOS и macOS есть библиотека, но нет
         // заголовка — нужное подмножество объявлено в своём shim.h.
         .systemLibrary(name: "CLibArchive", path: "Sources/CLibArchive"),

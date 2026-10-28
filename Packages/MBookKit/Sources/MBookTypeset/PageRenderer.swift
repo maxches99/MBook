@@ -578,7 +578,8 @@ public struct PageRenderer: Sendable {
         images: [String: CGImage],
         highlights: [PageHighlight] = [],
         focusLine: Int? = nil,
-        hints: [WordHint] = []
+        hints: [WordHint] = [],
+        lineTint: Bool = false
     ) {
         // Подсветка — под текстом; свой контекст, чтобы цвет заливки не утёк в глифы.
         if !highlights.isEmpty {
@@ -616,8 +617,9 @@ public struct PageRenderer: Sendable {
             }
             context.restoreGState()
         }
-        drawText(layout.lines, origins: layout.origins, string: chapter.attributed.string as NSString, context: context, theme: theme)
-        drawHyphens(layout.lines, origins: layout.origins, chapter: chapter, context: context, theme: theme)
+        drawText(layout.lines, origins: layout.origins, string: chapter.attributed.string as NSString, context: context, theme: theme,
+                 tinted: lineTint)
+        drawHyphens(layout.lines, origins: layout.origins, chapter: chapter, context: context, theme: theme, tinted: lineTint)
         drawOpening(layout, context: context, theme: theme)
         drawImages(layout, context: context, images: images)
         drawFormulas(layout, context: context, theme: theme)
@@ -654,9 +656,17 @@ public struct PageRenderer: Sendable {
 
     /// Текст рисуется по прогонам, а не одним `CTFrameDraw`: так цвет ссылок и сносок
     /// берётся из темы в момент отрисовки, и смена темы не требует перевёрстки.
-    private func drawText(_ lines: [CTLine], origins: [CGPoint], string: NSString? = nil, context: CGContext, theme: ReaderTheme) {
+    ///
+    /// Цветные строки (ADR-112): прогоны цвета текста рисуются как маска (`.clip`), и под
+    /// ней — переход строки из `LineTint` по её ширине. Ссылки и перевод — своими цветами.
+    private func drawText(
+        _ lines: [CTLine], origins: [CGPoint], string: NSString? = nil, context: CGContext, theme: ReaderTheme,
+        tinted: Bool = false
+    ) {
+        var gradients: [Int: CGGradient] = [:]
         for (index, line) in lines.enumerated() {
             guard let runs = CTLineGetGlyphRuns(line) as? [CTRun] else { continue }
+            let lineWidth = tinted ? max(CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil)), 1) : 0
             for run in runs {
                 let attributes = CTRunGetAttributes(run) as NSDictionary
                 // Текст формулы в строке — для поиска и копирования; рисуется сама формула.
@@ -670,12 +680,38 @@ public struct PageRenderer: Sendable {
                 } else {
                     context.setFillColor(isLink ? theme.link : theme.foreground)
                 }
-                // Капитель уменьшенными прописными (ADR-090): рисуем по позициям строки.
+                let tintRun = tinted && !isLink && attributes[translationAttributeName] == nil
+                // Капитель уменьшенными прописными (ADR-090): рисуем по позициям строки,
+                // при цветных строках — цветом середины прогона.
                 if let string, let fallback = attributes[smallCapsAttributeName] as? SmallCapsFallback {
+                    if tintRun {
+                        let range = CTRunGetStringRange(run)
+                        let from = CTLineGetOffsetForStringIndex(line, range.location, nil)
+                        let to = CTLineGetOffsetForStringIndex(line, range.location + range.length, nil)
+                        context.setFillColor(LineTint.color(line: index, fraction: (from + to) / 2 / lineWidth, theme: theme))
+                    }
                     SmallCaps.draw(run: run, fallback: fallback, string: string, origin: origins[index], in: context)
                     continue
                 }
                 context.textPosition = origins[index]
+                if tintRun {
+                    let phase = index % 4
+                    guard let gradient = gradients[phase] ?? LineTint.gradient(line: index, theme: theme) else {
+                        CTRunDraw(run, context, CFRange(location: 0, length: 0))
+                        continue
+                    }
+                    gradients[phase] = gradient
+                    context.saveGState()
+                    context.setTextDrawingMode(.clip)
+                    CTRunDraw(run, context, CFRange(location: 0, length: 0))
+                    let x = origins[index].x
+                    context.drawLinearGradient(
+                        gradient, start: CGPoint(x: x, y: origins[index].y), end: CGPoint(x: x + lineWidth, y: origins[index].y),
+                        options: [.drawsBeforeStartLocation, .drawsAfterEndLocation]
+                    )
+                    context.restoreGState()
+                    continue
+                }
                 CTRunDraw(run, context, CFRange(location: 0, length: 0))
             }
         }
@@ -715,7 +751,8 @@ public struct PageRenderer: Sendable {
     /// CoreText разрывает строку по мягкому переносу, но сам дефис не рисует —
     /// дорисовываем его в конце такой строки.
     private func drawHyphens(
-        _ lines: [CTLine], origins: [CGPoint], chapter: TypesetChapter, context: CGContext, theme: ReaderTheme
+        _ lines: [CTLine], origins: [CGPoint], chapter: TypesetChapter, context: CGContext, theme: ReaderTheme,
+        tinted: Bool = false
     ) {
         let string = chapter.attributed.string as NSString
         for (index, line) in lines.enumerated() {
@@ -727,7 +764,8 @@ public struct PageRenderer: Sendable {
             ) else { continue }
 
             let width = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
-            var color = theme.foreground
+            // Цветные строки (ADR-112): дефис — цветом конца строки.
+            var color = tinted ? LineTint.colors(line: index, theme: theme).end : theme.foreground
             if chapter.attributed.attribute(translationAttributeName, at: last, effectiveRange: nil) != nil {
                 color = chapter.attributed.attribute(translationAccentAttributeName, at: last, effectiveRange: nil) != nil
                     ? theme.link : theme.translation

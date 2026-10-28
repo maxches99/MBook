@@ -1062,6 +1062,7 @@ public struct MacSettingsView: View {
             ChapterOpeningSection(settings: $store.settings)
             FootnoteSettingsSection(settings: $store.settings)
             FocusSettingsSection(settings: $store.settings)
+            EasyReadingSection(settings: $store.settings)
             Picker(store.settings.autoTheme == .off ? String(localized: "Тема") : String(localized: "Тема днём"), selection: $store.settings.theme) {
                 ForEach(ReaderTheme.allCases, id: \.self) { Text($0.title).tag($0) }
             }

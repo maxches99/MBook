@@ -51,6 +51,11 @@ final class FontProvider {
             cache[key] = shared
             return shared
         }
+        // Шрифт из комплекта (ADR-112) — спросить до замка: первое обращение к комплекту
+        // регистрирует его файлы под тем же замком.
+        let resolvedFamily = book.flatMap(Self.systemFamily) ?? family
+        let bundled = !monospaced && BundledFonts.shared.contains(family: resolvedFamily)
+        let cascade = bundled ? BundledFonts.shared.fallbackFamily(for: resolvedFamily) : nil
         Self.creation.lock()
         defer { Self.creation.unlock() }
         // Пока ждали замок, этот шрифт мог создать другой поток.
@@ -72,11 +77,19 @@ final class FontProvider {
         let baseName = monospaced ? "Menlo" : family
         // Свой шрифт ищем по семейству: имя семейства — не PostScript-имя, и
         // CTFontCreateWithName по нему подставил бы системный шрифт.
-        if !monospaced, FontLibrary.shared.contains(family: family) {
-            let attributes: [CFString: Any] = [
+        if !monospaced, bundled || FontLibrary.shared.contains(family: family) {
+            var attributes: [CFString: Any] = [
                 kCTFontFamilyNameAttribute: family,
                 kCTFontTraitsAttribute: [kCTFontSymbolicTrait: traits.rawValue],
             ]
+            // Шрифт без кириллицы (ADR-112): русские буквы — запасным шрифтом того же
+            // начертания, а не тем, что подставит система.
+            if let cascade {
+                attributes[kCTFontCascadeListAttribute] = [CTFontDescriptorCreateWithAttributes([
+                    kCTFontFamilyNameAttribute: cascade,
+                    kCTFontTraitsAttribute: [kCTFontSymbolicTrait: traits.rawValue],
+                ] as CFDictionary)]
+            }
             let descriptor = CTFontDescriptorCreateWithAttributes(attributes as CFDictionary)
             let font = CTFontCreateWithFontDescriptor(descriptor, size, nil)
             cache[key] = font

@@ -34,6 +34,8 @@ final class MacPageView: NSView {
         var pastMarks: [PastMark] = []
         /// Полосы изменений новой версии на полях (ADR-111).
         var changeBars: [ChangeBar] = []
+        /// Цветные строки (ADR-112).
+        var lineTint = false
     }
 
     enum Click {
@@ -136,7 +138,8 @@ final class MacPageView: NSView {
             context.translateBy(x: columnOriginX(index), y: content.insets.bottom)
             renderer.draw(layout: layout, chapter: content.chapter, in: context, theme: content.theme,
                           images: content.images, highlights: highlights,
-                          focusLine: focus.map { $0.column == index ? $0.line : -2 }, hints: content.hints)
+                          focusLine: focus.map { $0.column == index ? $0.line : -2 }, hints: content.hints,
+                          lineTint: content.lineTint)
             if !content.changeBars.isEmpty {
                 renderer.drawChangeBars(layout.changeBarPlacements(content.changeBars, margin: margin(ofColumn: index)),
                                         in: context, theme: content.theme)

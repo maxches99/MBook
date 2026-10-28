@@ -238,6 +238,19 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
     /// OpenType-фичи шрифта (ADR-105): старостильные цифры и лигатуры.
     public var oldstyleFigures: Bool
     public var ligatures: LigatureStyle
+    /// Межбуквенный интервал (ADR-112), в долях кегля: 0 — как задумал шрифт.
+    /// Часть вёрстки: меняет ширину слов, а с ней разбивку и переносы.
+    public var letterSpacing: Double
+    /// Добавка к пробелу между словами (ADR-112), в долях кегля: 0 — как в шрифте.
+    /// При выключке по формату пробелы тянутся от этой, уже увеличенной ширины.
+    public var wordSpacing: Double
+    /// Цветные строки (ADR-112): строка переливается от одного оттенка к другому,
+    /// и следующая начинается тем, которым кончилась предыдущая, — глаз не теряет
+    /// строку при переходе. Красится при отрисовке, разбивку не меняет.
+    public var lineGradient: Bool
+    /// «Лёгкое чтение» (ADR-112): что было до включения и что поставил пресет —
+    /// для возврата. nil — режим выключен.
+    public var easyReading: EasyReading.Backup?
 
     public init(
         fontFamily: String = "Georgia",
@@ -274,7 +287,11 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
         footnotePlacement: FootnotePlacement = .popover,
         typesetting: Typesetting = .typographic,
         oldstyleFigures: Bool = false,
-        ligatures: LigatureStyle = .standard
+        ligatures: LigatureStyle = .standard,
+        letterSpacing: Double = 0,
+        wordSpacing: Double = 0,
+        lineGradient: Bool = false,
+        easyReading: EasyReading.Backup? = nil
     ) {
         self.fontFamily = fontFamily
         self.fontSize = fontSize
@@ -311,6 +328,10 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
         self.typesetting = typesetting
         self.oldstyleFigures = oldstyleFigures
         self.ligatures = ligatures
+        self.letterSpacing = TextSpacing.clampLetter(letterSpacing)
+        self.wordSpacing = TextSpacing.clampWord(wordSpacing)
+        self.lineGradient = lineGradient
+        self.easyReading = easyReading
     }
 
     /// Ночь ли сейчас — по выбранному способу автосмены.
@@ -365,6 +386,8 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
         let typesetting: Typesetting
         let oldstyleFigures: Bool
         let ligatures: LigatureStyle
+        let letterSpacing: Double
+        let wordSpacing: Double
     }
 
     public var layout: Layout {
@@ -377,7 +400,8 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
             initialLetter: initialLetter, initialLines: initialLines, openingSmallCaps: openingSmallCaps,
             chapterOpening: chapterOpening, chapterOrnament: chapterOrnament, bookInitials: bookInitials,
             footnotePlacement: footnotePlacement,
-            typesetting: typesetting, oldstyleFigures: oldstyleFigures, ligatures: ligatures
+            typesetting: typesetting, oldstyleFigures: oldstyleFigures, ligatures: ligatures,
+            letterSpacing: letterSpacing, wordSpacing: wordSpacing
         )
     }
 
@@ -394,6 +418,7 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
         case initialLetter, initialLines, openingSmallCaps, chapterOpening, chapterOrnament, bookInitials
         case footnotePlacement
         case typesetting, oldstyleFigures, ligatures
+        case letterSpacing, wordSpacing, lineGradient, easyReading
     }
 
     public init(from decoder: Decoder) throws {
@@ -436,6 +461,10 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
         typesetting = (try? c.decodeIfPresent(Typesetting.self, forKey: .typesetting)) ?? defaults.typesetting
         oldstyleFigures = try c.decodeIfPresent(Bool.self, forKey: .oldstyleFigures) ?? defaults.oldstyleFigures
         ligatures = (try? c.decodeIfPresent(LigatureStyle.self, forKey: .ligatures)) ?? defaults.ligatures
+        letterSpacing = TextSpacing.clampLetter(try c.decodeIfPresent(Double.self, forKey: .letterSpacing) ?? defaults.letterSpacing)
+        wordSpacing = TextSpacing.clampWord(try c.decodeIfPresent(Double.self, forKey: .wordSpacing) ?? defaults.wordSpacing)
+        lineGradient = try c.decodeIfPresent(Bool.self, forKey: .lineGradient) ?? defaults.lineGradient
+        easyReading = try? c.decodeIfPresent(EasyReading.Backup.self, forKey: .easyReading)
     }
 
     /// Версия вёрстки: меняется вместе с парсерами и сборкой строки — всё, что
@@ -450,10 +479,11 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
     /// Версия раскладки сносок внизу страницы (ADR-084): меняется вместе с её правилами.
     public static let footnoteLayoutVersion = 1
 
-    public static let builtInFonts = ["Georgia", "Palatino", "Charter", "Iowan Old Style", "Times New Roman", "Helvetica Neue", "Menlo"]
+    public static let builtInFonts = ["Georgia", "Palatino", "Charter", "Iowan Old Style", "Times New Roman", "Helvetica Neue", "Verdana", "Menlo"]
 
-    /// Встроенные гарнитуры и добавленные читателем (FontLibrary).
-    public static var availableFonts: [String] { builtInFonts + FontLibrary.shared.families }
+    /// Встроенные гарнитуры, шрифты для лёгкого чтения из комплекта приложения
+    /// (ADR-112) и добавленные читателем (FontLibrary).
+    public static var availableFonts: [String] { builtInFonts + BundledFonts.shared.families + FontLibrary.shared.families }
 
     /// Ключ кэша пагинации: любое изменение здесь делает старые страницы невалидными.
     public func layoutSignature(columnSize: CGSize) -> String {
@@ -472,7 +502,7 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
         // Сноски внизу (ADR-084) — другие страницы. Поповер подписи не меняет:
         // кэш, посчитанный до этой настройки, остаётся годным.
         let footnotes = footnotePlacement == .bottom ? ["fn\(Self.footnoteLayoutVersion)"] : []
-        return (parts + footnotes + typographySignature).joined(separator: "|")
+        return (parts + footnotes + typographySignature + spacingSignature).joined(separator: "|")
     }
 
     /// Начало главы (ADR-090): буквица, капитель, спуск и украшение меняют разбивку.
