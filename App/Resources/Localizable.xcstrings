@@ -29612,6 +29612,216 @@
           }
         }
       }
+    },
+    "Добавить текущую страницу" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add Current Page"
+          }
+        }
+      }
+    },
+    "Собрать заново" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebuild"
+          }
+        }
+      }
+    },
+    "Название пункта" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entry Title"
+          }
+        }
+      }
+    },
+    "Пункт со страницы %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entry from Page %lld"
+          }
+        }
+      }
+    },
+    "Страница книги" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Book page"
+          }
+        }
+      }
+    },
+    "Собрано автоматически" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Built Automatically"
+          }
+        }
+      }
+    },
+    "Собираю оглавление по тексту страниц…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Building contents from the page text…"
+          }
+        }
+      }
+    },
+    "Распознаю страницы для оглавления: %lld из %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recognizing pages for the contents: %lld of %lld"
+          }
+        }
+      }
+    },
+    "В начале и в конце книги страницы «Содержание» нет. Заголовки глав найдутся, когда будет распознана вся книга." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "There is no “Contents” page at the beginning or end of the book. Chapter headings will be found once the whole book is recognized."
+          }
+        }
+      }
+    },
+    "Оглавления в файле нет." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The file has no table of contents."
+          }
+        }
+      }
+    },
+    "По тексту страниц оглавление не нашлось." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No table of contents could be found in the page text."
+          }
+        }
+      }
+    },
+    "Собрать оглавление" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Build Contents"
+          }
+        }
+      }
+    },
+    "Распознать всю книгу" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recognize Whole Book"
+          }
+        }
+      }
+    },
+    "Распознано %lld из %lld страниц — оглавление соберётся по ходу." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld of %lld pages recognized — the contents will be built along the way."
+          }
+        }
+      }
+    },
+    "По странице «Содержание». Пунктов, которые не сверены с заголовком на странице: %lld — их страница посчитана по номерам в колонтитулах." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "From the “Contents” page. Entries not checked against a heading on their page: %lld — their page is calculated from the page numbers in running heads."
+          }
+        }
+      }
+    },
+    "По странице «Содержание», каждый пункт сверен с заголовком на своей странице." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "From the “Contents” page; every entry is checked against the heading on its page."
+          }
+        }
+      }
+    },
+    "По заголовкам на страницах: крупный или жирный шрифт, «Глава», «Часть», римские цифры. Лишнее можно удалить, недостающее — добавить с текущей страницы." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "From headings on the pages: large or bold type, “Chapter”, “Part”, Roman numerals. Remove what doesn’t belong and add what’s missing from the current page."
+          }
+        }
+      }
+    },
+    "Это скан: текста на страницах нет. «Собрать оглавление» распознает на устройстве начало и конец книги — там обычно «Содержание» — и несколько страниц для проверки." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This is a scan with no text on its pages. “Build Contents” recognizes the beginning and end of the book on this device — that’s where the “Contents” page usually is — plus a few pages to check against."
+          }
+        }
+      }
+    },
+    "стр. %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "p. %@"
+          }
+        }
+      }
+    },
+    "Распознавание прервалось" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recognition was interrupted"
+          }
+        }
+      }
+    },
+    "Не хватило памяти — попробуйте позже" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not enough memory — try again later"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

@@ -186,6 +186,12 @@ if arguments.first?.hasPrefix("--perf-") == true {
     exit(0)
 }
 
+if arguments.first == "--autotoc", arguments.count >= 2 {
+    // Оглавление PDF или DjVu по тексту страниц (ADR-113): содержание, заголовки, печатные номера, время.
+    try AutoTOCBench.run(path: arguments[1], hash: arguments.count >= 3 ? arguments[2] : nil)
+    exit(0)
+}
+
 if arguments.first == "--version-diff" {
     // Сравнение версий по абзацам (ADR-111): время, перенос мест, сводка.
     try await VersionDiffBench.run(arguments)

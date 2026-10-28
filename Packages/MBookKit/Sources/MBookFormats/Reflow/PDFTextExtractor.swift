@@ -14,8 +14,9 @@ private typealias PlatformFont = NSFont
 /// содержимого страницы (`CGPDFScanner`, оператор `Do` у картинок). PDFKit сам режет
 /// строки по колонкам; порядок чтения и всё остальное — `ReflowAssembler`.
 public enum PDFTextExtractor {
-    /// Страница своим текстовым слоем; nil — слоя нет (скан).
-    public static func page(_ page: PDFPage, index: Int) -> ReflowPage? {
+    /// Страница своим текстовым слоем; nil — слоя нет (скан). `images: false` — без разбора
+    /// картинок (оглавлению, ADR-113, они не нужны).
+    public static func page(_ page: PDFPage, index: Int, images includeImages: Bool = true) -> ReflowPage? {
         let box = page.bounds(for: .cropBox)
         guard hasText(page.string),
               let selection = page.selection(for: box) else { return nil }
@@ -28,7 +29,7 @@ public enum PDFTextExtractor {
             let rect = CGRect(x: bounds.minX - box.minX, y: box.maxY - bounds.maxY, width: bounds.width, height: bounds.height)
             lines.append(ReflowLine(runs: runs, rect: rect))
         }
-        let images = imageRects(page).map { rect in
+        let images = (includeImages ? imageRects(page) : []).map { rect in
             CGRect(x: rect.minX - box.minX, y: box.maxY - rect.maxY, width: rect.width, height: rect.height)
         }
         return ReflowPage(index: index, size: box.size, lines: lines, images: images)
@@ -47,7 +48,10 @@ public enum PDFTextExtractor {
         }
         var result: [ReflowRun] = []
         attributed.enumerateAttribute(.font, in: NSRange(location: 0, length: attributed.length)) { value, range, _ in
-            let text = (attributed.string as NSString).substring(with: range).replacingOccurrences(of: "\n", with: " ")
+            var text = (attributed.string as NSString).substring(with: range).replacingOccurrences(of: "\n", with: " ")
+            // Своя строка Swift вместо моста к NSString: перебор знаков по мосту в разы медленнее
+            // (оглавление, ADR-113, перебирает строки всей книги).
+            text.makeContiguousUTF8()
             guard !text.isEmpty else { return }
             let font = value as? PlatformFont
             let name = font?.fontName.lowercased() ?? ""
@@ -62,6 +66,14 @@ public enum PDFTextExtractor {
             }
         }
         return result
+    }
+
+    /// Есть ли у PDF метки страниц (`/PageLabels` каталога): «xiv», «120» вместо номера листа.
+    /// Без них `PDFPage.label` отдаёт просто номер по порядку — это не печатный номер.
+    public static func hasPageLabels(_ document: PDFDocument) -> Bool {
+        guard let catalog = document.documentRef?.catalog else { return false }
+        var labels: CGPDFDictionaryRef?
+        return CGPDFDictionaryGetDictionary(catalog, "PageLabels", &labels)
     }
 
     /// Оглавление PDF верхнего уровня: название и страница.

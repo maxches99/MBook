@@ -39,6 +39,7 @@ public final class PDFReaderModel {
         self.store = store
         self.data = data
         document = data.flatMap(PDFDocument.init(data:))
+        fileOutline = Self.outline(document)
         pageIndex = record.locator?.spineIndex ?? 0
         // Открыли из поиска по библиотеке: смещение — в тексте страницы (своём или распознанном).
         if let jump = IntentRouter.shared.takeTextJump(for: record.id), jump.hit.spineIndex < pageCount {
@@ -48,6 +49,24 @@ public final class PDFReaderModel {
     }
 
     public var pageCount: Int { document?.pageCount ?? 0 }
+
+    /// Оглавление файла плоским списком с уровнями; пусто — соберём по тексту (ADR-113).
+    @ObservationIgnored private(set) var fileOutline: [TOCEntry] = []
+
+    static func outline(_ document: PDFDocument?) -> [TOCEntry] {
+        guard let document else { return [] }
+        func walk(_ node: PDFOutline?, level: Int) -> [TOCEntry] {
+            guard let node else { return [] }
+            return (0..<node.numberOfChildren).flatMap { index -> [TOCEntry] in
+                guard let child = node.child(at: index) else { return [] }
+                let page = child.destination?.page.map { document.index(for: $0) } ?? 0
+                let title = child.label?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                let entry = TOCEntry(title: title.isEmpty ? String(localized: "Страница \(page + 1)") : title, spineIndex: page, level: level)
+                return [entry] + walk(child, level: level + 1)
+            }
+        }
+        return walk(document.outlineRoot, level: 0)
+    }
 
     public func pageChanged(to index: Int) {
         guard index != pageIndex else { return }
@@ -280,6 +299,7 @@ struct PDFKitView: PlatformViewRepresentable {
 public struct PDFReaderView: View {
     @State private var model: PDFReaderModel
     @State private var showsCorrector = false
+    @State private var showsOutline = false
     let onClose: (() -> Void)?
 
     public init(record: BookRecord, data: Data?, store: LibraryStore, onClose: (() -> Void)? = nil) {
@@ -306,6 +326,9 @@ public struct PDFReaderView: View {
             }
             if model.document != nil {
                 ToolbarItem(placement: .primaryAction) {
+                    Button("Оглавление", systemImage: "list.bullet") { showsOutline = true }
+                }
+                ToolbarItem(placement: .primaryAction) {
                     Menu("Текст", systemImage: "text.viewfinder") {
                         Button("Текст страницы", systemImage: "text.alignleft") { model.showText(page: model.pageIndex) }
                         // Своей вёрсткой: шрифт, кегль, темы, как у EPUB (ADR-109).
@@ -315,7 +338,15 @@ public struct PDFReaderView: View {
                 }
             }
         }
-        .task { await model.open() }
+        .task {
+            await model.open()
+            // Своего оглавления нет — собрать по уже имеющемуся тексту, в фоне (ADR-113).
+            if model.fileOutline.isEmpty { AutoTOCCenter.shared.prepare(model.record, library: model.store) }
+        }
+        .sheet(isPresented: $showsOutline) {
+            PageOutlineView(record: model.record, library: model.store, fileOutline: model.fileOutline,
+                            currentPage: model.pageIndex, pageCount: model.pageCount) { model.go(to: $0) }
+        }
         .sheet(isPresented: $showsCorrector) {
             TextCorrectorView(store: model.store, bookID: model.record.id, title: model.record.title) {
                 await model.saveNow()
@@ -349,6 +380,7 @@ public struct PDFReaderView: View {
                 Divider().frame(height: 14)
             }
             OCRProgressChip(record: model.record)
+            PrintedPageChip(bookID: model.record.id, page: model.pageIndex)
             Text("\(model.pageIndex + 1) / \(model.pageCount)")
                 .monospacedDigit()
         }
