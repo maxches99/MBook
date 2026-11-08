@@ -31,7 +31,7 @@ extension ProfileStores {
             subscriptions: updates.feeds, marks: updates.marks, articleFeeds: updates.articleFeeds.service.feeds,
             presets: .shared, places: .shared, ruleSubscriptions: updates.ruleSubscriptionStore,
             seriesSubscriptions: updates.seriesStore, chapterReads: ChapterReadCenter.shared.store,
-            digestURL: QuoteDigestService.historyURL
+            digestURL: QuoteDigestService.historyURL, releases: updates.releases.store
         )
     }
 }

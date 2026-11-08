@@ -53,6 +53,9 @@ public final class UpdateCenter {
     let healthStore: RuleSourceHealthStore
     /// Очередь глав на полку — для новых глав подписанных серий (только по Wi-Fi).
     let downloads: DownloadCenter?
+    /// «Новое для вас» (ADR-116): новинки авторов и продолжения циклов в каталогах —
+    /// раз в неделю, в той же фоновой задаче.
+    public let releases: NewReleasesCenter
 
     public init(
         store: LibraryStore, catalogStore: CatalogStore, root: URL = LibraryStore.defaultRoot(), downloads: DownloadCenter? = nil
@@ -67,6 +70,7 @@ public final class UpdateCenter {
         seriesStore = RuleSeriesSubscriptionStore(root: root)
         ruleSubscriptionStore = RuleSubscriptionStore(root: root)
         healthStore = RuleSourceHealthStore(root: root)
+        releases = NewReleasesCenter(library: store, catalogStore: catalogStore, root: root, downloads: downloads)
         lastCheck = UserDefaults.standard.object(forKey: "updates.lastCheck") as? Date
         Task {
             subscriptions = await feeds.all()
@@ -92,6 +96,8 @@ public final class UpdateCenter {
     public func checkIfDue() {
         // Ленты знают свои сроки сами (не чаще раза в час, откат после ошибок).
         if isEnabled { articleFeeds.refreshIfDue() }
+        // Новинки знают свой срок сами (неделя) и включаются отдельно.
+        releases.checkIfDue()
         guard isEnabled, !isChecking else { return }
         if let lastCheck, Date().timeIntervalSince(lastCheck) < interval { return }
         Task { await check(force: false) }
@@ -152,7 +158,9 @@ public final class UpdateCenter {
             if !found.isEmpty { await Self.notify(found, kind: .bookUpdates) }
             if !foundFeeds.isEmpty { await Self.notify(foundFeeds, kind: .subscriptions) }
         }
-        return found.count + foundFeeds.count
+        // Новинки — в фоновой задаче, если подошла неделя; своё сводное уведомление.
+        let releasesFound = notify ? await releases.checkInBackgroundIfDue() : 0
+        return found.count + foundFeeds.count + releasesFound
     }
 
     /// Проверить одну книгу — из её карточки.

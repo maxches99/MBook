@@ -170,6 +170,11 @@ public final class NotificationRouter: NSObject, UNUserNotificationCenterDelegat
             await MainActor.run { IntentRouter.shared.openBook = id }
             return
         }
+        // Новинки (ADR-116) — открыть «Новое для вас».
+        if info["newReleases"] as? Bool == true {
+            await MainActor.run { IntentRouter.shared.showNewReleases = true }
+            return
+        }
         let isDigest = info["digest"] as? Bool == true
         guard isDigest else { return }
         await MainActor.run { IntentRouter.shared.showDigest = true }

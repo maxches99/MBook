@@ -35,6 +35,8 @@ public struct LibraryScene: View {
     @State private var showsReadingImport = false
     /// Передача по Wi-Fi: книги с компьютера через браузер (ADR-057).
     @State private var showsWiFiTransfer = false
+    /// «Новое для вас» листом — на iPhone (ADR-116).
+    @State private var showsReleases = false
     /// «Дополнить сведения» (ADR-059): книги полки, какие видны сейчас.
     @State private var metadataBatch: MetadataBatch?
     /// «Найти сведения» из меню книги на полке.
@@ -140,6 +142,8 @@ public struct LibraryScene: View {
         case wishlist
         /// Общая семейная полка (ADR-081) — в боковой панели, когда папка выбрана.
         case family
+        /// «Новое для вас» (ADR-116) — когда поиск новинок включён.
+        case releases
         case collection(UUID)
         case smart(UUID)
 
@@ -155,6 +159,7 @@ public struct LibraryScene: View {
             case .vocabulary: String(localized: "Словарик")
             case .wishlist: String(localized: "Хочу прочитать")
             case .family: String(localized: "Общая полка")
+            case .releases: String(localized: "Новое для вас")
             case .collection, .smart: ""
             }
         }
@@ -169,6 +174,7 @@ public struct LibraryScene: View {
             case .vocabulary: "character.book.closed"
             case .wishlist: "bookmark"
             case .family: "person.2"
+            case .releases: "sparkles"
             case .collection: "rectangle.stack"
             case .smart: SmartCollection.defaultIcon
             }
@@ -278,6 +284,7 @@ public struct LibraryScene: View {
                 takeIntent()
                 takeSmartShelf()
                 takeShowDigest()
+                takeShowNewReleases()
                 if let query = Benchmark.bookQuery,
                    let record = model.books.first(where: { $0.title.localizedCaseInsensitiveContains(query) }) {
                     open(record)
@@ -367,6 +374,13 @@ public struct LibraryScene: View {
         // Нажали на уведомление «Подборка дня».
         .onChange(of: IntentRouter.shared.showDigest) { _, show in
             if show { takeShowDigest() }
+        }
+        // Нажали на уведомление о новинках (ADR-116).
+        .onChange(of: IntentRouter.shared.showNewReleases) { _, show in
+            if show { takeShowNewReleases() }
+        }
+        .sheet(isPresented: $showsReleases) {
+            if let updates { NavigationStack { NewReleasesView(center: updates.releases) } }
         }
         .sheet(item: $editingSmart) { edit in
             SmartCollectionEditor(
@@ -472,7 +486,7 @@ public struct LibraryScene: View {
     private var isPresentingOther: Bool {
         isImporterPresented || opening != nil || showsStats || showsDigest || showsVocabulary || showsCatalogs
             || showsSettings || linkImport != nil || showsDuplicates || showsCalibre || showsFicbook || showsComics
-            || showsBubble || showsArticleDigest || showsMergeFiles || showsArticleFeeds || showsWiFiTransfer || editingSmart != nil || details != nil || deleting != nil
+            || showsBubble || showsArticleDigest || showsMergeFiles || showsArticleFeeds || showsWiFiTransfer || showsReleases || editingSmart != nil || details != nil || deleting != nil
             || newCollection != nil || renaming != nil || model.errorMessage != nil || model.isBusy
     }
 
@@ -574,6 +588,8 @@ public struct LibraryScene: View {
                 NavigationStack { wishlist(query: "") }
             case .family:
                 NavigationStack { familyShelf(query: "") }
+            case .releases:
+                if let updates { NavigationStack { NewReleasesView(center: updates.releases, isEmbedded: true) } }
             case .settings:
                 AppSettingsView(sync: sync, updates: updates, isEmbedded: true)
             }
@@ -597,15 +613,19 @@ public struct LibraryScene: View {
         case .catalogs: downloads.activeCount
         case .wishlist: model.wishlistCount
         case .family: family?.newCount ?? 0
+        case .releases: updates?.releases.newCount ?? 0
         case .stats, .settings, .digest, .vocabulary, .collection, .smart: 0
         }
     }
 
     /// Разделы боковой панели: «Общая полка» — после «Хочу прочитать», если папка выбрана.
     private var sidebarSections: [Section] {
-        guard family?.isConfigured == true else { return Section.main }
         var list = Section.main
-        list.insert(.family, at: (list.firstIndex(of: .wishlist) ?? 0) + 1)
+        if family?.isConfigured == true { list.insert(.family, at: (list.firstIndex(of: .wishlist) ?? 0) + 1) }
+        // «Новое для вас» — после «Хочу прочитать» и общей полки.
+        if updates?.releases.isEnabled == true {
+            list.insert(.releases, at: (list.firstIndex(of: .family) ?? list.firstIndex(of: .wishlist) ?? 0) + 1)
+        }
         return list
     }
 
@@ -784,6 +804,7 @@ public struct LibraryScene: View {
             Button("Склеить файлы в одну книгу…", systemImage: "doc.on.doc") { showsMergeFiles = true }
             if updates != nil {
                 Button("Ленты статей…", systemImage: "dot.radiowaves.up.forward") { showsArticleFeeds = true }
+                Button("Новое для вас…", systemImage: "sparkles") { showReleases() }
             }
             Button("История из других сервисов…", systemImage: "clock.arrow.circlepath") { showsReadingImport = true }
         } label: {
@@ -872,6 +893,17 @@ public struct LibraryScene: View {
     private func takeShowDigest() {
         guard IntentRouter.shared.takeShowDigest() else { return }
         if sizeClass == .regular { section = .digest } else { showsDigest = true }
+    }
+
+    private func takeShowNewReleases() {
+        guard IntentRouter.shared.takeShowNewReleases() else { return }
+        showReleases()
+    }
+
+    /// «Новое для вас»: на iPad — раздел боковой панели, на iPhone — лист.
+    private func showReleases() {
+        opening = nil
+        if sizeClass == .regular { section = .releases } else { showsReleases = true }
     }
 
     private func takeShowVocabulary() {
@@ -990,6 +1022,12 @@ public struct LibraryScene: View {
             UpdatesBanner { Task { await model.refresh() } }
                 .padding(.horizontal, 18)
                 .padding(.top, 8)
+            // Нашлись новинки авторов и продолжения циклов (ADR-116).
+            if let updates {
+                NewReleasesBanner(center: updates.releases) { showReleases() }
+                    .padding(.horizontal, 18)
+                    .padding(.top, 8)
+            }
             // В декабре и январе — «Итоги года готовы» (ADR-083).
             YearRecapBanner(store: model.store, insets: EdgeInsets(top: 8, leading: 18, bottom: 0, trailing: 18))
             // Книги со сроком «дочитать к» — сколько ещё читать сегодня (ADR-088).

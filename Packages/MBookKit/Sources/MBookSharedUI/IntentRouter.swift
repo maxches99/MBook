@@ -33,6 +33,8 @@ public final class IntentRouter {
     public var showVocabulary = false
     /// Открыть поиск по тексту книг — ⌘⇧F на Mac.
     public var showTextSearch = false
+    /// Открыть «Новое для вас» — нажали на уведомление о новинках (ADR-116).
+    public var showNewReleases = false
 
     public init() {}
 
@@ -69,6 +71,11 @@ public final class IntentRouter {
     public func takeShowTextSearch() -> Bool {
         defer { showTextSearch = false }
         return showTextSearch
+    }
+
+    public func takeShowNewReleases() -> Bool {
+        defer { showNewReleases = false }
+        return showNewReleases
     }
 
     /// Найденное в Spotlight: открыть книгу, а цитату — когда та загрузится.

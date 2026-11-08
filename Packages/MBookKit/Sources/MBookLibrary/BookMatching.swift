@@ -85,7 +85,7 @@ public enum BookMatching {
     }
 
     /// Название до подзаголовка: «Sapiens: краткая история» → «Sapiens».
-    static func withoutSubtitle(_ title: String) -> String {
+    public static func withoutSubtitle(_ title: String) -> String {
         for separator in [":", " — ", " – "] {
             if let range = title.range(of: separator), range.lowerBound > title.startIndex {
                 return String(title[..<range.lowerBound])
