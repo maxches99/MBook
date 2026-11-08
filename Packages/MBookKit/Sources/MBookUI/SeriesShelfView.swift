@@ -102,9 +102,8 @@ struct SeriesShelfView<Actions: View>: View {
     private func header(_ stack: SeriesStack) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 14) {
-                ShelfBookCover(record: stack.cover, model: model)
-                    .frame(width: 96)
-                    .allowsHitTesting(false)
+                SeriesHeaderCover(record: stack.cover, model: model)
+                    .frame(width: 96, height: 136)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 6) {
                     Text(stack.name).font(.title3.weight(.semibold))
@@ -230,6 +229,20 @@ struct SeriesShelfView<Actions: View>: View {
     static func list(_ numbers: [Int]) -> String {
         let shown = numbers.prefix(10).map(String.init).joined(separator: ", ")
         return numbers.count > 10 ? String(localized: "\(shown) и ещё \(numbers.count - 10)") : shown
+    }
+}
+
+/// Обложка в шапке экрана серии — одна картинка, без подписи под ней.
+private struct SeriesHeaderCover: View {
+    let record: BookRecord
+    let model: LibraryViewModel
+    @State private var loaded: UIImage?
+
+    var body: some View {
+        BookCoverView.Cover(record: record, image: loaded ?? model.coverImage(record.id))
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.quaternary))
+            .task(id: record.id) { loaded = await model.loadCover(record) }
     }
 }
 
