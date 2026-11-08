@@ -232,7 +232,7 @@ public struct MetadataLookup: Sendable {
 
     /// Имя для поиска: «Herbert, Frank» → «Frank Herbert», инициалы («Толстой Л. Н.») — прочь:
     /// у сервисов они записаны по-своему и только мешают.
-    static func authorName(_ author: String) -> String {
+    public static func authorName(_ author: String) -> String {
         var name = author
         if let comma = author.firstIndex(of: ",") {
             name = author[author.index(after: comma)...].trimmingCharacters(in: .whitespaces) + " " + author[..<comma]

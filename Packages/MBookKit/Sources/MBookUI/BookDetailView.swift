@@ -208,6 +208,9 @@ struct BookDetailView: View {
                 }
             }
 
+            // Новинки автора (ADR-116): следить или нет.
+            ReleaseFollowSection(record: record)
+
             if !record.format.isAudio {
             Section {
                 Picker("Перевод или оригинал", selection: Binding(

@@ -170,7 +170,10 @@ struct MBookMacApp: App {
                 NavigationStack { BackupSettingsView(center: backup) }
                     .frame(width: 480, height: 620)
                     .tabItem { Label("Резервная копия", systemImage: "archivebox") }
-                Form { UpdatesSettingsSection(updates: updates) }
+                Form {
+                    UpdatesSettingsSection(updates: updates)
+                    NewReleasesSettingsSection(center: updates.releases)
+                }
                     .formStyle(.grouped)
                     .frame(width: 460)
                     .padding()

@@ -8,6 +8,7 @@ import MBookFormatFB2
 import MBookXML
 import MBookCheck
 import MBookSearch
+import MBookUpdates
 
 /// Разбор книги из консоли: метаданные, оглавление, главы, замеры вёрстки, поиск.
 /// Нужен, чтобы гонять реальные книги без симулятора (ROADMAP, M1).
@@ -106,6 +107,71 @@ if arguments.first == "--metadata", arguments.count >= 3, let source = [
             }
         }
     }
+    exit(0)
+}
+
+// mbook-dump --new-releases --author "Сергей Лукьяненко" [--author …] [--series "Цикл" "Книга с полки" номер "Автор"]
+//     --catalog URL [--catalog URL …] — проверка новинок (ADR-116) вживую, как первая в приложении:
+// библиография автора с FantLab и что из неё «новое», состав цикла и что ждём, поиск в
+// каталогах (движок общего поиска, ADR-114) и что нашлось — с каталогом и форматом.
+if arguments.first == "--new-releases" {
+    var rest = arguments.dropFirst()
+    var authors: [String] = []
+    var series: [SeriesTarget] = []
+    var catalogURLs: [URL] = []
+    while let flag = rest.popFirst() {
+        switch flag {
+        case "--author": if let name = rest.popFirst() { authors.append(name) }
+        case "--catalog": if let url = rest.popFirst().flatMap(URL.init(string:)) { catalogURLs.append(url) }
+        case "--series":
+            let values = Array(rest.prefix(4))
+            rest = rest.dropFirst(4)
+            guard values.count == 4, let key = Shelf.seriesKey(values[0]) else { continue }
+            series.append(SeriesTarget(name: values[0], key: key, authors: [values[3]],
+                                       books: [SeriesTarget.Book(title: values[1], authors: [values[3]], index: Double(values[2]))]))
+        default: print("Не понял «\(flag)»")
+        }
+    }
+    guard !catalogURLs.isEmpty, !(authors.isEmpty && series.isEmpty) else {
+        print("Нужны --catalog и --author или --series")
+        exit(1)
+    }
+    let cache = FileManager.default.temporaryDirectory.appendingPathComponent("mbook-dump-releases", isDirectory: true)
+    let bibliography = FantLabBibliography(client: MetadataClient(cacheDirectory: cache, maxAge: 3600))
+    let targets = ReleaseTargets(authors: authors.map { AuthorTarget(name: $0, variants: [$0], why: .chosen) }, series: series)
+    let year = Calendar(identifier: .gregorian).component(.year, from: Date())
+    for target in targets.authors {
+        guard let found = try await bibliography.author(named: target.name, id: nil) else {
+            print("«\(target.name)»: FantLab такого автора не знает")
+            continue
+        }
+        let fresh = ReleaseMatching.newWorks(found, for: target, known: nil, year: year)
+        print("«\(target.name)» → \(found.author.name) [\(found.author.id)]: произведений \(found.works.count), циклов \(found.cycles.count)")
+        for candidate in fresh.candidates {
+            print("  новое: \(candidate.title) — \(candidate.reasons.map(\.text).joined(separator: "; "))")
+        }
+    }
+    let catalogs = catalogURLs.map { OPDSCatalog(title: $0.host() ?? $0.absoluteString, url: $0) }
+    let checker = ReleaseChecker(
+        catalogs: catalogs.map { FederatedSearch.Target(catalog: $0, transport: OPDSClient(timeout: 15)) },
+        bibliography: bibliography, options: ReleaseChecker.Options(budget: .seconds(300))
+    )
+    let started = ContinuousClock.now
+    let report = await checker.run(targets, due: targets.ids, state: ReleaseCheckState(), shelf: Duplicates.ShelfIndex([]))
+    print("\nПроход: \(ContinuousClock.now - started), запросов в каталоги: \(report.queries), всё проверено: \(report.isComplete ? "да" : "нет")")
+    for target in targets.series {
+        if let wait = report.state.waiting[target.key] {
+            print("Цикл «\(target.name)»: ждём № \(wait.index) из \(wait.total.map(String.init) ?? "?") — «\(wait.title)»\(wait.isPublished ? "" : " (не издана)")")
+        } else {
+            print("Цикл «\(target.name)»: на FantLab не нашёлся или дочитан")
+        }
+    }
+    print("Нашлось: \(report.findings.count)")
+    for finding in report.findings {
+        print("  \(finding.noticeLine)")
+        for offer in finding.offers { print("    \(offer.format) @ \(offer.catalog.title): \(offer.url.absoluteString)") }
+    }
+    for problem in report.problems { print("! \(problem)") }
     exit(0)
 }
 

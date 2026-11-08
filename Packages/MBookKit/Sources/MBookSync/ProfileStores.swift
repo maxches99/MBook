@@ -23,12 +23,14 @@ public struct ProfileStores: Sendable {
     public let chapterReads: ChapterReadStore
     /// История «Подборки дня» (`QuoteDigestService.historyURL`).
     public let digestURL: URL
+    /// Новинки (ADR-116): выбор об авторах и отметки находок.
+    public let releases: ReleaseWatchStore
 
     public init(
         library: LibraryStore, catalogs: CatalogStore, ruleSources: RuleSourceStore, subscriptions: FeedSubscriptionStore,
         marks: SubscriptionMarksStore, articleFeeds: ArticleFeedStore, presets: ReaderPresetStore, places: StreamPlaceStore,
         ruleSubscriptions: RuleSubscriptionStore, seriesSubscriptions: RuleSeriesSubscriptionStore, chapterReads: ChapterReadStore,
-        digestURL: URL
+        digestURL: URL, releases: ReleaseWatchStore? = nil
     ) {
         self.library = library
         self.catalogs = catalogs
@@ -42,6 +44,7 @@ public struct ProfileStores: Sendable {
         self.seriesSubscriptions = seriesSubscriptions
         self.chapterReads = chapterReads
         self.digestURL = digestURL
+        self.releases = releases ?? ReleaseWatchStore(root: catalogs.root)
     }
 
     /// Всё в одной папке — для тестов и для устройства без интерфейса.
@@ -51,7 +54,8 @@ public struct ProfileStores: Sendable {
             subscriptions: FeedSubscriptionStore(root: root), marks: SubscriptionMarksStore(root: root),
             articleFeeds: ArticleFeedStore(root: root), presets: ReaderPresetStore(root: root), places: StreamPlaceStore(root: root),
             ruleSubscriptions: RuleSubscriptionStore(root: root), seriesSubscriptions: RuleSeriesSubscriptionStore(root: root),
-            chapterReads: ChapterReadStore(root: root), digestURL: root.appendingPathComponent("quote-digest.json")
+            chapterReads: ChapterReadStore(root: root), digestURL: root.appendingPathComponent("quote-digest.json"),
+            releases: ReleaseWatchStore(root: root)
         )
     }
 
@@ -68,6 +72,7 @@ public struct ProfileStores: Sendable {
         await ruleSubscriptions.dropCache()
         await seriesSubscriptions.dropCache()
         await chapterReads.dropCache()
+        await releases.dropCache()
         await library.reloadFromDisk()
     }
 
@@ -136,6 +141,9 @@ public struct ProfileStores: Sendable {
         state.presetsDeleted = await presets.deleted()
         state.streamPlaces = await places.all().sorted { $0.key < $1.key }
         if FileManager.default.fileExists(atPath: digestURL.path) { state.digest = QuoteDigest.load(from: digestURL) }
+        state.releaseAuthors = await releases.authors()
+        state.releaseAuthorsDeleted = await releases.deletedAuthors()
+        state.releaseMarks = await releases.marks()
 
         if full {
             state.wishlist = await library.wishlist()
@@ -296,6 +304,17 @@ public struct ProfileStores: Sendable {
             summary.changed = true
         }
 
+        if merged.releaseAuthors != local.releaseAuthors || merged.releaseAuthorsDeleted != local.releaseAuthorsDeleted {
+            let known = Set(local.releaseAuthors.map(\.id))
+            try await releases.replaceAuthors(merged.releaseAuthors, deleted: merged.releaseAuthorsDeleted)
+            summary.releaseAuthors = merged.releaseAuthors.filter { !known.contains($0.id) }.count
+            summary.changed = true
+        }
+        if merged.releaseMarks != local.releaseMarks {
+            try await releases.replaceMarks(merged.releaseMarks)
+            summary.changed = true
+        }
+
         if let wishlist = merged.wishlist, let localWishlist = local.wishlist,
            Set(wishlist) != Set(localWishlist) || (merged.wishlistDeleted ?? [:]) != (local.wishlistDeleted ?? [:]) {
             let known = Set(localWishlist.map(\.id))
@@ -341,6 +360,8 @@ public struct ProfileSummary: Sendable, Equatable {
     /// Места в потоковых комиксах — новые и сдвинутые.
     public var places = 0
     public var wishlist = 0
+    /// Выбор «следить / не следить» за авторами для новинок (ADR-116).
+    public var releaseAuthors = 0
     public var words = 0
     /// Слова книг, которых на этой полке нет, — их некуда положить.
     public var wordsWithoutBook = 0
@@ -363,6 +384,7 @@ public struct ProfileSummary: Sendable, Equatable {
         if chapterReads > 0 { lines.append(String(localized: "Отметки прочитанных глав: \(chapterReads)")) }
         if places > 0 { lines.append(String(localized: "Места в комиксах: \(places)")) }
         if wishlist > 0 { lines.append(String(localized: "«Хочу прочитать»: \(wishlist)")) }
+        if releaseAuthors > 0 { lines.append(String(localized: "Авторы для новинок: \(releaseAuthors)")) }
         if words > 0 { lines.append(String(localized: "Слова в словарике: \(words)")) }
         if wordsWithoutBook > 0 { lines.append(String(localized: "Слов без книги на полке (пропущены): \(wordsWithoutBook)")) }
         return lines

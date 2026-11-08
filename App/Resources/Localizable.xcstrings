@@ -30342,6 +30342,616 @@
           }
         }
       }
+    },
+    "Новое для вас" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New for You"
+          }
+        }
+      }
+    },
+    "Искать новинки в каталогах сейчас" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Look for new books in catalogs now"
+          }
+        }
+      }
+    },
+    "Пока не за кем следить. Оцените книгу на 4–5 или дочитайте две книги автора — MBook начнёт искать его новые книги; начатый цикл — его продолжение. Можно и самим: «Следить за автором» в карточке книги." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nobody to follow yet. Rate a book 4–5 or finish two books by an author and MBook will look for their new books; for a series you have started, for its next book. You can also do it yourself: “Follow author” on the book card."
+          }
+        }
+      }
+    },
+    "Ещё не проверяли. Проверка идёт сама раз в неделю — или нажмите «Проверить сейчас»." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not checked yet. The check runs by itself once a week — or tap “Check Now”."
+          }
+        }
+      }
+    },
+    "Нового пока нет." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing new yet."
+          }
+        }
+      }
+    },
+    "Искать новинки" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Look for new books"
+          }
+        }
+      }
+    },
+    "Поиск новинок выключен — список не обновляется." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Looking for new books is off — the list is not updated."
+          }
+        }
+      }
+    },
+    "Подключите каталог OPDS: новинки ищутся в ваших каталогах." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add an OPDS catalog: new books are looked for in your catalogs."
+          }
+        }
+      }
+    },
+    "Проверено не всё — продолжу при следующем запуске." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not everything was checked — will continue on the next launch."
+          }
+        }
+      }
+    },
+    "Ищу в каталогах и на FantLab…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Searching catalogs and FantLab…"
+          }
+        }
+      }
+    },
+    "Книга на FantLab" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Book on FantLab"
+          }
+        }
+      }
+    },
+    "Больше не показывать эту книгу — и на других устройствах" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Don’t show this book again — on other devices too"
+          }
+        }
+      }
+    },
+    "Скачать: «%@», %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Download: “%1$@”, %2$@"
+          }
+        }
+      }
+    },
+    "«%@», %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%1$@”, %2$@"
+          }
+        }
+      }
+    },
+    "«%@»: № %lld — «%@»" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%1$@”: No. %2$lld — “%3$@”"
+          }
+        }
+      }
+    },
+    "Пока нет в ваших каталогах" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not in your catalogs yet"
+          }
+        }
+      }
+    },
+    "Ещё не издана" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not published yet"
+          }
+        }
+      }
+    },
+    "Ждём продолжения" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for the Next Book"
+          }
+        }
+      }
+    },
+    "Номер и название следующей книги — с FantLab. Появится в каталоге — будет в списке и в уведомлении." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The number and title of the next book come from FantLab. When it appears in a catalog, it will be in the list and in a notification."
+          }
+        }
+      }
+    },
+    "Из «Хочу прочитать»" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "From “Want to Read”"
+          }
+        }
+      }
+    },
+    "Пусть решает полка: оценки и дочитанные книги" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Let the shelf decide: ratings and finished books"
+          }
+        }
+      }
+    },
+    "Без номеров — по составу цикла на FantLab" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No numbers — by the series contents on FantLab"
+          }
+        }
+      }
+    },
+    "Ждём № %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for No. %lld"
+          }
+        }
+      }
+    },
+    "Циклы" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Series"
+          }
+        }
+      }
+    },
+    "Слежу" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Following"
+          }
+        }
+      }
+    },
+    "Автор — сам, если у вас есть его книга с оценкой 4–5 или две дочитанные без оценки; цикл — если начали хоть одну книгу. «Следить» и «Не следить» — в карточке книги или автора; выбор общий с другими устройствами." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An author is followed automatically if you have a book of theirs rated 4–5 or two finished unrated ones; a series, if you have started at least one book. “Follow” and “Don’t follow” are on the book or author card; the choice is shared with your other devices."
+          }
+        }
+      }
+    },
+    "Пусть решает полка" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Let the Shelf Decide"
+          }
+        }
+      }
+    },
+    "Автор на FantLab" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Author on FantLab"
+          }
+        }
+      }
+    },
+    "Вы выбрали следить: раз в неделю MBook ищет новые книги автора в ваших каталогах." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You chose to follow: once a week MBook looks for the author’s new books in your catalogs."
+          }
+        }
+      }
+    },
+    "Вы выбрали не следить: новые книги автора не ищутся, даже если вы оцените его книги." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You chose not to follow: the author’s new books are not looked for, even if you rate their books."
+          }
+        }
+      }
+    },
+    "Слежу сам: %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Followed automatically: %@."
+          }
+        }
+      }
+    },
+    "Не слежу: нет книги с оценкой 4–5 и двух дочитанных. Можно включить самим." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not followed: no book rated 4–5 and not two finished ones. You can turn it on yourself."
+          }
+        }
+      }
+    },
+    "Следить за автором" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Follow author"
+          }
+        }
+      }
+    },
+    "Автор и его новинки" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Author and new books"
+          }
+        }
+      }
+    },
+    "Новинки" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Books"
+          }
+        }
+      }
+    },
+    "Раз в неделю MBook ищет новые книги автора в ваших каталогах OPDS и сообщает, если нашлось." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Once a week MBook looks for the author’s new books in your OPDS catalogs and tells you if something turns up."
+          }
+        }
+      }
+    },
+    "Новинки автора" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Author’s New Books"
+          }
+        }
+      }
+    },
+    "Что искать" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What to look for"
+          }
+        }
+      }
+    },
+    "Уведомлять о найденном" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notify about findings"
+          }
+        }
+      }
+    },
+    "Раз в неделю MBook ищет в ваших каталогах OPDS продолжения начатых циклов, новые книги авторов, которых вы оценили на 4–5 (или дочитали две их книги), и книги из «Хочу прочитать». Состав циклов и библиография — с FantLab. Уведомление — одно на проверку; что уже на полке или скачивается, не показывается." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Once a week MBook looks in your OPDS catalogs for the next books of series you have started, new books by authors you rated 4–5 (or finished two books by), and books from “Want to Read”. Series contents and bibliographies come from FantLab. One notification per check; what is already on the shelf or downloading is not shown."
+          }
+        }
+      }
+    },
+    "Новое для вас: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New for you: %lld"
+          }
+        }
+      }
+    },
+    "Только циклы" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Series only"
+          }
+        }
+      }
+    },
+    "Циклы и авторы" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Series and authors"
+          }
+        }
+      }
+    },
+    "%lld-я книга цикла «%@» (всего %lld)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Book %1$lld of “%2$@” (%3$lld in all)"
+          }
+        }
+      }
+    },
+    "%lld-я книга цикла «%@»" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Book %1$lld of “%2$@”"
+          }
+        }
+      }
+    },
+    "Новая книга автора %@ · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New book by %1$@ · %2$@"
+          }
+        }
+      }
+    },
+    "Новая книга автора %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New book by %@"
+          }
+        }
+      }
+    },
+    "«%@» (%@)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%1$@” (%2$@)"
+          }
+        }
+      }
+    },
+    "Вышла %lld-я книга цикла «%@»: «%@» — есть в каталоге %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Book %1$lld of “%2$@” is out: “%3$@” — available in %4$@"
+          }
+        }
+      }
+    },
+    "Новая книга автора %@: «%@» — есть в каталоге %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New book by %1$@: “%2$@” — available in %3$@"
+          }
+        }
+      }
+    },
+    "«%@» из «Хочу прочитать» появилась в каталоге %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%1$@” from “Want to Read” is now in %2$@"
+          }
+        }
+      }
+    },
+    "Каталоги не ответили — проверка продолжится позже" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Catalogs did not respond — the check will continue later"
+          }
+        }
+      }
+    },
+    "«%@» не ответил на поиск" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” did not respond to the search"
+          }
+        }
+      }
+    },
+    "FantLab: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FantLab: %@"
+          }
+        }
+      }
+    },
+    "И ещё книг: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "And %lld more books"
+          }
+        }
+      }
+    },
+    "Вы выбрали следить" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You chose to follow"
+          }
+        }
+      }
+    },
+    "Книг с оценкой 4–5: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Books rated 4–5: %lld"
+          }
+        }
+      }
+    },
+    "Дочитано книг: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Books finished: %lld"
+          }
+        }
+      }
+    },
+    "Авторы для новинок: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Authors for new books: %lld"
+          }
+        }
+      }
+    },
+    "Новое для вас…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New for You…"
+          }
+        }
+      }
+    },
+    "Новинки любимых авторов и продолжения циклов в ваших каталогах" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New books by favorite authors and series continuations in your catalogs"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

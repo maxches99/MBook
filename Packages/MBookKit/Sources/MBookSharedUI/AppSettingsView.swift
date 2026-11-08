@@ -63,6 +63,7 @@ public struct AppSettingsView: View {
                 BookClubSettingsSection(store: family?.store ?? LibraryStore())
                 if let kosync { KOSyncSettingsSection(kosync: kosync) }
                 if let updates { UpdatesSettingsSection(updates: updates) }
+                if let updates { NewReleasesSettingsSection(center: updates.releases) }
                 if let inboxFolder { InboxFolderSettingsSection(inbox: inboxFolder) }
                 OCRSettingsSection()
                 ComicMetadataSettingsSection()

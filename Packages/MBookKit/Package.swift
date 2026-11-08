@@ -86,7 +86,7 @@ let package = Package(
         ]),
         .executableTarget(name: "mbook-dump", dependencies: [
             "MBookDomain", "MBookXML", "MBookFormatEPUB", "MBookFormatFB2", "MBookTypeset", "MBookLibrary", "MBookOPDS",
-            "MBookCheck", "MBookSearch", "MBookFormats", "MBookOCR",
+            "MBookCheck", "MBookSearch", "MBookFormats", "MBookOCR", "MBookUpdates",
         ]),
         .testTarget(name: "MBookKitTests", dependencies: [
             "MBookDomain", "MBookXML", "MBookFormatEPUB", "MBookFormatFB2", "MBookTypeset", "MBookLibrary",

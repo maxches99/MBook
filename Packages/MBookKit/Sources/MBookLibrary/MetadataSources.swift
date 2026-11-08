@@ -537,6 +537,13 @@ public enum FantLab {
               let name = JSONField.string(root["work_name"]) else { throw MetadataError.badResponse }
         let cycleAuthors = (root["authors"] as? [[String: Any]] ?? []).compactMap { JSONField.string($0["name"]) }
         let children = root["children"] as? [[String: Any]] ?? []
+        return cycleListing(id: id, name: name, authors: cycleAuthors, children: children)
+    }
+
+    /// Цикл по списку его потомков, как их отдаёт FantLab: плоско, с глубиной `deep`.
+    /// `depth` — глубина самого цикла: у цикла из `/work` и у цикла в библиографии
+    /// автора — 0, у подцикла внутри них — его `deep` (ADR-116).
+    static func cycleListing(id: Int, name: String, authors cycleAuthors: [String], children: [[String: Any]], depth base: Int = 0) -> SeriesListing {
         func works(_ depth: Int?) -> [[String: Any]] {
             children.filter { child in
                 guard JSONField.int(child["work_id"]) != nil,
@@ -546,7 +553,7 @@ public enum FantLab {
             }
         }
         // Цикл из одних подциклов («Мир Полудня») — тогда все книги подряд.
-        let list = works(1).isEmpty ? works(nil) : works(1)
+        let list = works(base + 1).isEmpty ? works(nil) : works(base + 1)
         var number = 0.0
         let entries = list.compactMap { child -> SeriesListing.Entry? in
             guard let workID = JSONField.int(child["work_id"]),

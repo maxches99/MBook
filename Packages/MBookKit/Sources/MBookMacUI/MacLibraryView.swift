@@ -265,6 +265,8 @@ public struct MacLibraryView: View {
         case wishlist
         /// Общая семейная полка (ADR-081).
         case family
+        /// «Новое для вас» (ADR-116).
+        case releases
     }
 
     @State private var model: MacLibraryModel
@@ -327,6 +329,8 @@ public struct MacLibraryView: View {
     @Environment(LibrarySearchCenter.self) private var librarySearch: LibrarySearchCenter?
     /// Общая семейная полка (ADR-081).
     @Environment(FamilyShelfController.self) private var family: FamilyShelfController?
+    /// Новинки авторов и продолжения циклов (ADR-116) — у центра обновлений.
+    @Environment(UpdateCenter.self) private var updates: UpdateCenter?
     private let sampleBookURL: URL?
     private let downloads: DownloadCenter?
 
@@ -365,6 +369,7 @@ public struct MacLibraryView: View {
                 await model.refresh()
                 if IntentRouter.shared.takeShowDigest() { pane = .digest }
                 if IntentRouter.shared.takeShowTextSearch() { pane = .textSearch }
+                if IntentRouter.shared.takeShowNewReleases() { pane = .releases }
                 if let id = IntentRouter.shared.takeOpenBook() { openWindow(value: id) }
                 // Подборка дня на неделю вперёд и уведомления о ней.
                 await WidgetPublisher.publish(model.store)
@@ -379,6 +384,10 @@ public struct MacLibraryView: View {
             .modifier(ReadTogetherPrompts(center: together, place: .library))
             .onChange(of: IntentRouter.shared.showDigest) { _, show in
                 if show, IntentRouter.shared.takeShowDigest() { pane = .digest }
+            }
+            // Нажали на уведомление о новинках (ADR-116).
+            .onChange(of: IntentRouter.shared.showNewReleases) { _, show in
+                if show, IntentRouter.shared.takeShowNewReleases() { pane = .releases }
             }
             // Нажали на уведомление «Давно не читали…» (ADR-089) — окно книги.
             .onChange(of: IntentRouter.shared.openBook) { _, id in
@@ -492,6 +501,12 @@ public struct MacLibraryView: View {
                             .help("Один запрос — во все каталоги OPDS, где есть поиск")
                             .tag(Pane.catalogSearch)
                     }
+                    if let updates, updates.releases.isEnabled {
+                        Label("Новое для вас", systemImage: "sparkles")
+                            .badge(updates.releases.newCount)
+                            .tag(Pane.releases)
+                            .help("Новинки любимых авторов и продолжения циклов в ваших каталогах")
+                    }
                     Label("Статистика", systemImage: "chart.bar").tag(Pane.stats)
                     Label("Подборка дня", systemImage: "quote.bubble").tag(Pane.digest)
                     Label("Словарик", systemImage: "character.book.closed").tag(Pane.vocabulary)
@@ -548,6 +563,10 @@ public struct MacLibraryView: View {
                             }
                         }
                     }
+                }
+            case .releases:
+                if let updates {
+                    NavigationStack { NewReleasesView(center: updates.releases, isEmbedded: true) }
                 }
             case .wishlist:
                 NavigationStack {
@@ -798,6 +817,12 @@ public struct MacLibraryView: View {
                 UpdatesBanner { Task { await model.refresh() } }
                     .padding(.horizontal, 24)
                     .padding(.top, 12)
+                // Нашлись новинки авторов и продолжения циклов (ADR-116).
+                if let updates {
+                    NewReleasesBanner(center: updates.releases) { pane = .releases }
+                        .padding(.horizontal, 24)
+                        .padding(.top, 12)
+                }
                 // В декабре и январе — «Итоги года готовы» (ADR-083).
                 YearRecapBanner(store: model.store, insets: EdgeInsets(top: 12, leading: 24, bottom: 0, trailing: 24))
                 // Книги со сроком «дочитать к» — сколько ещё читать сегодня (ADR-088).
@@ -908,6 +933,8 @@ public struct MacLibraryView: View {
                 ))
             }
         }
+        // Следить ли за новинками авторов книги (ADR-116).
+        if let updates { ReleaseFollowMenu(record: record, center: updates.releases) }
         Divider()
         Button("Удалить", role: .destructive) { Task { await model.delete(record) } }
     }

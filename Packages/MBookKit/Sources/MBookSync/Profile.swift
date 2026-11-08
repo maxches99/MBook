@@ -49,6 +49,11 @@ public struct ProfileState: Codable, Hashable, Sendable {
     public var presetsDeleted: [UUID: Date] = [:]
     public var streamPlaces: [StreamPlace] = []
     public var digest: QuoteDigest.History?
+    /// Новинки (ADR-116): явный выбор «следить / не следить» за авторами с метками
+    /// удаления и отметки находок — что скрыли и о чём уже уведомили.
+    public var releaseAuthors: [FollowedAuthor] = []
+    public var releaseAuthorsDeleted: [String: Date] = [:]
+    public var releaseMarks = ReleaseMarks()
 
     // Только в файле профиля.
     public var wishlist: [WishlistItem]?
@@ -67,6 +72,7 @@ public struct ProfileState: Codable, Hashable, Sendable {
         case articleFeeds, articleFeedsDeleted, marks, presets, presetsDeleted, streamPlaces, digest
         case ruleSubscriptions, ruleSubscriptionsDeleted, seriesSubscriptions, seriesSubscriptionsDeleted, chapterReads
         case wishlist, wishlistDeleted, words
+        case releaseAuthors, releaseAuthorsDeleted, releaseMarks
     }
 
     // Копия другой версии приложения читается без ошибок: нет раздела — пусто.
@@ -94,6 +100,9 @@ public struct ProfileState: Codable, Hashable, Sendable {
         presetsDeleted = try c.decodeIfPresent([UUID: Date].self, forKey: .presetsDeleted) ?? [:]
         streamPlaces = try c.decodeIfPresent([StreamPlace].self, forKey: .streamPlaces) ?? []
         digest = try c.decodeIfPresent(QuoteDigest.History.self, forKey: .digest)
+        releaseAuthors = try c.decodeIfPresent([FollowedAuthor].self, forKey: .releaseAuthors) ?? []
+        releaseAuthorsDeleted = try c.decodeIfPresent([String: Date].self, forKey: .releaseAuthorsDeleted) ?? [:]
+        releaseMarks = try c.decodeIfPresent(ReleaseMarks.self, forKey: .releaseMarks) ?? ReleaseMarks()
         wishlist = try c.decodeIfPresent([WishlistItem].self, forKey: .wishlist)
         wishlistDeleted = try c.decodeIfPresent([UUID: Date].self, forKey: .wishlistDeleted)
         words = try c.decodeIfPresent([String: [VocabularyWord]].self, forKey: .words)
@@ -335,6 +344,14 @@ public enum ProfileMerge {
 
         let digests = states.compactMap(\.digest)
         result.digest = digests.isEmpty ? nil : digests.dropFirst().reduce(digests[0]) { QuoteDigest.History.merged($0, $1) }
+
+        // Новинки (ADR-116): выбор об авторах — свежая правка с метками удаления, как
+        // остальные списки; отметки находок — объединение по максимуму дат.
+        let releaseAuthors = lww(states.map(\.releaseAuthors), deleted: states.map(\.releaseAuthorsDeleted),
+                                 id: \.id, updatedAt: \.modifiedAt)
+        result.releaseAuthors = releaseAuthors.items
+        result.releaseAuthorsDeleted = releaseAuthors.deleted
+        result.releaseMarks = states.map(\.releaseMarks).reduce(ReleaseMarks(), ReleaseMarks.merged)
 
         let wishlists = states.compactMap(\.wishlist)
         if !wishlists.isEmpty || states.contains(where: { $0.wishlistDeleted != nil }) {
