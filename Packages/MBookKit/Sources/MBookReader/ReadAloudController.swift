@@ -71,6 +71,8 @@ public final class ReadAloudController {
     @ObservationIgnored private var remoteTargets: [(MPRemoteCommand, Any)] = []
     /// Перед стартом: страницы листает или голос, или автолистание (ADR-052).
     @ObservationIgnored public var onWillStart: (() -> Void)?
+    /// Что прозвучало недавно и когда — для отметки момента (ADR-117).
+    @ObservationIgnored private var history = SpokenHistory()
 
     public init(model: ReaderViewModel) {
         self.model = model
@@ -121,9 +123,11 @@ public final class ReadAloudController {
         switch state {
         case .speaking:
             SleepCenter.shared.end(self, byUser: true)
+            history.pausedAt = Date()
             speaker.pause()
         case .paused:
             speaker.volume = 1
+            history.pausedAt = nil
             speaker.resume()
         case .idle: start(byRoles: byRoles)
         }
@@ -143,6 +147,7 @@ public final class ReadAloudController {
         roles.stop()
         model?.speechRange = nil
         expectedPosition = nil
+        history.reset()
         unregisterRemoteCommands()
         PlaybackCenter.shared.resign(self)
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
@@ -180,6 +185,8 @@ public final class ReadAloudController {
     /// продолжаем с новой страницы, как Apple Books.
     public func positionChanged(to position: ReaderViewModel.Position) {
         guard isActive, !turning, position != expectedPosition else { return }
+        // Перелистнул сам: прозвучавшее до этого — уже не «только что» для отметки момента.
+        history.reset()
         speakFromVisible()
     }
 
@@ -203,6 +210,10 @@ public final class ReadAloudController {
     private func sentenceStarted(_ sentence: SpokenSentence) {
         guard let model, let chapter = model.chapter else { return }
         model.speechRange = (chapter.typeset.spineIndex, sentence.range)
+        let start = chapter.typeset.plainOffset(for: sentence.range.location)
+        let end = chapter.typeset.plainOffset(for: sentence.range.location + sentence.range.length)
+        history.started(SpokenHistory.Entry(spine: chapter.typeset.spineIndex, offset: start, length: max(end - start, 0),
+                                            text: sentence.text, startedAt: Date()))
         updateNowPlaying()
         // Предложение ушло за край экрана — листаем, пока оно не станет видно.
         guard let visible = model.visibleRange, sentence.range.location >= visible.location + visible.length else { return }
@@ -290,6 +301,12 @@ public final class ReadAloudController {
         add(center.togglePlayPauseCommand) { $0.togglePause() }
         add(center.nextTrackCommand) { $0.skip(forward: true) }
         add(center.previousTrackCommand) { $0.skip(forward: false) }
+        #if os(iOS)
+        // «Отметить момент» (ADR-117) с экрана блокировки, из Пункта управления, машины.
+        center.bookmarkCommand.localizedTitle = String(localized: "Отметить момент")
+        center.bookmarkCommand.localizedShortTitle = String(localized: "Момент")
+        add(center.bookmarkCommand) { _ in Task { await MomentCenter.shared.mark(source: .remote) } }
+        #endif
     }
 
     private func unregisterRemoteCommands() {
@@ -354,5 +371,59 @@ extension ReadAloudController: SleepHost {
         sleepFade?.cancel()
         sleepFade = nil
         speaker.volume = 1
+    }
+}
+
+// MARK: - Отметить момент (ADR-117)
+
+extension ReadAloudController: MomentHost {
+    public var momentIsSounding: Bool { state == .speaking }
+    public var momentLanguage: String? { model?.bookLanguage }
+
+    /// Предложение по истории звучания и правилу отката; истории нет (только начали) —
+    /// звучащее предложение.
+    public func momentPlace(at date: Date) async -> MomentPlace? {
+        guard let model else { return nil }
+        guard let line = history.timeline(at: date) else { return highlightedPlace(model) }
+        let pick = MomentPlacement.pick(line.sentences, current: line.current, time: line.time)
+        let entry = history.entries[pick.index]
+        let text = entry.text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return MomentPlace(
+            bookID: model.record.id, bookTitle: model.title, chapterTitle: model.title(forSpineIndex: entry.spine),
+            kind: .text(spine: entry.spine, offset: entry.offset),
+            preview: ReaderViewModel.preview(text.isEmpty ? model.chapterTitle : text, limit: 160),
+            steppedBack: pick.back, store: model.store
+        )
+    }
+
+    /// Истории нет (перелистнули на паузе) — подсвеченное предложение.
+    private func highlightedPlace(_ model: ReaderViewModel) -> MomentPlace? {
+        guard let chapter = model.chapter, let speech = model.speechRange,
+              speech.spineIndex == chapter.typeset.spineIndex else { return nil }
+        let typeset = chapter.typeset
+        let text = typeset.plainText(in: speech.range).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return MomentPlace(
+            bookID: model.record.id, bookTitle: model.title, chapterTitle: model.title(forSpineIndex: speech.spineIndex),
+            kind: .text(spine: speech.spineIndex, offset: typeset.plainOffset(for: speech.range.location)),
+            preview: ReaderViewModel.preview(text.isEmpty ? model.chapterTitle : text, limit: 160), store: model.store
+        )
+    }
+
+    /// У голоса громкость фразы своя, а несколько фраз уже отдано синтезатору, — тише
+    /// не сделать: на время диктовки всегда пауза.
+    public func momentHold(_ mode: MomentBookAudio) {
+        guard state == .speaking else { return }
+        history.pausedAt = Date()
+        speaker.pause()
+    }
+
+    public func momentRestoreAudio() {
+        activateAudio()
+    }
+
+    public func momentResume() {
+        guard state == .paused else { return }
+        history.pausedAt = nil
+        speaker.resume()
     }
 }

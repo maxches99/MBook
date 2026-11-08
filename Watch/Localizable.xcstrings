@@ -528,6 +528,56 @@
           }
         }
       }
+    },
+    "Закладка поставлена" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bookmark added"
+          }
+        }
+      }
+    },
+    "Закладка поставлена. Говорите…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bookmark added. Speak…"
+          }
+        }
+      }
+    },
+    "Закончить заметку" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finish Note"
+          }
+        }
+      }
+    },
+    "Заметка сохраняется" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saving note"
+          }
+        }
+      }
+    },
+    "Отметить момент" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mark the Moment"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

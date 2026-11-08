@@ -173,8 +173,8 @@ extension LibraryStore {
         }
         for bookmark in layer.sortedBookmarks {
             if own.bookmarks.contains(where: { $0.spineIndex == bookmark.spineIndex && $0.characterOffset == bookmark.characterOffset }) { continue }
-            var copy = Bookmark(spineIndex: bookmark.spineIndex, characterOffset: bookmark.characterOffset, elementID: bookmark.elementID,
-                                preview: bookmark.preview, note: bookmark.note, createdAt: bookmark.createdAt)
+            var copy = bookmark.relocated(id: UUID(), spineIndex: bookmark.spineIndex, characterOffset: bookmark.characterOffset,
+                                          elementID: bookmark.elementID, voiceRecordings: false)
             copy.modifiedAt = Date()
             own.bookmarks.append(copy)
             added += 1

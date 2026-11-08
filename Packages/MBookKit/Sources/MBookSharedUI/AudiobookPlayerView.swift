@@ -1,5 +1,6 @@
 import MBookAudio
 import MBookDomain
+import MBookExport
 import MBookLibrary
 import MBookReader
 import SwiftUI
@@ -14,6 +15,8 @@ public struct AudiobookPlayerView: View {
     @State private var scrubbing: Double?
     @State private var textBook: BookRecord?
     @State private var isSwitching = false
+    @State private var showsBookmarks = false
+    @Environment(ExportController.self) private var export: ExportController?
     let store: LibraryStore
     let onClose: (() -> Void)?
     /// Открыть другую книгу вместо этой — текст с того же места.
@@ -66,8 +69,16 @@ public struct AudiobookPlayerView: View {
             ToolbarItem(placement: .primaryAction) {
                 Button { showsChapters = true } label: { Label("Главы", systemImage: "list.bullet") }
             }
+            ToolbarItem(placement: .primaryAction) {
+                Button { showsBookmarks = true } label: { Label("Закладки", systemImage: "bookmark") }
+            }
         }
         .sheet(isPresented: $showsChapters) { chapterList }
+        .sheet(isPresented: $showsBookmarks) {
+            AudiobookBookmarksView(player: player, store: store, textBook: textBook) { showsBookmarks = false }
+        }
+        // Диктовка заметки к моменту и плашка «Закладка: …» (ADR-117).
+        .overlay(alignment: .bottom) { MomentStatusOverlay().padding(.bottom, 12) }
         .task {
             let data = await store.coverData(for: player.record)
             player.artwork = data
@@ -75,7 +86,24 @@ public struct AudiobookPlayerView: View {
             textBook = await store.textBook(forAudiobook: player.record.id)
             await store.markOpened(bookID: player.record.id)
         }
-        .onDisappear { player.close() }
+        .onDisappear {
+            player.close()
+            exportNotes()
+        }
+    }
+
+    /// Закладки аудиокниги — в автоэкспорт заметок (Obsidian, Notion), как у текста при
+    /// закрытии книги: главы — по оглавлению аудиокниги.
+    private func exportNotes() {
+        guard let export else { return }
+        let record = player.record, store = store
+        let titles = Dictionary(player.chapters.enumerated().map { ($0.offset, $0.element.title) }, uniquingKeysWith: { a, _ in a })
+        Task {
+            let annotations = await store.annotations(for: record.id)
+            guard !annotations.bookmarks.isEmpty else { return }
+            let fresh = await store.book(id: record.id) ?? record
+            await export.autoExport(NotesDocument(record: fresh, annotations: annotations, chapterTitles: titles))
+        }
     }
 
     // MARK: - Части экрана
@@ -190,6 +218,7 @@ public struct AudiobookPlayerView: View {
                 .accessibilityLabel("Скорость")
                 .fixedSize()
                 SleepTimerMenu(readAloud: player).fixedSize()
+                MomentButton()
                 Button { showsChapters = true } label: { Image(systemName: "list.bullet") }
                     .accessibilityLabel("Главы")
             }

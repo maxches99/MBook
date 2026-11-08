@@ -146,6 +146,7 @@ public struct ListenAlongControls: View {
                 .accessibilityLabel("Скорость")
                 .fixedSize()
                 SleepTimerMenu(readAloud: player).fixedSize()
+                MomentButton()
             }
             Divider().frame(height: 14)
             Button { listen.stop() } label: { Image(systemName: "xmark") }

@@ -775,6 +775,8 @@ public final class ReaderViewModel {
         if !annotationsLoaded {
             annotationsLoaded = true
             annotations = await store.annotations(for: record.id)
+            // Отметки момента этой книги (ADR-117) — через читалку, пока она открыта.
+            MomentCenter.shared.register(self)
             layers = await store.layers(for: record.id)
             wordWise.setVocabulary(annotations.words)
             await routes.loadSaved()
@@ -1343,6 +1345,11 @@ public final class ReaderViewModel {
     }
 
     public func deleteBookmark(_ id: UUID) {
+        // Записи голоса (ADR-117) уходят вместе с закладкой.
+        if let bookmark = annotations.bookmarks.first(where: { $0.id == id }), bookmark.voice?.recordings != nil {
+            let store = store, bookID = record.id
+            Task { await store.removeVoiceRecordings(of: bookmark, bookID: bookID) }
+        }
         annotations.removeBookmarks([id])
         persistAnnotations()
     }
@@ -1350,6 +1357,25 @@ public final class ReaderViewModel {
     public func go(to bookmark: Bookmark) async {
         rememberPosition()
         await load(spineIndex: bookmark.spineIndex, restoring: bookmark.locator)
+    }
+
+    // MARK: - Отметить момент (ADR-117)
+
+    /// Отметка момента: закладка на предложении, а не на странице. То же место уже
+    /// отмечено — возвращается прежняя закладка, к ней и допишется голос.
+    func addMoment(_ bookmark: Bookmark) -> Bookmark {
+        let stored = MomentNotes.insert(bookmark, into: &annotations)
+        if stored.id == bookmark.id { persistAnnotations() }
+        return stored
+    }
+
+    /// Надиктованное (или готовый текст из «Команд») — к заметке закладки.
+    @discardableResult
+    func attachVoice(text: String, voice: VoiceNote?, toBookmark id: UUID, at date: Date = Date()) -> Bookmark? {
+        guard let index = annotations.bookmarks.firstIndex(where: { $0.id == id }) else { return nil }
+        MomentNotes.attach(text: text, voice: voice, to: &annotations.bookmarks[index], at: date)
+        persistAnnotations()
+        return annotations.bookmarks[index]
     }
 
     // MARK: - Словарик

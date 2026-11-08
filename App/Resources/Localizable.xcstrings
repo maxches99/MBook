@@ -30952,6 +30952,572 @@
           }
         }
       }
+    },
+    "%lld · %@" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld · %2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld · %@"
+          }
+        }
+      }
+    },
+    "«Отметить момент» в плеере, на экране блокировки или на часах ставит закладку на том, что звучит." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“Mark the Moment” in the player, on the Lock Screen or on the watch adds a bookmark on what's playing."
+          }
+        }
+      }
+    },
+    "· голосом" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "· by voice"
+          }
+        }
+      }
+    },
+    "Говорите. Заметка закончится на паузе или второй отметкой." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Speak. The note ends when you pause or mark again."
+          }
+        }
+      }
+    },
+    "Готово: заметки распознаются на устройстве, без сети (%@)." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ready: notes are recognized on device, offline (%@)."
+          }
+        }
+      }
+    },
+    "Готовый текст заметки. Пусто — по настройке: только закладка или диктовка." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ready-made note text. Empty — per settings: bookmark only or dictation."
+          }
+        }
+      }
+    },
+    "Закладка в аудиокниге" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audiobook bookmark"
+          }
+        }
+      }
+    },
+    "Закладка и заметка голосом" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bookmark and voice note"
+          }
+        }
+      }
+    },
+    "Закладка на том, что звучит, — кнопкой в плеере, из меню «Слушать» или ⌘⇧D. Заметка распознаётся на этом Mac, без сети; запись голоса хранится, только если включено, — рядом с заметками книги, в «Хранилище» и в резервной копии." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bookmark what's playing with the player button, the Listen menu or ⌘⇧D. The note is recognized on this Mac, offline; the voice recording is kept only if enabled — next to the book's notes, in Storage and in backups."
+          }
+        }
+      }
+    },
+    "Закладка на том, что звучит, — кнопкой в плеере, с экрана блокировки и из Пункта управления, с часов или командой «Отметь момент в MBook» (Siri, кнопка действия). Заметка распознаётся на iPhone, без сети; запись голоса хранится, только если включено, — рядом с заметками книги, в «Хранилище» и в резервной копии." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bookmark what's playing with the player button, from the Lock Screen and Control Center, from the watch, or with “Mark the moment in MBook” (Siri, Action button). The note is recognized on iPhone, offline; the voice recording is kept only if enabled — next to the book's notes, in Storage and in backups."
+          }
+        }
+      }
+    },
+    "Закладка на том, что сейчас звучит, и заметка к ней голосом." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A bookmark on what's playing now, with a voice note."
+          }
+        }
+      }
+    },
+    "Закладка поставлена" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bookmark added"
+          }
+        }
+      }
+    },
+    "Закладка поставлена. Заметку — после сигнала." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bookmark added. Say your note after the tone."
+          }
+        }
+      }
+    },
+    "Закладка поставлена. Чтобы надиктовать заметку, один раз откройте MBook и разрешите микрофон." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bookmark added. To dictate a note, open MBook once and allow the microphone."
+          }
+        }
+      }
+    },
+    "Закладка — «%@»" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bookmark — “%@”"
+          }
+        }
+      }
+    },
+    "Закладка: «%@»." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bookmark: “%@”."
+          }
+        }
+      }
+    },
+    "Закончить заметку" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finish Note"
+          }
+        }
+      }
+    },
+    "Заметка записывается" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saving the note"
+          }
+        }
+      }
+    },
+    "Заметки голосом" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voice Notes"
+          }
+        }
+      }
+    },
+    "Заметку не расслышали — осталась закладка." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The note wasn't heard — the bookmark stays."
+          }
+        }
+      }
+    },
+    "Записи голоса" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voice recordings"
+          }
+        }
+      }
+    },
+    "Записи голоса: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voice recordings: %lld"
+          }
+        }
+      }
+    },
+    "Записи сотрутся с этого устройства. Закладки и текст заметок останутся." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recordings will be erased from this device. Bookmarks and note text will stay."
+          }
+        }
+      }
+    },
+    "Записи хранятся рядом с заметками книги, если в настройках «Отметить момент» включено «Хранить запись голоса». Они входят в место книг выше и в резервную копию, но не синхронизируются." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recordings are kept next to the book's notes if “Keep voice recording” is on in the “Mark the Moment” settings. They count toward the books' space above and are included in backups, but aren't synced."
+          }
+        }
+      }
+    },
+    "Из них с заметкой голосом: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "With a voice note: %lld"
+          }
+        }
+      }
+    },
+    "Книга, пока говорите" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Book while you speak"
+          }
+        }
+      }
+    },
+    "Микрофон и распознавание готовы" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Microphone and recognition are ready"
+          }
+        }
+      }
+    },
+    "Микрофон не включился: %@. Закладка поставлена без заметки." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The microphone didn't start: %@. The bookmark was added without a note."
+          }
+        }
+      }
+    },
+    "Момент" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moment"
+          }
+        }
+      }
+    },
+    "Не получилось поставить закладку." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't add a bookmark."
+          }
+        }
+      }
+    },
+    "Нет доступа к микрофону — закладка поставлена без заметки. Доступ можно дать в Настройках → Конфиденциальность → Микрофон." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No microphone access — the bookmark was added without a note. You can allow access in Settings → Privacy → Microphone."
+          }
+        }
+      }
+    },
+    "Нет доступа к микрофону. Разрешить его можно в Настройках → Конфиденциальность → Микрофон; без него отметка ставит только закладку." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No microphone access. You can allow it in Settings → Privacy → Microphone; without it, marking adds only a bookmark."
+          }
+        }
+      }
+    },
+    "Остановить запись" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop Recording"
+          }
+        }
+      }
+    },
+    "Отменить заметку" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancel Note"
+          }
+        }
+      }
+    },
+    "Отметить момент" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mark the Moment"
+          }
+        }
+      }
+    },
+    "Отметить момент: закладка на том, что звучит, и заметка голосом" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mark the moment: a bookmark on what's playing and a voice note"
+          }
+        }
+      }
+    },
+    "Подготовить микрофон и распознавание" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prepare Microphone and Recognition"
+          }
+        }
+      }
+    },
+    "После отметки" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "After Marking"
+          }
+        }
+      }
+    },
+    "Прослушать запись" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play Recording"
+          }
+        }
+      }
+    },
+    "Распознавание речи на устройстве для этого языка не готово — закладка поставлена без заметки. Подготовить его можно в настройках «Отметить момент»." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On-device speech recognition isn't ready for this language — the bookmark was added without a note. You can prepare it in the “Mark the Moment” settings."
+          }
+        }
+      }
+    },
+    "Распознавание речи на устройстве для этого языка недоступно — отметка будет ставить только закладку." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On-device speech recognition isn't available for this language — marking will add only a bookmark."
+          }
+        }
+      }
+    },
+    "Речь не распознана — запись сохранена у закладки." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Speech wasn't recognized — the recording is saved with the bookmark."
+          }
+        }
+      }
+    },
+    "Сейчас ничего не звучит: отметить момент можно, пока играет аудиокнига или чтение вслух." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing is playing: you can mark a moment while an audiobook or read-aloud is playing."
+          }
+        }
+      }
+    },
+    "Слушаю заметку" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Listening to your note"
+          }
+        }
+      }
+    },
+    "Сохраняю заметку" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saving the note"
+          }
+        }
+      }
+    },
+    "Тише" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quieter"
+          }
+        }
+      }
+    },
+    "Только закладка" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bookmark only"
+          }
+        }
+      }
+    },
+    "Удалить %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete %@"
+          }
+        }
+      }
+    },
+    "Удалить записи" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete Recordings"
+          }
+        }
+      }
+    },
+    "Удалить записи голоса?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete voice recordings?"
+          }
+        }
+      }
+    },
+    "Хранить запись голоса" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep voice recording"
+          }
+        }
+      }
+    },
+    "Язык заметки" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Note language"
+          }
+        }
+      }
+    },
+    "Язык системы" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System language"
+          }
+        }
+      }
+    },
+    "в тексте «%@»" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "in the text of “%@”"
+          }
+        }
+      }
+    },
+    "голосом" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "by voice"
+          }
+        }
+      }
+    },
+    "голосом · запись" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "by voice · recording"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

@@ -2,6 +2,7 @@ import Foundation
 import MBookWatchLink
 import Observation
 import WatchConnectivity
+import WatchKit
 import WidgetKit
 
 /// Часы ↔ iPhone (ADR-093): последний снимок, доступен ли iPhone, отправка команд
@@ -31,7 +32,7 @@ final class WatchStore: NSObject {
 
     // MARK: - Пульт
 
-    func send(_ command: WatchCommand) {
+    func send(_ command: WatchCommand, replied: (@MainActor (WatchSnapshot) -> Void)? = nil) {
         let session = WCSession.default
         guard session.activationState == .activated, session.isReachable,
               let message = try? WatchMessage.command(command).encoded() else {
@@ -48,11 +49,33 @@ final class WatchStore: NSObject {
         session.sendMessage(message, replyHandler: { reply in
             let decoded = WatchMessage.decode(reply)
             Task { @MainActor in
-                if case .snapshot(let fresh)? = decoded { self.apply(fresh) }
+                if case .snapshot(let fresh)? = decoded {
+                    self.apply(fresh)
+                    replied?(fresh)
+                }
             }
         }, errorHandler: { _ in
             Task { @MainActor in self.show(String(localized: "iPhone недоступен")) }
         })
+    }
+
+    /// «Отметить момент» (ADR-117): закладка на звучащем на iPhone; идёт диктовка
+    /// заметки — закончить её. Ответ — снимок, по нему плашка и отклик на запястье.
+    func markMoment() {
+        let finishing = snapshot.playback?.dictating == true
+        WKInterfaceDevice.current().play(.click)
+        send(.markMoment) { [weak self] fresh in
+            guard let self else { return }
+            if finishing {
+                self.show(String(localized: "Заметка сохраняется"))
+            } else if fresh.playback?.dictating == true {
+                WKInterfaceDevice.current().play(.start)
+                self.show(String(localized: "Закладка поставлена. Говорите…"))
+            } else {
+                WKInterfaceDevice.current().play(.success)
+                self.show(String(localized: "Закладка поставлена"))
+            }
+        }
     }
 
     /// Ничего не играет или снимок старый — попросить свежий.

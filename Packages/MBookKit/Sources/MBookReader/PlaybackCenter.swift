@@ -25,6 +25,7 @@ public final class PlaybackCenter {
     /// Начал играть — теперь пульт управляет им.
     public func activate(_ remote: any PlaybackRemote) {
         current = remote
+        MomentCenter.shared.playbackChanged()
         onChange?()
     }
 
@@ -38,6 +39,13 @@ public final class PlaybackCenter {
     public func resign(_ remote: any PlaybackRemote) {
         guard current === remote else { return }
         current = nil
+        MomentCenter.shared.playbackChanged()
+        onChange?()
+    }
+
+    /// Поменялось не у проигрывателя, а вокруг него: идёт или кончилась диктовка
+    /// заметки к моменту (ADR-117) — часам нужен свежий снимок.
+    public func notify() {
         onChange?()
     }
 
@@ -80,7 +88,8 @@ extension AudiobookPlayer: PlaybackRemote {
             kind: .audiobook, bookID: record.id, title: record.title, author: record.authorLine,
             chapter: chapter?.title, isPlaying: isPlaying, position: currentTime, duration: duration,
             rate: rate, rates: Self.rates, sleep: remoteSleep, asOf: Date(),
-            detectsSleep: SleepCenter.shared.isWatching(self)
+            detectsSleep: SleepCenter.shared.isWatching(self),
+            canMarkMoment: true, dictating: MomentCenter.shared.isDictating
         )
     }
 
@@ -92,6 +101,7 @@ extension AudiobookPlayer: PlaybackRemote {
         case .setRate(let value): setRate(value)
         case .sleep(let request): setSleepTimer(request.timer)
         case .refresh: break
+        case .markMoment: Task { await MomentCenter.shared.mark(source: .watch) }
         }
     }
 }
@@ -104,7 +114,8 @@ extension ReadAloudController: PlaybackRemote {
         return WatchSnapshot.Playback(
             kind: .readAloud, bookID: model.record.id, title: model.title, author: model.record.authorLine,
             chapter: model.chapterTitle, isPlaying: state == .speaking, rate: rate, rates: Self.rates,
-            sleep: remoteSleep, asOf: Date(), detectsSleep: SleepCenter.shared.isWatching(self)
+            sleep: remoteSleep, asOf: Date(), detectsSleep: SleepCenter.shared.isWatching(self),
+            canMarkMoment: true, dictating: MomentCenter.shared.isDictating
         )
     }
 
@@ -117,6 +128,7 @@ extension ReadAloudController: PlaybackRemote {
         case .setRate(let value): setRate(value)
         case .sleep(let request): setSleepTimer(request.timer)
         case .refresh: break
+        case .markMoment: Task { await MomentCenter.shared.mark(source: .watch) }
         }
     }
 }

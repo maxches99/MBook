@@ -1,4 +1,5 @@
 import Foundation
+import MBookAudio
 import MBookDomain
 
 /// Цвет цитаты. Хранится номером: так файл не зависит от того, как цвет
@@ -16,8 +17,35 @@ public enum HighlightColor: Int, Codable, CaseIterable, Sendable {
     }
 }
 
+/// Заметка надиктована голосом (ADR-117): текст распознан на устройстве и лежит в
+/// `note` закладки, здесь — только то, что было голосом. Поле необязательное:
+/// старые версии его не знают и читают закладку как обычную.
+public struct VoiceNote: Codable, Hashable, Sendable {
+    /// Сколько надиктовано, секунды (все диктовки к этой закладке).
+    public var seconds: Double
+    /// Язык распознавания («ru-RU»).
+    public var locale: String?
+    /// Файлы записей в папке голосовых заметок книги (`voice-notes/`), если запись
+    /// хранить разрешили. Только на устройстве, где записывали: синхронизация
+    /// переносит текст, а не звук.
+    public var recordings: [String]?
+
+    public init(seconds: Double, locale: String? = nil, recordings: [String]? = nil) {
+        self.seconds = seconds
+        self.locale = locale
+        self.recordings = recordings.flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    /// Ещё одна диктовка к той же закладке.
+    public func adding(_ other: VoiceNote) -> VoiceNote {
+        VoiceNote(seconds: seconds + other.seconds, locale: other.locale ?? locale,
+                  recordings: (recordings ?? []) + (other.recordings ?? []))
+    }
+}
+
 /// Закладка на место в книге. Позиция — как у `ReadingLocator`: смещение в тексте
-/// главы, не номер страницы, поэтому закладка переживает смену кегля.
+/// главы, не номер страницы, поэтому закладка переживает смену кегля. У аудиокниги
+/// (ADR-117) — как у места аудиокниги: глава и миллисекунды, `elementID` — «audio».
 public struct Bookmark: Codable, Hashable, Identifiable, Sendable {
     public let id: UUID
     public let spineIndex: Int
@@ -29,6 +57,8 @@ public struct Bookmark: Codable, Hashable, Identifiable, Sendable {
     public let createdAt: Date
     /// Когда правили заметку, — для синхронизации: побеждает свежая правка.
     public var modifiedAt: Date?
+    /// Заметка надиктована (ADR-117). nil — обычная закладка; в файле поля нет.
+    public var voice: VoiceNote?
 
     public init(
         id: UUID = UUID(),
@@ -53,6 +83,22 @@ public struct Bookmark: Codable, Hashable, Identifiable, Sendable {
     }
 
     public var updatedAt: Date { modifiedAt ?? createdAt }
+
+    /// Закладка аудиокниги: место — время, а не знак текста.
+    public var isAudio: Bool { elementID == ReadingLocator.audioMarker }
+
+    /// Та же закладка на другом месте (новая нарезка, новая версия книги, присланная
+    /// копия): заметка, голос и даты — как были. `id: nil` — та же; `voiceRecordings:
+    /// false` — без ссылок на записи (их файлы лежат у другой книги или устройства).
+    public func relocated(id: UUID? = nil, spineIndex: Int, characterOffset: Int, elementID: String?,
+                          voiceRecordings: Bool = true) -> Bookmark {
+        var copy = Bookmark(id: id ?? self.id, spineIndex: spineIndex, characterOffset: characterOffset, elementID: elementID,
+                            preview: preview, note: note, createdAt: createdAt)
+        copy.modifiedAt = modifiedAt
+        copy.voice = voice
+        if !voiceRecordings { copy.voice?.recordings = nil }
+        return copy
+    }
 }
 
 /// Что стало с текстом цитаты в новой версии книги (ADR-111).
@@ -301,8 +347,13 @@ public struct BookAnnotations: Codable, Hashable, Sendable {
             }
             return byID.values.filter { item in deleted[item.id].map { $0 < updated(item) } ?? true }
         }
-        let bookmarks = pick(a.bookmarks, b.bookmarks, updated: \.updatedAt) { ($0.note ?? "") > ($1.note ?? "") }
-            .sorted { ($0.createdAt, $0.id.uuidString) < ($1.createdAt, $1.id.uuidString) }
+        // При равной дате правки — по заметке, как раньше, потом где есть голос (ADR-117):
+        // старая версия, переписав файл, теряет поле голоса, но не дату, — и копия с
+        // голосом не должна проигрывать ей в зависимости от порядка слияния.
+        let bookmarks = pick(a.bookmarks, b.bookmarks, updated: \.updatedAt) {
+            ($0.note ?? "", Self.voiceRank($0.voice)) > ($1.note ?? "", Self.voiceRank($1.voice))
+        }
+        .sorted { ($0.createdAt, $0.id.uuidString) < ($1.createdAt, $1.id.uuidString) }
         // Цвет и заметка — у свежей правки цитаты, а теги сливаются по одному (ADR-072):
         // тег, добавленный на iPhone, не теряется из-за правки цвета на Mac.
         let copies = Dictionary(grouping: a.highlights + b.highlights, by: \.id)
@@ -331,6 +382,13 @@ public struct BookAnnotations: Codable, Hashable, Sendable {
         }
         .sorted { ($0.createdAt, $0.id.uuidString) < ($1.createdAt, $1.id.uuidString) }
         return BookAnnotations(bookmarks: bookmarks, highlights: highlights, words: words, inks: inks, deleted: deleted)
+    }
+
+    /// Сколько голоса у закладки — для выбора при равных датах: нет, есть, есть с записью
+    /// (больше записей — больше).
+    static func voiceRank(_ voice: VoiceNote?) -> Int {
+        guard let voice else { return 0 }
+        return 1 + (voice.recordings?.count ?? 0)
     }
 
     /// Порядок чтения: глава, затем место в ней.
@@ -390,6 +448,8 @@ public enum AnnotationExporter {
             for bookmark in bookmarks {
                 var line = "- **\(chapterTitle(bookmark.spineIndex))** — \(bookmark.preview)"
                 if let note = bookmark.note, !note.trimmed.isEmpty { line += " _(\(note.trimmed))_" }
+                // Заметка надиктована (ADR-117) — пометкой: в Markdown звука нет.
+                if bookmark.voice != nil { line += " " + String(localized: "· голосом") }
                 lines.append(line)
             }
         }

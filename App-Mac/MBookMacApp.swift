@@ -88,7 +88,11 @@ struct MBookMacApp: App {
                 .environment(readTogether)
         }
         .defaultSize(width: 1000, height: 700)
-        .commands { LibrarySearchCommands() }
+        .commands {
+            LibrarySearchCommands()
+            // «Слушать → Отметить момент» ⌘⇧D (ADR-117).
+            MomentCommands()
+        }
         .onChange(of: scenePhase, initial: true) { _, phase in
             if phase == .active {
                 sync.startPeriodic()

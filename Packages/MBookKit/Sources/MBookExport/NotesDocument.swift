@@ -41,7 +41,7 @@ public struct NotesDocument: Sendable {
         let parts = annotations.sortedHighlights.map {
             "\($0.id)|\($0.color.rawValue)|\($0.note ?? "")" + ($0.tags.isEmpty ? "" : "|" + $0.tags.joined(separator: "\u{1E}"))
         }
-            + annotations.sortedBookmarks.map { "\($0.id)|\($0.note ?? "")" }
+            + annotations.sortedBookmarks.map { "\($0.id)|\($0.note ?? "")" + ($0.voice == nil ? "" : "|voice") }
             + [record.title, record.authorLine, String(record.rating ?? 0), record.review ?? ""]
             + (activeReading.map { [ActiveReadingMarkdown.fingerprint($0)] } ?? [])
         // FNV-1a: Hasher в Swift со случайным зерном, а отпечаток должен жить между запусками.

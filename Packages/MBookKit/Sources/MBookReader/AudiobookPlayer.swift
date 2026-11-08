@@ -64,6 +64,9 @@ public final class AudiobookPlayer: SleepTimerHost {
     @ObservationIgnored private let isFileReady: (Int) -> Bool
     /// Последняя дорожка в очереди проигрывателя.
     @ObservationIgnored private var queuedThrough = -1
+    /// Кто знает место отметки момента лучше (ADR-117): «читать и слушать» ставит
+    /// закладку на звучащее предложение текста.
+    @ObservationIgnored public weak var momentOwner: (any MomentPlaceProvider)?
 
     /// `ownsPlace: false` — проигрыватель озвучки текстовой книги: место и статистику
     /// ведёт читалка, синхронизация места его не двигает, начинает он с нуля.
@@ -475,6 +478,12 @@ public final class AudiobookPlayer: SleepTimerHost {
         add(center.changePlaybackRateCommand) { player, event in
             if let event = event as? MPChangePlaybackRateCommandEvent { player.setRate(Double(event.playbackRate)) }
         }
+        #if os(iOS)
+        // «Отметить момент» (ADR-117): закладка с экрана блокировки, из Пункта управления, машины.
+        center.bookmarkCommand.localizedTitle = String(localized: "Отметить момент")
+        center.bookmarkCommand.localizedShortTitle = String(localized: "Момент")
+        add(center.bookmarkCommand) { _, _ in Task { await MomentCenter.shared.mark(source: .remote) } }
+        #endif
     }
 
     private func updateNowPlaying() {
@@ -543,5 +552,68 @@ extension AudiobookPlayer: SleepHost {
         sleepFade?.cancel()
         sleepFade = nil
         player.volume = 1
+    }
+}
+
+// MARK: - Отметить момент (ADR-117)
+
+extension AudiobookPlayer: MomentHost {
+    public var momentIsSounding: Bool { isPlaying }
+    public var momentLanguage: String? { record.language }
+
+    /// Внутри «читать и слушать» место знает она (звучащее предложение текста). Своя
+    /// аудиокнига, сопоставленная с текстом, — предложение текста по карте; без карты
+    /// — время, на несколько секунд раньше нажатия, с главой.
+    public func momentPlace(at date: Date) async -> MomentPlace? {
+        if let momentOwner { return await momentOwner.momentPlace(at: date) }
+        // Озвучка EPUB без «читать и слушать»: время звука не место в этой книге.
+        guard ownsPlace else { return nil }
+        if let place = await textMomentPlace() { return place }
+        let start = chapter?.start ?? 0
+        let seconds = MomentPlacement.audioTime(currentTime, rate: rate, chapterStart: start)
+        let index = manifest.chapterIndex(at: seconds)
+        let title = chapters.indices.contains(index) ? chapters[index].title : nil
+        let chapterStart = chapters.indices.contains(index) ? chapters[index].start : 0
+        return MomentPlace(
+            bookID: record.id, bookTitle: record.title, chapterTitle: title, kind: .audio(seconds: seconds, chapter: index),
+            preview: MomentNotes.audioPreview(chapter: title, secondsInChapter: seconds - chapterStart), store: store
+        )
+    }
+
+    /// Аудиокнига с картой синхронизации (ADR-049): закладка — в текстовую книгу, на
+    /// предложение по правилу отката.
+    private func textMomentPlace() async -> MomentPlace? {
+        guard let text = await store.textBook(forAudiobook: record.id),
+              let map = await AudioSyncCenter.shared.map(audiobookID: record.id, store: store),
+              let window = MomentPlacement.window(map, at: currentTime) else { return nil }
+        let pick = MomentPlacement.pick(window.sentences, current: window.current, time: currentTime, rate: rate)
+        let sentence = window.sentences[pick.index]
+        let preview = await MomentCenter.shared.sentenceText(record: text, store: store, spine: sentence.spine,
+                                                            offset: sentence.offset, length: sentence.length)
+        return MomentPlace(
+            bookID: text.id, bookTitle: text.title, chapterTitle: chapter?.title,
+            kind: .text(spine: sentence.spine, offset: sentence.offset),
+            preview: preview ?? chapter?.title ?? text.title, steppedBack: pick.back, store: store
+        )
+    }
+
+    public func momentHold(_ mode: MomentBookAudio) {
+        guard isPlaying else { return }
+        switch mode {
+        case .pause: pause()
+        case .duck: player.volume = 0.2
+        }
+    }
+
+    /// Сессия звука книги — ещё до сигнала «записал»: он должен прозвучать в наушниках
+    /// обычным звуком, а не через микрофонный канал гарнитуры.
+    public func momentRestoreAudio() {
+        player.volume = 1
+        activateAudio()
+    }
+
+    /// `play` и так возвращает сессию звука книги.
+    public func momentResume() {
+        if !isPlaying { play() }
     }
 }

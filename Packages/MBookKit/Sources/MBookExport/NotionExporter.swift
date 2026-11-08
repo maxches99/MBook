@@ -148,8 +148,9 @@ public struct NotionExporter: Sendable {
         if !bookmarks.isEmpty {
             blocks.append(block("heading_2", text(String(localized: "Закладки"))))
             for bookmark in bookmarks {
-                var line = "\(document.chapterTitle(bookmark.spineIndex)) — \(bookmark.preview)"
+                var line = bookmark.isAudio ? bookmark.preview : "\(document.chapterTitle(bookmark.spineIndex)) — \(bookmark.preview)"
                 if let note = bookmark.note, !note.isEmpty { line += " (\(note))" }
+                if bookmark.voice != nil { line += " " + String(localized: "· голосом") }
                 blocks.append(block("bulleted_list_item", text(line)))
             }
         }

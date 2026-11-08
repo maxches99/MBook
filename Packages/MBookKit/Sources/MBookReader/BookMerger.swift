@@ -159,10 +159,9 @@ public struct BookMerger: Sendable {
             }
             let id = free(bookmark.id, taken)
             taken.insert(id)
-            var copy = Bookmark(id: id, spineIndex: bookmark.spineIndex, characterOffset: bookmark.characterOffset,
-                                preview: bookmark.preview, note: bookmark.note, createdAt: bookmark.createdAt)
-            copy.modifiedAt = bookmark.modifiedAt
-            kept.bookmarks.append(copy)
+            // Записи голоса лежат в папке уходящей книги — переезжает только текст (ADR-117).
+            kept.bookmarks.append(bookmark.relocated(id: id, spineIndex: bookmark.spineIndex, characterOffset: bookmark.characterOffset,
+                                                     elementID: nil, voiceRecordings: false))
         }
         taken = Set(kept.words.map(\.id))
         for word in incoming.words {

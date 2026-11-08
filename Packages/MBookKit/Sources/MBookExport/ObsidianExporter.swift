@@ -58,8 +58,12 @@ public enum ObsidianExporter {
             lines.append(String(localized: "## Закладки"))
             lines.append("")
             for bookmark in bookmarks {
-                var line = "- **\(document.chapterTitle(bookmark.spineIndex))** — \(bookmark.preview)"
+                // Закладка аудиокниги (ADR-117): подпись и так «Глава · время».
+                var line = bookmark.isAudio
+                    ? "- **\(bookmark.preview)**"
+                    : "- **\(document.chapterTitle(bookmark.spineIndex))** — \(bookmark.preview)"
                 if let note = bookmark.note?.trimmingCharacters(in: .whitespacesAndNewlines), !note.isEmpty { line += " — _\(note)_" }
+                if bookmark.voice != nil { line += " " + String(localized: "· голосом") }
                 lines.append(line)
             }
         }

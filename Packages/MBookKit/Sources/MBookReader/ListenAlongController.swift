@@ -66,6 +66,7 @@ public final class ListenAlongController {
         self.map = map
         onWillStart?()
         let player = AudiobookPlayer(record: audio, document: document, store: model.store)
+        player.momentOwner = self
         self.player = player
         seekToVisible()
         player.play()
@@ -111,6 +112,7 @@ public final class ListenAlongController {
         let player = AudiobookPlayer(record: model.record, document: document, store: model.store,
                                      ownsPlace: false, isFileReady: { [weak audio] in audio?.isReady($0) ?? false })
         audio.onReady = { [weak player] in player?.fileBecameReady($0) }
+        player.momentOwner = self
         self.player = player
         seekToVisible()
         player.play()
@@ -281,5 +283,25 @@ public final class ListenAlongController {
             expectedPosition = model.position
             await model.saveNow()
         }
+    }
+}
+
+// MARK: - Отметить момент (ADR-117)
+
+extension ListenAlongController: MomentPlaceProvider {
+    /// Звучащее предложение по карте и правилу отката — закладка в эту книгу.
+    public func momentPlace(at date: Date) async -> MomentPlace? {
+        guard let model, let map, let player,
+              let window = MomentPlacement.window(map, at: player.currentTime) else { return nil }
+        let pick = MomentPlacement.pick(window.sentences, current: window.current, time: player.currentTime, rate: player.rate)
+        let sentence = window.sentences[pick.index]
+        let title = model.title(forSpineIndex: sentence.spine)
+        let text = await model.search.chapterText(at: sentence.spine)
+        return MomentPlace(
+            bookID: model.record.id, bookTitle: model.title, chapterTitle: title,
+            kind: .text(spine: sentence.spine, offset: sentence.offset),
+            preview: MomentCenter.sentence(in: text, offset: sentence.offset, length: sentence.length) ?? title,
+            steppedBack: pick.back, store: model.store
+        )
     }
 }

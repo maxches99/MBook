@@ -54,11 +54,16 @@ public struct WatchSnapshot: Codable, Hashable, Sendable {
         /// iPhone следит, не уснул ли слушатель (ADR-096): часы предлагают
         /// «Следить за сном». Необязательное — снимки прежних версий без него.
         public var detectsSleep: Bool?
+        /// iPhone умеет «Отметить момент» (ADR-117) — часы показывают кнопку.
+        /// Необязательное: прежний iPhone его не пришлёт, и кнопки не будет.
+        public var canMarkMoment: Bool?
+        /// Идёт диктовка заметки — кнопка момента её заканчивает.
+        public var dictating: Bool?
 
         public init(kind: Kind, bookID: UUID, title: String, author: String, chapter: String? = nil,
                     isPlaying: Bool, position: Double? = nil, duration: Double? = nil, rate: Double = 1,
                     rates: [Double] = [], sleep: Sleep? = nil, cover: Data? = nil, asOf: Date,
-                    detectsSleep: Bool? = nil) {
+                    detectsSleep: Bool? = nil, canMarkMoment: Bool? = nil, dictating: Bool? = nil) {
             self.kind = kind
             self.bookID = bookID
             self.title = title
@@ -73,6 +78,8 @@ public struct WatchSnapshot: Codable, Hashable, Sendable {
             self.cover = cover
             self.asOf = asOf
             self.detectsSleep = detectsSleep
+            self.canMarkMoment = canMarkMoment
+            self.dictating = dictating
         }
 
         /// Где звук сейчас: снятое место плюс прошедшее с тех пор время на скорости.

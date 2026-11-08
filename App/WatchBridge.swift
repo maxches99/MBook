@@ -93,7 +93,12 @@ final class WatchBridge: NSObject {
     // MARK: - С часов
 
     private func handle(_ command: WatchCommand) async -> [String: Any] {
-        PlaybackCenter.shared.perform(command)
+        if command == .markMoment {
+            // Ответ — когда закладка уже стоит: в снимке видно, что идёт диктовка (ADR-117).
+            await MomentCenter.shared.mark(source: .watch)
+        } else {
+            PlaybackCenter.shared.perform(command)
+        }
         // Голос встаёт на паузу через колбэк синтезатора — дать ему отработать.
         try? await Task.sleep(for: .milliseconds(150))
         let snapshot = await snapshot()

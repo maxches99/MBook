@@ -189,10 +189,7 @@ struct TextLayerRelocation {
         var result = annotations
         for (index, mark) in annotations.bookmarks.enumerated() {
             let moved = point(spine: mark.spineIndex, offset: mark.characterOffset)
-            var copy = Bookmark(id: mark.id, spineIndex: moved.spine, characterOffset: moved.offset, elementID: nil,
-                                preview: mark.preview, note: mark.note, createdAt: mark.createdAt)
-            copy.modifiedAt = mark.modifiedAt
-            result.bookmarks[index] = copy
+            result.bookmarks[index] = mark.relocated(spineIndex: moved.spine, characterOffset: moved.offset, elementID: nil)
         }
         for (index, highlight) in annotations.highlights.enumerated() {
             let moved = range(spine: highlight.spineIndex, start: highlight.startOffset, end: highlight.endOffset, text: highlight.text)

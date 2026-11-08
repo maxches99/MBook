@@ -1,5 +1,6 @@
 import AppIntents
 import MBookLibrary
+import MBookReader
 import MBookSharedUI
 
 // Команды и Siri: открыть книгу, читать вслух с таймером, спросить, сколько
@@ -109,6 +110,28 @@ struct TodayReadingIntent: AppIntent {
         if minutes >= goal { text += " Цель выполнена." }
         if streak > 1 { text += " Серия: \(streak) дн. подряд." }
         return .result(value: minutes, dialog: "\(text)")
+    }
+}
+
+// MARK: - Отметить момент (ADR-117)
+
+/// Закладка на звучащем предложении аудиокниги или чтения вслух — без открытия
+/// приложения: Siri, кнопка действия, Команды. По настройке следом — диктовка
+/// заметки; готовый текст из Команд встаёт заметкой без диктовки.
+struct MarkMomentIntent: AppIntent {
+    static let title: LocalizedStringResource = "Отметить момент"
+    static let description = IntentDescription("Закладка на том, что сейчас звучит, и заметка к ней голосом.")
+    static let openAppWhenRun = false
+
+    @Parameter(title: "Заметка", description: "Готовый текст заметки. Пусто — по настройке: только закладка или диктовка.")
+    var note: String?
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let result = await MomentCenter.shared.mark(source: .intent, note: note)
+        if result.failed { return .result(dialog: "\(result.message ?? String(localized: "Не получилось поставить закладку."))") }
+        if MomentCenter.shared.isDictating { return .result(dialog: "Закладка поставлена. Заметку — после сигнала.") }
+        return .result(dialog: "Закладка: «\(result.preview)».")
     }
 }
 
@@ -287,6 +310,13 @@ struct MBookShortcuts: AppShortcutsProvider {
             phrases: ["Сколько я прочитал сегодня в \(.applicationName)"],
             shortTitle: "Чтение сегодня",
             systemImageName: "chart.bar"
+        )
+        AppShortcut(
+            intent: MarkMomentIntent(),
+            phrases: ["Отметь момент в \(.applicationName)", "Закладка в \(.applicationName)",
+                      "Заметка голосом в \(.applicationName)"],
+            shortTitle: "Отметить момент",
+            systemImageName: "bookmark"
         )
         AppShortcut(
             intent: OpenSmartShelfIntent(),

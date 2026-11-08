@@ -85,10 +85,7 @@ struct SpineUpgrade: Sendable {
         var result = annotations
         result.bookmarks = annotations.bookmarks.map { mark in
             let moved = place(mark.spineIndex, mark.characterOffset)
-            var copy = Bookmark(id: mark.id, spineIndex: moved.spine, characterOffset: moved.offset, elementID: mark.elementID,
-                                preview: mark.preview, note: mark.note, createdAt: mark.createdAt)
-            copy.modifiedAt = mark.modifiedAt
-            return copy
+            return mark.relocated(spineIndex: moved.spine, characterOffset: moved.offset, elementID: mark.elementID)
         }
         result.highlights = annotations.highlights.map { highlight in
             let moved = range(highlight.spineIndex, highlight.startOffset, highlight.endOffset)

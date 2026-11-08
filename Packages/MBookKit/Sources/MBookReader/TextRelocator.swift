@@ -146,8 +146,7 @@ extension TextRelocator {
         for (index, bookmark) in annotations.bookmarks.enumerated() {
             let target = await point(spine: bookmark.spineIndex, offset: bookmark.characterOffset)
             guard target.moved else { continue }
-            var moved = Bookmark(id: bookmark.id, spineIndex: target.spine, characterOffset: target.offset,
-                                 preview: bookmark.preview, note: bookmark.note, createdAt: bookmark.createdAt)
+            var moved = bookmark.relocated(spineIndex: target.spine, characterOffset: target.offset, elementID: nil)
             moved.modifiedAt = now
             annotations.bookmarks[index] = moved
             result.bookmarks += 1

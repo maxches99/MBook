@@ -338,10 +338,9 @@ struct SharedNotesResolver: Sendable {
                 (spine, offset) = near
             }
         }
-        var moved = Bookmark(id: bookmark.id, spineIndex: spine, characterOffset: offset, elementID: sameFile ? bookmark.elementID : nil,
-                             preview: bookmark.preview, note: bookmark.note, createdAt: bookmark.createdAt)
-        moved.modifiedAt = bookmark.modifiedAt
-        return moved
+        // Чужие записи голоса на этом устройстве не лежат — только текст заметки (ADR-117).
+        return bookmark.relocated(spineIndex: spine, characterOffset: offset, elementID: sameFile ? bookmark.elementID : nil,
+                                  voiceRecordings: false)
     }
 
     func place(_ ink: InkNote, context: SharePackage.Context?) async -> InkNote? {

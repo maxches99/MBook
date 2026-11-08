@@ -27,6 +27,10 @@ public struct StorageUsage: Sendable {
     public var libraryBytes: Int64 = 0
     public var fontBytes: Int64 = 0
     public var caches: [StorageCache: Int64] = [:]
+    /// Записи голосовых заметок (ADR-117) — уже внутри `extraBytes` своих книг,
+    /// здесь отдельно, чтобы было видно, сколько их и что их можно стереть.
+    public var voiceNoteFiles = 0
+    public var voiceNoteBytes: Int64 = 0
 
     public init() {}
 
@@ -149,6 +153,7 @@ extension LibraryStore {
             usage.libraryBytes += Self.allocatedSize(of: books.appendingPathComponent(name))
         }
         usage.fontBytes = Self.allocatedSize(of: root.appendingPathComponent("Fonts", isDirectory: true))
+        (usage.voiceNoteFiles, usage.voiceNoteBytes) = await voiceRecordingUsage()
         for cache in StorageCache.allCases {
             usage.caches[cache] = cache.urls.reduce(0) { $0 + Self.allocatedSize(of: $1) }
         }
