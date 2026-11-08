@@ -431,6 +431,8 @@ public struct MacReaderView: View {
                 VersionChangeNavigator(model: model).padding(.bottom, 34)
             }
         }
+        // Отметили момент: диктовка заметки и плашка «Закладка: …» (ADR-117).
+        .overlay(alignment: .bottom) { MomentStatusOverlay().padding(.bottom, 34) }
         // Книга в реальном времени: дальше открытого — «Откроется 5 мая» (ADR-102).
         .overlay {
             if let lock = realTime.lock {
@@ -593,6 +595,7 @@ public struct MacReaderView: View {
             Button { readAloud.skip(forward: true) } label: { Image(systemName: "forward.fill") }
             Button(readAloud.rate.formatted() + "×") { readAloud.cycleRate() }.monospacedDigit()
             SleepTimerMenu(readAloud: readAloud).menuStyle(.borderlessButton).fixedSize()
+            MomentButton()
             Button { if readAloud.byRoles { showsRoles = true } else { showsVoices = true } } label: {
                 Image(systemName: readAloud.byRoles ? "theatermasks" : "person.wave.2")
             }
@@ -1237,10 +1240,23 @@ public struct MacReaderView: View {
                             VStack(alignment: .leading) {
                                 Text(model.title(forSpineIndex: bookmark.spineIndex)).font(.caption).foregroundStyle(.secondary)
                                 Text(bookmark.preview).lineLimit(2)
+                                if let note = bookmark.note {
+                                    Text(note).font(.caption).foregroundStyle(.secondary).lineLimit(3)
+                                }
+                                // Заметка надиктована при «Отметить момент» (ADR-117).
+                                if let voice = bookmark.voice { MomentVoiceBadge(voice) }
                             }
                         }
                         .buttonStyle(.plain)
-                        .contextMenu { Button("Удалить") { model.deleteBookmark(bookmark.id) } }
+                        .contextMenu {
+                            if bookmark.voice?.recordings?.isEmpty == false {
+                                Button("Прослушать запись") {
+                                    let store = model.store, bookID = model.record.id
+                                    Task { await MomentRecordingPlayer.shared.toggle(bookmark, bookID: bookID, store: store) }
+                                }
+                            }
+                            Button("Удалить") { model.deleteBookmark(bookmark.id) }
+                        }
                     }
                 }
             }

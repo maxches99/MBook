@@ -33,6 +33,7 @@ public struct StorageSettingsView: View {
     @State private var failures: [String] = []
     @State private var confirmsOffloadRead = false
     @State private var confirmsClearCaches = false
+    @State private var confirmsRemoveRecordings = false
 
     public init(sync: SyncController) {
         self.sync = sync
@@ -45,6 +46,7 @@ public struct StorageSettingsView: View {
                 duplicates
                 cloud(usage)
                 books(usage)
+                if usage.voiceNoteFiles > 0 { voiceRecordings(usage) }
                 caches(usage)
             } else {
                 ProgressView().frame(maxWidth: .infinity)
@@ -153,6 +155,28 @@ public struct StorageSettingsView: View {
             Text("Книги")
         } footer: {
             if usage.books.isEmpty { Text("На полке пока пусто.") }
+        }
+    }
+
+    /// Записи голосовых заметок (ADR-117): сколько их и стереть все — текст заметок остаётся.
+    private func voiceRecordings(_ usage: StorageUsage) -> some View {
+        Section {
+            LabeledContent("Записи голоса", value: String(localized: "\(usage.voiceNoteFiles) · \(format(usage.voiceNoteBytes))"))
+            Button("Удалить записи", role: .destructive) { confirmsRemoveRecordings = true }
+                .confirmationDialog("Удалить записи голоса?", isPresented: $confirmsRemoveRecordings, titleVisibility: .visible) {
+                    Button("Удалить \(format(usage.voiceNoteBytes))", role: .destructive) {
+                        Task {
+                            await sync.store.removeAllVoiceRecordings()
+                            await reload()
+                        }
+                    }
+                } message: {
+                    Text("Записи сотрутся с этого устройства. Закладки и текст заметок останутся.")
+                }
+        } header: {
+            Text("Заметки голосом")
+        } footer: {
+            Text("Записи хранятся рядом с заметками книги, если в настройках «Отметить момент» включено «Хранить запись голоса». Они входят в место книг выше и в резервную копию, но не синхронизируются.")
         }
     }
 

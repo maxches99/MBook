@@ -297,7 +297,7 @@ public enum BackupRestore {
         let removed = await library.removedBookHashes()
         var liveByHash = Dictionary(await library.books().map { ($0.contentHash, $0) }, uniquingKeysWith: { a, _ in a })
         var report = BackupRestoreReport()
-        var added = 0, addedWithoutFile = 0, matched = 0
+        var added = 0, addedWithoutFile = 0, matched = 0, recordingsAdded = 0
 
         // Книги, которых здесь нет, — записью целиком, с папкой.
         for record in stagedBooks {
@@ -315,6 +315,8 @@ public enum BackupRestore {
                 if !live.hasCover, record.hasCover, let cover = await staged.coverData(for: record) {
                     try await library.setCover(bookID: live.id, data: cover)
                 }
+                // Записи голосовых заметок (ADR-117) — недостающие по имени файла.
+                recordingsAdded += await library.adoptVoiceRecordings(from: staged.voiceNotesFolder(record.id), bookID: live.id)
                 continue
             }
             guard removed[record.contentHash] == nil else { continue }
@@ -381,6 +383,7 @@ public enum BackupRestore {
         if collectionsChanged { report.lines.append(String(localized: "Коллекции, полки и «Хочу прочитать» обновлены")) }
         report.lines += summary.lines
         if fontsAdded > 0 { report.lines.append(String(localized: "Свои шрифты: \(fontsAdded)")) }
+        if recordingsAdded > 0 { report.lines.append(String(localized: "Записи голоса: \(recordingsAdded)")) }
         return report
     }
 

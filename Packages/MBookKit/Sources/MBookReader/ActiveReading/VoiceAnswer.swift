@@ -122,14 +122,29 @@ protocol VoiceSession: AnyObject, Sendable {
 /// звуковом потоке.
 final class MicrophoneTap: @unchecked Sendable {
     let engine = AVAudioEngine()
+    /// Как включить звук перед записью: у ответа голосом — своё, у заметки к моменту
+    /// (ADR-117) — с микрофоном наушников.
+    private let activate: @Sendable () throws -> Void
+    /// Кто ещё слушает тот же звук: уровень для конца по тишине, запись в файл.
+    private let monitor: (@Sendable (AVAudioPCMBuffer) -> Void)?
+
+    init(activate: @escaping @Sendable () throws -> Void = { try VoiceAnswerRecorder.activateAudio() },
+         monitor: (@Sendable (AVAudioPCMBuffer) -> Void)? = nil) {
+        self.activate = activate
+        self.monitor = monitor
+    }
 
     var inputFormat: AVAudioFormat { engine.inputNode.outputFormat(forBus: 0) }
 
     func start(_ handler: @escaping @Sendable (AVAudioPCMBuffer) -> Void) throws {
-        try VoiceAnswerRecorder.activateAudio()
+        try activate()
         let input = engine.inputNode
         let format = input.outputFormat(forBus: 0)
-        input.installTap(onBus: 0, bufferSize: 4096, format: format) { buffer, _ in handler(buffer) }
+        let monitor = monitor
+        input.installTap(onBus: 0, bufferSize: 4096, format: format) { buffer, _ in
+            handler(buffer)
+            monitor?(buffer)
+        }
         engine.prepare()
         try engine.start()
     }
@@ -177,13 +192,18 @@ final class BufferConverter: @unchecked Sendable {
 
 @available(iOS 26.0, macOS 26.0, *)
 final class AnalyzerVoiceSession: VoiceSession, @unchecked Sendable {
-    private let microphone = MicrophoneTap()
+    private let microphone: MicrophoneTap
     private var analyzer: SpeechAnalyzer?
     private var input: AsyncStream<AnalyzerInput>.Continuation?
     private var results: Task<String, Never>?
 
-    static func start(engine: SpeechEngine, locale: Locale, update: @escaping @Sendable (String) -> Void) async throws -> AnalyzerVoiceSession {
-        let session = AnalyzerVoiceSession()
+    private init(microphone: MicrophoneTap) {
+        self.microphone = microphone
+    }
+
+    static func start(engine: SpeechEngine, locale: Locale, microphone: MicrophoneTap = MicrophoneTap(),
+                      update: @escaping @Sendable (String) -> Void) async throws -> AnalyzerVoiceSession {
+        let session = AnalyzerVoiceSession(microphone: microphone)
         try await session.begin(engine: engine, locale: locale, update: update)
         return session
     }
@@ -279,7 +299,7 @@ final class Transcript: @unchecked Sendable {
 // MARK: - SFSpeechRecognizer
 
 final class LegacyVoiceSession: VoiceSession, @unchecked Sendable {
-    private let microphone = MicrophoneTap()
+    private let microphone: MicrophoneTap
     private let request = SFSpeechAudioBufferRecognitionRequest()
     private var task: SFSpeechRecognitionTask?
     private let transcript: Transcript
@@ -287,15 +307,17 @@ final class LegacyVoiceSession: VoiceSession, @unchecked Sendable {
     private var done: CheckedContinuation<Void, Never>?
     private var isDone = false
 
-    private init(update: @escaping @Sendable (String) -> Void) {
+    private init(microphone: MicrophoneTap, update: @escaping @Sendable (String) -> Void) {
+        self.microphone = microphone
         transcript = Transcript(update: update)
     }
 
-    static func start(locale: Locale, update: @escaping @Sendable (String) -> Void) throws -> LegacyVoiceSession {
+    static func start(locale: Locale, microphone: MicrophoneTap = MicrophoneTap(),
+                      update: @escaping @Sendable (String) -> Void) throws -> LegacyVoiceSession {
         guard let recognizer = SFSpeechRecognizer(locale: locale), recognizer.supportsOnDeviceRecognition else {
             throw RecognitionError.unsupported(String(localized: "Распознавание этого языка на устройстве недоступно"))
         }
-        let session = LegacyVoiceSession(update: update)
+        let session = LegacyVoiceSession(microphone: microphone, update: update)
         try session.begin(recognizer)
         return session
     }

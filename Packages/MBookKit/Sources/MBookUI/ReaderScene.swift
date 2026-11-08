@@ -220,6 +220,15 @@ public struct ReaderScene: View {
             }
         }
 
+        // Отметили момент голосом или чтением вслух: диктовка и плашка (ADR-117).
+        if MomentCenter.shared.isDictating || MomentCenter.shared.last != nil {
+            VStack {
+                Spacer()
+                MomentStatusOverlay()
+                    .padding(.bottom, ReaderLayout.footerHeight + 4)
+            }
+        }
+
         // Книга в реальном времени: дальше открытого — «Откроется 5 мая» (ADR-102).
         if let lock = realTime.lock {
             RealTimeLockView(
@@ -1110,6 +1119,9 @@ public struct ReaderScene: View {
             .accessibilityValue(readAloud.rate.formatted() + String(localized: " от обычной"))
 
             SleepTimerMenu(readAloud: readAloud)
+
+            // Закладка на звучащем предложении и заметка голосом (ADR-117).
+            MomentButton()
 
             Button { if readAloud.byRoles { showsRoles = true } else { showsVoices = true } } label: {
                 Image(systemName: readAloud.byRoles ? "theatermasks" : "person.wave.2")

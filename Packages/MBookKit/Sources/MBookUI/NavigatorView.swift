@@ -225,6 +225,8 @@ struct NavigatorView: View {
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
+                            // Заметка надиктована при «Отметить момент» (ADR-117).
+                            if let voice = bookmark.voice { MomentVoiceBadge(voice) }
                             Text(bookmark.createdAt, format: .dateTime.day().month().hour().minute())
                                 .font(.caption2)
                                 .foregroundStyle(.tertiary)
@@ -243,6 +245,15 @@ struct NavigatorView: View {
                             Label("Заметка", systemImage: "square.and.pencil")
                         }
                         .tint(.indigo)
+                        if bookmark.voice?.recordings?.isEmpty == false {
+                            Button {
+                                let store = model.store, bookID = model.record.id
+                                Task { await MomentRecordingPlayer.shared.toggle(bookmark, bookID: bookID, store: store) }
+                            } label: {
+                                Label("Запись", systemImage: "play.circle")
+                            }
+                            .tint(.teal)
+                        }
                     }
                 }
             }

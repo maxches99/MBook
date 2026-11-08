@@ -33,6 +33,8 @@ public struct AppSettingsView: View {
                 ReturnRecapSettingsSection()
                 // Уснул под книгу — утром вернуться к месту (ADR-096).
                 SleepSettingsSection()
+                // Закладка на том, что звучит, и заметка голосом (ADR-117).
+                VoiceMomentSettingsSection()
                 RolePlaySettingsSection()
                 // Читалка видит читателя: взгляд и расстояние через TrueDepth (ADR-103).
                 GazeSettingsSection()

@@ -65,6 +65,16 @@ struct NowPlayingView: View {
                 }
                 .accessibilityLabel("Скорость")
                 Spacer()
+                // «Отметить момент» (ADR-117) — если iPhone его умеет; во время диктовки — закончить.
+                if playback.canMarkMoment == true {
+                    let dictating = playback.dictating == true
+                    Button { store.markMoment() } label: {
+                        Image(systemName: dictating ? "mic.fill" : "bookmark")
+                            .foregroundStyle(dictating ? Color.red : Color.primary)
+                    }
+                    .accessibilityLabel(dictating ? Text("Закончить заметку") : Text("Отметить момент"))
+                    Spacer()
+                }
                 Button { showsSleep = true } label: {
                     sleepLabel(playback.sleep)
                         // Слежка за сном идёт — луна подсвечена (ADR-096).

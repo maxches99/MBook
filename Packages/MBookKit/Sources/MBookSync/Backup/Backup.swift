@@ -48,6 +48,10 @@ public struct BackupManifest: Codable, Sendable, Equatable {
         public var presets = 0
         public var fonts = 0
         public var settings = 0
+        /// Закладки с заметкой голосом и записи голоса (ADR-117). Необязательные: в копиях
+        /// прежних версий их нет.
+        public var voiceNotes: Int?
+        public var voiceRecordings: Int?
 
         public init() {}
     }
@@ -320,6 +324,8 @@ public enum BackupWriter {
             let annotations = await library.annotations(for: record.id)
             counts.highlights += annotations.highlights.count
             counts.bookmarks += annotations.bookmarks.count
+            let voiced = annotations.bookmarks.filter { $0.voice != nil }.count
+            if voiced > 0 { counts.voiceNotes = (counts.voiceNotes ?? 0) + voiced }
             counts.inks += annotations.inks.count
             counts.words += annotations.words.count
         }
@@ -336,6 +342,8 @@ public enum BackupWriter {
             counts.presets = await profile.presets.presets().count
         }
         counts.fonts = items.filter { $0.path.hasPrefix(BackupArchive.libraryPrefix + "Fonts/") }.count
+        let recordings = items.filter { $0.path.contains("/voice-notes/") && $0.path.hasSuffix(".m4a") }.count
+        if recordings > 0 { counts.voiceRecordings = recordings }
         return counts
     }
 }
@@ -348,6 +356,8 @@ extension BackupManifest.Counts {
         if bookFiles > 0 { lines.append(String(localized: "Из них с файлами: \(bookFiles)")) }
         if highlights > 0 { lines.append(String(localized: "Цитаты: \(highlights)")) }
         if bookmarks > 0 { lines.append(String(localized: "Закладки: \(bookmarks)")) }
+        if let voiceNotes, voiceNotes > 0 { lines.append(String(localized: "Из них с заметкой голосом: \(voiceNotes)")) }
+        if let voiceRecordings, voiceRecordings > 0 { lines.append(String(localized: "Записи голоса: \(voiceRecordings)")) }
         if inks > 0 { lines.append(String(localized: "Рукописные заметки: \(inks)")) }
         if words > 0 { lines.append(String(localized: "Слова в словарике: \(words)")) }
         if sessions > 0 { lines.append(String(localized: "Сессии чтения: \(sessions)")) }

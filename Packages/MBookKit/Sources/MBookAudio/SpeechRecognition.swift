@@ -107,6 +107,22 @@ public struct SpeechRecognizer: Sendable {
         }
     }
 
+    /// Готово ли распознавание без сети прямо сейчас: у новых движков модель языка уже
+    /// на устройстве, у старого — разрешение дано и язык распознаётся на устройстве.
+    /// Ничего не скачивает и разрешения не спрашивает — для диктовки «Отметить момент»
+    /// (ADR-117), которая может начаться с экрана блокировки.
+    public func isReady() async -> Bool {
+        switch engine {
+        case .legacy:
+            guard SFSpeechRecognizer.authorizationStatus() == .authorized,
+                  let recognizer = SFSpeechRecognizer(locale: locale) else { return false }
+            return recognizer.supportsOnDeviceRecognition
+        case .transcriber, .dictation:
+            guard #available(iOS 26.0, macOS 26.0, *) else { return false }
+            return await AssetInventory.status(forModules: [makeModule()]) == .installed
+        }
+    }
+
     @available(iOS 26.0, macOS 26.0, *)
     private func makeModule() -> any SpeechModule {
         switch engine {

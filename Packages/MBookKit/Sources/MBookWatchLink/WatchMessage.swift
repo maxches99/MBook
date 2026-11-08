@@ -12,6 +12,10 @@ public enum WatchCommand: Codable, Hashable, Sendable {
     case sleep(SleepRequest)
     /// Ничего не делать, только прислать свежий снимок в ответ.
     case refresh
+    /// «Отметить момент» (ADR-117): закладка на звучащем и, по настройке, диктовка
+    /// заметки; во время диктовки — закончить её. Прежний iPhone команду не разберёт
+    /// и пропустит — кнопку часы показывают, только если снимок говорит `canMarkMoment`.
+    case markMoment
 
     public enum SleepRequest: Codable, Hashable, Sendable {
         case minutes(Int)
