@@ -121,6 +121,29 @@ public enum Shelf {
             key = current
             return result
         }
+
+        private var stackKey: Key?
+        private var stackMode: SeriesStacking?
+        private var stacked: [ShelfItem] = []
+
+        /// Те же книги ячейками: серии стопками (ADR-115). Внутри отбора по серии и в
+        /// поиске — каждая книга отдельно: там ищут конкретный выпуск.
+        public mutating func items(
+            _ books: [BookRecord], revision: Int, sort: Sort, filter: Filter, query: String,
+            collections: [BookCollection], smart: [SmartCollection], focus: FocusFilter? = nil,
+            context: SmartShelfContext = SmartShelfContext(), stacking: SeriesStacking
+        ) -> [ShelfItem] {
+            let arranged = self.books(books, revision: revision, sort: sort, filter: filter, query: query,
+                                      collections: collections, smart: smart, focus: focus, context: context)
+            if stackKey == key, stackMode == stacking { return stacked }
+            var mode = stacking
+            if case .series = filter { mode = .off }
+            if !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { mode = .off }
+            stacked = Shelf.stack(arranged, mode: mode)
+            stackKey = key
+            stackMode = stacking
+            return stacked
+        }
     }
 
     /// Серии полки по алфавиту — для фильтра.
@@ -159,7 +182,8 @@ public enum Shelf {
         case .finished: book.isFinished
         case .unread: book.progression <= 0.001
         case .collection(let id): collections.first { $0.id == id }?.bookIDs.contains(book.id) ?? false
-        case .series(let name): book.series?.trimmingCharacters(in: .whitespaces) == name
+        // Без учёта регистра и лишних пробелов — как собирается стопка серии (ADR-115).
+        case .series(let name): seriesKey(book.series) == seriesKey(name)
         case .smart, .wishlist, .familyShelf: false
         }
     }

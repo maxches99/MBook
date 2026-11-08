@@ -52,6 +52,22 @@ public final class MacLibraryModel {
                           collections: collections, smart: smartCollections, context: smartSource.context)
     }
 
+    /// Ячейки полки: серии стопками (ADR-115).
+    var visibleItems: [ShelfItem] {
+        arrangement.items(books, revision: dataRevision, sort: sort, filter: filter, query: query,
+                          collections: collections, smart: smartCollections, context: smartSource.context, stacking: stacking)
+    }
+
+    var stacking: SeriesStacking = SeriesStacking.current {
+        didSet { SeriesStacking.current = stacking }
+    }
+
+    /// Открытая серия со всей полки — для полосы серии над выпусками.
+    var currentSeries: SeriesStack? {
+        guard case .series(let name) = filter else { return nil }
+        return Shelf.stack(named: name, in: books)
+    }
+
     @ObservationIgnored private var arrangement = Shelf.Arrangement()
     private var dataRevision = 0
     /// Растёт, когда на полке появилась, исчезла или сменила файл книга: индекс поиска по тексту догоняет.
@@ -128,19 +144,31 @@ public final class MacLibraryModel {
         coverRevision += 1
     }
 
-    func importBooks(_ urls: [URL]) async {
+    /// `series` — дозагрузка в открытую серию (ADR-115).
+    func importBooks(_ urls: [URL], intoSeries series: String? = nil) async {
         isImporting = true
         defer { isImporting = false }
         var failures: [String] = []
+        var added: [UUID] = []
         // Словари StarDict и DSL — не на полку, а в словари (ADR-086); итог — алертом.
         let urls = await DictionaryCenter.shared.receive(urls)
         for url in urls {
             // Свои файлы MBook — не на полку, а своему обработчику: книга с заметками —
             // в окно с вопросом (ADR-063), правила источников — в предпросмотр (ADR-075), профиль — в слияние (ADR-074).
             if MBookFileType.receive(url) { continue }
-            do { _ = try await store.importBook(from: url) } catch {
+            do {
+                switch try await store.importBook(from: url) {
+                case .imported(let record), .duplicate(let record): added.append(record.id)
+                }
+            } catch {
                 failures.append("\(url.lastPathComponent): \(error.localizedDescription)")
             }
+        }
+        // Пачка комиксов без ComicInfo — серия по именам файлов; дозагрузка — в свою серию (ADR-115).
+        if let series {
+            await store.addToSeries(added, name: series)
+        } else if added.count > 1 {
+            await store.guessSeries(for: added)
         }
         await refresh()
         if !failures.isEmpty { errorMessage = failures.joined(separator: "\n") }
@@ -150,6 +178,23 @@ public final class MacLibraryModel {
         await store.delete(record)
         PaginationCache().removeAll(book: record.contentHash)
         coversChanged([record.id])
+        await refresh()
+    }
+
+    func delete(_ records: [BookRecord]) async {
+        for record in records {
+            await store.delete(record)
+            PaginationCache().removeAll(book: record.contentHash)
+        }
+        coversChanged(records.map(\.id))
+        await refresh()
+    }
+
+    /// Выбранные выпуски серии — прочитанными (ADR-115). Оценка и отзыв не трогаются.
+    func markFinished(_ records: [BookRecord]) async {
+        for record in records where !record.isFinished {
+            await store.setFinished(bookID: record.id, rating: record.rating, review: record.review)
+        }
         await refresh()
     }
 
@@ -532,10 +577,19 @@ public struct MacLibraryView: View {
         .onChange(of: librarySearch?.revision) { model.reloadSmart() }
         .toolbar {
             ToolbarItem {
-                Picker("Порядок", selection: $model.shelfSort) {
-                    ForEach(Shelf.Sort.allCases) { Text($0.title).tag($0) }
+                // Одно меню: в построителе панели не больше десяти элементов.
+                Menu {
+                    Picker("Порядок", selection: $model.shelfSort) {
+                        ForEach(Shelf.Sort.allCases) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.inline)
+                    Picker("Серии стопкой", selection: $model.stacking) {
+                        ForEach(SeriesStacking.allCases) { Text($0.title).tag($0) }
+                    }
+                } label: {
+                    Label("Порядок", systemImage: "arrow.up.arrow.down")
                 }
-                .help("Порядок")
+                .help("Порядок и серии стопкой")
             }
             ToolbarItem {
                 Button { showsFicbook = true } label: { Label("Книга фанфиков", systemImage: "globe") }
@@ -733,6 +787,14 @@ public struct MacLibraryView: View {
             ContentUnavailableView.search(text: model.query)
         } else {
             ScrollView {
+                // Открытая серия (ADR-115): продолжить, дозагрузить, выбрать с № по №.
+                if let stack = model.currentSeries {
+                    MacSeriesBar(stack: stack, model: model, downloads: downloads, selection: $selection) {
+                        openWindow(value: $0.id)
+                    }
+                    .padding(.horizontal, 24)
+                    .padding(.top, 12)
+                }
                 UpdatesBanner { Task { await model.refresh() } }
                     .padding(.horizontal, 24)
                     .padding(.top, 12)
@@ -751,15 +813,22 @@ public struct MacLibraryView: View {
                     openWindow(value: $0.id)
                 }
                 LazyVGrid(columns: Self.columns, spacing: 26) {
-                    ForEach(model.visibleBooks) { record in
-                        MacShelfCover(record: record, model: model, selected: selection.contains(record.id))
-                            .onTapGesture(count: 2) { openWindow(value: record.id) }
-                            // ⌘-щелчок — добавить к выбору: «Дополнить сведения» для нескольких книг.
-                            .gesture(TapGesture().modifiers(.command).onEnded {
-                                if selection.contains(record.id) { selection.remove(record.id) } else { selection.insert(record.id) }
-                            })
-                            .onTapGesture { selection = [record.id] }
-                            .contextMenu { actions(record) }
+                    ForEach(model.visibleItems) { item in
+                        switch item {
+                        case .book(let record): shelfCell(record)
+                        case .series(let stack):
+                            MacSeriesCover(stack: stack, model: model)
+                                // Серия открывается как раздел «Серии» боковой панели.
+                                .onTapGesture { pane = .shelf(.series(stack.books[0].series?.trimmingCharacters(in: .whitespaces) ?? stack.name)) }
+                                .contextMenu {
+                                    if let next = stack.next {
+                                        Button("Продолжить: \(next.title)") { openWindow(value: next.id) }
+                                    }
+                                    Button("Открыть серию") {
+                                        pane = .shelf(.series(stack.books[0].series?.trimmingCharacters(in: .whitespaces) ?? stack.name))
+                                    }
+                                }
+                        }
                     }
                 }
                 .padding(24)
@@ -768,6 +837,17 @@ public struct MacLibraryView: View {
                 if model.isImporting { ProgressView("Добавляю…").padding().background(.regularMaterial, in: Capsule()).padding() }
             }
         }
+    }
+
+    private func shelfCell(_ record: BookRecord) -> some View {
+        MacShelfCover(record: record, model: model, selected: selection.contains(record.id))
+            .onTapGesture(count: 2) { openWindow(value: record.id) }
+            // ⌘-щелчок — добавить к выбору: «Дополнить сведения» для нескольких книг.
+            .gesture(TapGesture().modifiers(.command).onEnded {
+                if selection.contains(record.id) { selection.remove(record.id) } else { selection.insert(record.id) }
+            })
+            .onTapGesture { selection = [record.id] }
+            .contextMenu { actions(record) }
     }
 
     @ViewBuilder

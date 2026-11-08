@@ -50,6 +50,21 @@ public final class LibraryViewModel {
                           focus: FocusFilterState.shared.filter, context: smartSource.context)
     }
 
+    /// Ячейки полки: серии стопками (ADR-115).
+    public var visibleItems: [ShelfItem] {
+        arrangement.items(books, revision: dataRevision, sort: sort, filter: filter, query: query,
+                          collections: collections, smart: smartCollections,
+                          focus: FocusFilterState.shared.filter, context: smartSource.context, stacking: stacking)
+    }
+
+    /// Какие серии собирать в стопку — на устройстве, как порядок полки.
+    public var stacking: SeriesStacking = SeriesStacking.current {
+        didSet { SeriesStacking.current = stacking }
+    }
+
+    /// Стопка серии со всей полки — для экрана серии.
+    public func seriesStack(named name: String) -> SeriesStack? { Shelf.stack(named: name, in: books) }
+
     @ObservationIgnored private var arrangement = Shelf.Arrangement()
     /// Растёт при каждом обновлении книг и коллекций: по нему `visibleBooks` понимает, что пора считать заново.
     private var dataRevision = 0
@@ -112,9 +127,10 @@ public final class LibraryViewModel {
 
     // MARK: - Импорт
 
-    public func importBooks(at urls: [URL]) async {
+    /// `series` — дозагрузка в серию с её экрана (ADR-115): все файлы встают в неё.
+    public func importBooks(at urls: [URL], intoSeries series: String? = nil) async {
         guard importTask == nil else { return }
-        let task = Task { await runImport(urls) }
+        let task = Task { await runImport(urls, series: series) }
         importTask = task
         await task.value
         importTask = nil
@@ -125,7 +141,7 @@ public final class LibraryViewModel {
         importTask?.cancel()
     }
 
-    private func runImport(_ urls: [URL]) async {
+    private func runImport(_ urls: [URL], series: String?) async {
         isBusy = true
         importProgress = urls.count > 1 ? (0, urls.count) : nil
         defer {
@@ -133,6 +149,7 @@ public final class LibraryViewModel {
             importProgress = nil
         }
         var failures: [String] = []
+        var added: [UUID] = []
         // Словари StarDict и DSL — не на полку, а в словари (ADR-086); итог — алертом.
         let urls = await DictionaryCenter.shared.receive(urls)
         for (index, url) in urls.enumerated() {
@@ -141,11 +158,19 @@ public final class LibraryViewModel {
             // в окно с вопросом (ADR-063), правила источников — в предпросмотр (ADR-075), профиль — в слияние (ADR-074).
             if MBookFileType.receive(url) { continue }
             do {
-                _ = try await store.importBook(from: url)
+                switch try await store.importBook(from: url) {
+                case .imported(let record), .duplicate(let record): added.append(record.id)
+                }
             } catch {
                 failures.append("\(url.lastPathComponent): \(error.localizedDescription)")
             }
             if urls.count > 1 { importProgress = (index + 1, urls.count) }
+        }
+        // Пачка комиксов без ComicInfo — серия по именам файлов; дозагрузка — в свою серию (ADR-115).
+        if let series {
+            await store.addToSeries(added, name: series)
+        } else if added.count > 1 {
+            await store.guessSeries(for: added)
         }
         await refresh()
         if !failures.isEmpty {
@@ -154,6 +179,23 @@ public final class LibraryViewModel {
     }
 
     // MARK: - Книга
+
+    /// Выпуски серии, выбранные на её экране, — прочитанными (ADR-115). Оценка и отзыв не трогаются.
+    public func markFinished(_ records: [BookRecord]) async {
+        for record in records where !record.isFinished {
+            await store.setFinished(bookID: record.id, rating: record.rating, review: record.review)
+        }
+        await refresh()
+    }
+
+    public func delete(_ records: [BookRecord]) async {
+        for record in records {
+            await store.delete(record)
+            PaginationCache().removeAll(book: record.contentHash)
+        }
+        coversChanged(records.map(\.id))
+        await refresh()
+    }
 
     public func delete(_ record: BookRecord) async {
         await store.delete(record)

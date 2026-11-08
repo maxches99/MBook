@@ -86,6 +86,9 @@ public struct BookRecord: Sendable, Codable, Identifiable, Hashable {
     /// Откуда скачана, если по записи этого не видно: каталог OPDS или источник по
     /// правилам (ADR-082). nil — по `sourceURL` и отметкам статьи, см. `source`.
     public var origin: BookSource?
+    /// Глава серии с источника по правилам (ADR-115): по ней экран серии на полке знает,
+    /// откуда дозагрузить недостающее, а карточка серии источника — что уже на полке.
+    public var seriesOrigin: SeriesOrigin?
     /// «Дочитать к дате» (ADR-088) и когда его ставили, меняли или снимали — для синхронизации.
     public var deadline: ReadingDeadline?
     public var deadlineUpdatedAt: Date?

@@ -349,6 +349,64 @@ public actor LibraryStore {
         try? save()
     }
 
+    /// Глава серии с источника по правилам (ADR-115).
+    public func setSeriesOrigin(bookID: UUID, _ origin: SeriesOrigin?) async {
+        await load()
+        guard let index = records.firstIndex(where: { $0.id == bookID }), records[index].seriesOrigin != origin else { return }
+        records[index].seriesOrigin = origin
+        try? save()
+    }
+
+    /// Серия и номер нескольким книгам разом (ADR-115): угаданные по именам файлов пачки
+    /// и дозагруженные в серию. nil в номере — номер не трогать.
+    public func setSeries(_ assignments: [UUID: (name: String, index: Double?)]) async {
+        await load()
+        var changed = false
+        for (id, value) in assignments {
+            guard let index = records.firstIndex(where: { $0.id == id }) else { continue }
+            if records[index].series != value.name { records[index].series = value.name; changed = true }
+            if let number = value.index, records[index].seriesIndex != number { records[index].seriesIndex = number; changed = true }
+        }
+        if changed { try? save() }
+    }
+
+    /// После пачки файлов: комиксам без серии — серия по именам файлов, если имя
+    /// повторилось хотя бы у двух (ADR-115).
+    public func guessSeries(for bookIDs: [UUID]) async {
+        await load()
+        let files = records.filter { bookIDs.contains($0.id) && $0.isComic && Shelf.seriesKey($0.series) == nil }
+            .compactMap { record in record.originalFileName.map { (id: record.id, fileName: $0) } }
+        let guesses = SeriesGuess.assign(files)
+        guard !guesses.isEmpty else { return }
+        await setSeries(guesses.mapValues { (name: $0.series, index: Optional($0.number)) })
+    }
+
+    /// Дозагрузка в серию (ADR-115): новые книги встают в серию `name`. Номер — свой из файла,
+    /// если файл той же серии, иначе по имени файла; у кого номера нет — следующие за последним
+    /// в серии, в порядке имён файлов.
+    public func addToSeries(_ bookIDs: [UUID], name: String) async {
+        await load()
+        let key = Shelf.seriesKey(name)
+        let added = records.filter { bookIDs.contains($0.id) }
+            .sorted { ($0.originalFileName ?? $0.title).localizedStandardCompare($1.originalFileName ?? $1.title) == .orderedAscending }
+        var numbers: [UUID: Double] = [:]
+        for record in added {
+            let own = Shelf.seriesKey(record.series) == key ? record.seriesIndex : nil
+            numbers[record.id] = own ?? record.originalFileName.flatMap(SeriesGuess.parse)?.number
+        }
+        var last = (records.filter { Shelf.seriesKey($0.series) == key && !bookIDs.contains($0.id) }.compactMap(\.seriesIndex)
+            + numbers.values).max() ?? 0
+        var assignments: [UUID: (name: String, index: Double?)] = [:]
+        for record in added {
+            if numbers[record.id] == nil {
+                last = last.rounded(.down) + 1
+                numbers[record.id] = last
+            }
+            assignments[record.id] = (name, numbers[record.id]!)
+        }
+        await setSeries(assignments)
+    }
+
     public func markSourceChecked(bookID: UUID, at date: Date = Date()) async {
         await load()
         guard let index = records.firstIndex(where: { $0.id == bookID }) else { return }

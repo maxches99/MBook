@@ -39,6 +39,7 @@ public struct LibraryScene: View {
     @State private var metadataBatch: MetadataBatch?
     /// «Найти сведения» из меню книги на полке.
     @State private var lookingUp: BookRecord?
+    @State private var openedSeries: SeriesRef?
 
     struct MetadataBatch: Identifiable {
         let id = UUID()
@@ -106,6 +107,8 @@ public struct LibraryScene: View {
 
     /// Новая коллекция — пустая или сразу с книгой, из меню которой её создали.
     struct NewCollection { var name = ""; var book: BookRecord? }
+    /// Серия, открытая из стопки на полке (ADR-115).
+    struct SeriesRef: Identifiable, Hashable { var id: String { name }; let name: String }
 
     struct OpenedBook: Identifiable {
         let record: BookRecord
@@ -647,6 +650,11 @@ public struct LibraryScene: View {
             }
         }
         .navigationTitle(model.filterTitle)
+        .navigationDestination(item: $openedSeries) { ref in
+            SeriesShelfView(name: ref.name, model: model, downloads: downloads, open: open) { record in
+                bookActions(record)
+            }
+        }
         .searchable(text: $model.query, prompt: searchScope == .text ? Text("Слова или «фраза» в тексте книг") : Text("Название, автор, серия"))
         .searchScopes($searchScope) {
             Text("Названия").tag(SearchScope.titles)
@@ -698,6 +706,10 @@ public struct LibraryScene: View {
             Picker("Порядок", selection: $model.shelfSort) {
                 ForEach(Shelf.Sort.allCases) { sort in Text(sort.title).tag(sort) }
             }
+            Picker("Серии стопкой", selection: $model.stacking) {
+                ForEach(SeriesStacking.allCases) { mode in Text(mode.title).tag(mode) }
+            }
+            .pickerStyle(.menu)
             Picker("Показать", selection: $model.filter) {
                 Text("Все книги").tag(Shelf.Filter.all)
                 Text("Читаю").tag(Shelf.Filter.reading)
@@ -987,15 +999,35 @@ public struct LibraryScene: View {
             // Книга в реальном времени — что пришло сегодня (ADR-102).
             RealTimeTodayBanner(store: model.store, insets: EdgeInsets(top: 8, leading: 18, bottom: 0, trailing: 18)) { open($0) }
             LazyVGrid(columns: Self.columns, spacing: 22) {
-                ForEach(model.visibleBooks) { record in
-                    Button { open(record) } label: {
-                        ShelfBookCover(record: record, model: model)
+                ForEach(model.visibleItems) { item in
+                    switch item {
+                    case .book(let record):
+                        Button { open(record) } label: {
+                            ShelfBookCover(record: record, model: model)
+                        }
+                        .buttonStyle(.plain)
+                        .contextMenu { bookActions(record) }
+                    case .series(let stack):
+                        Button { openedSeries = SeriesRef(name: stack.name) } label: {
+                            ShelfSeriesCover(stack: stack, model: model)
+                        }
+                        .buttonStyle(.plain)
+                        .contextMenu { seriesActions(stack) }
                     }
-                    .buttonStyle(.plain)
-                    .contextMenu { bookActions(record) }
                 }
             }
             .padding(18)
+        }
+    }
+
+    @ViewBuilder
+    private func seriesActions(_ stack: SeriesStack) -> some View {
+        if let next = stack.next {
+            Button("Продолжить", systemImage: "book") { open(next) }
+        }
+        Button("Открыть серию", systemImage: "square.stack") { openedSeries = SeriesRef(name: stack.name) }
+        Button("Показать выпуски на полке", systemImage: "line.3.horizontal.decrease.circle") {
+            model.filter = .series(stack.books[0].series?.trimmingCharacters(in: .whitespaces) ?? stack.name)
         }
     }
 

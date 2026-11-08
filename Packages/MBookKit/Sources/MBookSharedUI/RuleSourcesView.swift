@@ -1,4 +1,5 @@
 import ImageIO
+import MBookLibrary
 import MBookOPDS
 import SwiftUI
 import UniformTypeIdentifiers
@@ -573,6 +574,12 @@ struct RuleSeriesView: View {
     @State private var isDescriptionExpanded = false
     @State private var confirmsAll = false
     @State private var reads = ChapterReadCenter.shared
+    /// Главы этой серии, которые уже лежат на полке (ADR-115).
+    @State private var onShelf: Set<URL> = []
+    /// Выбор глав: по одной или диапазоном «с № по №» (ADR-115).
+    @State private var isSelecting = false
+    @State private var selected: Set<URL> = []
+    @State private var choosingRange = false
     @Environment(UpdateCenter.self) private var updates: UpdateCenter?
 
     struct ChapterReading: Identifiable {
@@ -617,12 +624,26 @@ struct RuleSeriesView: View {
                             )
                         }
                     }
-                    ForEach(series.chapters) { chapter in
+                    ForEach(Array(series.chapters.enumerated()), id: \.element.id) { position, chapter in
                         Button {
-                            Task { await open(chapter, in: series) }
+                            if isSelecting {
+                                if selected.contains(chapter.url) { selected.remove(chapter.url) } else { selected.insert(chapter.url) }
+                            } else {
+                                Task { await open(chapter, in: series) }
+                            }
                         } label: {
                             HStack {
                                 let mark = reads.mark(source: readSource, chapter: chapter.url.absoluteString)
+                                if isSelecting {
+                                    Image(systemName: selected.contains(chapter.url) ? "checkmark.circle.fill" : "circle")
+                                        .foregroundStyle(selected.contains(chapter.url) ? Color.accentColor : .secondary)
+                                        .font(.title3)
+                                    // Номер — тот, что получит выпуск на полке, и тот, по которому выбирается диапазон.
+                                    Text("\(position + 1)")
+                                        .font(.caption.monospacedDigit())
+                                        .foregroundStyle(.secondary)
+                                        .frame(minWidth: 28, alignment: .trailing)
+                                }
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(chapter.title)
                                         .foregroundStyle(mark?.finished == true ? .secondary : .primary)
@@ -639,6 +660,9 @@ struct RuleSeriesView: View {
                                 }
                                 if let state = downloads.chapterState(for: chapter.url) {
                                     RuleChapterDownloadMark(state: state)
+                                } else if onShelf.contains(chapter.url) {
+                                    Image(systemName: "books.vertical").foregroundStyle(.secondary)
+                                        .accessibilityLabel("На полке")
                                 }
                                 if opening == chapter.url {
                                     ProgressView()
@@ -651,6 +675,7 @@ struct RuleSeriesView: View {
                         }
                         .buttonStyle(.plain)
                         .disabled(opening != nil)
+                        .accessibilityAddTraits(isSelecting && selected.contains(chapter.url) ? .isSelected : [])
                         .contextMenu {
                             Button { toShelf([chapter], of: series) } label: {
                                 Label("На полку", systemImage: "arrow.down.to.line")
@@ -673,7 +698,11 @@ struct RuleSeriesView: View {
                         }
                     }
                 } header: {
-                    Text("Главы: \(series.chapters.count)")
+                    if isSelecting {
+                        Text("Выбрано: \(selected.count) из \(series.chapters.count)")
+                    } else {
+                        Text("Главы: \(series.chapters.count)")
+                    }
                 } footer: {
                     if let summary = shelfSummary(series) {
                         Text(summary)
@@ -704,6 +733,23 @@ struct RuleSeriesView: View {
                         Button { confirmsAll = true } label: {
                             Label("Все главы на полку (\(series.chapters.count))", systemImage: "square.and.arrow.down.on.square")
                         }
+                        let absent = missing(series)
+                        if !absent.isEmpty, absent.count < series.chapters.count {
+                            Button { toShelf(absent, of: series) } label: {
+                                Label("Недостающие на полку (\(absent.count))", systemImage: "square.and.arrow.down.badge.checkmark")
+                            }
+                        }
+                        Button {
+                            isSelecting = true
+                            choosingRange = true
+                        } label: {
+                            Label("Главы с № по №…", systemImage: "number")
+                        }
+                        Button {
+                            isSelecting = true
+                        } label: {
+                            Label("Выбрать главы", systemImage: "checkmark.circle")
+                        }
                         if let unread = unread(series), !unread.isEmpty, unread.count < series.chapters.count {
                             Button { toShelf(unread, of: series) } label: {
                                 Label("Непрочитанные на полку (\(unread.count))", systemImage: "arrow.down.to.line")
@@ -729,6 +775,24 @@ struct RuleSeriesView: View {
         } message: {
             Text("Главы скачаются по одной, каждая ляжет на полку отдельным выпуском серии. Уже скачанные пропускаются.")
         }
+        .safeAreaInset(edge: .bottom) {
+            if isSelecting, let series { selectionBar(series) }
+        }
+        .sheet(isPresented: $choosingRange) {
+            if let series {
+                IssueRangeSheet(
+                    numbers: series.chapters.indices.map { Double($0 + 1) },
+                    skippable: series.chapters.map { onShelf.contains($0.url) },
+                    skipTitle: "Пропустить те, что уже на полке"
+                ) { range, skipOnShelf in
+                    selected = Set(series.chapters.enumerated()
+                        .filter { range.contains(Double($0.offset + 1)) && !(skipOnShelf && onShelf.contains($0.element.url)) }
+                        .map(\.element.url))
+                }
+            }
+        }
+        // Скачали главу — она на полке: значок и «Недостающие» сразу верные.
+        .onChange(of: downloads.importedCount) { Task { await loadShelf() } }
         .refreshable { await load() }
         .task { if series == nil { await load() } }
         .alert("Глава не открылась", isPresented: Binding(get: { openError != nil }, set: { if !$0 { openError = nil } })) {
@@ -780,6 +844,58 @@ struct RuleSeriesView: View {
         }
     }
 
+    /// Панель выбора: диапазон, всё или ничего, выбранное — на полку.
+    private func selectionBar(_ series: RuleSourceSeries) -> some View {
+        HStack(spacing: 12) {
+            Button("Готово") {
+                isSelecting = false
+                selected = []
+            }
+            Menu {
+                Button("С № по №…", systemImage: "number") { choosingRange = true }
+                Button("Все", systemImage: "checkmark.circle") { selected = Set(series.chapters.map(\.url)) }
+                Button("Которых нет на полке", systemImage: "square.and.arrow.down.badge.checkmark") {
+                    selected = Set(missing(series).map(\.url))
+                }
+                Button("Снять выбор", systemImage: "circle") { selected = [] }
+            } label: {
+                Label("Выбрать", systemImage: "checklist")
+            }
+            Spacer()
+            Button {
+                toShelf(series.chapters.filter { selected.contains($0.url) }, of: series)
+                isSelecting = false
+                selected = []
+            } label: {
+                Label("На полку (\(selected.count))", systemImage: "arrow.down.to.line")
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(selected.isEmpty)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .background(.bar)
+    }
+
+    /// Главы, которых нет на полке и которые не стоят в очереди.
+    private func missing(_ series: RuleSourceSeries) -> [RuleSourceChapter] {
+        series.chapters.filter { chapter in
+            guard !onShelf.contains(chapter.url) else { return false }
+            switch downloads.chapterState(for: chapter.url) {
+            case nil, .failed?: return true
+            default: return false
+            }
+        }
+    }
+
+    /// Какие главы этой серии уже на полке — по записи главы у выпуска (ADR-115).
+    private func loadShelf() async {
+        guard let url = series?.url ?? Optional(route.entry.url) else { return }
+        onShelf = Set(await downloads.store.books().compactMap { record in
+            record.seriesOrigin.flatMap { $0.series == url ? $0.chapter : nil }
+        })
+    }
+
     /// Главы — в общую очередь загрузок: скачиваются, даже если уйти с карточки.
     /// Номер выпуска — место главы в серии.
     private func toShelf(_ chapters: [RuleSourceChapter], of series: RuleSourceSeries) {
@@ -819,6 +935,7 @@ struct RuleSeriesView: View {
         do {
             let loaded = try await session.client.series(route.entry.url)
             series = loaded
+            await loadShelf()
             // Серию открыли — новые главы колокольчика просмотрены.
             if let updates, let subscription = updates.seriesSubscription(source: session.source.id, series: loaded.url) {
                 await updates.markSeen(series: subscription.id, chapters: loaded.chapters)
@@ -844,6 +961,132 @@ struct RuleSeriesView: View {
         } catch {
             checkURL = browserCheckURL(error)
             openError = error.localizedDescription
+        }
+    }
+}
+
+// MARK: - Диапазон
+
+/// «С № по №» (ADR-115): у глав источника номер — место главы в серии (тот же получит выпуск
+/// на полке), у выпусков на полке — номер в серии.
+public struct IssueRangeSheet: View {
+    let numbers: [Double]
+    /// Что можно пропустить («уже на полке», «прочитан») — по порядку `numbers`; nil — нечего.
+    let skippable: [Bool]?
+    let skipTitle: LocalizedStringKey
+    let choose: (IssueRange, _ skip: Bool) -> Void
+
+    @State private var from = 1
+    @State private var to = 1
+    @State private var text = ""
+    @State private var skip = true
+    @Environment(\.dismiss) private var dismiss
+
+    public init(numbers: [Double], skippable: [Bool]? = nil, skipTitle: LocalizedStringKey = "",
+                choose: @escaping (IssueRange, _ skip: Bool) -> Void) {
+        self.numbers = numbers
+        self.skippable = skippable
+        self.skipTitle = skipTitle
+        self.choose = choose
+    }
+
+    private var low: Int { Int((numbers.min() ?? 1).rounded(.down)) }
+    private var high: Int { max(low, Int((numbers.max() ?? 1).rounded(.up))) }
+
+    private var range: IssueRange? {
+        let typed = text.trimmingCharacters(in: .whitespaces)
+        return typed.isEmpty ? IssueRange(from: Double(from), to: Double(to)) : IssueRange(typed)
+    }
+
+    private var chosen: Int {
+        guard let range else { return 0 }
+        return numbers.indices.filter { range.contains(numbers[$0]) && !(skip && skippable?[$0] == true) }.count
+    }
+
+    public var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Stepper("С № \(from)", value: $from, in: low...high)
+                    Stepper("По № \(to)", value: $to, in: low...high)
+                } footer: {
+                    Text("Номера от \(low) до \(high)")
+                }
+                Section {
+                    TextField("Например, 1-10 или 1, 3, 7-9", text: $text)
+                        #if os(iOS)
+                        .keyboardType(.numbersAndPunctuation)
+                        #endif
+                } header: {
+                    Text("Или списком")
+                } footer: {
+                    if !text.trimmingCharacters(in: .whitespaces).isEmpty, range == nil {
+                        Text("Не разобрать: номера через запятую, промежутки через дефис.")
+                            .foregroundStyle(.red)
+                    }
+                }
+                if skippable?.contains(true) == true {
+                    Toggle(skipTitle, isOn: $skip)
+                }
+            }
+            .navigationTitle("С № по №")
+            .inlineNavigationTitle()
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Отменить") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Выбрать \(chosen)") {
+                        if let range { choose(range, skip) }
+                        dismiss()
+                    }
+                    .disabled(chosen == 0)
+                }
+            }
+            .onAppear {
+                from = low
+                to = high
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+}
+
+/// Карточка серии источника для выпусков на полке (ADR-115): «Главы на сайте» на экране
+/// серии — увидеть, чего не хватает, и дозагрузить, в том числе диапазоном.
+public struct RuleSeriesOriginView: View {
+    let origin: SeriesOrigin
+    let title: String
+    let downloads: DownloadCenter
+
+    @State private var route: RuleSeriesRoute?
+    @State private var isMissing = false
+
+    public init(origin: SeriesOrigin, title: String, downloads: DownloadCenter) {
+        self.origin = origin
+        self.title = title
+        self.downloads = downloads
+    }
+
+    public var body: some View {
+        Group {
+            if let route {
+                RuleSeriesView(route: route, downloads: downloads)
+            } else if isMissing {
+                ContentUnavailableView(
+                    "Источника больше нет",
+                    systemImage: "questionmark.folder",
+                    description: Text("Правила источника, с которого качали главы, удалены. Добавьте их снова в «Каталогах».")
+                )
+            } else {
+                ProgressView()
+            }
+        }
+        .task {
+            let store = RuleSourceStore.shared(root: downloads.catalogStore.root)
+            if let source = await store.source(id: origin.source) {
+                route = RuleSeriesRoute(session: RuleSourceSession(source: source), entry: RuleSourceEntry(title: title, url: origin.series))
+            } else {
+                isMissing = true
+            }
         }
     }
 }

@@ -309,6 +309,10 @@ public final class DownloadCenter {
             let result = try await importLocal(file)
             switch result {
             case .imported(let record), .duplicate(let record):
+                // Откуда глава — экрану серии на полке, чтобы было откуда дозагрузить (ADR-115).
+                await store.setSeriesOrigin(bookID: record.id, SeriesOrigin(
+                    source: job.client.rules.id, series: job.series.url, chapter: job.chapter.url
+                ))
                 if chapterJobs[url] != nil { chapterStates[url] = .done(record.id) }
             }
         } catch {
