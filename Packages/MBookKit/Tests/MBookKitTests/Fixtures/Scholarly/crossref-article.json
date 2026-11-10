@@ -1,0 +1,37 @@
+{
+  "status": "ok",
+  "message-type": "work",
+  "message-version": "1.0.0",
+  "message": {
+    "indexed": {"date-parts": [[2025, 3, 1]], "timestamp": 1740787200000},
+    "publisher": "Example Physical Society",
+    "issue": "1",
+    "content-domain": {"domain": [], "crossmark-restriction": false},
+    "published-print": {"date-parts": [[2007, 7]]},
+    "abstract": "<jats:title>Abstract</jats:title><jats:p>We study a <jats:italic>synthetic</jats:italic> problem &amp; its solution.</jats:p><jats:p>Second paragraph.</jats:p>",
+    "DOI": "10.5555/PhysRevD.76.013009",
+    "type": "journal-article",
+    "created": {"date-parts": [[2007, 6, 20]]},
+    "page": "013009-013020",
+    "source": "Crossref",
+    "title": ["Neutrino oscillations in matter"],
+    "subtitle": ["a test fixture"],
+    "prefix": "10.5555",
+    "volume": "76",
+    "author": [
+      {"given": "Jane A.", "family": "Smith", "sequence": "first", "affiliation": []},
+      {"given": "Johannes", "family": "van der Waals", "sequence": "additional", "affiliation": []},
+      {"name": "CMS Collaboration", "sequence": "additional", "affiliation": []}
+    ],
+    "member": "16",
+    "container-title": ["Physical Review D"],
+    "language": "en",
+    "published-online": {"date-parts": [[2007, 6, 20]]},
+    "ISSN": ["1550-7998", "1550-2368"],
+    "subject": ["Nuclear and High Energy Physics"],
+    "relation": {
+      "has-preprint": [{"id-type": "arxiv", "id": "arXiv:0704.0001", "asserted-by": "subject"}]
+    },
+    "issued": {"date-parts": [[2007, 6, 20]]}
+  }
+}

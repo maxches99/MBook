@@ -225,6 +225,10 @@ struct DjVuPageView: View {
                     if let text = model.pageText(index) { Self.copy(text) }
                 }
             }
+            // Ссылка на источник с печатной страницей (ADR-118).
+            Button("Скопировать ссылку на страницу", systemImage: "link") {
+                Task { Self.copy(await PageCitation.reference(record: model.record, store: model.store, page: index, pageCount: model.pageCount)) }
+            }
         }
         .accessibilityLabel(Text("Страница \(index + 1)"))
         .task(id: pixelWidth) {
@@ -263,6 +267,8 @@ public struct DjVuReaderView: View {
     @State private var pinch: CGFloat = 1
     @State private var visiblePage: Int?
     @State private var showsOutline = false
+    /// Список литературы по тексту страниц (ADR-118).
+    @State private var bibliography: PageBibliographyModel?
     let onClose: (() -> Void)?
 
     public init(record: BookRecord, document: DjVuBookDocument, store: LibraryStore, onClose: (() -> Void)? = nil) {
@@ -333,6 +339,9 @@ public struct DjVuReaderView: View {
                 Menu("Текст", systemImage: "text.viewfinder") {
                     Button("Текст страницы", systemImage: "text.alignleft") { model.showText(page: model.pageIndex) }
                     OCRReaderMenu(record: model.record)
+                    PageCitationMenu(record: model.record, store: model.store, page: model.pageIndex, pageCount: model.pageCount) {
+                        bibliography = model.bibliographyModel()
+                    }
                 }
                 // Своё оглавление (NAVM) или собранное по тексту страниц (ADR-113).
                 Button("Оглавление", systemImage: "list.bullet") { showsOutline = true }
@@ -342,6 +351,9 @@ public struct DjVuReaderView: View {
             await model.open()
             // Своего оглавления нет — собрать по уже имеющемуся тексту, в фоне (ADR-113).
             if model.outline.isEmpty { AutoTOCCenter.shared.prepare(model.record, library: model.store) }
+        }
+        .sheet(item: $bibliography) { list in
+            BibliographySheet(model: list, page: model.pageIndex, store: model.store)
         }
         .sheet(isPresented: $showsOutline) {
             PageOutlineView(record: model.record, library: model.store, fileOutline: model.outline,

@@ -195,7 +195,7 @@ public final class ReaderViewModel {
     /// Счётчик, а не флаг: пересборки из серии изменений могут накладываться.
     private var relayoutDepth = 0
 
-    private let document: any BookDocument
+    let document: any BookDocument
     public let store: LibraryStore
     private let service: TypesetService
     private var columnSize: CGSize
@@ -213,6 +213,8 @@ public final class ReaderViewModel {
     public let interlinear: InterlinearController
     /// Подсказки над трудными словами (ADR-065).
     public let wordWise: WordWiseController
+    /// Список литературы и ссылки на него в тексте (ADR-118).
+    public let references = ReferenceController()
     /// Интервал «Первая страница»: от создания читалки до первой отрисовки.
     private var openInterval: OSSignpostIntervalState?
 
@@ -413,6 +415,7 @@ public final class ReaderViewModel {
     public func close() {
         isClosed = true
         club.close()
+        references.close()
         routes.close()
         interlinear.stop()
         wordWise.stop()
@@ -794,6 +797,7 @@ public final class ReaderViewModel {
             await load(spineIndex: locator.spineIndex, restoring: locator)
             startIndexing()
             await startTracking()
+            references.start(record: record, document: document, search: search, store: store)
         } else if changed {
             await relayout()
             startIndexing()

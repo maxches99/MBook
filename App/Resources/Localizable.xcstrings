@@ -30342,6 +30342,596 @@
           }
         }
       }
+    },
+    "APA 7" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "APA 7"
+          }
+        }
+      }
+    },
+    "BibTeX" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BibTeX"
+          }
+        }
+      }
+    },
+    "BibTeX — для LaTeX, JabRef и Zotero." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BibTeX is for LaTeX, JabRef and Zotero."
+          }
+        }
+      }
+    },
+    "DOI, журнал, том, страницы — для ссылок на источник и списка литературы." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DOI, journal, volume, pages — for source citations and bibliographies."
+          }
+        }
+      }
+    },
+    "E-mail для научных сервисов" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Email for scholarly services"
+          }
+        }
+      }
+    },
+    "PDF скачать не вышло: %@ «%@» — в «Хочу прочитать» со ссылкой." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't download the PDF: %@ “%@” is in Want to Read with a link."
+          }
+        }
+      }
+    },
+    "RIS — для Zotero, Mendeley и EndNote." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RIS is for Zotero, Mendeley and EndNote."
+          }
+        }
+      }
+    },
+    "«%@» — на полке, с DOI и сведениями о публикации." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” is on the shelf, with its DOI and publication details."
+          }
+        }
+      }
+    },
+    "«Скопировать с источником» ставит ссылку в этом формате. Статью можно добавить по DOI или номеру arXiv в «Книге по ссылке»: сведения дают Crossref и arXiv, PDF — arXiv, а для DOI открытую версию ищет Unpaywall — ему без адреса почты нельзя, поэтому он выключен, пока вы его не включите. Подпись запросов адресом Crossref и arXiv просят, чтобы связаться при сбоях; без неё запросы анонимные." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“Copy with Source” uses this citation format. You can add a paper by DOI or arXiv number in “Book from Link”: details come from Crossref and arXiv, the PDF from arXiv, and for a DOI Unpaywall looks for an open version. Unpaywall needs an email address, so it stays off until you turn it on. Crossref and arXiv ask for a contact address so they can reach you if something goes wrong; without it requests are anonymous."
+          }
+        }
+      }
+    },
+    "Аудиокниги и комиксы не входят (%lld)." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audiobooks and comics are left out (%lld)."
+          }
+        }
+      }
+    },
+    "В BibTeX или RIS…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Export to BibTeX or RIS…"
+          }
+        }
+      }
+    },
+    "Выбранные книги или вся полка — файлом BibTeX или RIS для Zotero, Mendeley и LaTeX" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Selected books or the whole shelf as a BibTeX or RIS file for Zotero, Mendeley and LaTeX"
+          }
+        }
+      }
+    },
+    "Выпуск" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Issue"
+          }
+        }
+      }
+    },
+    "ГОСТ Р 7.0.100–2018" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GOST R 7.0.100–2018"
+          }
+        }
+      }
+    },
+    "ГОСТ Р 7.0.5–2008" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GOST R 7.0.5–2008"
+          }
+        }
+      }
+    },
+    "Глава в книге" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Book chapter"
+          }
+        }
+      }
+    },
+    "Город" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "City"
+          }
+        }
+      }
+    },
+    "Диссертация" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thesis"
+          }
+        }
+      }
+    },
+    "Для ссылок на источник по ГОСТ, APA и BibTeX и для экспорта списка литературы. Страницы — у статьи в журнале или главы в сборнике: «45–67»." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For GOST, APA and BibTeX citations and bibliography export. Pages are for a journal article or a chapter in a collection: “45–67”."
+          }
+        }
+      }
+    },
+    "Доклад конференции" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conference paper"
+          }
+        }
+      }
+    },
+    "Журнал" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Journal"
+          }
+        }
+      }
+    },
+    "Журнал или сборник" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Journal or collection"
+          }
+        }
+      }
+    },
+    "Записей: %lld. Список найден по тексту страниц — у скана без распознанного текста его не будет." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entries: %lld. The list is found in the page text, so a scan without recognized text won't have one."
+          }
+        }
+      }
+    },
+    "Заполнить по DOI или arXiv" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fill In from DOI or arXiv"
+          }
+        }
+      }
+    },
+    "Издательство" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Publisher"
+          }
+        }
+      }
+    },
+    "Искать открытые версии статей (Unpaywall)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Find open versions of papers (Unpaywall)"
+          }
+        }
+      }
+    },
+    "Источник ответил чем-то непонятным." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The source sent a response that couldn't be read."
+          }
+        }
+      }
+    },
+    "Ищу список литературы…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Looking for the bibliography…"
+          }
+        }
+      }
+    },
+    "Книг в списке: %lld." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Books in the list: %lld."
+          }
+        }
+      }
+    },
+    "Книга, в которой глава" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Book the chapter is in"
+          }
+        }
+      }
+    },
+    "Место в источнике: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Location in source: %@"
+          }
+        }
+      }
+    },
+    "Научная статья — по DOI (10.1000/…) или номеру arXiv (2401.01234)." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A paper by DOI (10.1000/…) or arXiv number (2401.01234)."
+          }
+        }
+      }
+    },
+    "Научный режим" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scholarly Mode"
+          }
+        }
+      }
+    },
+    "Начало файла" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beginning of the File"
+          }
+        }
+      }
+    },
+    "Не указан" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not Set"
+          }
+        }
+      }
+    },
+    "Нужен раздел с заголовком «Список литературы», «Литература» или «References» и записями после него. У скана сначала распознайте текст." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The book needs a section titled “References”, “Bibliography” or “Список литературы” with entries after it. For a scan, recognize the text first."
+          }
+        }
+      }
+    },
+    "Открытой версии нет. «%@» — в «Хочу прочитать» со ссылкой на DOI." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "There's no open version. “%@” is in Want to Read with a DOI link."
+          }
+        }
+      }
+    },
+    "Отчёт" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Report"
+          }
+        }
+      }
+    },
+    "По ссылке открытой версии не PDF, а страница сайта." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The open version link leads to a web page, not a PDF."
+          }
+        }
+      }
+    },
+    "Подписывать запросы этим адресом" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign requests with this address"
+          }
+        }
+      }
+    },
+    "Препринт" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preprint"
+          }
+        }
+      }
+    },
+    "Публикация" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Publication"
+          }
+        }
+      }
+    },
+    "С источником" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "With Source"
+          }
+        }
+      }
+    },
+    "Сборник или конференция" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Collection or conference"
+          }
+        }
+      }
+    },
+    "Сведения о публикации…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Publication Details…"
+          }
+        }
+      }
+    },
+    "Свободного PDF у работы не нашлось. «%@» — в «Хочу прочитать» со ссылкой на DOI. Открытые версии статей ищет Unpaywall — его можно включить в настройках, в разделе «Научный режим»." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No free PDF was found. “%@” is in Want to Read with a DOI link. Unpaywall finds open versions of papers; you can turn it on in Settings under “Scholarly Mode”."
+          }
+        }
+      }
+    },
+    "Скопировать" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy"
+          }
+        }
+      }
+    },
+    "Скопировать ссылку на страницу" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy Citation for Page"
+          }
+        }
+      }
+    },
+    "Сохранить…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save…"
+          }
+        }
+      }
+    },
+    "Списка литературы не нашлось" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Bibliography Found"
+          }
+        }
+      }
+    },
+    "Список литературы" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bibliography"
+          }
+        }
+      }
+    },
+    "Список литературы (%lld)…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bibliography (%lld)…"
+          }
+        }
+      }
+    },
+    "Список литературы…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bibliography…"
+          }
+        }
+      }
+    },
+    "Ссылка на источник" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Citation style"
+          }
+        }
+      }
+    },
+    "Ссылки на этой странице" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Citations on This Page"
+          }
+        }
+      }
+    },
+    "Статья" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Article"
+          }
+        }
+      }
+    },
+    "Такой работы нет: источник не знает этот идентификатор." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No such work: the source doesn't know this identifier."
+          }
+        }
+      }
+    },
+    "Том" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Volume"
+          }
+        }
+      }
+    },
+    "Цитировать выделенное" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cite Selection"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

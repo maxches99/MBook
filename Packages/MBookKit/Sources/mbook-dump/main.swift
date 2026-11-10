@@ -192,6 +192,12 @@ if arguments.first == "--autotoc", arguments.count >= 2 {
     exit(0)
 }
 
+if arguments.first == "--references" {
+    // Список литературы и ссылки на него в тексте (ADR-118): раздел, записи, сколько ссылок нашли записи.
+    try await ReferencesBench.run(arguments)
+    exit(0)
+}
+
 if arguments.first == "--version-diff" {
     // Сравнение версий по абзацам (ADR-111): время, перенос мест, сводка.
     try await VersionDiffBench.run(arguments)

@@ -300,6 +300,8 @@ public struct PDFReaderView: View {
     @State private var model: PDFReaderModel
     @State private var showsCorrector = false
     @State private var showsOutline = false
+    /// Список литературы по тексту страниц (ADR-118).
+    @State private var bibliography: PageBibliographyModel?
     let onClose: (() -> Void)?
 
     public init(record: BookRecord, data: Data?, store: LibraryStore, onClose: (() -> Void)? = nil) {
@@ -334,6 +336,8 @@ public struct PDFReaderView: View {
                         // Своей вёрсткой: шрифт, кегль, темы, как у EPUB (ADR-109).
                         Button("Вашей вёрсткой…", systemImage: "text.justify.leading") { showsCorrector = true }
                         OCRReaderMenu(record: model.record)
+                        PageCitationMenu(record: model.record, store: model.store, page: model.pageIndex, pageCount: model.pageCount,
+                                         selection: { model.selectedQuote() }) { bibliography = model.bibliographyModel() }
                     }
                 }
             }
@@ -346,6 +350,9 @@ public struct PDFReaderView: View {
         .sheet(isPresented: $showsOutline) {
             PageOutlineView(record: model.record, library: model.store, fileOutline: model.fileOutline,
                             currentPage: model.pageIndex, pageCount: model.pageCount) { model.go(to: $0) }
+        }
+        .sheet(item: $bibliography) { list in
+            BibliographySheet(model: list, page: model.pageIndex, store: model.store)
         }
         .sheet(isPresented: $showsCorrector) {
             TextCorrectorView(store: model.store, bookID: model.record.id, title: model.record.title) {

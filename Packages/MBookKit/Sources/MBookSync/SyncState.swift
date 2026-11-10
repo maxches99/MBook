@@ -148,6 +148,8 @@ public struct BookSyncState: Codable, Hashable, Sendable {
     /// текст. Как и нарезка: копии в разных слоях местами не обмениваются. Сами тумблеры
     /// не синхронизируются.
     public var textLayer: String?
+    /// Научные сведения (ADR-118): блок целиком, свежая правка побеждает. У копий старых версий — нет.
+    public var scholarly: SyncedScholarly?
 
     public init(
         bookHash: String,
@@ -164,8 +166,10 @@ public struct BookSyncState: Codable, Hashable, Sendable {
         paperEdition: PaperEdition? = nil,
         passes: SyncedPasses? = nil,
         routes: ReadingRoutes? = nil,
-        textLayer: String? = nil
+        textLayer: String? = nil,
+        scholarly: SyncedScholarly? = nil
     ) {
+        self.scholarly = scholarly
         self.routes = routes
         self.textLayer = textLayer
         self.paperEdition = paperEdition

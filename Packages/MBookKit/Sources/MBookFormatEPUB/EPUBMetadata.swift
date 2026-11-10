@@ -98,6 +98,20 @@ enum EPUBMetadata {
         return nil
     }
 
+    /// DOI среди `dc:identifier` и `dc:source` (ADR-118): `doi:10.…`, `urn:doi:…`,
+    /// `https://doi.org/…` или схема DOI у идентификатора. Номер arXiv — тоже: у него есть DOI.
+    static func doi(_ element: MarkupElement?) -> String? {
+        let candidates = (element?.children(named: "identifier") ?? []) + (element?.children(named: "source") ?? [])
+        for identifier in candidates {
+            let value = identifier.text.trimmed
+            let scheme = (identifier["opf:scheme"] ?? identifier["scheme"] ?? "").lowercased()
+            let lower = value.lowercased()
+            guard scheme == "doi" || lower.contains("doi") || lower.hasPrefix("10.") || lower.contains("arxiv") else { continue }
+            if let id = ScholarlyID.parse(value) { return id.doi }
+        }
+        return nil
+    }
+
     static func coverHref(
         metadata: MarkupElement?,
         manifest: [String: (href: String, type: String, properties: String)],
@@ -171,6 +185,46 @@ enum EPUBNavigation {
         }
     }
 
+    /// Список страниц бумажного издания: nav EPUB 3 (`epub:type="page-list"`), иначе
+    /// `pageList` из NCX. Ссылки вне spine пропускаются.
+    static func pageList(
+        manifest: [String: (href: String, type: String, properties: String)],
+        spineElement: MarkupElement?,
+        hrefs: [String],
+        archive: ZIPArchive
+    ) -> [EPUBPageTarget] {
+        let indexByHref = Dictionary(hrefs.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
+        func target(_ href: String, label: String, directory: String) -> EPUBPageTarget? {
+            let path = EPUBPath.resolve(href, relativeTo: directory)
+            let text = TextNormalizer.normalize(label).trimmed
+            guard let index = indexByHref[path], !text.isEmpty else { return nil }
+            return EPUBPageTarget(spineIndex: index, anchor: anchor(of: href), label: text)
+        }
+        if let nav = manifest.values.first(where: { $0.properties.contains("nav") }),
+           let data = try? archive.data(for: nav.href) {
+            let document = XMLReader.parse(String(decoding: data, as: UTF8.self))
+            let directory = (nav.href as NSString).deletingLastPathComponent
+            if let list = document.descendants(named: "nav").first(where: { $0["type"] == "page-list" }) {
+                let targets = list.descendants(named: "a").compactMap { link in
+                    link["href"].flatMap { target($0, label: link.text, directory: directory) }
+                }
+                if !targets.isEmpty { return targets }
+            }
+        }
+        if let ncxID = spineElement?["toc"], let ncx = manifest[ncxID], let data = try? archive.data(for: ncx.href) {
+            let document = XMLReader.parse(String(decoding: data, as: UTF8.self))
+            let directory = (ncx.href as NSString).deletingLastPathComponent
+            if let list = document.firstDescendant(named: "pagelist") {
+                return list.children(named: "pagetarget").compactMap { point in
+                    guard let href = point.firstChild(named: "content")?["src"] else { return nil }
+                    let label = point.firstChild(named: "navlabel")?.firstChild(named: "text")?.text ?? point["value"] ?? ""
+                    return target(href, label: label, directory: directory)
+                }
+            }
+        }
+        return []
+    }
+
     private static func navEntries(
         _ list: MarkupElement, directory: String, indexByHref: [String: Int], level: Int
     ) -> [TOCEntry] {
@@ -212,5 +266,18 @@ enum EPUBNavigation {
     private static func anchor(of href: String) -> String? {
         guard let hash = href.firstIndex(of: "#") else { return nil }
         return String(href[href.index(after: hash)...])
+    }
+}
+
+/// Страница бумажного издания в EPUB (ADR-118): глава spine, якорь начала страницы и её номер.
+public struct EPUBPageTarget: Sendable, Hashable {
+    public var spineIndex: Int
+    public var anchor: String?
+    public var label: String
+
+    public init(spineIndex: Int, anchor: String?, label: String) {
+        self.spineIndex = spineIndex
+        self.anchor = anchor
+        self.label = label
     }
 }

@@ -119,6 +119,8 @@ public actor LibraryStore {
         record.spineVersion = Self.spineVersion(of: document)
         if document.pageProgression == .rightToLeft { record.rightToLeft = true }
         if (document as? EPUBDocument)?.hasMediaOverlay == true { record.hasMediaOverlay = true }
+        // DOI или arXiv из самого файла (ADR-118).
+        record.scholarly = Self.detectedScholarly(document)
         records.append(record)
         try save()
         if announce {
@@ -598,6 +600,7 @@ public actor LibraryStore {
     public func update(_ record: BookRecord) async throws {
         await load()
         guard let index = records.firstIndex(where: { $0.id == record.id }) else { return }
+        let old = records[index]
         records[index].title = record.title
         records[index].authors = record.authors
         records[index].series = record.series
@@ -611,6 +614,12 @@ public actor LibraryStore {
         records[index].publisher = record.publisher.flatMap { $0.isEmpty ? nil : $0 }
         records[index].credits = record.credits.flatMap { $0.isEmpty ? nil : $0 }
         records[index].ageRating = record.ageRating.flatMap { $0.isEmpty ? nil : $0 }
+        // Научные сведения (ADR-118): правка — с отметкой времени, по ней синхронизация.
+        let scholarly = record.scholarly?.cleaned
+        if scholarly != old.scholarly || records[index].year != old.year || records[index].publisher != old.publisher {
+            records[index].scholarly = scholarly
+            records[index].scholarlyUpdatedAt = Date()
+        }
         try save()
         // Исправили название или автора — теперь книга может совпасть с записью «Хочу прочитать».
         reconcileWishlist()

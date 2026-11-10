@@ -45,6 +45,14 @@ public struct LibraryScene: View {
         let id = UUID()
         var books: [BookRecord]
     }
+    /// Список литературы файлом .bib или .ris (ADR-118): полка, коллекция или книга.
+    @State private var bibliographyExport: BibliographyRequest?
+
+    struct BibliographyRequest: Identifiable {
+        let id = UUID()
+        var books: [BookRecord]
+        var name: String
+    }
     /// «Хочу прочитать» из «Поделиться»: черновик карточки со сведениями со страницы.
     @State private var wishDraft: WishlistItem?
     /// Умная полка в редакторе (ADR-082): новая (nil внутри) или существующая.
@@ -428,6 +436,9 @@ public struct LibraryScene: View {
             }
         }
         .sheet(isPresented: $showsSettings) { AppSettingsView(sync: sync, updates: updates) }
+        .sheet(item: $bibliographyExport) { request in
+            BibliographyExportView(records: request.books, name: request.name)
+        }
         // Добавили книгу, которая уже есть на полке в другой версии, — спросить,
         // когда читатель вернётся на полку (лист поверх листа не показать).
     }
@@ -615,6 +626,10 @@ public struct LibraryScene: View {
             renameText = collection.name
             renaming = collection
         }
+        Button("Список литературы…", systemImage: "text.book.closed") {
+            let members = Set(collection.bookIDs)
+            bibliographyExport = BibliographyRequest(books: model.books.filter { members.contains($0.id) }, name: collection.name)
+        }
         Button("Удалить коллекцию", systemImage: "trash", role: .destructive) {
             if section == .collection(collection.id) { section = .shelf }
             if model.filter == .collection(collection.id) { model.filter = .all }
@@ -755,6 +770,10 @@ public struct LibraryScene: View {
                 .disabled(model.books.isEmpty)
             Button("Дополнить сведения…", systemImage: "text.magnifyingglass") {
                 metadataBatch = MetadataBatch(books: model.visibleBooks)
+            }
+            .disabled(model.visibleBooks.isEmpty)
+            Button("Список литературы…", systemImage: "text.book.closed") {
+                bibliographyExport = BibliographyRequest(books: model.visibleBooks, name: model.filterTitle)
             }
             .disabled(model.visibleBooks.isEmpty)
             // Открытой коллекцией можно управлять прямо отсюда — на iPhone боковой панели нет.
@@ -1035,6 +1054,11 @@ public struct LibraryScene: View {
     private func bookActions(_ record: BookRecord) -> some View {
         Button("О книге", systemImage: "info.circle") { details = BookRef(id: record.id) }
         Button("Найти сведения…", systemImage: "text.magnifyingglass") { lookingUp = record }
+        if BibliographyExport.eligible(record) {
+            Button("В BibTeX или RIS…", systemImage: "text.book.closed") {
+                bibliographyExport = BibliographyRequest(books: [record], name: record.title)
+            }
+        }
         Menu {
             let member = model.collections(containing: record)
             ForEach(model.collections) { collection in

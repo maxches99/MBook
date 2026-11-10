@@ -235,7 +235,8 @@ extension ReaderPageController: UIGestureRecognizerDelegate, @preconcurrency UIE
             self.clearSelection()
             self.showQuoteCard(text)
         }
-        return UIMenu(children: [quote, note, copy, card] + togetherActions() + lookupActions(for: selectedText, range: selection)
+        let cite = citationMenu(text: selectedText, range: selection) { [weak self] in self?.clearSelection() }
+        return UIMenu(children: [quote, note, copy, cite, card] + togetherActions() + lookupActions(for: selectedText, range: selection)
             + glossActions() + chapterActions())
     }
 
@@ -520,10 +521,12 @@ extension ReaderPageController: UIGestureRecognizerDelegate, @preconcurrency UIE
             self?.menuHighlight = nil
             self?.showQuoteCard(highlight.text)
         }
+        let range = model.chapterRange(of: highlight)
+        let cite = citationMenu(text: highlight.text, range: range) { [weak self] in self?.menuHighlight = nil }
         return UIMenu(children: [
             UIMenu(options: .displayInline, children: colors),
-            note, tags, copy, card,
-        ] + lookupActions(for: highlight.text, range: model.chapterHighlights.first { $0.highlight.id == highlight.id }?.range) + [delete])
+            note, tags, copy, cite, card,
+        ] + lookupActions(for: highlight.text, range: range) + [delete])
     }
 
     @discardableResult

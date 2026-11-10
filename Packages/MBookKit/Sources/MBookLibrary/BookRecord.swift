@@ -104,6 +104,10 @@ public struct BookRecord: Sendable, Codable, Identifiable, Hashable {
     /// прочтения выводятся из дат на лету (`ReadingPasses.resolve`). Когда меняли — для синхронизации.
     public var readingPasses: [ReadingPass]?
     public var readingPassesUpdatedAt: Date?
+    /// Научные сведения (ADR-118): тип, DOI, arXiv, журнал, том, выпуск, страницы. Год и
+    /// издательство — в `year` и `publisher`. Когда их правили — для синхронизации.
+    public var scholarly: ScholarlyMetadata?
+    public var scholarlyUpdatedAt: Date?
 
     public init(
         id: UUID = UUID(),

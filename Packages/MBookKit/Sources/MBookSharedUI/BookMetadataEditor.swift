@@ -27,6 +27,9 @@ public struct BookMetadataEditor: View {
     @State private var year = ""
     @State private var tags = ""
     @State private var rightToLeft = false
+    /// Сведения о публикации (ADR-118); раздел виден у научных записей или по кнопке.
+    @State private var scholarly = ScholarlyDraft()
+    @State private var showsScholarly = false
     @State private var cover: Data??
     @State private var photo: PhotosPickerItem?
     @State private var isPickingFile = false
@@ -78,6 +81,17 @@ public struct BookMetadataEditor: View {
                     Text("О книге")
                 } footer: {
                     Text("По языку выбираются переносы и голос для чтения вслух.")
+                }
+                if !record.isComic, !record.format.isAudio {
+                    if showsScholarly {
+                        ScholarlyMetadataSection(draft: $scholarly, onWork: fillFromWork)
+                    } else {
+                        Section {
+                            Button("Сведения о публикации…", systemImage: "graduationcap") { showsScholarly = true }
+                        } footer: {
+                            Text("DOI, журнал, том, страницы — для ссылок на источник и списка литературы.")
+                        }
+                    }
                 }
                 if record.isComic {
                     Section {
@@ -136,6 +150,7 @@ public struct BookMetadataEditor: View {
         edited.tags = tagList.isEmpty ? nil : tagList
         // Направление — только если его трогали: иначе «как в файле» осталось бы как есть.
         if record.isComic, rightToLeft != (record.rightToLeft ?? false) { edited.rightToLeft = rightToLeft }
+        if showsScholarly { scholarly.apply(to: &edited) }
         return edited
     }
 
@@ -168,6 +183,22 @@ public struct BookMetadataEditor: View {
         year = record.year.map(String.init) ?? ""
         tags = (record.tags ?? []).joined(separator: ", ")
         rightToLeft = record.rightToLeft ?? false
+        scholarly = ScholarlyDraft(record: record)
+        showsScholarly = record.scholarly != nil || record.isArticle == true
+    }
+
+    /// «Заполнить по DOI»: пустые поля книги — из Crossref или arXiv.
+    private func fillFromWork(_ work: ScholarlyWork) {
+        if let workYear = work.year { year = String(workYear) }
+        if title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || title == (record.fileName as NSString).deletingPathExtension,
+           !work.title.isEmpty {
+            title = work.title
+        }
+        if authors.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !work.authors.isEmpty {
+            authors = work.authorLine.joined(separator: ", ")
+        }
+        if annotation.isEmpty, let abstract = work.abstract { annotation = abstract }
+        if language.isEmpty, let workLanguage = work.language { language = workLanguage }
     }
 
     static func image(_ data: Data) -> CGImage? {
