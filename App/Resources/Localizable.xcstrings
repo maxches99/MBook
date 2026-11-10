@@ -32818,6 +32818,806 @@
           }
         }
       }
+    },
+    "Ассигнаций за рубль серебром" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paper rubles per silver ruble"
+          }
+        }
+      }
+    },
+    "Быт" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Household"
+          }
+        }
+      }
+    },
+    "В прочитанном не нашлось слов из словаря реалий." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing from the dictionary of historical terms in what you've read."
+          }
+        }
+      }
+    },
+    "В прочитанном чины героев не названы." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No characters' ranks are named in what you've read."
+          }
+        }
+      }
+    },
+    "В тексте" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In the text"
+          }
+        }
+      }
+    },
+    "В тексте: «%@»" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In the text: “%@”"
+          }
+        }
+      }
+    },
+    "В ходу: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In use: %@"
+          }
+        }
+      }
+    },
+    "Вне Табели о рангах: нижний чин или должность, а не классный чин." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Outside the Table of Ranks: a lower rank or a post, not a class rank."
+          }
+        }
+      }
+    },
+    "Военное" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Military"
+          }
+        }
+      }
+    },
+    "Военные" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Military"
+          }
+        }
+      }
+    },
+    "Вровень" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Equal"
+          }
+        }
+      }
+    },
+    "Год книги неизвестен — считаем по ценам первой половины XIX века." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The book's year is unknown, so prices from the first half of the 19th century are used."
+          }
+        }
+      }
+    },
+    "Гражданские" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Civil"
+          }
+        }
+      }
+    },
+    "Двор" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Court"
+          }
+        }
+      }
+    },
+    "Деньги" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Money"
+          }
+        }
+      }
+    },
+    "Деньги «на наши» — оценка по цене ржаной муки и хлеба тогда и осенью 2026 года, а не курс. Курс ассигнаций — по году, когда книга написана." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“Today's money” is an estimate based on the price of rye flour and bread then and in autumn 2026, not an exchange rate. The paper ruble rate is taken for the year the book was written."
+          }
+        }
+      }
+    },
+    "Ищем реалии в прочитанном…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Looking for historical terms in what you've read…"
+          }
+        }
+      }
+    },
+    "Ищем чины героев в прочитанном…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Looking for characters' ranks in what you've read…"
+          }
+        }
+      }
+    },
+    "Класс Табели о рангах" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Class in the Table of Ranks"
+          }
+        }
+      }
+    },
+    "Комментарий к классике" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notes on the Classics"
+          }
+        }
+      }
+    },
+    "Кто кого старше" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Who Outranks Whom"
+          }
+        }
+      }
+    },
+    "Курс ассигнаций — примерный, по году книги; в 1839 году его закрепили: 3 руб. 50 коп. ассигнациями за рубль серебром." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The paper ruble rate is approximate, taken for the book's year; in 1839 it was fixed at 3.50 paper rubles per silver ruble."
+          }
+        }
+      }
+    },
+    "Лестница до реформы 1884 года. I класс — высший, XIV — низший; по клеткам — чины, равные друг другу." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The ladder before the 1884 reform. Class I is the highest, XIV the lowest; ranks in the same row are equal."
+          }
+        }
+      }
+    },
+    "Лестница после реформы 1884 года: армейские обер-офицеры — на класс выше, майора нет. I класс — высший." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The ladder after the 1884 reform: army junior officers are one class higher, and there is no major. Class I is the highest."
+          }
+        }
+      }
+    },
+    "Мера" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Measure"
+          }
+        }
+      }
+    },
+    "Меры веса" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weight"
+          }
+        }
+      }
+    },
+    "Меры длины" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Length"
+          }
+        }
+      }
+    },
+    "Меры объёма" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Volume"
+          }
+        }
+      }
+    },
+    "Меры площади" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Area"
+          }
+        }
+      }
+    },
+    "Младше" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Junior"
+          }
+        }
+      }
+    },
+    "Модель думает…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The model is thinking…"
+          }
+        }
+      }
+    },
+    "Модель не смогла ответить. Попробуйте ещё раз." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The model couldn't answer. Try again."
+          }
+        }
+      }
+    },
+    "Модель ничего не ответила." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The model gave no answer."
+          }
+        }
+      }
+    },
+    "Модель отказалась объяснять это слово." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The model declined to explain this word."
+          }
+        }
+      }
+    },
+    "На наши деньги" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In today's money"
+          }
+        }
+      }
+    },
+    "Настройки реалий…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Historical Terms Settings…"
+          }
+        }
+      }
+    },
+    "Номинал" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Face value"
+          }
+        }
+      }
+    },
+    "Обращение" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Form of address"
+          }
+        }
+      }
+    },
+    "Объяснение модели" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Model's Explanation"
+          }
+        }
+      }
+    },
+    "Объяснить реалию" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Explain Historical Term"
+          }
+        }
+      }
+    },
+    "Одежда" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clothing"
+          }
+        }
+      }
+    },
+    "Отмечать реалии в тексте" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mark Historical Terms in Text"
+          }
+        }
+      }
+    },
+    "Оценка, а не курс: сколько ржаной муки и хлеба можно было купить на эти деньги тогда и сколько они стоят осенью 2026 года." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An estimate, not an exchange rate: how much rye flour and bread this money bought then, and what they cost in autumn 2026."
+          }
+        }
+      }
+    },
+    "Показать все снова" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show All Again"
+          }
+        }
+      }
+    },
+    "Похоже, это русская классика. Старые слова — чины, деньги, меры, одежду — можно отметить точками: тап по слову покажет пояснение и пересчёт. Включить можно и позже в меню книги." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This looks like a Russian classic. Old words — ranks, money, measures, clothing — can be marked with dots: tap a word to see an explanation and a conversion. You can also turn this on later in the book menu."
+          }
+        }
+      }
+    },
+    "Пояснение — из словаря реалий MBook." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The explanation comes from the MBook dictionary of historical terms."
+          }
+        }
+      }
+    },
+    "Реалии и чины" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Historical Terms and Ranks"
+          }
+        }
+      }
+    },
+    "Реалии книги" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Historical Terms in This Book"
+          }
+        }
+      }
+    },
+    "Реалии книги…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Historical Terms in This Book…"
+          }
+        }
+      }
+    },
+    "Реалий пока нет" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Historical Terms Yet"
+          }
+        }
+      }
+    },
+    "Рубль на наши деньги" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A ruble in today's money"
+          }
+        }
+      }
+    },
+    "С 1884 года" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "From 1884"
+          }
+        }
+      }
+    },
+    "Серебром" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In silver"
+          }
+        }
+      }
+    },
+    "Сколько это" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How Much Is That"
+          }
+        }
+      }
+    },
+    "Скрытые слова" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hidden Words"
+          }
+        }
+      }
+    },
+    "Скрыть это слово" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide This Word"
+          }
+        }
+      }
+    },
+    "Слова «%@» нет в словаре реалий, а модель на устройстве недоступна." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” isn't in the dictionary of historical terms, and the on-device model is unavailable."
+          }
+        }
+      }
+    },
+    "Слова, которых нет в словаре, можно выделить и выбрать «Объяснить реалию» — ответит модель на устройстве, с пометкой «объяснение модели»." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For words not in the dictionary, select them and choose Explain Historical Term: the on-device model answers, labeled “model's explanation”."
+          }
+        }
+      }
+    },
+    "Слово больше не будет отмечено ни в одной книге. Вернуть — в «Реалии и чины»." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The word won't be marked in any book. To bring it back, open Historical Terms and Ranks."
+          }
+        }
+      }
+    },
+    "Сословия и обращения" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estates and Forms of Address"
+          }
+        }
+      }
+    },
+    "Старше" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Senior"
+          }
+        }
+      }
+    },
+    "Старые слова — чины, деньги, меры, одежда, утварь — отмечаются точками под словом, в главе только первый раз. Тап — пояснение и пересчёт." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Old words — ranks, money, measures, clothing, household items — are marked with dots under the word, only the first time in a chapter. Tap for an explanation and a conversion."
+          }
+        }
+      }
+    },
+    "Статей в словаре MBook: %lld. Пояснения свои, меры — в точных метрических значениях." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entries in the MBook dictionary: %lld. The explanations are our own; measures are given in exact metric values."
+          }
+        }
+      }
+    },
+    "Табель о рангах" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Table of Ranks"
+          }
+        }
+      }
+    },
+    "Табель о рангах…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Table of Ranks…"
+          }
+        }
+      }
+    },
+    "Только до места чтения: дальше список не заглядывает." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only up to your reading position: the list doesn't look further."
+          }
+        }
+      }
+    },
+    "Только по уже прочитанному." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Based only on what you've read."
+          }
+        }
+      }
+    },
+    "Транспорт и дорога" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transport and Travel"
+          }
+        }
+      }
+    },
+    "Флот" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Navy"
+          }
+        }
+      }
+    },
+    "Цены — времени, когда книга написана (%@), а не времени героев." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prices are from when the book was written (%@), not from the characters' time."
+          }
+        }
+      }
+    },
+    "Церковь" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Church"
+          }
+        }
+      }
+    },
+    "Чин" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rank"
+          }
+        }
+      }
+    },
+    "Чины" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ranks"
+          }
+        }
+      }
+    },
+    "Чины найдены рядом с именами в уже прочитанном тексте: «майор Ковалёв», «Тушин, капитан»." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ranks are found next to names in the text you've read: “майор Ковалёв”, “Тушин, капитан”."
+          }
+        }
+      }
+    },
+    "Это не справка: слова нет в словаре, и модель на устройстве могла ошибиться." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This isn't a reference: the word isn't in the dictionary, and the on-device model may be wrong."
+          }
+        }
+      }
+    },
+    "все, и знакомые" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "all, including familiar"
+          }
+        }
+      }
+    },
+    "до %@ года" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "until %@"
+          }
+        }
+      }
+    },
+    "редкие и полузнакомые" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "rare and less familiar"
+          }
+        }
+      }
+    },
+    "с %@ года" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "since %@"
+          }
+        }
+      }
+    },
+    "только редкие слова" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "rare words only"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

@@ -276,6 +276,9 @@ public final class ReaderPageController: UIViewController {
             // «Читать вместе» (ADR-100): общие выделения, указка, строка ведущего.
             highlights += model.togetherHighlights(in: chapter.typeset, range: range, theme: theme)
         }
+        // Реалии (ADR-120) — точками под словом, тихим цветом текста.
+        highlights += model.realia.highlights(in: chapter.typeset, range: range,
+                                              color: theme.foreground.copy(alpha: 0.55) ?? theme.foreground)
         // Читаемое вслух предложение — мягкой подложкой цвета ссылок.
         if let speech = model.speechRange, speech.spineIndex == chapter.typeset.spineIndex,
            chapter.typeset === model.chapter?.typeset {
@@ -369,6 +372,8 @@ public final class ReaderPageController: UIViewController {
             showTranslation(source)
             return
         }
+        // Слово с точками — реалия (ADR-120): карточка с пояснением и пересчётом.
+        if realiaTap(at: gesture.location(in: page)) { return }
         // Тап по цитате — её меню: цвет, заметка, удалить.
         if let index = page.stringIndex(at: gesture.location(in: page)),
            let hit = model.highlight(atTypesetIndex: index),

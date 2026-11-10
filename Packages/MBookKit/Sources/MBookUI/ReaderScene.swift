@@ -151,6 +151,8 @@ public struct ReaderScene: View {
             .modifier(VersionChangesSheetHost(model: model, isPresented: $showsVersionChanges))
             .modifier(ActiveReadingHost(controller: activeReading, sheet: $activeReadingSheet,
                                         isDark: model.settings.theme.isDarkContent))
+            // Комментарий к классике (ADR-120): карточка реалии, листы, предложение включить.
+            .modifier(RealiaHost(controller: model.realia, isDark: model.settings.theme.isDarkContent))
             // Читалка видит читателя (ADR-103): камера, пока страница видна; кегль по расстоянию.
             .modifier(GazeReaderModifier(gaze: gaze, model: model, settingsStore: settingsStore, covered: coversPage))
     }
@@ -891,6 +893,12 @@ public struct ReaderScene: View {
                     }
                 }
             }
+            // Комментарий к классике (ADR-120) — у книг по-русски.
+            if model.realia.isAvailable {
+                Button { model.realia.sheet = .settings } label: {
+                    Label("Реалии и чины", systemImage: "text.book.closed")
+                }
+            }
             // Атлас — без модели: словарь имён и геокодер (ADR-101).
             Button { showsAtlas = true } label: {
                 Label("Атлас книги", systemImage: "map")
@@ -1330,6 +1338,7 @@ struct PageHostView: UIViewControllerRepresentable {
         _ = model.clubMarks
         // Пришли или изменились подсказки над словами — страница перерисуется без перевёрстки.
         _ = model.wordWise.revision
+        _ = model.realia.revision
         _ = model.isInking
         // Слой прошлого прочтения включили или выключили, пришли его отметки (ADR-099).
         _ = model.showsPastReading

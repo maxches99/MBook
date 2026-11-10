@@ -137,6 +137,8 @@ public struct MacReaderView: View {
             .modifier(ReadTogetherPrompts(center: together, place: .reader))
             .modifier(ActiveReadingHost(controller: activeReading, sheet: $activeReadingSheet,
                                         isDark: model.settings.theme.isDarkContent))
+            // Комментарий к классике (ADR-120): карточка реалии, листы, предложение включить.
+            .modifier(RealiaHost(controller: model.realia, isDark: model.settings.theme.isDarkContent))
     }
 
     private var window: some View {
@@ -658,10 +660,16 @@ public struct MacReaderView: View {
         }
         // «Читать вместе» (ADR-100): общие выделения, указка, строка ведущего.
         highlights += model.togetherHighlights(in: chapter.typeset, range: visible, theme: theme)
+        // Реалии (ADR-120) — точками под словом, тихим цветом текста.
+        _ = model.realia.revision
+        let realia = model.realia.highlights(in: chapter.typeset, range: visible,
+                                             color: theme.foreground.copy(alpha: 0.55) ?? theme.foreground)
+        highlights += realia
         let quotes = model.chapterHighlights.map(\.range).filter { NSIntersectionRange($0, visible).length > 0 }
         return MacPageView.Content(
             chapter: chapter.typeset, pages: model.currentPages, images: chapter.images, theme: theme,
             insets: layout.insets, gutter: layout.gutter, columns: model.columns, highlights: highlights, quotes: quotes,
+            realia: realia.map(\.range),
             focusLine: model.settings.readingRuler ? model.currentRulerLine : nil,
             inks: model.inks(inSpine: chapter.typeset.spineIndex),
             hints: { _ = model.wordWise.revision; return model.wordHints(in: chapter.typeset, range: visible) }(),
@@ -724,6 +732,10 @@ public struct MacReaderView: View {
         case .hint(let hint, let rect):
             guard let page = view as? MacPageView, let card = model.wordHintCard(for: hint) else { return }
             showWordCard(card, rect: rect, in: page)
+        case .realia(let range, _):
+            guard let chapter = model.chapter,
+                  let match = model.realia.mark(atTypesetIndex: range.location, in: chapter.typeset) else { return }
+            model.realia.open(match)
         case .none: break
         }
     }
@@ -808,6 +820,7 @@ public struct MacReaderView: View {
             },
         ] + lookupActions(text, range: range, rect: rect, in: view, close: close)
             + MacGlossActions.actions(model: model, range: range, rect: rect, in: view, close: close)
+            + MacRealiaActions.actions(model: model, range: range, in: view, close: close)
     }
 
     /// Выделение во вставленном переводе (ADR-050): только скопировать или скрыть перевод.
@@ -1468,6 +1481,17 @@ public struct MacReaderView: View {
                         .disabled(!activeReading.isOn)
                 } label: { Image(systemName: "brain.head.profile") }
                     .help("Активное чтение")
+            }
+            // Комментарий к классике (ADR-120) — у книг по-русски.
+            if model.realia.isAvailable {
+                Menu {
+                    Toggle("Отмечать реалии в тексте", isOn: Binding(
+                        get: { model.realia.settings.enabled == true }, set: { model.realia.setEnabled($0) }))
+                    Button("Реалии книги…") { model.realia.sheet = .list }
+                    Button("Табель о рангах…") { model.realia.sheet = .ladder }
+                    Button("Настройки реалий…") { model.realia.sheet = .settings }
+                } label: { Image(systemName: "text.book.closed") }
+                    .help("Реалии и чины")
             }
             // Атлас — без модели: словарь имён и геокодер (ADR-101).
             Button { showsAtlas = true } label: { Image(systemName: "map") }
