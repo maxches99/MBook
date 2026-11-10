@@ -452,7 +452,8 @@ public struct BookStatsView: View {
             if let heatmap {
                 BookHeatmapSections(heatmap: heatmap, current: record?.isFinished == true ? nil : record?.progression,
                                     onGo: goAction)
-            } else if loaded {
+            } else if loaded, record?.contentHash.hasPrefix(PaperBook.hashPrefix) != true {
+                // У бумажной книги (ADR-119) карты нет и не будет: места в тексте неизвестны.
                 Section {
                     Text("Карта появится, когда книгу почитают в этой версии приложения.")
                         .font(.callout)

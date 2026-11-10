@@ -92,6 +92,8 @@ struct MBookMacApp: App {
             LibrarySearchCommands()
             // «Слушать → Отметить момент» ⌘⇧D (ADR-117).
             MomentCommands()
+            // «Импорт с iPhone или iPad» (Continuity Camera): снимок шкафа или штрихкода (ADR-119).
+            ImportFromDevicesCommands()
         }
         .onChange(of: scenePhase, initial: true) { _, phase in
             if phase == .active {

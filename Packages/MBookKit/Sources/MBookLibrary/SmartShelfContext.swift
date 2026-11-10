@@ -18,6 +18,8 @@ public struct SmartShelfContext: Sendable {
     /// Книга на иностранном языке → насколько она трудна читателю (ADR-087). Книг на
     /// родном языке и ещё не посчитанных здесь нет — условие сложности их не берёт.
     public var difficulty: [UUID: ReadingDifficulty] = [:]
+    /// Хеши файлов книг, у которых есть бумажный экземпляр (ADR-119, `PaperBook.ebookHash`).
+    public var paperCopies: Set<String> = []
 
     public init(
         collections: [BookCollection] = [], quoted: Set<UUID>? = nil, updated: Set<UUID> = [],

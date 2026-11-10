@@ -59,6 +59,8 @@ public struct YearRecap: Sendable {
     /// Что за книга — для карточки «по форматам».
     public enum Kind: String, CaseIterable, Sendable {
         case book, comic, audio, article, fanfic
+        /// Бумажная книга (ADR-119).
+        case paper
 
         public init(_ record: BookRecord) {
             if record.format.isAudio {
@@ -96,8 +98,10 @@ public struct YearRecap: Sendable {
         public var withoutFile = false
         /// Откуда пришла запись истории.
         public var source: String?
+        /// Бумажная книга (ADR-119): прочитана с таймером или отмечена прочитанной.
+        public var onPaper = false
         public var id: UUID { book.id }
-        public var kind: Kind { withoutFile ? .book : Kind(book) }
+        public var kind: Kind { onPaper ? .paper : withoutFile ? .book : Kind(book) }
     }
 
     public struct KindTotal: Sendable, Hashable, Identifiable {
@@ -317,24 +321,27 @@ public struct YearRecap: Sendable {
     /// Сколько книг дочитано за год — с книгами без файла. Для цели на год.
     public static func finishedCount(
         year: Int, books: [BookRecord], sessions: [ReadingSession], history: [ReadingHistoryEntry],
-        calendar: Calendar = .current
+        paper: [PaperBook] = [], calendar: Calendar = .current
     ) -> Int {
         let inYear = { (date: Date) in calendar.component(.year, from: date) == year }
+        let books = books + paper.map(\.placeholderRecord)
         return books.filter { finishDates($0, sessions: sessions, history: history).contains(where: inYear) }.count
             + history.filter { $0.finishedAt.map(inYear) ?? false }.count
     }
 
     /// Годы, за которые есть что показать: чтение в MBook и история из других сервисов.
-    public static func years(sessions: [ReadingSession], history: [ReadingHistoryEntry], now: Date = Date(),
-                             calendar: Calendar = .current) -> [Int] {
+    public static func years(sessions: [ReadingSession], history: [ReadingHistoryEntry], paper: [PaperBook] = [],
+                             now: Date = Date(), calendar: Calendar = .current) -> [Int] {
         Array(Set(sessions.map { calendar.component(.year, from: $0.startedAt) }
             + history.compactMap { $0.finishedAt.map { calendar.component(.year, from: $0) } }
+            + paper.compactMap { $0.finishedAt.map { calendar.component(.year, from: $0) } }
             + [calendar.component(.year, from: now)])).sorted()
     }
 
     /// Месяцы года, где читали или дочитывали, — для выбора «итогов месяца».
     public static func months(year: Int, books: [BookRecord], sessions: [ReadingSession],
-                              history: [ReadingHistoryEntry], calendar: Calendar = .current) -> [Int] {
+                              history: [ReadingHistoryEntry], paper: [PaperBook] = [], calendar: Calendar = .current) -> [Int] {
+        let books = books + paper.map(\.placeholderRecord)
         var months = Set<Int>()
         for session in sessions where calendar.component(.year, from: session.startedAt) == year {
             months.insert(calendar.component(.month, from: session.startedAt))
@@ -402,10 +409,16 @@ public struct YearRecap: Sendable {
         annotations: [UUID: BookAnnotations] = [:],
         outlines: [UUID: BookOutline] = [:],
         history: [ReadingHistoryEntry] = [],
+        paper: [PaperBook] = [],
         goal: Int = 0,
         calendar: Calendar = .current
     ) -> YearRecap {
         let inPeriod = { (date: Date) in period.contains(date, calendar: calendar) }
+        // Бумажные книги (ADR-119) — как книги полки без файла: время по таймеру, страницы
+        // по закладке, свой вид в карточке «по форматам».
+        let paperIDs = Set(paper.map(\.id))
+        let books = books + paper.map(\.placeholderRecord)
+        let kindOf = { (record: BookRecord) in paperIDs.contains(record.id) ? Kind.paper : Kind(record) }
         let byID = Dictionary(books.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let sessionsByBook = Dictionary(grouping: sessions, by: \.bookID)
 
@@ -420,7 +433,7 @@ public struct YearRecap: Sendable {
         for session in sessions {
             let record = byID[session.bookID]
             let isAudio = record?.format.isAudio ?? false
-            let kind = record.map(Kind.init) ?? .book
+            let kind = record.map(kindOf) ?? .book
             let sessionPages = session.charactersRead > 0
                 ? Double(session.charactersRead) / Double(charactersPerPage)
                 : Double(session.pagesForward)
@@ -459,7 +472,7 @@ public struct YearRecap: Sendable {
             // Перечитанная книга — в каждом периоде, где её дочитывали (ADR-099), один раз.
             guard let date = finishDates(book, sessions: sessionsByBook[book.id] ?? [], history: history)
                 .filter(inPeriod).max() else { return nil }
-            return FinishedBook(book: book, finishedAt: date)
+            return FinishedBook(book: book, finishedAt: date, onPaper: paperIDs.contains(book.id))
         } + history.compactMap { entry -> FinishedBook? in
             guard let date = entry.finishedAt, inPeriod(date) else { return nil }
             return FinishedBook(book: entry.placeholderRecord, finishedAt: date, withoutFile: true, source: entry.source)
@@ -537,7 +550,7 @@ public struct YearRecap: Sendable {
         var slowestKey = (Double.infinity, Double.infinity)
         var returned: Spot?
         for (bookID, list) in Dictionary(grouping: periodSessions, by: \.bookID).sorted(by: { $0.key.uuidString < $1.key.uuidString }) {
-            guard let record = byID[bookID], [.book, .fanfic, .article].contains(Kind(record)) else { continue }
+            guard let record = byID[bookID], [.book, .fanfic, .article].contains(kindOf(record)) else { continue }
             let outline = outlines[bookID]
             let map = BookHeatmap.build(sessions: list, outline: outline, usualPace: usualPace)
             // Только прочитанное: дальше самого дальнего места читатель не был.

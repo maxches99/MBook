@@ -334,13 +334,15 @@ public enum BackupRestore {
         // Статистика: сессии по id, книга — по хешу.
         let stagedHash = Dictionary(stagedBooks.map { ($0.id, $0.contentHash) }, uniquingKeysWith: { a, _ in a })
         let sessions = await staged.readingSessions().compactMap { session -> ReadingSession? in
+            // Бумажная сессия (ADR-119) — у бумажной книги, а та приходит слиянием по id ниже.
+            if session.paper != nil { return session }
             guard let hash = stagedHash[session.bookID], let live = liveByHash[hash] else { return nil }
             guard live.id != session.bookID else { return session }
             return ReadingSession(
                 id: session.id, bookID: live.id, startedAt: session.startedAt, endedAt: session.endedAt,
                 activeSeconds: session.activeSeconds, pagesForward: session.pagesForward, charactersRead: session.charactersRead,
                 startProgression: session.startProgression, endProgression: session.endProgression, spans: session.spans,
-                rapidSeconds: session.rapidSeconds
+                rapidSeconds: session.rapidSeconds, aloudSeconds: session.aloudSeconds
             )
         }
         let sessionsAdded = await library.mergeSessions(sessions)

@@ -31518,6 +31518,1306 @@
           }
         }
       }
+    },
+    "%@ · %@ – %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · %@ – %@"
+          }
+        }
+      }
+    },
+    "%@ · с %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · since %@"
+          }
+        }
+      }
+    },
+    "%lld нед." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld wk"
+          }
+        }
+      }
+    },
+    "«%@» — в «Хочу прочитать»" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” added to Want to Read"
+          }
+        }
+      }
+    },
+    "«%@» — на бумажной полке" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” added to the paper shelf"
+          }
+        }
+      }
+    },
+    "Бумажная" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paper"
+          }
+        }
+      }
+    },
+    "Бумажная книга" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paper book"
+          }
+        }
+      }
+    },
+    "Бумажную книгу вручную…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paper Book Manually…"
+          }
+        }
+      }
+    },
+    "Бумажную книгу по штрихкоду…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paper Book by Barcode…"
+          }
+        }
+      }
+    },
+    "Бумажных книг нет" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No paper books"
+          }
+        }
+      }
+    },
+    "Время бумажного чтения идёт в статистику, цель дня, серию дней и итоги года — с пометкой «на бумаге»." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paper reading time counts toward stats, the daily goal, the streak and the year in review — marked “on paper”."
+          }
+        }
+      }
+    },
+    "Все книги дома" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All books are home"
+          }
+        }
+      }
+    },
+    "Всего страниц" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Total pages"
+          }
+        }
+      }
+    },
+    "Всего страниц в книге" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Total pages in the book"
+          }
+        }
+      }
+    },
+    "Всего: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Total: %@"
+          }
+        }
+      }
+    },
+    "Выбрать из контактов" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose from Contacts"
+          }
+        }
+      }
+    },
+    "Выданные книги" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lent books"
+          }
+        }
+      }
+    },
+    "Выданы" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lent out"
+          }
+        }
+      }
+    },
+    "Дали почитать: %@, %@. Если книга уже дома — отметьте в MBook." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lent to %@ on %@. If the book is back home, mark it in MBook."
+          }
+        }
+      }
+    },
+    "Дать почитать" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lend"
+          }
+        }
+      }
+    },
+    "Дать почитать…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lend…"
+          }
+        }
+      }
+    },
+    "Добавить (%lld)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add (%lld)"
+          }
+        }
+      }
+    },
+    "Добавить бумажную книгу" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add a paper book"
+          }
+        }
+      }
+    },
+    "Другой снимок" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Another photo"
+          }
+        }
+      }
+    },
+    "Если на полке есть электронная копия с тем же названием и автором, они свяжутся сами." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If the library has an e-book with the same title and author, they will be linked automatically."
+          }
+        }
+      }
+    },
+    "Есть электронная" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "E-book in library"
+          }
+        }
+      }
+    },
+    "Есть электронная копия" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Has an e-book copy"
+          }
+        }
+      }
+    },
+    "Закладка без сессии: время не запишется." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bookmark only: no reading time will be recorded."
+          }
+        }
+      }
+    },
+    "Закладка книги сдвинется, только если это чтение свежее последнего записанного." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The bookmark moves only if this reading is more recent than the last one recorded."
+          }
+        }
+      }
+    },
+    "Закончить" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finish"
+          }
+        }
+      }
+    },
+    "Заметка: где стоит, чья книга" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Note: where it is, whose book it is"
+          }
+        }
+      }
+    },
+    "Записанное время чтения останется в статистике." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recorded reading time stays in your stats."
+          }
+        }
+      }
+    },
+    "Записать" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save"
+          }
+        }
+      }
+    },
+    "Заполнить карточку вручную" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fill in manually"
+          }
+        }
+      }
+    },
+    "Из контакта берётся только имя: адресная книга никуда не загружается, доступ к ней не нужен." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only the name is taken from the contact: your address book isn't uploaded anywhere, and no access to it is needed."
+          }
+        }
+      }
+    },
+    "Издательство" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Publisher"
+          }
+        }
+      }
+    },
+    "Ищу издание…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Looking up the edition…"
+          }
+        }
+      }
+    },
+    "Ищу книги: %lld из %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Searching for books: %lld of %lld"
+          }
+        }
+      }
+    },
+    "Каталог не ответил" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The catalog didn't respond"
+          }
+        }
+      }
+    },
+    "Каталоги не ответили. Проверьте подключение к интернету." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The catalogs didn't respond. Check your internet connection."
+          }
+        }
+      }
+    },
+    "Когда" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When"
+          }
+        }
+      }
+    },
+    "Когда начали" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Started at"
+          }
+        }
+      }
+    },
+    "Кому" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To whom"
+          }
+        }
+      }
+    },
+    "Кому дал почитать" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lent to"
+          }
+        }
+      }
+    },
+    "Минут: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Minutes: %lld"
+          }
+        }
+      }
+    },
+    "Можно закрыть этот экран и даже приложение — время идёт, пока не нажмёте «Закончить»." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You can close this screen and even the app — the time keeps running until you tap “Finish”."
+          }
+        }
+      }
+    },
+    "На бумаге" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On Paper"
+          }
+        }
+      }
+    },
+    "На бумаге · %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On Paper · %lld"
+          }
+        }
+      }
+    },
+    "На бумажной полке" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On the paper shelf"
+          }
+        }
+      }
+    },
+    "На бумажную полку" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add to Paper Shelf"
+          }
+        }
+      }
+    },
+    "На какой вы странице?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What page are you on?"
+          }
+        }
+      }
+    },
+    "На паузе · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paused · %@"
+          }
+        }
+      }
+    },
+    "На полке есть электронная копия — свяжутся сами" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The library has an e-book copy — they'll be linked automatically"
+          }
+        }
+      }
+    },
+    "На снимке не нашлось ни штрихкода книги, ни ISBN. Снимите заднюю обложку ближе и ровнее." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No book barcode or ISBN was found in the photo. Take a closer, straighter photo of the back cover."
+          }
+        }
+      }
+    },
+    "На снимке не нашлось читаемых надписей на корешках. Подойдите ближе или снимите при свете поярче." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No readable spine text was found in the photo. Move closer or take the photo in brighter light."
+          }
+        }
+      }
+    },
+    "Наведите на штрихкод" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Point at the barcode"
+          }
+        }
+      }
+    },
+    "Напомнить: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reminder: %@"
+          }
+        }
+      }
+    },
+    "Начали со страницы %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Started at page %lld"
+          }
+        }
+      }
+    },
+    "Начинали со страницы %lld. По страницам считается прогресс книги." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You started at page %lld. Pages are used for the book's progress."
+          }
+        }
+      }
+    },
+    "Начните чтение из карточки бумажной книги." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start reading from a paper book's page."
+          }
+        }
+      }
+    },
+    "Нашлось: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Found: %lld"
+          }
+        }
+      }
+    },
+    "Не отмечена" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not selected"
+          }
+        }
+      }
+    },
+    "Не то — поискать вручную" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wrong book — search manually"
+          }
+        }
+      }
+    },
+    "Не узнали" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not recognized"
+          }
+        }
+      }
+    },
+    "Остановился на странице" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stopped at page"
+          }
+        }
+      }
+    },
+    "Открыть идущий таймер" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Running Timer"
+          }
+        }
+      }
+    },
+    "Открыть таймер" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Timer"
+          }
+        }
+      }
+    },
+    "Отметьте в карточке бумажной книги, кому дали почитать, — она появится здесь." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mark who you lent a book to on its page, and it will appear here."
+          }
+        }
+      }
+    },
+    "Отметьте в электронной копии пару страниц по бумажной книге («По бумажной странице») — и закладка будет переноситься с номером страницы этого издания." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mark a couple of pages from the paper book in the e-book (“By Paper Page”), and the bookmark will carry over with this edition's page number."
+          }
+        }
+      }
+    },
+    "Отмечена" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Selected"
+          }
+        }
+      }
+    },
+    "Отмечены книги, узнанные уверенно и которых ещё нет на полке. Проверьте список: добавится только отмеченное." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Books recognized with confidence and not yet in your library are selected. Check the list: only selected books will be added."
+          }
+        }
+      }
+    },
+    "Оценка %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rating %lld"
+          }
+        }
+      }
+    },
+    "Перенести закладку: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move Bookmark: %@"
+          }
+        }
+      }
+    },
+    "По какую" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To page"
+          }
+        }
+      }
+    },
+    "По страницам считается прогресс книги. Можно не заполнять — время всё равно запишется." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pages are used for the book's progress. You can leave them empty — the time will be recorded anyway."
+          }
+        }
+      }
+    },
+    "Поиск книги" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Find Book"
+          }
+        }
+      }
+    },
+    "Поискать вручную" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search Manually"
+          }
+        }
+      }
+    },
+    "Полка по фотографии" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shelf from Photo"
+          }
+        }
+      }
+    },
+    "Полку по фотографии…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shelf from Photo…"
+          }
+        }
+      }
+    },
+    "Поправить и добавить…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit and Add…"
+          }
+        }
+      }
+    },
+    "Прочитана %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finished %@"
+          }
+        }
+      }
+    },
+    "Прошедшее чтение" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Past Reading"
+          }
+        }
+      }
+    },
+    "Прошедшее чтение…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Past Reading…"
+          }
+        }
+      }
+    },
+    "Сбросить" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Discard"
+          }
+        }
+      }
+    },
+    "Сбросить его и начать эту" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Discard It and Start This One"
+          }
+        }
+      }
+    },
+    "Сейчас идёт другой таймер" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Another timer is running"
+          }
+        }
+      }
+    },
+    "Сессии" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sessions"
+          }
+        }
+      }
+    },
+    "Сканировать штрихкод" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scan Barcode"
+          }
+        }
+      }
+    },
+    "Сколько минут читали на самом деле" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How many minutes you actually read"
+          }
+        }
+      }
+    },
+    "Снимайте полку целиком и прямо, при хорошем свете: корешки должны читаться. Текст распознаётся на устройстве; в FantLab и Open Library уходят только название и автор с каждого корешка." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photograph the whole shelf straight on, in good light: the spines must be legible. Text is recognized on the device; only the title and author from each spine are sent to FantLab and Open Library."
+          }
+        }
+      }
+    },
+    "Снимок с iPhone: «Файл» → «Импорт с iPhone или iPad» или правый щелчок в этом окне. Текст распознаётся на этом Mac; в FantLab и Open Library уходят только название и автор с каждого корешка." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photo from iPhone: File → Import from iPhone or iPad, or right-click in this window. Text is recognized on this Mac; only the title and author from each spine are sent to FantLab and Open Library."
+          }
+        }
+      }
+    },
+    "Снимок шкафа" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bookshelf Photo"
+          }
+        }
+      }
+    },
+    "Снять отметку «прочитана»" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mark as Unread"
+          }
+        }
+      }
+    },
+    "Снять шкаф" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photograph Shelf"
+          }
+        }
+      }
+    },
+    "Снять штрихкод" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photograph Barcode"
+          }
+        }
+      }
+    },
+    "Страниц в книге" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pages in the book"
+          }
+        }
+      }
+    },
+    "Страница %lld из %lld · %lld%%" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Page %lld of %lld · %lld%%"
+          }
+        }
+      }
+    },
+    "Страница издания" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edition Page"
+          }
+        }
+      }
+    },
+    "Сфотографируйте шкаф — MBook прочитает корешки и найдёт книги, или отсканируйте штрихкод ISBN на обороте. Время чтения бумажных книг идёт в статистику и итоги года." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photograph your bookshelf and MBook will read the spines and find the books, or scan the ISBN barcode on the back. Reading time for paper books counts toward your stats and year in review."
+          }
+        }
+      }
+    },
+    "Таймер не идёт" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No timer running"
+          }
+        }
+      }
+    },
+    "Таймер шёл больше четырёх часов — может быть, его забыли остановить." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The timer ran for more than four hours — maybe it was left running."
+          }
+        }
+      }
+    },
+    "Уведомление придёт утром — спросить, вернули ли книгу." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A notification will come in the morning asking whether the book was returned."
+          }
+        }
+      }
+    },
+    "Уверенность %lld%%" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Confidence %lld%%"
+          }
+        }
+      }
+    },
+    "Удалить бумажную книгу?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete paper book?"
+          }
+        }
+      }
+    },
+    "Уже на бумажной полке" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Already on paper shelf"
+          }
+        }
+      }
+    },
+    "Через" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "After"
+          }
+        }
+      }
+    },
+    "Читается «%@». Чтобы записать то время, закончите его в таймере." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” is being read. To record that time, finish it in the timer."
+          }
+        }
+      }
+    },
+    "Читаю бумагу" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reading on Paper"
+          }
+        }
+      }
+    },
+    "Читаю бумагу · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reading on paper · %@"
+          }
+        }
+      }
+    },
+    "Читаю корешки…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reading spines…"
+          }
+        }
+      }
+    },
+    "Штрихкод ISBN" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ISBN Barcode"
+          }
+        }
+      }
+    },
+    "Штрихкод — на задней обложке, над ним напечатан ISBN. Подойдёт и ISBN со страницы с выходными данными." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The barcode is on the back cover, with the ISBN printed above it. The ISBN from the copyright page works too."
+          }
+        }
+      }
+    },
+    "Электронная копия" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "E-book Copy"
+          }
+        }
+      }
+    },
+    "Эта книга уже на бумажной полке" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This book is already on the paper shelf"
+          }
+        }
+      }
+    },
+    "Это другая книга" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This Is a Different Book"
+          }
+        }
+      }
+    },
+    "Это не ISBN: не сходится контрольная цифра. Проверьте цифры." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This isn't an ISBN: the check digit doesn't match. Check the digits."
+          }
+        }
+      }
+    },
+    "Я на странице…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I'm on Page…"
+          }
+        }
+      }
+    },
+    "неделю" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 week"
+          }
+        }
+      }
+    },
+    "стр. %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "p. %lld"
+          }
+        }
+      }
+    },
+    "стр. %lld–%lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "pp. %lld–%lld"
+          }
+        }
+      }
+    },
+    "Вернули" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Returned"
+          }
+        }
+      }
+    },
+    "Вернули «%@»?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Was “%@” returned?"
+          }
+        }
+      }
+    },
+    "Ни одной книги уверенно узнать не удалось. Поищите вручную по надписям ниже или снимите полку ближе." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No books were recognized with confidence. Search manually using the text below or photograph the shelf from closer."
+          }
+        }
+      }
+    },
+    "Открыть электронную копию" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open E-book Copy"
+          }
+        }
+      }
+    },
+    "Закончить чтение" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finish reading"
+          }
+        }
+      }
+    },
+    "Издание с ISBN %@ не нашлось ни в Open Library, ни в FantLab." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No edition with ISBN %@ was found in Open Library or FantLab."
+          }
+        }
+      }
+    },
+    "На корешке: «%@»" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On the spine: “%@”"
+          }
+        }
+      }
+    },
+    "С какой страницы" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "From page"
+          }
+        }
+      }
+    },
+    "на бумаге" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "on paper"
+          }
+        }
+      }
+    },
+    "%lld с." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld pp."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

@@ -521,14 +521,19 @@ struct ReadingLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: ReadingActivityAttributes.self) { context in
             HStack(spacing: 12) {
-                Image(systemName: context.state.isSpeaking ? "speaker.wave.2.fill" : "book.fill")
+                Image(systemName: Self.symbol(context.state))
                     .font(.title2).foregroundStyle(.orange)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(context.attributes.title).font(.headline).lineLimit(1)
                     Text(context.state.chapter).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                    ProgressView(value: context.state.progression).tint(.orange)
+                    if context.state.paper == nil || context.state.progression > 0 {
+                        ProgressView(value: context.state.progression).tint(.orange)
+                    }
                 }
-                if let left = context.state.minutesLeftInChapter {
+                // Бумажная книга (ADR-119): счётчик таймера.
+                if let paper = context.state.paper {
+                    PaperActivityTime(state: paper).font(.title3.monospacedDigit().weight(.semibold))
+                } else if let left = context.state.minutesLeftInChapter {
                     VStack {
                         Text("\(left)").font(.title3.monospacedDigit().weight(.semibold))
                         Text("мин").font(.caption2).foregroundStyle(.secondary)
@@ -540,13 +545,17 @@ struct ReadingLiveActivity: Widget {
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    Image(systemName: context.state.isSpeaking ? "speaker.wave.2.fill" : "book.fill").foregroundStyle(.orange)
+                    Image(systemName: Self.symbol(context.state)).foregroundStyle(.orange)
                 }
                 DynamicIslandExpandedRegion(.center) {
                     Text(context.attributes.title).font(.headline).lineLimit(1)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    Text("\(Int(context.state.progression * 100)) %").monospacedDigit()
+                    if let paper = context.state.paper {
+                        PaperActivityTime(state: paper)
+                    } else {
+                        Text("\(Int(context.state.progression * 100)) %").monospacedDigit()
+                    }
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(alignment: .leading) {
@@ -555,13 +564,44 @@ struct ReadingLiveActivity: Widget {
                     }
                 }
             } compactLeading: {
-                Image(systemName: context.state.isSpeaking ? "speaker.wave.2.fill" : "book.fill").foregroundStyle(.orange)
+                Image(systemName: Self.symbol(context.state)).foregroundStyle(.orange)
             } compactTrailing: {
-                Text(context.state.minutesLeftInChapter.map { String(localized: "\($0) м") } ?? "\(Int(context.state.progression * 100))%")
-                    .monospacedDigit()
+                if let paper = context.state.paper {
+                    PaperActivityTime(state: paper).frame(maxWidth: 56)
+                } else {
+                    Text(context.state.minutesLeftInChapter.map { String(localized: "\($0) м") } ?? "\(Int(context.state.progression * 100))%")
+                        .monospacedDigit()
+                }
             } minimal: {
-                Image(systemName: "book.fill").foregroundStyle(.orange)
+                Image(systemName: context.state.paper == nil ? "book.fill" : "timer").foregroundStyle(.orange)
             }
         }
+    }
+
+    static func symbol(_ state: ReadingActivityAttributes.ContentState) -> String {
+        if let paper = state.paper { return paper.timerStart == nil ? "pause.circle.fill" : "timer" }
+        return state.isSpeaking ? "speaker.wave.2.fill" : "book.fill"
+    }
+}
+
+/// Время бумажного чтения: идёт — счётчик системы, на паузе — число.
+struct PaperActivityTime: View {
+    let state: PaperActivityState
+
+    var body: some View {
+        if let start = state.timerStart {
+            Text(timerInterval: start...Date.distantFuture, countsDown: false)
+                .monospacedDigit()
+                .multilineTextAlignment(.trailing)
+        } else {
+            Text(Self.clock(state.elapsed)).monospacedDigit().foregroundStyle(.secondary)
+        }
+    }
+
+    static func clock(_ seconds: Double) -> String {
+        let total = Int(seconds)
+        return total >= 3600
+            ? String(format: "%d:%02d:%02d", total / 3600, total % 3600 / 60, total % 60)
+            : String(format: "%d:%02d", total / 60, total % 60)
     }
 }

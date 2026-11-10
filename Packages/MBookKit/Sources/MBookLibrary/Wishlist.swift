@@ -180,7 +180,7 @@ extension LibraryStore {
         } else {
             list.append(item)
         }
-        let reconciled = Wishlist.reconcile(list, with: records)
+        let reconciled = Wishlist.reconcile(list, with: wishlistShelf)
         try writeWishlist(reconciled.items)
         return reconciled.items.first { $0.id == item.id } ?? item
     }
@@ -190,7 +190,7 @@ extension LibraryStore {
         var list = wishlist()
         let known = Set(list.map(\.id))
         list += items.filter { !known.contains($0.id) }
-        try writeWishlist(Wishlist.reconcile(list, with: records).items)
+        try writeWishlist(Wishlist.reconcile(list, with: wishlistShelf).items)
     }
 
     /// Недостающие книги цикла (ADR-059): записи, которых ещё нет в списке ни по
@@ -230,14 +230,18 @@ extension LibraryStore {
     public func replaceWishlist(_ items: [WishlistItem], deleted: [UUID: Date]) async throws {
         await load()
         try writeJSON(deleted, to: wishlistDeletedURL)
-        try writeWishlist(Wishlist.reconcile(items, with: records).items)
+        try writeWishlist(Wishlist.reconcile(items, with: wishlistShelf).items)
     }
+
+    /// С чем сверяется список: книги полки и бумажные книги (ADR-119) — купил бумажную,
+    /// значит, она уже есть. У бумажной в записи вместо хеша файла `paper:<id>`.
+    private var wishlistShelf: [BookRecord] { records + paperPlaceholders() }
 
     /// Сверить список с полкой: книги, которые на ней появились, уходят из списка.
     func reconcileWishlist() {
         let list = wishlist()
         guard list.contains(where: { !$0.isShelved }) else { return }
-        let result = Wishlist.reconcile(list, with: records)
+        let result = Wishlist.reconcile(list, with: wishlistShelf)
         guard !result.shelved.isEmpty else { return }
         try? writeWishlist(result.items)
     }

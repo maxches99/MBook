@@ -23,6 +23,8 @@ public struct StatsView: View {
     @State private var sessions: [ReadingSession] = []
     /// Прочитанное без файла — из Goodreads, StoryGraph, LiveLib.
     @State private var history: [ReadingHistoryEntry] = []
+    /// Бумажные книги (ADR-119): их сессии — в общих минутах, в списке книг — с названием.
+    @State private var paper: [PaperBook] = []
     @State private var range: Range = .week
     @State private var selectedDay: Date?
     @State private var showsTable = false
@@ -63,8 +65,12 @@ public struct StatsView: View {
         .task {
             sessions = await store.readingSessions()
             history = await store.readingHistory()
+            paper = await store.paperBooks()
         }
     }
+
+    /// Книги полки и бумажные — чтобы у бумажной сессии было название.
+    private var shelf: [BookRecord] { books + paper.map(\.placeholderRecord) }
 
     private var content: some View {
         List {
@@ -77,7 +83,7 @@ public struct StatsView: View {
                     YearRecapView(store: store)
                 } label: {
                     let year = Calendar.current.component(.year, from: now)
-                    let finished = YearRecap.finishedCount(year: year, books: books, sessions: sessions, history: history)
+                    let finished = YearRecap.finishedCount(year: year, books: books, sessions: sessions, history: history, paper: paper)
                     HStack {
                         Gauge(value: min(Double(finished) / Double(max(YearGoal.books, 1)), 1)) { EmptyView() } currentValueLabel: {
                             Text("\(finished)")
@@ -92,7 +98,7 @@ public struct StatsView: View {
                 }
                 // Итоги прошлого месяца (ADR-083) — если в нём читали или дочитывали.
                 if case .month(let year, let month) = previousMonth,
-                   YearRecap.months(year: year, books: books, sessions: sessions, history: history).contains(month) {
+                   YearRecap.months(year: year, books: books, sessions: sessions, history: history, paper: paper).contains(month) {
                     NavigationLink {
                         YearRecapView(store: store, period: previousMonth)
                     } label: {
@@ -138,7 +144,7 @@ public struct StatsView: View {
                 ForEach(ReadingStats.books(sessions)) { summary in
                     // Статистика одной книги с тепловой картой (ADR-060).
                     NavigationLink {
-                        BookStatsView(store: store, record: books.first { $0.id == summary.bookID }, summary: summary,
+                        BookStatsView(store: store, record: shelf.first { $0.id == summary.bookID }, summary: summary,
                                       onOpen: onOpen)
                     } label: {
                         bookRow(summary)
@@ -327,11 +333,18 @@ public struct StatsView: View {
     // MARK: - Книги
 
     private func bookRow(_ summary: ReadingStats.BookSummary) -> some View {
-        let record = books.first { $0.id == summary.bookID }
+        let record = shelf.first { $0.id == summary.bookID }
+        let isPaper = record?.contentHash.hasPrefix(PaperBook.hashPrefix) == true
         return VStack(alignment: .leading, spacing: 4) {
-            Text(record?.title ?? String(localized: "Книга удалена"))
-                .font(.subheadline.weight(.medium))
-                .lineLimit(2)
+            HStack(spacing: 6) {
+                Text(record?.title ?? String(localized: "Книга удалена"))
+                    .font(.subheadline.weight(.medium))
+                    .lineLimit(2)
+                if isPaper {
+                    Image(systemName: "book.closed").font(.caption).foregroundStyle(.secondary)
+                        .accessibilityLabel("На бумаге")
+                }
+            }
             HStack(spacing: 12) {
                 Label(ReadingStats.duration(summary.seconds), systemImage: "clock")
                 Label("\(summary.pages) стр.", systemImage: "book.pages")

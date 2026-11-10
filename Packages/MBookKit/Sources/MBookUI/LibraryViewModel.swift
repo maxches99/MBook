@@ -19,6 +19,9 @@ public final class LibraryViewModel {
     public private(set) var smartCollections: [SmartCollection] = []
     /// Сколько книг ждёт в «Хочу прочитать» — для боковой панели.
     public private(set) var wishlistCount = 0
+    /// Бумажные книги (ADR-119): число в боковой панели и блок «На бумаге» в умной полке.
+    public private(set) var paperBooks: [PaperBook] = []
+    public var paperCount: Int { paperBooks.count }
     public private(set) var isBusy = false
     public var errorMessage: String?
 
@@ -74,6 +77,15 @@ public final class LibraryViewModel {
 
     public var series: [String] { Shelf.series(in: books) }
 
+    /// Бумажные книги под открытой умной полкой — блок под обложками (ADR-119).
+    public var smartPaper: [PaperBook] {
+        guard case .smart(let id) = filter, let smart = smartCollections.first(where: { $0.id == id }) else { return [] }
+        let found = smart.paperBooks(paperBooks)
+        let query = query.trimmingCharacters(in: .whitespaces)
+        guard !query.isEmpty else { return found }
+        return found.filter { ([$0.title, $0.series ?? ""] + $0.authors).contains { $0.localizedStandardContains(query) } }
+    }
+
     /// Подпись отбора для заголовка полки.
     public var filterTitle: String {
         switch filter {
@@ -86,6 +98,7 @@ public final class LibraryViewModel {
         case .smart(let id): smartCollections.first { $0.id == id }?.name ?? String(localized: "Умная полка")
         case .wishlist: String(localized: "Хочу прочитать")
         case .familyShelf: String(localized: "Общая полка")
+        case .paper: String(localized: "На бумаге")
         }
     }
 
@@ -100,6 +113,8 @@ public final class LibraryViewModel {
             contentRevision += 1
         }
         wishlistCount = Wishlist.pending(await store.wishlist()).count
+        paperBooks = await store.paperBooks()
+        smartSource.setPaper(paperBooks)
         smartSource.reload(store: store, books: books, collections: collections, shelves: smartCollections)
         // Отбор по удалённой коллекции или исчезнувшей серии — обратно ко всей полке.
         switch filter {

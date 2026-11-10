@@ -86,6 +86,10 @@ public struct LibrarySyncState: Codable, Hashable, Sendable {
     /// Дневник чтения (ADR-094): записи по дням, свежая правка дня побеждает.
     public var dayNotes: [DayNote]?
     public var dayNotesDeleted: [UUID: Date]?
+    /// Бумажные книги (ADR-119): своя сущность, по id с метками удаления; выдачи
+    /// внутри книги сливаются по своему id. Старые версии поля не видят и не теряют.
+    public var paperBooks: [PaperBook]?
+    public var paperBooksDeleted: [UUID: Date]?
 
     public init(
         deviceID: String, deviceName: String, collections: [SyncedCollection], deleted: [UUID: Date],
@@ -93,7 +97,8 @@ public struct LibrarySyncState: Codable, Hashable, Sendable {
         history: [ReadingHistoryEntry]? = nil, historyDeleted: [UUID: Date]? = nil,
         removedBooks: [String: Date]? = nil,
         smartShelves: [SmartCollection]? = nil, smartShelvesDeleted: [UUID: Date]? = nil,
-        dayNotes: [DayNote]? = nil, dayNotesDeleted: [UUID: Date]? = nil
+        dayNotes: [DayNote]? = nil, dayNotesDeleted: [UUID: Date]? = nil,
+        paperBooks: [PaperBook]? = nil, paperBooksDeleted: [UUID: Date]? = nil
     ) {
         self.deviceID = deviceID
         self.deviceName = deviceName
@@ -108,6 +113,8 @@ public struct LibrarySyncState: Codable, Hashable, Sendable {
         self.smartShelvesDeleted = smartShelvesDeleted
         self.dayNotes = dayNotes
         self.dayNotesDeleted = dayNotesDeleted
+        self.paperBooks = paperBooks
+        self.paperBooksDeleted = paperBooksDeleted
     }
 }
 
@@ -277,6 +284,12 @@ public enum SyncMerge {
     /// последней правки не возвращается (ADR-094).
     public static func dayNotes(_ states: [LibrarySyncState]) -> (notes: [DayNote], deleted: [UUID: Date]) {
         ReadingDiary.merged(states.map { $0.dayNotes ?? [] }, deleted: states.map { $0.dayNotesDeleted ?? [:] })
+    }
+
+    /// Бумажные книги всех устройств (ADR-119): по id, свежая правка побеждает, выдачи
+    /// и страница — по своему времени.
+    public static func paperBooks(_ states: [LibrarySyncState]) -> (items: [PaperBook], deleted: [UUID: Date]) {
+        PaperBooks.merged(states.map { $0.paperBooks ?? [] }, deleted: states.map { $0.paperBooksDeleted ?? [:] })
     }
 
     /// Прочтения всех копий (ADR-099): объединение, время правки — самое позднее.

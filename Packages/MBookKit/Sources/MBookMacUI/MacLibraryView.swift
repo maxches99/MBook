@@ -28,6 +28,9 @@ public final class MacLibraryModel {
     public private(set) var smartCollections: [SmartCollection] = []
     /// Сколько книг ждёт в «Хочу прочитать».
     public private(set) var wishlistCount = 0
+    /// Бумажные книги (ADR-119): число в боковой панели и блок «На бумаге» в умной полке.
+    public private(set) var paperBooks: [PaperBook] = []
+    public var paperCount: Int { paperBooks.count }
     public var sort: Shelf.Sort = Shelf.Sort(rawValue: UserDefaults.standard.string(forKey: "library.sort") ?? "") ?? .recent {
         didSet { UserDefaults.standard.set(sort.rawValue, forKey: "library.sort") }
     }
@@ -66,6 +69,15 @@ public final class MacLibraryModel {
     var currentSeries: SeriesStack? {
         guard case .series(let name) = filter else { return nil }
         return Shelf.stack(named: name, in: books)
+    }
+
+    /// Бумажные книги под открытой умной полкой — блок под обложками (ADR-119).
+    var smartPaper: [PaperBook] {
+        guard case .smart(let id) = filter, let smart = smartCollections.first(where: { $0.id == id }) else { return [] }
+        let found = smart.paperBooks(paperBooks)
+        let query = query.trimmingCharacters(in: .whitespaces)
+        guard !query.isEmpty else { return found }
+        return found.filter { ([$0.title, $0.series ?? ""] + $0.authors).contains { $0.localizedStandardContains(query) } }
     }
 
     @ObservationIgnored private var arrangement = Shelf.Arrangement()
@@ -126,6 +138,8 @@ public final class MacLibraryModel {
             contentRevision += 1
         }
         wishlistCount = Wishlist.pending(await store.wishlist()).count
+        paperBooks = await store.paperBooks()
+        smartSource.setPaper(paperBooks)
         smartSource.reload(store: store, books: books, collections: collections, shelves: smartCollections)
     }
 
@@ -263,6 +277,8 @@ public struct MacLibraryView: View {
         case stats
         case digest, vocabulary
         case wishlist
+        /// Бумажные книги (ADR-119).
+        case paper
         /// Общая семейная полка (ADR-081).
         case family
         /// «Новое для вас» (ADR-116).
@@ -448,6 +464,9 @@ public struct MacLibraryView: View {
                     Label("Хочу прочитать", systemImage: "bookmark")
                         .badge(model.wishlistCount)
                         .tag(Pane.wishlist)
+                    Label("На бумаге", systemImage: "book.closed.fill")
+                        .badge(model.paperCount)
+                        .tag(Pane.paper)
                     if let family, family.isConfigured {
                         Label("Общая полка", systemImage: "person.2")
                             .badge(family.newCount)
@@ -519,7 +538,7 @@ public struct MacLibraryView: View {
             // колонки, падает на сравнении путей разных типов.
             Group {
             switch pane {
-            case .shelf: shelf
+            case .shelf: shelf.paperTimerInset(store: model.store)
             case .textSearch:
                 if let librarySearch {
                     LibraryTextSearchView(center: librarySearch, query: model.query, books: model.books) { record in
@@ -571,6 +590,12 @@ public struct MacLibraryView: View {
             case .wishlist:
                 NavigationStack {
                     WishlistView(store: model.store, downloads: downloads) { hash in
+                        if let record = model.books.first(where: { $0.contentHash == hash }) { openWindow(value: record.id) }
+                    }
+                }
+            case .paper:
+                NavigationStack {
+                    PaperShelfView(store: model.store, query: model.query) { hash in
                         if let record = model.books.first(where: { $0.contentHash == hash }) { openWindow(value: record.id) }
                     }
                 }
@@ -774,6 +799,10 @@ public struct MacLibraryView: View {
         .onReceive(NotificationCenter.default.publisher(for: .wishlistChanged)) { _ in
             Task { await model.refresh() }
         }
+        // Бумажные книги (ADR-119) — число в боковой панели.
+        .onReceive(NotificationCenter.default.publisher(for: .paperBooksChanged)) { _ in
+            Task { await model.refresh() }
+        }
         .sheet(isPresented: $showsPaperFinder) {
             LibraryPaperFinder(books: model.books) { record in openWindow(value: record.id) }
         }
@@ -802,7 +831,7 @@ public struct MacLibraryView: View {
                     Button("Открыть пример") { Task { await model.importBooks([sampleBookURL]) } }
                 }
             }
-        } else if model.visibleBooks.isEmpty {
+        } else if model.visibleBooks.isEmpty && model.smartPaper.isEmpty {
             ContentUnavailableView.search(text: model.query)
         } else {
             ScrollView {
@@ -857,6 +886,14 @@ public struct MacLibraryView: View {
                     }
                 }
                 .padding(24)
+                // Умная полка: бумажные книги под её условиями (ADR-119).
+                if !model.smartPaper.isEmpty {
+                    SmartPaperBlock(store: model.store, books: model.smartPaper) { hash in
+                        if let record = model.books.first(where: { $0.contentHash == hash }) { openWindow(value: record.id) }
+                    }
+                    .padding(.horizontal, 24)
+                    .padding(.bottom, 24)
+                }
             }
             .overlay(alignment: .bottom) {
                 if model.isImporting { ProgressView("Добавляю…").padding().background(.regularMaterial, in: Capsule()).padding() }

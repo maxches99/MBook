@@ -188,6 +188,8 @@ public struct YearRecapView: View {
         let books = await store.books()
         let sessions = await store.readingSessions()
         let history = await store.readingHistory()
+        // Бумажные книги (ADR-119): их время и дочитанные — в итогах наравне с электронными.
+        let paper = await store.paperBooks()
         let read = Set(sessions.map(\.bookID))
         var annotations: [UUID: BookAnnotations] = [:]
         var outlines: [UUID: BookOutline] = [:]
@@ -199,11 +201,11 @@ public struct YearRecapView: View {
         let goal = YearGoal.books
         let made = await Task.detached(priority: .userInitiated) {
             YearRecap.make(period: period, books: books, sessions: sessions, annotations: annotations,
-                           outlines: outlines, history: history, goal: goal)
+                           outlines: outlines, history: history, paper: paper, goal: goal)
         }.value
         guard !Task.isCancelled else { return }
-        years = YearRecap.years(sessions: sessions, history: history)
-        months = YearRecap.months(year: period.year, books: books, sessions: sessions, history: history)
+        years = YearRecap.years(sessions: sessions, history: history, paper: paper)
+        months = YearRecap.months(year: period.year, books: books, sessions: sessions, history: history, paper: paper)
         recap = made
         current = made.cards.first
     }
@@ -456,6 +458,7 @@ struct RecapCardView: View {
         case .audio: String(localized: "Аудиокниги")
         case .article: String(localized: "Статьи")
         case .fanfic: String(localized: "Фанфики")
+        case .paper: String(localized: "На бумаге")
         }
     }
 
@@ -466,6 +469,7 @@ struct RecapCardView: View {
         case .audio: "headphones"
         case .article: "doc.text"
         case .fanfic: "pencil.and.scribble"
+        case .paper: "books.vertical"
         }
     }
 
@@ -892,8 +896,10 @@ public struct YearRecapBanner: View {
         let sessions = await store.readingSessions()
         let history = await store.readingHistory()
         let calendar = Calendar.current
+        let paper = await store.paperBooks()
         let hasData = sessions.contains { calendar.component(.year, from: $0.startedAt) == candidate }
             || history.contains { $0.finishedAt.map { calendar.component(.year, from: $0) == candidate } ?? false }
+            || paper.contains { $0.finishedAt.map { calendar.component(.year, from: $0) == candidate } ?? false }
         year = hasData ? candidate : nil
     }
 }
