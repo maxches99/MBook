@@ -27,7 +27,9 @@ public struct PageHighlight: @unchecked Sendable, Equatable {
     /// чтобы не спутать с нынешними цитатами и с чужим подчёркиванием.
     /// `line` — полоса во всю ширину колонки по строке, где начинается диапазон: так
     /// «Читать вместе» (ADR-100) показывает строку, с которой начинается страница ведущего.
-    public enum Style: Sendable { case fill, underline, faded, line }
+    /// `dotted` — точки под словом: реалия с пояснением (ADR-120). Рисуется под строкой и
+    /// не трогает ни глифы, ни перенос, ни выделение.
+    public enum Style: Sendable { case fill, underline, faded, line, dotted }
 
     public let range: NSRange
     public let color: CGColor
@@ -608,6 +610,15 @@ public struct PageRenderer: Sendable {
                         while x < rect.maxX {
                             context.fill(CGRect(x: x, y: rect.minY - 1, width: min(2.5, rect.maxX - x), height: 1.2))
                             x += 5
+                        }
+                    case .dotted:
+                        // Круглые точки чуть ниже строки: шаг втрое больше точки — пунктир
+                        // читается как «есть пояснение», а не как подчёркивание цитаты.
+                        let dot: CGFloat = 1.3
+                        var x = rect.minX + 0.5
+                        while x + dot <= rect.maxX {
+                            context.fillEllipse(in: CGRect(x: x, y: rect.minY - 1.6, width: dot, height: dot))
+                            x += dot * 2.6
                         }
                     case .line:
                         break

@@ -56,11 +56,12 @@ let package = Package(
         // Проверка книги целиком — для прогона корпуса (mbook-dump --check) и тестов.
         .target(name: "MBookCheck", dependencies: ["MBookDomain", "MBookLibrary", "MBookTypeset", "MBookFormatEPUB"]),
         // Модель читалки, настройки и чтение вслух — общие для iOS и macOS.
-        // Частотные списки слов для подсказок над строкой (ADR-065) — в Resources/WordFrequency.
+        // Частотные списки слов для подсказок над строкой (ADR-065) — в Resources/WordFrequency,
+        // словарь реалий русской классики (ADR-120) — в Resources/Realia.
         .target(name: "MBookReader", dependencies: [
             "MBookDomain", "MBookTypeset", "MBookLibrary", "MBookSpeech", "MBookFormatEPUB", "MBookExport",
             "MBookAudio", "MBookWatchLink",
-        ], resources: [.copy("Resources/WordFrequency")]),
+        ], resources: [.copy("Resources/WordFrequency"), .copy("Resources/Realia")]),
         // SwiftUI-экраны, одинаковые на iPhone и Mac: каталоги OPDS, загрузки, статистика.
         // Синхронизация места чтения и цитат между устройствами. И профиля (ADR-074):
         // каталоги, источники, подписки, пресеты — отсюда зависимость от их хранилищ.

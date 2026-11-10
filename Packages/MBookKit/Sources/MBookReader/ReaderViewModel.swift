@@ -213,6 +213,8 @@ public final class ReaderViewModel {
     public let interlinear: InterlinearController
     /// Подсказки над трудными словами (ADR-065).
     public let wordWise: WordWiseController
+    /// Комментарий к реалиям русской классики (ADR-120).
+    public let realia: RealiaController
     /// Интервал «Первая страница»: от создания читалки до первой отрисовки.
     private var openInterval: OSSignpostIntervalState?
 
@@ -247,6 +249,13 @@ public final class ReaderViewModel {
             service: service,
             broker: interlinear.broker
         )
+        realia = RealiaController(
+            bookID: record.id,
+            language: record.language ?? document.metadata.language,
+            year: record.year,
+            tags: record.tags ?? [],
+            authors: record.authors.isEmpty ? document.metadata.authors : record.authors
+        )
         toc = document.toc
         savedPosition = record.locator.map { ($0.spineIndex, $0.characterOffset) }
 
@@ -262,6 +271,11 @@ public final class ReaderViewModel {
         club.onChange = { [weak self] in self?.recomputeChapterHighlights() }
         routes.reader = self
         versionChanges.onChange = { [weak self] in self?.recomputeChapterHighlights() }
+        realia.chapterText = { [search] index in await search.chapterText(at: index) }
+        realia.names = { [search] in await search.names() }
+        realia.chapterTitle = { [weak self] spine in self?.title(forSpineIndex: spine) ?? "" }
+        realia.limit = { [weak self] in self?.recapLimit }
+        realia.detectLanguage = { [weak self] in await self?.recapBookLanguage() }
 
         interlinear.onChapterUpdated = { [weak self] spine in
             // Пришёл перевод главы на экране: перевёрстка держится за якорь чтения.
@@ -416,6 +430,7 @@ public final class ReaderViewModel {
         routes.close()
         interlinear.stop()
         wordWise.stop()
+        realia.stop()
         if let syncObserver { NotificationCenter.default.removeObserver(syncObserver) }
         syncObserver = nil
         indexTask?.cancel()
@@ -842,6 +857,7 @@ public final class ReaderViewModel {
             updateProgress()
             interlinear.chapterShown(spineIndex)
             wordWise.chapterShown(spineIndex)
+            realia.chapterShown(spineIndex, text: realia.isActive ? loaded.typeset.plainString : nil)
         } catch is CancellationError {
             // Макет сменился, пока главу верстали (например, окно iPad тянут за
             // угол): эту главу уже загружает следующий вызов, ошибки тут нет.

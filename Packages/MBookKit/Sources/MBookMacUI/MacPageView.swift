@@ -22,6 +22,8 @@ final class MacPageView: NSView {
         let highlights: [PageHighlight]
         /// Диапазоны цитат: клик по ним открывает меню цитаты, а не листает.
         var quotes: [NSRange] = []
+        /// Слова с точками — реалии (ADR-120): клик открывает карточку.
+        var realia: [NSRange] = []
         /// Линейка: строка экрана сквозь колонки (-1 — последняя); nil — нет линейки.
         var focusLine: Int?
         /// Рукописные заметки главы (iPad, ADR-054): на Mac — только показать.
@@ -47,6 +49,8 @@ final class MacPageView: NSView {
         case link(LinkMark)
         /// Клик по цитате: её диапазон и где она нарисована.
         case quote(NSRange, rect: CGRect)
+        /// Клик по слову с точками (ADR-120): его диапазон в строке вёрстки.
+        case realia(NSRange, rect: CGRect)
         /// Клик по значку друга на полях или по его подчёркнутой цитате (ADR-098).
         case club(UUID, rect: CGRect)
         /// Клик по вставленному переводу или значку «⋯» скрытого (ADR-050): исходный кусок.
@@ -374,6 +378,11 @@ final class MacPageView: NSView {
                let mark = layouts[column].bottomFootnote(at: local, in: content.chapter) {
                 return .footnote(mark, rect: mark.rect.offsetBy(dx: columnOriginX(column), dy: content.insets.bottom))
             }
+            if !content.realia.isEmpty, let index = layouts[column].stringIndex(at: local),
+               let word = content.realia.first(where: { NSLocationInRange(index, $0) }),
+               layouts[column].rects(for: word).contains(where: { $0.insetBy(dx: -2, dy: -4).contains(local) }) {
+                return .realia(word, rect: selectionRect(word))
+            }
             if let index = layouts[column].stringIndex(at: local),
                let quote = content.quotes.first(where: { NSLocationInRange(index, $0) }),
                layouts[column].rects(for: quote).contains(where: { $0.insetBy(dx: -2, dy: -2).contains(local) }) {
@@ -496,7 +505,8 @@ struct MacPageRepresentable: NSViewRepresentable {
         guard let a else { return false }
         return a.chapter === b.chapter && a.pages == b.pages && a.theme == b.theme && a.columns == b.columns
             && a.insets.left == b.insets.left && a.insets.top == b.insets.top && a.highlights.map(\.range) == b.highlights.map(\.range)
-            && a.highlights.map(\.color) == b.highlights.map(\.color) && a.quotes == b.quotes && a.focusLine == b.focusLine
+            && a.highlights.map(\.color) == b.highlights.map(\.color) && a.quotes == b.quotes && a.realia == b.realia
+            && a.focusLine == b.focusLine
             && a.images.count == b.images.count && a.inks == b.inks && a.hints == b.hints && a.marks == b.marks
             && a.pastMarks == b.pastMarks && a.changeBars == b.changeBars && a.highlights.map(\.style) == b.highlights.map(\.style)
     }

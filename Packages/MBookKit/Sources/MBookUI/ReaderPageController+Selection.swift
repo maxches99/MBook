@@ -236,7 +236,7 @@ extension ReaderPageController: UIGestureRecognizerDelegate, @preconcurrency UIE
             self.showQuoteCard(text)
         }
         return UIMenu(children: [quote, note, copy, card] + togetherActions() + lookupActions(for: selectedText, range: selection)
-            + glossActions() + chapterActions())
+            + glossActions() + realiaActions() + chapterActions())
     }
 
     /// Выделение общего выделения сессии — его меню (ADR-100).
