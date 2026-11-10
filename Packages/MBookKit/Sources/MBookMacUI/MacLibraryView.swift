@@ -307,6 +307,8 @@ public struct MacLibraryView: View {
     @State private var catalogSearchText = ""
     @State private var catalogQuery = ""
     @State private var showsDigest = false
+    /// «Что почитать» (ADR-121).
+    @State private var showsReadNext = false
     @State private var showsReadingImport = false
     @State private var editingSmart: SmartEdit?
     /// «Дополнить сведения» и «Найти сведения» (ADR-059).
@@ -372,6 +374,7 @@ public struct MacLibraryView: View {
             || metadataBatch != nil || lookingUp != nil || difficultyFor != nil || deadlineFor != nil
             || passesFor != nil || versionChangesFor != nil || model.errorMessage != nil || model.isImporting || isMarkingChapters
             || linkImportRequest != nil || bibliographyExport != nil
+            || showsReadNext
     }
 
     /// Разметка глав или склейка файлов (ADR-085).
@@ -488,6 +491,10 @@ public struct MacLibraryView: View {
                             .badge(family.newCount)
                             .tag(Pane.family)
                     }
+                    // «Что почитать» (ADR-121) — лист, а не раздел: подбор, а не полка.
+                    Button { showsReadNext = true } label: { Label("Что почитать…", systemImage: "sparkles") }
+                        .buttonStyle(.plain)
+                        .help("3–5 книг с полки под время и настроение (⌥⌘R)")
                 }
                 Section("Коллекции") {
                     ForEach(model.collections) { collection in
@@ -741,6 +748,18 @@ public struct MacLibraryView: View {
 
     private func presentedSheets(_ view: some View) -> some View {
         view
+        // «Что почитать» (ADR-121): книга — своим окном, лист закрывается.
+        .sheet(isPresented: $showsReadNext) {
+            ReadNextSheet(store: model.store) { record in
+                showsReadNext = false
+                openWindow(value: record.id)
+            }
+        }
+        // Меню «Файл» → «Что почитать…», Siri или Команды.
+        .onChange(of: ReadNextRouter.shared.showSheet) { _, show in
+            if show, ReadNextRouter.shared.takeShowSheet() { showsReadNext = true }
+        }
+        .task { if ReadNextRouter.shared.takeShowSheet() { showsReadNext = true } }
         .sheet(item: $editing) { record in
             BookMetadataEditor(record: record, currentCover: model.covers.cached(record.id)) { edit in
                 Task { await model.apply(edit) }
@@ -1236,6 +1255,14 @@ public struct LibrarySearchCommands: Commands {
                 openWindow(id: "library")
             }
             .keyboardShortcut("f", modifiers: [.command, .shift])
+        }
+        // «Что почитать» (ADR-121) — к окну библиотеки, лист там.
+        CommandGroup(after: .newItem) {
+            Button("Что почитать…") {
+                ReadNextRouter.shared.showSheet = true
+                openWindow(id: "library")
+            }
+            .keyboardShortcut("r", modifiers: [.command, .option])
         }
     }
 }

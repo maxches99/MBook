@@ -108,6 +108,10 @@ public struct BookRecord: Sendable, Codable, Identifiable, Hashable {
     /// издательство — в `year` и `publisher`. Когда их правили — для синхронизации.
     public var scholarly: ScholarlyMetadata?
     public var scholarlyUpdatedAt: Date?
+    /// «Что почитать» (ADR-121): «Не сейчас» — до даты, «Не интересно» — насовсем; когда
+    /// ставили или снимали — для синхронизации.
+    public var readNextMark: ReadNextMark?
+    public var readNextMarkUpdatedAt: Date?
 
     public init(
         id: UUID = UUID(),

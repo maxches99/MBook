@@ -34198,6 +34198,826 @@
           }
         }
       }
+    },
+    "%lld г. назад" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld yr ago"
+          }
+        }
+      }
+    },
+    "%lld дн. назад" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld d ago"
+          }
+        }
+      }
+    },
+    "%lld мес. назад" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld mo ago"
+          }
+        }
+      }
+    },
+    "%lld нед. назад" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld wk ago"
+          }
+        }
+      }
+    },
+    "15 мин" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "15 min"
+          }
+        }
+      }
+    },
+    "15 минут" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "15 minutes"
+          }
+        }
+      }
+    },
+    "30 мин" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "30 min"
+          }
+        }
+      }
+    },
+    "30 минут" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "30 minutes"
+          }
+        }
+      }
+    },
+    "3–5 книг с полки под время и настроение (⌥⌘R)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3–5 books from your shelf for your time and mood (⌥⌘R)"
+          }
+        }
+      }
+    },
+    "«%@» больше не предлагать" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop suggesting “%@”"
+          }
+        }
+      }
+    },
+    "«%@» — не сейчас, вернётся через месяц" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” — not now, back in a month"
+          }
+        }
+      }
+    },
+    "Аудио" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio"
+          }
+        }
+      }
+    },
+    "Без «%@»" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Without “%@”"
+          }
+        }
+      }
+    },
+    "Больше не предлагать" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Never suggest again"
+          }
+        }
+      }
+    },
+    "В выбранном виде непрочитанных книг нет." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "There are no unread books in the chosen format."
+          }
+        }
+      }
+    },
+    "Вечер" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Evening"
+          }
+        }
+      }
+    },
+    "Время на чтение" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Time to read"
+          }
+        }
+      }
+    },
+    "Ещё варианты" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "More options"
+          }
+        }
+      }
+    },
+    "Из цикла" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "From a series"
+          }
+        }
+      }
+    },
+    "Любой вид" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Any format"
+          }
+        }
+      }
+    },
+    "Можно почитать: %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You could read: %@."
+          }
+        }
+      }
+    },
+    "На иностранном" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In a foreign language"
+          }
+        }
+      }
+    },
+    "Не важно" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Doesn’t matter"
+          }
+        }
+      }
+    },
+    "Не интересно" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not interested"
+          }
+        }
+      }
+    },
+    "Не сейчас — до %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not now — until %@"
+          }
+        }
+      }
+    },
+    "Ничего не спрятано" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing hidden"
+          }
+        }
+      }
+    },
+    "Открывает подбор книг с полки в приложении." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opens the shelf picks in the app."
+          }
+        }
+      }
+    },
+    "Открыть «Что почитать»" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open “What to read”"
+          }
+        }
+      }
+    },
+    "Перед чтением — напоминание, о чём было" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Before reading — a reminder of what it was about"
+          }
+        }
+      }
+    },
+    "Под «%@» ничего не нашлось." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing found for “%@”."
+          }
+        }
+      }
+    },
+    "Подбирает три книги с полки под время и настроение и говорит, почему они." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Picks three books from your shelf for your time and mood and says why."
+          }
+        }
+      }
+    },
+    "Подбираю…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choosing…"
+          }
+        }
+      }
+    },
+    "Подбор книг" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Book picks"
+          }
+        }
+      }
+    },
+    "Подбор — на устройстве: по вашим оценкам, циклам, жанрам, темпу чтения и аннотациям книг." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Picks are made on your device from your ratings, series, genres, reading pace and book descriptions."
+          }
+        }
+      }
+    },
+    "Показать сначала" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show from the start"
+          }
+        }
+      }
+    },
+    "Покороче" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shorter"
+          }
+        }
+      }
+    },
+    "Полегче" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lighter"
+          }
+        }
+      }
+    },
+    "Посерьёзнее" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "More serious"
+          }
+        }
+      }
+    },
+    "Предложить нечего: всё на полке прочитано, начато сегодня или спрятано." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing to suggest: everything on the shelf is read, started today or hidden."
+          }
+        }
+      }
+    },
+    "Продолжить начатое" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continue what I started"
+          }
+        }
+      }
+    },
+    "Сколько есть времени" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How much time you have"
+          }
+        }
+      }
+    },
+    "Скрытые" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hidden"
+          }
+        }
+      }
+    },
+    "Скрытые: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hidden: %lld"
+          }
+        }
+      }
+    },
+    "Спрятать на месяц" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide for a month"
+          }
+        }
+      }
+    },
+    "Час" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An hour"
+          }
+        }
+      }
+    },
+    "Что почитать" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What to read"
+          }
+        }
+      }
+    },
+    "Что почитать: ${time}, ${mood}" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What to read: ${time}, ${mood}"
+          }
+        }
+      }
+    },
+    "Что почитать…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What to read…"
+          }
+        }
+      }
+    },
+    "Это все варианты под такой запрос." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That is every option for this request."
+          }
+        }
+      }
+    },
+    "бросили на %lld %% %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "dropped at %lld%% %@"
+          }
+        }
+      }
+    },
+    "бросили на %lld %% %@ — остановились в главе «%@»" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "dropped at %lld%% %@ — stopped in chapter “%@”"
+          }
+        }
+      }
+    },
+    "всего ~%@ чтения" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "only ~%@ of reading"
+          }
+        }
+      }
+    },
+    "вчера" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "yesterday"
+          }
+        }
+      }
+    },
+    "год назад" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "a year ago"
+          }
+        }
+      }
+    },
+    "давно" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "a long time ago"
+          }
+        }
+      }
+    },
+    "до конца главы ~%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "~%@ to the end of the chapter"
+          }
+        }
+      }
+    },
+    "добавили %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "added %@"
+          }
+        }
+      }
+    },
+    "дочитаете за ~%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "you’ll finish in ~%@"
+          }
+        }
+      }
+    },
+    "дочитать к %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "finish by %@"
+          }
+        }
+      }
+    },
+    "из цикла" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "from a series"
+          }
+        }
+      }
+    },
+    "из цикла «%@» — первая на полке" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "from the series “%@” — the first on your shelf"
+          }
+        }
+      }
+    },
+    "лёгкое чтение: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "light reading: %@"
+          }
+        }
+      }
+    },
+    "на иностранном" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "in a foreign language"
+          }
+        }
+      }
+    },
+    "нон-фикшн" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "non-fiction"
+          }
+        }
+      }
+    },
+    "покороче" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "shorter"
+          }
+        }
+      }
+    },
+    "полгода назад" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "half a year ago"
+          }
+        }
+      }
+    },
+    "полегче" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "lighter"
+          }
+        }
+      }
+    },
+    "полтора года назад" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "a year and a half ago"
+          }
+        }
+      }
+    },
+    "посерьёзнее" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "more serious"
+          }
+        }
+      }
+    },
+    "похожа на «%@» (%@), которой вы поставили %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "similar to “%@” (%@), which you rated %lld"
+          }
+        }
+      }
+    },
+    "похожа на «%@», которой вы поставили %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "similar to “%@”, which you rated %lld"
+          }
+        }
+      }
+    },
+    "продолжить начатое" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "continue what you started"
+          }
+        }
+      }
+    },
+    "простой для вас язык" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "easy language for you"
+          }
+        }
+      }
+    },
+    "прочитано %lld %%" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld%% read"
+          }
+        }
+      }
+    },
+    "прочитано %lld %%, сейчас глава «%@»" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld%% read, now in chapter “%@”"
+          }
+        }
+      }
+    },
+    "сегодня" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "today"
+          }
+        }
+      }
+    },
+    "серьёзное чтение: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "serious reading: %@"
+          }
+        }
+      }
+    },
+    "следующая в цикле «%@»" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "next in the series “%@”"
+          }
+        }
+      }
+    },
+    "того же автора, что и «%@», которой вы поставили %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "by the same author as “%@”, which you rated %lld"
+          }
+        }
+      }
+    },
+    "трудный для вас язык" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "hard language for you"
+          }
+        }
+      }
+    },
+    "язык — %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "language — %@"
+          }
+        }
+      }
+    },
+    "язык — %@, для вас %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "language — %@, for you %@"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
