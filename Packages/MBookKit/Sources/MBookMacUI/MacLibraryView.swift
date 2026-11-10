@@ -291,6 +291,10 @@ public struct MacLibraryView: View {
     @State private var selection: Set<UUID> = []
     @State private var newCollection: String?
     @State private var showsLinkImport = false
+    /// mbook://import?url=… — ссылка, DOI или arXiv сразу в «Книгу по ссылке» (ADR-118).
+    @State private var linkImportRequest: LinkImportRequest?
+    /// Список литературы файлом .bib или .ris (ADR-118).
+    @State private var bibliographyExport: BibliographyRequest?
     @State private var editing: BookRecord?
     @State private var showsDuplicates = false
     /// Книга и место по бумажной странице (ADR-097).
@@ -329,6 +333,17 @@ public struct MacLibraryView: View {
         var books: [BookRecord]
     }
 
+    struct LinkImportRequest: Identifiable {
+        let id = UUID()
+        var text: String
+    }
+
+    struct BibliographyRequest: Identifiable {
+        let id = UUID()
+        var books: [BookRecord]
+        var name: String
+    }
+
     struct SmartEdit: Identifiable {
         let id = UUID()
         var collection: SmartCollection?
@@ -356,6 +371,7 @@ public struct MacLibraryView: View {
             || showsCalibre || showsFicbook || showsComics || showsBubble || showsDigest || editingSmart != nil
             || metadataBatch != nil || lookingUp != nil || difficultyFor != nil || deadlineFor != nil
             || passesFor != nil || versionChangesFor != nil || model.errorMessage != nil || model.isImporting || isMarkingChapters
+            || linkImportRequest != nil || bibliographyExport != nil
     }
 
     /// Разметка глав или склейка файлов (ADR-085).
@@ -478,6 +494,13 @@ public struct MacLibraryView: View {
                         Label(collection.name, systemImage: "rectangle.stack")
                             .badge(collection.bookIDs.count)
                             .tag(Pane.shelf(.collection(collection.id)))
+                            .contextMenu {
+                                Button("Список литературы…") {
+                                    let members = Set(collection.bookIDs)
+                                    bibliographyExport = BibliographyRequest(books: model.books.filter { members.contains($0.id) },
+                                                                             name: collection.name)
+                                }
+                            }
                     }
                     Button { newCollection = "" } label: { Label("Новая коллекция", systemImage: "plus") }
                         .buttonStyle(.plain)
@@ -666,6 +689,9 @@ public struct MacLibraryView: View {
                     .help("Найти дубликаты")
                 Button { showsPaperFinder = true } label: { Label("По бумажной странице", systemImage: "text.viewfinder") }
                     .help("Найти книгу и место по снимку или тексту страницы бумажной книги")
+                Button { exportBibliography() } label: { Label("Список литературы", systemImage: "text.book.closed") }
+                    .help("Выбранные книги или вся полка — файлом BibTeX или RIS для Zotero, Mendeley и LaTeX")
+                    .disabled(model.visibleBooks.isEmpty)
             }
             ToolbarItem {
                 HStack(spacing: 0) {
@@ -692,14 +718,7 @@ public struct MacLibraryView: View {
         }
         // Файл из Finder: «Открыть с помощью → MBook»; mbook://rules?url=… — правила источников (ADR-075).
         .dictionaryImportAlert()
-        .onOpenURL { url in
-            if RuleImportCenter.isRulesLink(url) {
-                RuleImportCenter.shared.receive(link: url)
-                return
-            }
-            guard url.isFileURL else { return }
-            Task { await model.importBooks([url]) }
-        }
+        .onOpenURL(perform: handleOpenURL)
         .dropDestination(for: URL.self) { urls, _ in
             let books = urls.filter(Self.isBookFile)
             guard !books.isEmpty else { return false }
@@ -815,6 +834,12 @@ public struct MacLibraryView: View {
         .sheet(isPresented: $showsLinkImport) {
             LinkImportView(store: model.store) { Task { await model.refresh() } }
         }
+        .sheet(item: $linkImportRequest) { request in
+            LinkImportView(store: model.store, text: request.text, autoStart: true) { Task { await model.refresh() } }
+        }
+        .sheet(item: $bibliographyExport) { request in
+            BibliographyExportView(records: request.books, name: request.name)
+        }
         // Добавили книгу, которая уже есть на полке в другой версии (ADR-048).
     }
 
@@ -912,6 +937,36 @@ public struct MacLibraryView: View {
             .contextMenu { actions(record) }
     }
 
+    /// Файл из Finder, mbook://rules?url=… (ADR-075) и mbook://import?url=… — ссылка, DOI
+    /// или arXiv (ADR-118), как на iPhone.
+    private func handleOpenURL(_ url: URL) {
+        if RuleImportCenter.isRulesLink(url) {
+            RuleImportCenter.shared.receive(link: url)
+            return
+        }
+        if url.scheme == "mbook", url.host() == "import" {
+            let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            let target: String = items.first(where: { $0.name == "url" })?.value ?? ""
+            if target.isEmpty {
+                showsLinkImport = true
+            } else {
+                linkImportRequest = LinkImportRequest(text: target)
+            }
+            return
+        }
+        guard url.isFileURL else { return }
+        Task { await model.importBooks([url]) }
+    }
+
+    /// Список литературы из панели: выбранные книги, иначе вся видимая полка.
+    private func exportBibliography() {
+        let chosen = model.visibleBooks.filter { selection.contains($0.id) }
+        let books = chosen.isEmpty ? model.visibleBooks : chosen
+        var name = String(localized: "Библиотека")
+        if case .shelf(.collection(let id)) = pane, let collection = model.collections.first(where: { $0.id == id }) { name = collection.name }
+        bibliographyExport = BibliographyRequest(books: books, name: chosen.isEmpty ? name : String(localized: "Список литературы"))
+    }
+
     @ViewBuilder
     private func actions(_ record: BookRecord) -> some View {
         Button("Открыть") { openWindow(value: record.id) }
@@ -929,6 +984,14 @@ public struct MacLibraryView: View {
                ? String(localized: "Дополнить сведения (\(selection.count))…") : String(localized: "Дополнить сведения…")) {
             let ids = selection.contains(record.id) ? selection : [record.id]
             metadataBatch = MetadataBatch(books: model.books.filter { ids.contains($0.id) })
+        }
+        if BibliographyExport.eligible(record) {
+            Button(selection.count > 1 && selection.contains(record.id)
+                   ? String(localized: "Список литературы (\(selection.count))…") : String(localized: "В BibTeX или RIS…")) {
+                let ids = selection.contains(record.id) ? selection : [record.id]
+                let books = model.books.filter { ids.contains($0.id) }
+                bibliographyExport = BibliographyRequest(books: books, name: books.count == 1 ? record.title : String(localized: "Список литературы"))
+            }
         }
         if !record.format.isAudio {
             Menu("Перевод или оригинал") {

@@ -58,6 +58,8 @@ public struct BookMetadata: Sendable, Codable, Equatable {
     /// Идентификатор самой книги: `unique-identifier` EPUB, `document-info/id` FB2.
     /// Одна книга, скачанная дважды из того же места, узнаётся по нему (ADR-077).
     public var identifier: String?
+    /// DOI работы из метаданных файла (EPUB `dc:identifier` вида `doi:…`, ADR-118).
+    public var doi: String?
 
     public init(
         title: String,

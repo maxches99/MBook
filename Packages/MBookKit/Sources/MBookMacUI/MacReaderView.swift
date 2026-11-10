@@ -33,6 +33,8 @@ public struct MacReaderView: View {
     /// Мини-карта для «Конца книги».
     @State private var endHeatmap: BookHeatmap?
     @State private var cardText: String?
+    /// Работа из списка литературы — в «Книгу по ссылке» (ADR-118).
+    @State private var referenceImport: ReferenceImport?
     @State private var showsParallel = false
     /// Срок «дочитать к» (ADR-088).
     @State private var showsDeadline = false
@@ -277,6 +279,9 @@ public struct MacReaderView: View {
         }
         .sheet(item: $question) { seed in
             BookQuestionsView(controller: recap, question: seed.text, autoSend: seed.send)
+        }
+        .sheet(item: $referenceImport) { request in
+            LinkImportView(store: model.store, text: request.text, autoStart: true)
         }
         .inspector(isPresented: $showsParallel) {
             if let parallel { ParallelPanel(parallel: parallel).inspectorColumnWidth(min: 280, ideal: 380, max: 600) }
@@ -676,7 +681,8 @@ public struct MacReaderView: View {
             marks: marks,
             pastMarks: model.pastMarks,
             changeBars: model.versionChanges.bars,
-            lineTint: model.settings.lineGradient
+            lineTint: model.settings.lineGradient,
+            citations: model.references.ranges(in: chapter.typeset, visible: visible)
         )
     }
 
@@ -716,6 +722,8 @@ public struct MacReaderView: View {
             showPastMarks(model.pastReadingMarks(marks), rect: rect, in: view)
         case .versionChange(let id, let rect):
             showVersionChange(id, rect: rect, in: view)
+        case .citation(let range, let rect):
+            showReferences(range, rect: rect, in: view)
         case .quote(let range, let rect):
             guard let highlight = model.chapterHighlights.first(where: { $0.range == range })?.highlight else { return }
             guard let page = view as? MacPageView else { return }
@@ -813,6 +821,10 @@ public struct MacReaderView: View {
                 close()
                 copy(text)
             },
+            citeAction(text, range: range) {
+                close()
+                view.clearSelection()
+            },
             .init(title: String(localized: "Карточкой"), symbol: "photo.on.rectangle") {
                 close()
                 view.clearSelection()
@@ -852,6 +864,7 @@ public struct MacReaderView: View {
                 close()
                 copy(highlight.text)
             },
+            citeAction(highlight.text, range: model.chapterRange(of: highlight), onPick: close),
             .init(title: String(localized: "Карточкой"), symbol: "photo.on.rectangle") {
                 close()
                 cardText = highlight.text
@@ -1140,6 +1153,37 @@ public struct MacReaderView: View {
                 .frame(maxHeight: 320)
         )
         popover.show(relativeTo: rect.insetBy(dx: -2, dy: -2), of: view, preferredEdge: .maxX)
+    }
+
+    // MARK: - Научный режим (ADR-118)
+
+    /// «С источником»: щелчок — формат из настроек, меню — любой другой.
+    private func citeAction(_ text: String, range: NSRange?, onPick: @escaping () -> Void) -> MacQuoteBar.Action {
+        let choices = CitationStyles.ordered.map { style in
+            MacQuoteBar.Choice(title: style.title) {
+                onPick()
+                Task { copy(await model.citationText(text, range: range, style: style)) }
+            }
+        }
+        return .init(title: String(localized: "С источником"), symbol: "quote.opening", choices: choices) {
+            onPick()
+            Task { copy(await model.citationText(text, range: range)) }
+        }
+    }
+
+    /// Записи списка литературы у ссылки; «Открыть» — «Книга по ссылке».
+    private func showReferences(_ range: NSRange, rect: CGRect, in view: NSView) {
+        guard let typeset = model.chapter?.typeset else { return }
+        let entries = model.references.entries(for: range, in: typeset)
+        guard !entries.isEmpty else { return }
+        let locator = model.references.hit(atTypesetIndex: range.location, in: typeset)?.marker.locator
+        let popover = NSPopover()
+        popover.behavior = .transient
+        popover.contentViewController = NSHostingController(rootView: ReferencePopoverView(entries: entries, locator: locator) { target in
+            popover.close()
+            referenceImport = ReferenceImport(text: target)
+        })
+        popover.show(relativeTo: rect.insetBy(dx: -2, dy: -2), of: view, preferredEdge: .maxY)
     }
 
     private func showFootnote(_ text: String, label: String, rect: CGRect, in view: NSView) {
@@ -1604,6 +1648,13 @@ struct MacQuoteBar: View {
         let title: String
         let symbol: String
         var destructive = false
+        /// Варианты в меню у кнопки (ADR-118: форматы ссылки); пусто — просто кнопка.
+        var choices: [Choice] = []
+        let run: () -> Void
+    }
+
+    struct Choice {
+        let title: String
         let run: () -> Void
     }
 
@@ -1629,16 +1680,39 @@ struct MacQuoteBar: View {
                 Divider().frame(height: 18)
             }
             ForEach(Array(actions.enumerated()), id: \.offset) { _, action in
-                Button(action: action.run) { Image(systemName: action.symbol) }
-                    .buttonStyle(.borderless)
-                    .foregroundStyle(action.destructive ? Color.red : Color.primary)
+                if action.choices.isEmpty {
+                    Button(action: action.run) { Image(systemName: action.symbol) }
+                        .buttonStyle(.borderless)
+                        .foregroundStyle(action.destructive ? Color.red : Color.primary)
+                        .help(action.title)
+                        .accessibilityLabel(action.title)
+                } else {
+                    Menu {
+                        ForEach(Array(action.choices.enumerated()), id: \.offset) { _, choice in
+                            Button(choice.title, action: choice.run)
+                        }
+                    } label: {
+                        Image(systemName: action.symbol)
+                    } primaryAction: {
+                        action.run()
+                    }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
                     .help(action.title)
                     .accessibilityLabel(action.title)
+                }
             }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
     }
+}
+
+/// Работа из списка литературы, которую открывают в «Книге по ссылке» (ADR-118).
+struct ReferenceImport: Identifiable {
+    let id = UUID()
+    let text: String
 }
 
 /// Вопрос, с которым открывается лист «Вопрос по книге».

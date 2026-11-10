@@ -1,0 +1,33 @@
+{
+  "doi": "10.5555/physrevd.76.013009",
+  "doi_url": "https://doi.org/10.5555/physrevd.76.013009",
+  "is_oa": true,
+  "oa_status": "green",
+  "best_oa_location": {
+    "host_type": "repository",
+    "license": null,
+    "url": "https://repository.example.org/record/42",
+    "url_for_landing_page": "https://repository.example.org/record/42",
+    "url_for_pdf": null,
+    "version": "acceptedVersion"
+  },
+  "oa_locations": [
+    {
+      "host_type": "repository",
+      "license": null,
+      "url": "https://repository.example.org/record/42",
+      "url_for_landing_page": "https://repository.example.org/record/42",
+      "url_for_pdf": null,
+      "version": "acceptedVersion"
+    },
+    {
+      "host_type": "repository",
+      "license": "cc-by",
+      "url": "https://mirror.example.org/files/42.pdf",
+      "url_for_landing_page": "https://mirror.example.org/record/42",
+      "url_for_pdf": "https://mirror.example.org/files/42.pdf",
+      "version": "submittedVersion"
+    }
+  ],
+  "title": "Neutrino oscillations in matter"
+}

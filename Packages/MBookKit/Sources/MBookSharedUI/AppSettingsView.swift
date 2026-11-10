@@ -69,6 +69,8 @@ public struct AppSettingsView: View {
                 if let inboxFolder { InboxFolderSettingsSection(inbox: inboxFolder) }
                 OCRSettingsSection()
                 ComicMetadataSettingsSection()
+                // DOI, arXiv, ссылки на источник (ADR-118).
+                ScholarlySettingsSection()
                 if let export { ExportSettingsSection(export: export) }
             }
             .formStyle(.grouped)

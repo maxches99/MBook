@@ -38,6 +38,8 @@ final class MacPageView: NSView {
         var changeBars: [ChangeBar] = []
         /// Цветные строки (ADR-112).
         var lineTint = false
+        /// Ссылки на список литературы «[12]», «(Иванов, 2019)» (ADR-118): клик — записи.
+        var citations: [NSRange] = []
     }
 
     enum Click {
@@ -49,6 +51,8 @@ final class MacPageView: NSView {
         /// Клик по подсказке над словом (ADR-065): подсказка и где она нарисована.
         case hint(WordHint, rect: CGRect)
         case link(LinkMark)
+        /// Клик по ссылке на список литературы (ADR-118): её диапазон и где она.
+        case citation(NSRange, rect: CGRect)
         /// Клик по цитате: её диапазон и где она нарисована.
         case quote(NSRange, rect: CGRect)
         /// Клик по слову с точками (ADR-120): его диапазон в строке вёрстки.
@@ -376,6 +380,11 @@ final class MacPageView: NSView {
                 return .footnote(mark, rect: rect)
             }
             if let link = layouts[column].link(at: local, in: content.chapter) { return .link(link) }
+            if !content.citations.isEmpty, let index = layouts[column].stringIndex(at: local),
+               let citation = content.citations.first(where: { NSLocationInRange(index, $0) }),
+               layouts[column].rects(for: citation).contains(where: { $0.insetBy(dx: -3, dy: -3).contains(local) }) {
+                return .citation(citation, rect: selectionRect(citation))
+            }
             // Сноска внизу страницы (ADR-084): у краёв клик листает, посередине — сноска целиком.
             if point.x >= bounds.width * 0.2, point.x <= bounds.width * 0.8,
                let mark = layouts[column].bottomFootnote(at: local, in: content.chapter) {

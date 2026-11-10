@@ -199,6 +199,11 @@ struct MBookMacApp: App {
                     .frame(width: 480)
                     .padding()
                     .tabItem { Label("Комиксы", systemImage: "books.vertical") }
+                Form { ScholarlySettingsSection() }
+                    .formStyle(.grouped)
+                    .frame(width: 480)
+                    .padding()
+                    .tabItem { Label("Научный режим", systemImage: "graduationcap") }
                 Form { ExportSettingsSection(export: export) }
                     .formStyle(.grouped)
                     .frame(width: 480)

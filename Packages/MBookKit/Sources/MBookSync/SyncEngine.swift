@@ -235,7 +235,8 @@ public actor SyncEngine {
             paperEdition: record.paperEdition,
             passes: record.readingPasses.map { SyncedPasses(passes: $0, updatedAt: record.readingPassesUpdatedAt ?? record.addedAt) },
             routes: await store.readingRoutes(for: record.id),
-            textLayer: record.textLayer
+            textLayer: record.textLayer,
+            scholarly: SyncedScholarly(record)
         )
     }
 
@@ -330,6 +331,14 @@ public actor SyncEngine {
             changed = true
         }
 
+        // Научные сведения (ADR-118): свежая правка побеждает; от нарезки не зависят.
+        let localScholarly = SyncedScholarly(record)
+        let scholarly = SyncedScholarly.newest(local: localScholarly, remote: states.compactMap(\.scholarly))
+        if let scholarly, scholarly.updatedAt > (localScholarly?.updatedAt ?? .distantPast) {
+            await store.applySyncedScholarly(bookID: record.id, scholarly)
+            changed = true
+        }
+
         // Своя копия — со слитыми цитатами: устройство, которое давно не
         // включали, получит всё сразу, даже если другие уже убрали свои файлы.
         try await transport.push(BookSyncState(
@@ -338,7 +347,8 @@ public actor SyncEngine {
             spineVersion: record.spineVersion, deadline: deadline,
             chapters: markup, chaptersRevision: record.chaptersRevision, paperEdition: paper, passes: passes,
             routes: routes,
-            textLayer: record.textLayer
+            textLayer: record.textLayer,
+            scholarly: scholarly
         ))
         if changed {
             let id = record.id

@@ -367,6 +367,11 @@ public final class ReaderPageController: UIViewController {
             open(link)
             return
         }
+        // Ссылка на список литературы «[12]», «(Иванов, 2019)» — записи поповером (ADR-118).
+        if let hit = referenceHit(at: gesture.location(in: page)) {
+            showReferences(hit)
+            return
+        }
         // Значок «⋯» на месте скрытого перевода — показать перевод снова.
         if let source = page.collapsedTranslation(at: gesture.location(in: page)) {
             showTranslation(source)

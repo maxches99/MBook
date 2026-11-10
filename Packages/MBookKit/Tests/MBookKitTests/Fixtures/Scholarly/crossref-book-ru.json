@@ -1,0 +1,20 @@
+{
+  "status": "ok",
+  "message-type": "work",
+  "message-version": "1.0.0",
+  "message": {
+    "publisher": "Наука",
+    "publisher-location": "М.",
+    "DOI": "10.5555/nauka.2019.1",
+    "type": "monograph",
+    "title": ["История вопроса"],
+    "author": [
+      {"given": "Иван Петрович", "family": "Иванов", "sequence": "first"},
+      {"given": "Пётр", "family": "Сидоров", "sequence": "additional"}
+    ],
+    "container-title": ["Серия, которую книга не должна показать журналом"],
+    "ISBN": ["978-5-02-040000-9"],
+    "language": "ru",
+    "issued": {"date-parts": [[2019]]}
+  }
+}

@@ -53,6 +53,41 @@ public final class PDFBookDocument: BookDocument, @unchecked Sendable {
         throw BookError.resourceMissing(ref.identifier)
     }
 
+    /// DOI или номер arXiv статьи (ADR-118): сведения документа (тема, ключевые слова, свои
+    /// ключи вроде `doi`), XMP издательства (`prism:doi`, `dc:identifier`), потом текст
+    /// первых двух страниц — там DOI печатают в шапке или в колонтитуле. Текст — только до
+    /// заголовка списка литературы (`isReferencesHeading`): у короткой статьи он бывает уже на
+    /// второй странице, и DOI оттуда — чужие. Зовётся при импорте, а не при каждом открытии:
+    /// текст страниц — это время.
+    public func scholarlyIdentifier(isReferencesHeading: (String) -> Bool = { _ in false }) -> ScholarlyID? {
+        guard let document = PDFDocument(data: data) else { return nil }
+        for value in (document.documentAttributes ?? [:]).values {
+            guard let text = value as? String, text.contains("10.") || text.lowercased().contains("arxiv") else { continue }
+            if let id = ScholarlyID.find(in: text).first { return id }
+        }
+        if let xmp = Self.xmpDOI(data) { return xmp }
+        for index in 0..<min(document.pageCount, 2) {
+            guard let text = document.page(at: index)?.string, !text.isEmpty else { continue }
+            let lines = text.components(separatedBy: .newlines)
+            let end = lines.firstIndex(where: isReferencesHeading)
+            if let id = ScholarlyID.find(in: lines[..<(end ?? lines.count)].joined(separator: "\n")).first { return id }
+            if end != nil { return nil }
+        }
+        return nil
+    }
+
+    /// DOI из пакета XMP: он почти всегда несжат и лежит в файле текстом.
+    static func xmpDOI(_ data: Data) -> ScholarlyID? {
+        for tag in ["<prism:doi>", "<dc:identifier>", "<pdfx:doi>", "<crossmark:doi>"] {
+            guard let start = data.range(of: Data(tag.utf8)) else { continue }
+            let tail = data[start.upperBound..<min(start.upperBound + 400, data.endIndex)]
+            let text = String(decoding: tail, as: UTF8.self)
+            let value = text.components(separatedBy: "<").first ?? ""
+            if let id = ScholarlyID.parse(value) ?? ScholarlyID.find(in: text).first { return id }
+        }
+        return nil
+    }
+
     /// Первая страница картинкой — обложка полки.
     static func render(_ page: PDFPage) -> Data? {
         let bounds = page.bounds(for: .mediaBox)

@@ -1,0 +1,18 @@
+1 Introduction
+Prior work (Smith et al., 2020a; Brown & Lee, 2019) studied this. Garcia (2018) disagreed,
+while Müller and Schmidt (2021, p. 12) agreed. See also (Smith et al., 2020b).
+Nobody wrote (Nobody, 2005), and the summer of (2017) is not a citation.
+12
+References
+Brown, A., & Lee, K. (2019). Learning from fixtures. Journal of Tests,
+12(3), 45–67. https://doi.org/10.5555/jot.2019.12.3.45
+Garcia, M. (2018). A contrarian view. In Proceedings of the
+Fixture Conference (pp. 1–10).
+Müller, H., & Schmidt, R. (2021). Umlauts in references. arXiv:2101.00001
+Smith, J., Doe, R., & Roe, P. (2020a). First paper of the year.
+Fixture Letters, 5, 1–9.
+Smith, J., Doe, R., & Roe, P. (2020b). Second paper of the year.
+Fixture Letters, 5, 10–19. https://example.org/smith-2020b
+13
+Appendix A
+Some appendix text from 2020.

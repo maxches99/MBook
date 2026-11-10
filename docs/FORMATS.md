@@ -294,3 +294,86 @@ link rel="http://opds-spec.org/acquisition" + type (ссылка на файл)
 
 Импорт пачки в 500 книг должен работать: прогресс, отмена, обработка ошибок по одной
 книге без остановки всей операции.
+
+## 5. Научные сведения, список литературы, BibTeX и RIS (ADR-118)
+
+### 5.1 Запись книги
+
+`BookRecord.scholarly` — необязательный объект `ScholarlyMetadata`, все поля необязательные:
+
+```json
+"scholarly": {
+  "type": "article",            // article|book|chapter|preprint|proceedings|thesis|report|other; неизвестное → other
+  "doi": "10.5555/PhysRevD.76.013009",
+  "arxiv": "0704.0001",         // без «arXiv:»; старый вид — "hep-th/9901001"
+  "container": "Physical Review D",
+  "volume": "76", "issue": "1", "pages": "013009",
+  "place": "М.",                // город — для ГОСТ
+  "editors": ["…"],
+  "people": [{"family": "…", "given": "…"}],  // разобранные имена от Crossref/arXiv
+  "url": "https://arxiv.org/abs/0704.0001",
+  "issn": "…"
+},
+"scholarlyUpdatedAt": "2026-11-08T10:00:00Z"
+```
+
+Год и издательство — общие поля `year` и `publisher`. `scholarlyUpdatedAt` ставит только
+правка в редакторе (в том числе года или издательства) и импорт по идентификатору. DOI,
+найденный в самом файле при импорте, отметки не получает. Старый JSON без этих полей
+читается как раньше.
+
+Откуда DOI в файле:
+- EPUB — `dc:identifier` и `dc:source`: `doi:10.…`, `urn:doi:…`, ссылка doi.org,
+  `opf:scheme="DOI"`;
+- PDF — сведения документа, XMP (`prism:doi`, `dc:identifier`, `pdfx:doi`, `crossmark:doi`),
+  текст первых двух страниц до заголовка списка литературы.
+
+Печатные страницы EPUB — `nav` с `epub:type="page-list"` (EPUB 3), иначе `pageList` в NCX
+(EPUB 2). Ссылки вне spine пропускаются.
+
+### 5.2 Синхронизация
+
+В `BookSyncState` есть блок `scholarly` (`SyncedScholarly`):
+`{metadata, year, publisher, title?, authors?, updatedAt}`. Название и авторы входят в блок,
+только если у записи есть научные сведения. Блок едет целиком, побеждает больший `updatedAt`.
+Старые версии блока не знают и пропускают его.
+
+### 5.3 `references.json`
+
+Рядом с книгой (`Books/<uuid>/references.json`):
+
+```json
+{
+  "key": "<layoutKey>",          // у листов PDF/DjVu — "pages-<layoutKey>"
+  "bibliography": {              // null — искали и не нашли
+    "version": 1,
+    "style": "numbered",         // numbered | authorYear
+    "heading": "Список литературы",
+    "startText": 12,             // глава или страница, где начинается раздел
+    "entries": [{"id": 0, "number": 1, "text": "…", "authorsKey": "иванов и и",
+                 "firstAuthor": "Иванов", "year": 2019, "yearSuffix": null,
+                 "doi": "…", "arxiv": null, "url": null}]
+  }
+}
+```
+
+Другой ключ или другая `version` — список ищется заново.
+
+### 5.4 Экспорт
+
+- `.bib` — UTF-8. Ключ `фамилия-латиницей + год + первое значимое слово названия`, без
+  повторов (`…a`, `…b`). Страницы `10--20`, организация в `{{…}}`, спецсимволы экранированы.
+- `.ris` — концы строк CRLF, записи через пустую строку, `TY  - JOUR|BOOK|CHAP|CPAPER|THES|RPRT|UNPB|GEN`,
+  `ER  - ` в конце записи.
+- Аудиокниги и комиксы не выгружаются.
+
+### 5.5 Настройки (UserDefaults)
+
+| Ключ | Что | По умолчанию |
+|---|---|---|
+| `scholarly.email` | адрес для Unpaywall и подписи запросов | пусто |
+| `scholarly.unpaywall` | искать открытые версии в Unpaywall | выключено |
+| `scholarly.signRequests` | `mailto:` в User-Agent | выключено |
+| `scholarly.citationStyle` | `gost2008`, `gost2018`, `apa7`, `bibtex` | `gost2008` |
+
+Unpaywall и подпись запросов работают, только если адрес похож на почту.

@@ -44,7 +44,7 @@ let package = Package(
         // Аудиокниги: метаданные и главы M4B/MP3 через AVFoundation.
         .target(name: "MBookAudio", dependencies: ["MBookDomain"]),
         // Вёрстка — ради текста глав: по нему места переносятся в новую нарезку FB2 (ADR-061).
-        .target(name: "MBookLibrary", dependencies: ["MBookDomain", "MBookFormatEPUB", "MBookFormatFB2", "MBookFormats", "MBookAudio", "MBookTypeset"]),
+        .target(name: "MBookLibrary", dependencies: ["MBookDomain", "MBookFormatEPUB", "MBookFormatFB2", "MBookFormats", "MBookAudio", "MBookTypeset", "MBookXML"]),
         .target(name: "MBookOPDS", dependencies: ["MBookDomain", "MBookXML", "MBookFormatEPUB"]),
         // Передача книг по Wi-Fi: свой HTTP-сервер на Network.framework (ADR-057).
         .target(name: "MBookTransfer", dependencies: ["MBookDomain", "MBookLibrary", "MBookDictionary"]),

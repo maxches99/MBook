@@ -1,3 +1,4 @@
+import MBookDomain
 import MBookLibrary
 import MBookOPDS
 import Observation
@@ -34,7 +35,10 @@ public final class LinkImportModel {
         self.text = text
     }
 
-    public var canStart: Bool { LinkImporter.normalize(text) != nil && !isBusy }
+    public var canStart: Bool { (ScholarlyID.parse(text) != nil || LinkImporter.normalize(text) != nil) && !isBusy }
+
+    /// Вставили DOI или номер arXiv (ADR-118) — не адрес страницы.
+    public var scholarlyID: ScholarlyID? { ScholarlyID.parse(text) }
 
     var isBusy: Bool {
         switch state {
@@ -54,6 +58,10 @@ public final class LinkImportModel {
     }
 
     public func start() {
+        if let id = scholarlyID {
+            importScholarly(id)
+            return
+        }
         guard let url = LinkImporter.normalize(text) else {
             state = .failed(String(localized: "Это не похоже на адрес страницы."))
             return
@@ -63,6 +71,16 @@ public final class LinkImportModel {
 
     /// Не скачивать, а записать в «Хочу прочитать»: название и автора — со страницы.
     public func wish() {
+        if let id = scholarlyID {
+            isReadingPage = true
+            Task {
+                let work = try? await ScholarlyClient().work(for: id)
+                wishDraft = work.map { ScholarlyImporter.wishlistItem(for: id, work: $0, landing: nil) }
+                    ?? WishlistItem(title: id.description, link: id.url)
+                isReadingPage = false
+            }
+            return
+        }
         guard let url = LinkImporter.normalize(text) else {
             state = .failed(String(localized: "Это не похоже на адрес страницы."))
             return
@@ -122,6 +140,39 @@ public final class LinkImportModel {
             } catch {
                 state = .failed(error.localizedDescription)
             }
+        }
+    }
+
+    /// DOI или arXiv (ADR-118): сведения — у Crossref или arXiv, PDF — у arXiv или открытая
+    /// версия; открытого PDF нет — в «Хочу прочитать» с DOI и ссылкой.
+    private func importScholarly(_ id: ScholarlyID) {
+        lastURL = nil
+        needsAO3Login = false
+        state = .working
+        task = Task {
+            do {
+                state = .done(Self.message(for: try await ScholarlyImporter(store: store).importWork(id)))
+            } catch is CancellationError {
+                state = .idle
+            } catch {
+                state = .failed(error.localizedDescription)
+            }
+            task = nil
+        }
+    }
+
+    nonisolated static func message(for outcome: ScholarlyImporter.Outcome) -> String {
+        switch outcome {
+        case .added(let record):
+            return String(localized: "«\(record.title)» — на полке, с DOI и сведениями о публикации.")
+        case .duplicate(let record):
+            return String(localized: "«\(record.title)» уже была на полке.")
+        case .wishlisted(let item, .unpaywallOff):
+            return String(localized: "Свободного PDF у работы не нашлось. «\(item.title)» — в «Хочу прочитать» со ссылкой на DOI. Открытые версии статей ищет Unpaywall — его можно включить в настройках, в разделе «Научный режим».")
+        case .wishlisted(let item, .noOpenVersion):
+            return String(localized: "Открытой версии нет. «\(item.title)» — в «Хочу прочитать» со ссылкой на DOI.")
+        case .wishlisted(let item, .downloadFailed(let reason)):
+            return String(localized: "PDF скачать не вышло: \(reason) «\(item.title)» — в «Хочу прочитать» со ссылкой.")
         }
     }
 
@@ -186,6 +237,8 @@ public struct LinkImportView: View {
                     #endif
                 } footer: {
                     Text("Прямая ссылка на EPUB или FB2, страница книги в библиотеке — ссылки на файлы найдутся сами. Работа или серия с AO3 — тоже. Любая другая страница сохранится статьёй — прочитать позже.")
+                    + Text(verbatim: " ")
+                    + Text("Научная статья — по DOI (10.1000/…) или номеру arXiv (2401.01234).")
                 }
                 switch model.state {
                 case .idle:

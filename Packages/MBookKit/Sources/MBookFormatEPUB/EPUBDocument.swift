@@ -39,6 +39,7 @@ public final class EPUBDocument: BookDocument {
         let drm = Self.detectDRM(in: archive)
         var parsed = EPUBMetadata.parse(root.firstChild(named: "metadata"), isDRMProtected: drm)
         parsed.identifier = EPUBMetadata.uniqueIdentifier(root)
+        parsed.doi = EPUBMetadata.doi(root.firstChild(named: "metadata"))
         metadata = parsed
 
         let obfuscation = Self.obfuscationTable(in: archive, package: root)
@@ -92,6 +93,13 @@ public final class EPUBDocument: BookDocument {
     public func pageSize(of item: SpineItem) -> CGSize? {
         guard let href = href(of: item), let data = try? archive.data(for: href) else { return nil }
         return FixedLayout.viewport(in: XMLReader.parse(String(decoding: data.prefix(16_384), as: UTF8.self)))
+    }
+
+    /// Страницы бумажного издания (ADR-118): `<nav epub:type="page-list">` EPUB 3 или
+    /// `<pageList>` NCX EPUB 2 — глава, якорь начала страницы и её номер. Разбирается по
+    /// требованию: нужен только для ссылки на страницу при копировании цитаты.
+    public func pageList() -> [EPUBPageTarget] {
+        EPUBNavigation.pageList(manifest: package.manifest, spineElement: package.spineElement, hrefs: hrefBySpineIndex, archive: archive)
     }
 
     /// Есть ли у книги встроенная озвучка — значок на полке и пункт «Слушать озвучку».
