@@ -104,6 +104,10 @@ public struct BookRecord: Sendable, Codable, Identifiable, Hashable {
     /// прочтения выводятся из дат на лету (`ReadingPasses.resolve`). Когда меняли — для синхронизации.
     public var readingPasses: [ReadingPass]?
     public var readingPassesUpdatedAt: Date?
+    /// «Что почитать» (ADR-121): «Не сейчас» — до даты, «Не интересно» — насовсем; когда
+    /// ставили или снимали — для синхронизации.
+    public var readNextMark: ReadNextMark?
+    public var readNextMarkUpdatedAt: Date?
 
     public init(
         id: UUID = UUID(),

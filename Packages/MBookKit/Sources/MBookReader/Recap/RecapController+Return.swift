@@ -7,10 +7,12 @@ extension RecapController {
     /// Книга открылась (первая страница на экране): если перерыв не короче порога —
     /// карточка. Сначала то, что есть без модели (последний абзац, цитаты), потом
     /// имена и пересказ — по мере готовности. Один раз за открытие.
-    public func prepareReturn(now: Date = Date(), calendar: Calendar = .current) async {
+    /// `force` — брошенную книгу открыли из «Что почитать» (ADR-121): карточка после любого
+    /// перерыва от дня, даже если напоминание в настройках выключено.
+    public func prepareReturn(now: Date = Date(), calendar: Calendar = .current, force: Bool = false) async {
         guard !returnChecked else { return }
         returnChecked = true
-        let threshold = ReturnRecapSettings.days
+        let threshold = force ? 1 : ReturnRecapSettings.days
         let record = reader.record
         guard threshold > 0, let locator = record.locator, record.progression > 0.01,
               let limit = reader.recapLimit else { return }

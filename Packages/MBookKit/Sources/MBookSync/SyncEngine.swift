@@ -226,7 +226,8 @@ public actor SyncEngine {
             paperEdition: record.paperEdition,
             passes: record.readingPasses.map { SyncedPasses(passes: $0, updatedAt: record.readingPassesUpdatedAt ?? record.addedAt) },
             routes: await store.readingRoutes(for: record.id),
-            textLayer: record.textLayer
+            textLayer: record.textLayer,
+            readNext: record.readNextMarkUpdatedAt.map { SyncedReadNextMark(mark: record.readNextMark, updatedAt: $0) }
         )
     }
 
@@ -321,6 +322,14 @@ public actor SyncEngine {
             changed = true
         }
 
+        // «Не сейчас» и «Не интересно» (ADR-121): свежая правка побеждает. От нарезки не зависит.
+        let localMark = record.readNextMarkUpdatedAt.map { SyncedReadNextMark(mark: record.readNextMark, updatedAt: $0) }
+        let readNext = SyncMerge.readNextMark(local: localMark, remote: states)
+        if let readNext, readNext != localMark {
+            await store.applySyncedReadNextMark(bookID: record.id, readNext.mark, at: readNext.updatedAt)
+            changed = true
+        }
+
         // Своя копия — со слитыми цитатами: устройство, которое давно не
         // включали, получит всё сразу, даже если другие уже убрали свои файлы.
         try await transport.push(BookSyncState(
@@ -329,7 +338,8 @@ public actor SyncEngine {
             spineVersion: record.spineVersion, deadline: deadline,
             chapters: markup, chaptersRevision: record.chaptersRevision, paperEdition: paper, passes: passes,
             routes: routes,
-            textLayer: record.textLayer
+            textLayer: record.textLayer,
+            readNext: readNext
         ))
         if changed {
             let id = record.id

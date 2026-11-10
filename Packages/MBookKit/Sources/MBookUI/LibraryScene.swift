@@ -18,6 +18,8 @@ public struct LibraryScene: View {
     @State private var isOpening = false
     @State private var showsStats = false
     @State private var showsDigest = false
+    /// «Что почитать» (ADR-121).
+    @State private var showsReadNext = false
     @State private var showsVocabulary = false
     @State private var showsCatalogs = false
     @State private var showsSettings = false
@@ -352,6 +354,21 @@ public struct LibraryScene: View {
     private func presentedSheets(_ view: some View) -> some View {
         view
         .sheet(isPresented: $showsCatalogs) { catalogsView(embedded: false) }
+        // «Что почитать» (ADR-121): книга открывается, когда лист уехал.
+        .sheet(isPresented: $showsReadNext) {
+            ReadNextSheet(store: model.store) { record in
+                showsReadNext = false
+                Task {
+                    try? await Task.sleep(for: .milliseconds(450))
+                    open(record)
+                }
+            }
+        }
+        // Siri или Команды: «Что почитать» с открытием приложения.
+        .onChange(of: ReadNextRouter.shared.showSheet) { _, show in
+            if show { takeReadNext() }
+        }
+        .task { takeReadNext() }
         .sheet(isPresented: $showsMergeFiles) {
             MergeFilesView(store: model.store) { _ in Task { await model.refresh() } }
         }
@@ -470,7 +487,7 @@ public struct LibraryScene: View {
 
     /// На экране уже что-то поверх полки.
     private var isPresentingOther: Bool {
-        isImporterPresented || opening != nil || showsStats || showsDigest || showsVocabulary || showsCatalogs
+        isImporterPresented || opening != nil || showsStats || showsDigest || showsReadNext || showsVocabulary || showsCatalogs
             || showsSettings || linkImport != nil || showsDuplicates || showsCalibre || showsFicbook || showsComics
             || showsBubble || showsArticleDigest || showsMergeFiles || showsArticleFeeds || showsWiFiTransfer || editingSmart != nil || details != nil || deleting != nil
             || newCollection != nil || renaming != nil || model.errorMessage != nil || model.isBusy
@@ -500,6 +517,7 @@ public struct LibraryScene: View {
                         }
                         .accessibilityLabel("Цитаты и слова")
                     }
+                    ToolbarItem(placement: .primaryAction) { readNextButton }
                     ToolbarItem(placement: .primaryAction) {
                         Button { showsCatalogs = true } label: { Image(systemName: "globe") }
                             .accessibilityLabel("Каталоги OPDS")
@@ -556,6 +574,7 @@ public struct LibraryScene: View {
             case .shelf, .collection, .smart:
                 NavigationStack {
                     shelf.toolbar {
+                        ToolbarItem(placement: .primaryAction) { readNextButton }
                         ToolbarItem(placement: .primaryAction) { arrangeMenu }
                         ToolbarItem(placement: .primaryAction) { addButton }
                     }
@@ -866,6 +885,27 @@ public struct LibraryScene: View {
             try? await Task.sleep(for: .milliseconds(450))
             IntentRouter.shared.handoff = HandoffJump(bookID: bookID, locator: locator)
             IntentRouter.shared.openBook = bookID
+        }
+    }
+
+    /// «Что почитать» (ADR-121): 3–5 книг с полки под время и настроение.
+    private var readNextButton: some View {
+        Button { showsReadNext = true } label: { Image(systemName: "sparkles") }
+            .accessibilityLabel("Что почитать")
+            .disabled(model.books.isEmpty)
+    }
+
+    private func takeReadNext() {
+        guard ReadNextRouter.shared.takeShowSheet() else { return }
+        guard opening != nil else {
+            showsReadNext = true
+            return
+        }
+        // Открыта книга: сначала закрыть её, лист — когда обложка уехала.
+        opening = nil
+        Task {
+            try? await Task.sleep(for: .milliseconds(450))
+            showsReadNext = true
         }
     }
 

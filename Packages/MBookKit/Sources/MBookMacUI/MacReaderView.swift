@@ -205,7 +205,9 @@ public struct MacReaderView: View {
             Task { await recap.refresh() }
             // Давно не читали — карточка; уведомление о книге больше не нужно (ADR-089).
             ReturnReminder.cancel(bookID: model.record.id)
-            Task { await recap.prepareReturn() }
+            // Брошенную книгу открыли из «Что почитать» (ADR-121) — напомнить, о чём было, в любом случае.
+            let remind = ReadNextRouter.shared.takeReminder(for: model.record.id)
+            Task { await recap.prepareReturn(force: remind) }
             Task { await relations.refresh() }
             Task { await realTime.load() }
             // Handoff пришёл, пока окно открывалось.

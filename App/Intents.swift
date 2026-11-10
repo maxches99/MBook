@@ -294,5 +294,12 @@ struct MBookShortcuts: AppShortcutsProvider {
             shortTitle: "Умная полка",
             systemImageName: "gearshape.2"
         )
+        // «Что почитать» (ADR-121): ответ фразой, без открытия приложения.
+        AppShortcut(
+            intent: WhatToReadIntent(),
+            phrases: ["Что почитать в \(.applicationName)", "Подбери книгу в \(.applicationName)"],
+            shortTitle: "Что почитать",
+            systemImageName: "sparkles"
+        )
     }
 }

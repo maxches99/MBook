@@ -56,6 +56,18 @@ public struct SyncedPasses: Codable, Hashable, Sendable {
     }
 }
 
+/// «Не сейчас» и «Не интересно» из «Что почитать» (ADR-121): свежая правка побеждает,
+/// снятая пометка — тоже правка (`mark == nil`), как у срока.
+public struct SyncedReadNextMark: Codable, Hashable, Sendable {
+    public var mark: ReadNextMark?
+    public var updatedAt: Date
+
+    public init(mark: ReadNextMark?, updatedAt: Date) {
+        self.mark = mark
+        self.updatedAt = updatedAt
+    }
+}
+
 /// Коллекция в синхронизации: состав — хешами книг, id в библиотеках разные.
 public struct SyncedCollection: Codable, Hashable, Sendable {
     public var id: UUID
@@ -148,6 +160,8 @@ public struct BookSyncState: Codable, Hashable, Sendable {
     /// текст. Как и нарезка: копии в разных слоях местами не обмениваются. Сами тумблеры
     /// не синхронизируются.
     public var textLayer: String?
+    /// Пометка подбора «Что почитать» (ADR-121); у копий старых версий — нет.
+    public var readNext: SyncedReadNextMark?
 
     public init(
         bookHash: String,
@@ -164,8 +178,10 @@ public struct BookSyncState: Codable, Hashable, Sendable {
         paperEdition: PaperEdition? = nil,
         passes: SyncedPasses? = nil,
         routes: ReadingRoutes? = nil,
-        textLayer: String? = nil
+        textLayer: String? = nil,
+        readNext: SyncedReadNextMark? = nil
     ) {
+        self.readNext = readNext
         self.routes = routes
         self.textLayer = textLayer
         self.paperEdition = paperEdition
@@ -224,6 +240,11 @@ public enum SyncMerge {
             newest.deadline?.dayStart = ReadingDeadline.mergedDayStart(same.map(\.dayStart))
         }
         return newest
+    }
+
+    /// Пометка «Что почитать» (ADR-121): свежая правка побеждает.
+    public static func readNextMark(local: SyncedReadNextMark?, remote: [BookSyncState]) -> SyncedReadNextMark? {
+        ([local].compactMap { $0 } + remote.compactMap(\.readNext)).max { $0.updatedAt < $1.updatedAt }
     }
 
     /// Коллекции всех устройств: по id, свежая правка побеждает, удалённая
