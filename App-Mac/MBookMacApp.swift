@@ -88,7 +88,11 @@ struct MBookMacApp: App {
                 .environment(readTogether)
         }
         .defaultSize(width: 1000, height: 700)
-        .commands { LibrarySearchCommands() }
+        .commands {
+            LibrarySearchCommands()
+            // «Импорт с iPhone или iPad» (Continuity Camera): снимок шкафа или штрихкода (ADR-119).
+            ImportFromDevicesCommands()
+        }
         .onChange(of: scenePhase, initial: true) { _, phase in
             if phase == .active {
                 sync.startPeriodic()

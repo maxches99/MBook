@@ -46,6 +46,8 @@ public struct LibraryScene: View {
     }
     /// «Хочу прочитать» из «Поделиться»: черновик карточки со сведениями со страницы.
     @State private var wishDraft: WishlistItem?
+    /// Бумажная книга (ADR-119): снимок шкафа, штрихкод или вручную.
+    @State private var paperAdding: PaperAddKind?
     /// Умная полка в редакторе (ADR-082): новая (nil внутри) или существующая.
     @State private var editingSmart: SmartEdit?
 
@@ -135,12 +137,14 @@ public struct LibraryScene: View {
         case shelf, catalogs, stats, settings
         case digest, vocabulary
         case wishlist
+        /// Бумажные книги (ADR-119).
+        case paper
         /// Общая семейная полка (ADR-081) — в боковой панели, когда папка выбрана.
         case family
         case collection(UUID)
         case smart(UUID)
 
-        static let main: [Section] = [.shelf, .wishlist, .catalogs, .stats, .digest, .vocabulary, .settings]
+        static let main: [Section] = [.shelf, .wishlist, .paper, .catalogs, .stats, .digest, .vocabulary, .settings]
 
         var title: String {
             switch self {
@@ -151,6 +155,7 @@ public struct LibraryScene: View {
             case .digest: String(localized: "Подборка дня")
             case .vocabulary: String(localized: "Словарик")
             case .wishlist: String(localized: "Хочу прочитать")
+            case .paper: String(localized: "На бумаге")
             case .family: String(localized: "Общая полка")
             case .collection, .smart: ""
             }
@@ -165,6 +170,7 @@ public struct LibraryScene: View {
             case .digest: "quote.bubble"
             case .vocabulary: "character.book.closed"
             case .wishlist: "bookmark"
+            case .paper: "book.closed"
             case .family: "person.2"
             case .collection: "rectangle.stack"
             case .smart: SmartCollection.defaultIcon
@@ -318,7 +324,7 @@ public struct LibraryScene: View {
                 case .smart(let id): model.filter = .smart(id)
                 case .shelf:
                     switch model.filter {
-                    case .collection, .smart, .wishlist, .familyShelf: model.filter = .all
+                    case .collection, .smart, .wishlist, .familyShelf, .paper: model.filter = .all
                     default: break
                     }
                 default: break
@@ -406,6 +412,14 @@ public struct LibraryScene: View {
         }
         // Список «Хочу прочитать» изменился — число в боковой панели тоже.
         .onReceive(NotificationCenter.default.publisher(for: .wishlistChanged)) { _ in
+            Task { await model.refresh() }
+        }
+        // Бумажные книги (ADR-119): добавили — открыть бумажную полку; изменились — число в боковой панели.
+        .paperAddSheet($paperAdding, store: model.store) {
+            Task { await model.refresh() }
+            showPaper()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .paperBooksChanged)) { _ in
             Task { await model.refresh() }
         }
         .sheet(isPresented: $showsPaperFinder) {
@@ -569,6 +583,8 @@ public struct LibraryScene: View {
                 VocabularyScreen(store: model.store, isEmbedded: true) { entry in openInBook(entry.book.id, word: entry.id) }
             case .wishlist:
                 NavigationStack { wishlist(query: "") }
+            case .paper:
+                NavigationStack { paperShelf(query: "") }
             case .family:
                 NavigationStack { familyShelf(query: "") }
             case .settings:
@@ -593,6 +609,7 @@ public struct LibraryScene: View {
         case .shelf: model.books.count
         case .catalogs: downloads.activeCount
         case .wishlist: model.wishlistCount
+        case .paper: model.paperCount
         case .family: family?.newCount ?? 0
         case .stats, .settings, .digest, .vocabulary, .collection, .smart: 0
         }
@@ -624,6 +641,8 @@ public struct LibraryScene: View {
             if model.filter == .wishlist {
                 // iPhone: «Хочу прочитать» — отбор полки, поиск — по списку.
                 wishlist(query: model.query)
+            } else if model.filter == .paper {
+                paperShelf(query: model.query)
             } else if model.filter == .familyShelf {
                 familyShelf(query: model.query)
             } else if model.books.isEmpty {
@@ -632,7 +651,7 @@ public struct LibraryScene: View {
                 LibraryTextSearchView(center: librarySearch, query: model.query, books: model.books) { record in
                     open(record)
                 }
-            } else if model.visibleBooks.isEmpty {
+            } else if model.visibleBooks.isEmpty && model.smartPaper.isEmpty {
                 if model.query.isEmpty {
                     ContentUnavailableView(
                         String(localized: "Здесь пусто"),
@@ -661,6 +680,8 @@ public struct LibraryScene: View {
         }
         .overlay { if isOpening || (model.isBusy && model.importProgress == nil) { ProgressView().controlSize(.large) } }
         .safeAreaInset(edge: .bottom) { importBar }
+        // Идёт таймер бумажного чтения — полоса с переходом к нему (на бумажной полке он в списке).
+        .paperTimerInset(store: model.store, hidden: model.filter == .paper)
     }
 
     private var emptyFilterHint: String {
@@ -705,6 +726,7 @@ public struct LibraryScene: View {
                 Text("Прочитанные").tag(Shelf.Filter.finished)
                 if sizeClass != .regular {
                     Label("Хочу прочитать", systemImage: "bookmark").tag(Shelf.Filter.wishlist)
+                    Label("На бумаге", systemImage: "book.closed").tag(Shelf.Filter.paper)
                     if family?.isConfigured == true {
                         Label(family?.newCount ?? 0 > 0 ? String(localized: "Общая полка (\(family?.newCount ?? 0) новых)") : String(localized: "Общая полка"),
                               systemImage: "person.2").tag(Shelf.Filter.familyShelf)
@@ -774,6 +796,7 @@ public struct LibraryScene: View {
                 Button("Ленты статей…", systemImage: "dot.radiowaves.up.forward") { showsArticleFeeds = true }
             }
             Button("История из других сервисов…", systemImage: "clock.arrow.circlepath") { showsReadingImport = true }
+            SwiftUI.Section { PaperAddButtons(adding: $paperAdding) }
         } label: {
             Image(systemName: "plus")
         }
@@ -969,6 +992,18 @@ public struct LibraryScene: View {
         if sizeClass == .regular { section = .wishlist } else { model.filter = .wishlist }
     }
 
+    /// Бумажная полка (ADR-119): электронная копия открывается по хешу файла.
+    private func paperShelf(query: String) -> some View {
+        PaperShelfView(store: model.store, query: query) { hash in
+            guard let record = model.books.first(where: { $0.contentHash == hash }) else { return }
+            open(record)
+        }
+    }
+
+    private func showPaper() {
+        if sizeClass == .regular { section = .paper } else { model.filter = .paper }
+    }
+
     static var importTypes: [UTType] { BookFileTypes.importTypes }
 
     static func isBookFile(_ url: URL) -> Bool { BookFileTypes.isBookFile(url) }
@@ -996,6 +1031,14 @@ public struct LibraryScene: View {
                 }
             }
             .padding(18)
+            // Умная полка: бумажные книги под её условиями (ADR-119).
+            if !model.smartPaper.isEmpty {
+                SmartPaperBlock(store: model.store, books: model.smartPaper) { hash in
+                    if let record = model.books.first(where: { $0.contentHash == hash }) { open(record) }
+                }
+                .padding(.horizontal, 18)
+                .padding(.bottom, 18)
+            }
         }
     }
 

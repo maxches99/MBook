@@ -84,6 +84,8 @@ public enum CSVWriter {
 /// Чистые функции от статистики, книг и дневника — без файлов книг и сети.
 public enum StatsExport {
     public static let schema = "mbook.reading-stats"
+    /// Формат бумажной книги и её сессий в экспорте (ADR-119).
+    public static let paperFormat = "paper"
     public static let schemaVersion = 1
 
     /// Что есть на устройстве.
@@ -94,13 +96,15 @@ public enum StatsExport {
         public var wishlist: [WishlistItem]
         public var annotations: [UUID: BookAnnotations]
         public var notes: [DayNote]
+        /// Бумажные книги (ADR-119): их сессии — с видом `paper`, сами — строками книг.
+        public var paper: [PaperBook]
         /// Имя этого устройства: статистика не синхронизируется, все сессии — отсюда.
         public var deviceName: String
 
         public init(
             books: [BookRecord], sessions: [ReadingSession], history: [ReadingHistoryEntry] = [],
             wishlist: [WishlistItem] = [], annotations: [UUID: BookAnnotations] = [:], notes: [DayNote] = [],
-            deviceName: String
+            paper: [PaperBook] = [], deviceName: String
         ) {
             self.books = books
             self.sessions = sessions
@@ -108,6 +112,7 @@ public enum StatsExport {
             self.wishlist = wishlist
             self.annotations = annotations
             self.notes = notes
+            self.paper = paper
             self.deviceName = deviceName
         }
     }
@@ -234,7 +239,8 @@ public enum StatsExport {
     ) -> Document {
         let interval = period.interval(calendar: calendar)
         let inPeriod = { (date: Date) in interval.map { date >= $0.start && date < $0.end } ?? true }
-        let byID = Dictionary(input.books.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let byID = Dictionary((input.books + input.paper.map(\.placeholderRecord)).map { ($0.id, $0) },
+                              uniquingKeysWith: { first, _ in first })
         let stamp = { (date: Date) in timestamp(date, calendar: calendar) }
 
         // Сессии — целиком, если хоть кусок попал в период; дни и книги — только куски внутри.
@@ -250,7 +256,7 @@ public enum StatsExport {
             sessionRows.append(SessionRow(
                 id: session.id.uuidString, start: stamp(session.startedAt), end: stamp(session.endedAt),
                 bookID: session.bookID.uuidString, title: record?.title ?? "", authors: record?.authors ?? [],
-                format: record?.format.rawValue ?? "", kind: session.kind(isAudio: isAudio).rawValue,
+                format: session.paper != nil ? paperFormat : record?.format.rawValue ?? "", kind: session.kind(isAudio: isAudio).rawValue,
                 activeMinutes: minutes(session.activeSeconds), rsvpMinutes: minutes(session.rapidSeconds ?? 0),
                 readAloudMinutes: minutes(session.aloudSeconds ?? 0), characters: session.charactersRead,
                 conventionalPages: rounded(pages), pagesTurned: session.pagesForward,
@@ -324,6 +330,22 @@ public enum StatsExport {
                 finishedAt: finished.map(stamp), rating: book.rating, review: book.review,
                 minutes: minutes(stats?.seconds ?? 0), sessions: stats?.sessions ?? 0,
                 conventionalPages: rounded(stats?.pages ?? 0), highlights: highlightsByBook[book.id] ?? 0
+            ))
+        }
+        for paper in input.paper.sorted(by: { ($0.addedAt, $0.id.uuidString) < ($1.addedAt, $1.id.uuidString) }) {
+            let own = sessionsByBook[paper.id] ?? []
+            let finished = paper.finishedAt
+            let stats = perBook[paper.id]
+            guard interval == nil || stats != nil || finished.map(inPeriod) == true else { continue }
+            let status = paper.isFinished ? "finished" : (paper.isReading || !own.isEmpty ? "reading" : "not-started")
+            bookRows.append(BookRow(
+                id: paper.id.uuidString, title: paper.title, authors: paper.authors, isbn: paper.isbn,
+                format: paperFormat, source: "MBook", status: status,
+                progressPercent: rounded(paper.progression * 100), addedAt: stamp(paper.addedAt),
+                firstReadAt: own.map(\.startedAt).min().map(stamp), lastReadAt: own.map(\.endedAt).max().map(stamp),
+                finishedAt: finished.map(stamp), rating: paper.rating, review: paper.review,
+                minutes: minutes(stats?.seconds ?? 0), sessions: stats?.sessions ?? 0,
+                conventionalPages: rounded(stats?.pages ?? 0), highlights: 0
             ))
         }
         for entry in input.history.sorted(by: { ($0.finishedAt ?? $0.addedAt) < ($1.finishedAt ?? $1.addedAt) }) {
@@ -423,7 +445,8 @@ public enum StatsExport {
         let sessionsByBook = Dictionary(grouping: input.sessions, by: \.bookID)
 
         func row(title: String, authors: [String], isbn: String?, rating: Int?, binding: String, year: Int?,
-                 read: Date?, added: Date, shelf: String, review: String?) -> [String] {
+                 read: Date?, added: Date, shelf: String, review: String?,
+                 publisher: String? = nil, pages: Int? = nil, owned: Bool = false) -> [String] {
             let normalized = isbn.flatMap(BookMatching.normalizedISBN)
             let isbn10 = normalized.flatMap { $0.count == 10 ? $0 : nil }
             let isbn13 = normalized.flatMap { $0.count == 13 ? $0 : nil }
@@ -431,9 +454,10 @@ public enum StatsExport {
             return [
                 "", title, main, lastFirst(main), authors.dropFirst().joined(separator: ", "),
                 isbn10.map { "=\"\($0)\"" } ?? "=\"\"", isbn13.map { "=\"\($0)\"" } ?? "=\"\"",
-                String(rating ?? 0), "", "", binding, "", year.map(String.init) ?? "", year.map(String.init) ?? "",
+                String(rating ?? 0), "", publisher ?? "", binding, pages.map(String.init) ?? "",
+                year.map(String.init) ?? "", year.map(String.init) ?? "",
                 day(read), day(added), shelf, shelf.isEmpty ? "" : "\(shelf) (#1)", shelf,
-                goodreadsReview(review), "", "", shelf == "read" ? "1" : "0", "0",
+                goodreadsReview(review), "", "", shelf == "read" ? "1" : "0", owned ? "1" : "0",
             ]
         }
 
@@ -445,6 +469,15 @@ public enum StatsExport {
                 title: book.title, authors: book.authors, isbn: book.isbn, rating: book.rating,
                 binding: book.format.isAudio ? "Audiobook" : "ebook", year: book.year,
                 read: shelf == "read" ? book.finishedAt : nil, added: book.addedAt, shelf: shelf, review: book.review
+            ))
+        }
+        // Бумажные (ADR-119): своё издание — со страницами и издательством, «есть экземпляр».
+        for paper in input.paper.sorted(by: { ($0.addedAt, $0.id.uuidString) < ($1.addedAt, $1.id.uuidString) }) {
+            let shelf = paper.isFinished ? "read" : (paper.isReading ? "currently-reading" : "to-read")
+            rows.append(row(
+                title: paper.title, authors: paper.authors, isbn: paper.isbn, rating: paper.rating, binding: "", year: paper.year,
+                read: paper.finishedAt, added: paper.addedAt, shelf: shelf, review: paper.review,
+                publisher: paper.publisher, pages: paper.pageCount, owned: true
             ))
         }
         for entry in input.history.sorted(by: { ($0.addedAt, $0.id.uuidString) < ($1.addedAt, $1.id.uuidString) }) {

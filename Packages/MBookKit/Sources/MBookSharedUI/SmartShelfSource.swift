@@ -42,6 +42,15 @@ public final class SmartShelfSource {
         onChange?()
     }
 
+    /// Бумажные книги (ADR-119): у каких электронных книг полки есть бумажный экземпляр —
+    /// условие «Бумажная».
+    public func setPaper(_ items: [PaperBook]) {
+        let copies = Set(items.compactMap(\.ebookHash))
+        guard copies != context.paperCopies else { return }
+        context.paperCopies = copies
+        onChange?()
+    }
+
     /// Книги, у которых нашлось обновление (`UpdateCenter.bookUpdates`).
     public func setUpdated(_ ids: Set<UUID>) {
         guard ids != context.updated else { return }
@@ -134,9 +143,12 @@ public final class SmartShelfSource {
             context.fullText[query] = await textSearch?.bookIDs(matching: query) ?? []
         }
         let snapshot = context
+        // Бумажные книги (ADR-119) — в счёте тоже: на полке они показываются своим блоком.
+        let paper = await store.paperBooks()
         return await Task.detached(priority: .userInitiated) {
             let now = Date()
             return books.reduce(0) { $0 + (shelf.matches($1, now: now, context: snapshot) ? 1 : 0) }
+                + shelf.paperBooks(paper, now: now).count
         }.value
     }
 }

@@ -27,6 +27,8 @@ public enum WidgetPublisher {
         let deadlines = await DeadlineReminders.refresh(store)
         // Книги в реальном времени (ADR-102): окно уведомлений сдвигается — и на Mac.
         await RealTimeReminders.refresh(store)
+        // Кому дали почитать (ADR-119): выдачи синхронизируются — напоминания ставит каждое устройство.
+        await PaperLoanReminders.refresh(store)
         guard let directory = WidgetSnapshot.directory else { return }
         let books = await store.books()
         let sessions = await store.readingSessions()

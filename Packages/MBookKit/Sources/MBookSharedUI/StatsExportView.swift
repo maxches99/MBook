@@ -138,7 +138,7 @@ public struct StatsExportView: View {
         .task {
             let sessions = await store.readingSessions()
             let history = await store.readingHistory()
-            years = YearRecap.years(sessions: sessions, history: history).reversed()
+            years = YearRecap.years(sessions: sessions, history: history, paper: await store.paperBooks()).reversed()
         }
         .onChange(of: period) { urls = []; savedTo = nil }
         .onChange(of: files) { urls = []; savedTo = nil }
@@ -184,7 +184,7 @@ public struct StatsExportView: View {
         let input = StatsExport.Input(
             books: books, sessions: await store.readingSessions(), history: await store.readingHistory(),
             wishlist: await store.wishlist(), annotations: annotations, notes: await store.dayNotes(),
-            deviceName: SyncController.deviceName
+            paper: await store.paperBooks(), deviceName: SyncController.deviceName
         )
         let stamp = ReadingDiary.key(for: Date())
         let directory = FileManager.default.temporaryDirectory

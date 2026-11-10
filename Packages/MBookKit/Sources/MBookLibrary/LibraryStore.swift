@@ -128,6 +128,8 @@ public actor LibraryStore {
         }
         // Книга из «Хочу прочитать» появилась на полке — запись уходит из списка.
         reconcileWishlist()
+        // Электронная копия бумажной книги (ADR-119) — связать.
+        reconcilePaperLinks()
         return .imported(record)
     }
 
@@ -477,6 +479,18 @@ public actor LibraryStore {
         try? encoder.encode(sessions).write(to: statsURL, options: .atomic)
     }
 
+    /// Убрать сессии — бумажную, записанную задним числом по ошибке (ADR-119).
+    public func removeSessions(where shouldRemove: (ReadingSession) -> Bool) {
+        var sessions = readingSessions()
+        let before = sessions.count
+        sessions.removeAll(where: shouldRemove)
+        guard sessions.count != before else { return }
+        sessionsCache = sessions
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        try? encoder.encode(sessions).write(to: statsURL, options: .atomic)
+    }
+
     /// Статистика одной книги — другой: дубликат уходит с полки, а его часы
     /// чтения остаются у оставленной копии (ADR-077).
     public func reassignSessions(from oldID: UUID, to newID: UUID) {
@@ -488,7 +502,7 @@ public actor LibraryStore {
                 id: old.id, bookID: newID, startedAt: old.startedAt, endedAt: old.endedAt,
                 activeSeconds: old.activeSeconds, pagesForward: old.pagesForward, charactersRead: old.charactersRead,
                 startProgression: old.startProgression, endProgression: old.endProgression, spans: old.spans,
-                rapidSeconds: old.rapidSeconds, aloudSeconds: old.aloudSeconds
+                rapidSeconds: old.rapidSeconds, aloudSeconds: old.aloudSeconds, paper: old.paper
             )
         }
         sessionsCache = sessions
@@ -556,6 +570,7 @@ public actor LibraryStore {
         try save()
         // Исправили название или автора — теперь книга может совпасть с записью «Хочу прочитать».
         reconcileWishlist()
+        reconcilePaperLinks()
     }
 
     /// Новый размер файла после записи ComicInfo.xml в CBZ (ADR-092). Хеш тот же:

@@ -259,9 +259,13 @@ public struct WishlistView: View {
                 if let hash = item.shelvedHash, let difficulty = BookDifficultyCenter.shared.difficulty(hash: hash) {
                     Text(difficulty.summary).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
+                // Купили бумажную (ADR-119): открывать нечего, книга — на бумажной полке.
+                if item.shelvedHash?.hasPrefix(PaperBook.hashPrefix) == true {
+                    Label("На бумажной полке", systemImage: "book.closed").font(.caption).foregroundStyle(.secondary)
+                }
             }
             Spacer()
-            if let hash = item.shelvedHash, let onOpenBook {
+            if let hash = item.shelvedHash, !hash.hasPrefix(PaperBook.hashPrefix), let onOpenBook {
                 Button("Открыть") { onOpenBook(hash) }.buttonStyle(.borderless)
             }
             Button("Вернуть в список") { Task { await model.unshelve(item) } }

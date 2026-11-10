@@ -27,6 +27,10 @@ public struct ReadingSession: Codable, Hashable, Identifiable, Sendable {
     /// Сколько из `activeSeconds` книга читалась вслух синтезатором (ADR-094): время
     /// чтения с пометкой — для экспорта и дневника. nil — не читалась (и у старых сессий).
     public var aloudSeconds: Double?
+    /// Бумажная книга (ADR-119): страницы с какой по какую. `bookID` — id бумажной книги,
+    /// время — по таймеру, знаков нет; в темп по знакам такая сессия не идёт. nil — экранное
+    /// чтение (и у всех сессий до бумажных: старая версия лишнего поля не видит).
+    public var paper: PaperSessionPages?
 
     public init(
         id: UUID = UUID(),
@@ -40,7 +44,8 @@ public struct ReadingSession: Codable, Hashable, Identifiable, Sendable {
         endProgression: Double = 0,
         spans: [ReadingSpan]? = nil,
         rapidSeconds: Double? = nil,
-        aloudSeconds: Double? = nil
+        aloudSeconds: Double? = nil,
+        paper: PaperSessionPages? = nil
     ) {
         self.id = id
         self.bookID = bookID
@@ -54,6 +59,7 @@ public struct ReadingSession: Codable, Hashable, Identifiable, Sendable {
         self.spans = spans
         self.rapidSeconds = rapidSeconds
         self.aloudSeconds = aloudSeconds
+        self.paper = paper
     }
 
     /// Чем была сессия — для экспорта статистики и дневника (ADR-094).
@@ -66,12 +72,15 @@ public struct ReadingSession: Codable, Hashable, Identifiable, Sendable {
         case rsvp
         /// Чтение вслух синтезатором.
         case readAloud = "read-aloud"
+        /// Бумажная книга по таймеру (ADR-119).
+        case paper
     }
 
     /// Вид сессии: аудиокнига — прослушивание; иначе — то, на что ушло больше всего
     /// времени (при равенстве — обычное чтение). Смешанная сессия в экспорте видна по
     /// отдельным колонкам минут.
     public func kind(isAudio: Bool) -> Kind {
+        if paper != nil { return .paper }
         if isAudio { return .listening }
         let rapid = rapidSeconds ?? 0, aloud = aloudSeconds ?? 0
         let paged = max(activeSeconds - rapid - aloud, 0)
@@ -368,9 +377,11 @@ public enum ReadingStats {
     /// страницами. Пролистанные главы (секунды на страницу) темп не портят —
     /// страницы быстрее 3 секунд не считаются чтением. Время быстрого чтения по
     /// слову (ADR-079) в темп не входит: там его задаёт таймер, а знаки не листались.
+    /// Бумажные сессии (ADR-119) — тоже нет.
     public static func charactersPerSecond(_ sessions: [ReadingSession], recent: Int = 12) -> Double? {
+        // Бумажные страницы знаков не знают (ADR-119): с ними темп упал бы к нулю.
         let useful = sessions
-            .filter { $0.pagesForward >= 3 && $0.pagedSeconds >= 60 }
+            .filter { $0.paper == nil && $0.pagesForward >= 3 && $0.pagedSeconds >= 60 }
             .filter { $0.pagedSeconds / Double($0.pagesForward) >= 3 }
             .sorted { $0.endedAt > $1.endedAt }
             .prefix(recent)

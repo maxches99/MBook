@@ -81,6 +81,9 @@ public struct SmartCollection: Codable, Hashable, Identifiable, Sendable {
         case difficulty(ReadingDifficulty)
         /// Стоит срок «дочитать к» и книга не дочитана (ADR-088).
         case hasDeadline
+        /// Бумажная (ADR-119): бумажная книга или книга полки, у которой есть бумажный экземпляр.
+        /// Старая версия такое условие не знает и пропускает (`Lossy`).
+        case paper
 
         public var title: String {
             switch self {
@@ -109,6 +112,7 @@ public struct SmartCollection: Codable, Hashable, Identifiable, Sendable {
             case .fullText(let query): String(localized: "В тексте: \(query)")
             case .difficulty(let level): String(localized: "Для меня: \(level.title)")
             case .hasDeadline: String(localized: "С дедлайном")
+            case .paper: String(localized: "Бумажная")
             }
         }
 
@@ -139,6 +143,7 @@ public struct SmartCollection: Codable, Hashable, Identifiable, Sendable {
             case .fullText: .fullText
             case .difficulty: .difficulty
             case .hasDeadline: .deadline
+            case .paper: .paper
             }
         }
 
@@ -191,6 +196,24 @@ public struct SmartCollection: Codable, Hashable, Identifiable, Sendable {
             case .difficulty(let level):
                 return context.difficulty[book.id] == level
             case .hasDeadline: return book.deadline != nil && !book.isFinished
+            case .paper: return context.paperCopies.contains(book.contentHash)
+            }
+        }
+
+        /// Бумажная книга (ADR-119) против правила: что знает её запись — статус, автор,
+        /// оценка, теги, — как у книги полки; о файле, тексте и цитатах — не выполняется.
+        public func matches(paper: PaperBook, now: Date) -> Bool {
+            var record = paper.placeholderRecord
+            record.openedAt = paper.pageUpdatedAt
+            switch self {
+            case .paper: return true
+            case .kind(let kind): return kind == .book
+            case .status, .notOpenedFor, .addedWithin, .ratingAtLeast, .author, .series, .language, .tag,
+                 .progressBelow, .progressAbove:
+                return matches(record, now: now)
+            case .fromLink, .format, .article, .source, .collection, .hasQuotes, .hasUpdate, .fileSizeAbove, .fileSizeBelow,
+                 .offloaded, .readingTimeBelow, .fullText, .difficulty, .hasDeadline:
+                return false
             }
         }
     }
@@ -200,6 +223,7 @@ public struct SmartCollection: Codable, Hashable, Identifiable, Sendable {
         case kind, source, status, progressBelow, progressAbove, notOpenedFor, addedWithin, rating
         case author, series, collection, tag, language, format, fromLink
         case hasQuotes, hasUpdate, fileSizeAbove, fileSizeBelow, offloaded, readingTime, fullText, difficulty, deadline
+        case paper
 
         public var id: String { rawValue }
 
@@ -229,6 +253,7 @@ public struct SmartCollection: Codable, Hashable, Identifiable, Sendable {
             case .fullText: String(localized: "Слова в тексте")
             case .difficulty: String(localized: "По сложности для меня")
             case .deadline: String(localized: "С дедлайном")
+            case .paper: String(localized: "Бумажная")
             }
         }
 
@@ -258,6 +283,7 @@ public struct SmartCollection: Codable, Hashable, Identifiable, Sendable {
             case .fullText: .fullText("")
             case .difficulty: .difficulty(.fit)
             case .deadline: .hasDeadline
+            case .paper: .paper
             }
         }
     }
@@ -298,7 +324,7 @@ public struct SmartCollection: Codable, Hashable, Identifiable, Sendable {
     public static let icons = [
         "gearshape.2", "sparkles", "hourglass", "clock", "bolt", "flame", "star", "heart", "bell",
         "bookmark", "text.book.closed", "headphones", "newspaper", "globe", "quote.bubble", "leaf",
-        "moon", "tray.full", "magnifyingglass", "icloud", "calendar",
+        "moon", "tray.full", "magnifyingglass", "icloud", "calendar", "books.vertical",
     ]
 
     public func matches(_ book: BookRecord, now: Date = Date()) -> Bool {
@@ -310,6 +336,19 @@ public struct SmartCollection: Codable, Hashable, Identifiable, Sendable {
         return matchAll
             ? rules.allSatisfy { $0.matches(book, now: now, context: context) }
             : rules.contains { $0.matches(book, now: now, context: context) }
+    }
+
+    /// Бумажные книги, подходящие под полку (ADR-119): показываются отдельным блоком.
+    public func matches(paper: PaperBook, now: Date = Date()) -> Bool {
+        guard !rules.isEmpty else { return false }
+        return matchAll
+            ? rules.allSatisfy { $0.matches(paper: paper, now: now) }
+            : rules.contains { $0.matches(paper: paper, now: now) }
+    }
+
+    public func paperBooks(_ items: [PaperBook], now: Date = Date()) -> [PaperBook] {
+        items.filter { matches(paper: $0, now: now) }
+            .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
     }
 
     /// Книги полки в её порядке (свой или заданный).
@@ -392,6 +431,7 @@ public struct SmartCollection: Codable, Hashable, Identifiable, Sendable {
         SmartCollection(name: String(localized: "Фанфики"), icon: "text.book.closed", rules: [.kind(.fanfic)]),
         SmartCollection(name: "AO3", icon: "globe", rules: [.source(.ao3)]),
         SmartCollection(name: String(localized: "С дедлайном"), icon: "calendar", rules: [.hasDeadline]),
+        SmartCollection(name: String(localized: "На бумаге"), icon: "books.vertical", rules: [.paper]),
         SmartCollection.articles,
     ]
 

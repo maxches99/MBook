@@ -291,7 +291,10 @@ public struct DiaryDayView: View {
         let sessions = await store.readingSessions()
         var annotations: [UUID: BookAnnotations] = [:]
         for book in books { annotations[book.id] = await store.annotations(for: book.id) }
-        day = ReadingDiary.day(date, sessions: sessions, books: books, annotations: annotations)
+        // Бумажные книги (ADR-119): у их сессий — название и пометка «на бумаге».
+        let known = Set(books.map(\.id))
+        let paper = await store.paperBooks().filter { !known.contains($0.id) }.map(\.placeholderRecord)
+        day = ReadingDiary.day(date, sessions: sessions, books: books + paper, annotations: annotations)
         // Правки после загрузки — уже читателя, их и сохраняем.
         try? await Task.sleep(for: .milliseconds(50))
         loaded = true
@@ -370,6 +373,7 @@ public struct DiaryDayView: View {
         case .listening: String(localized: "слушали")
         case .rsvp: String(localized: "по слову")
         case .readAloud: String(localized: "вслух")
+        case .paper: String(localized: "на бумаге")
         }
     }
 

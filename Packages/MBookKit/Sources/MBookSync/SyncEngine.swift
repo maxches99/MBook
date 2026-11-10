@@ -132,6 +132,8 @@ public actor SyncEngine {
         let localHistoryDeleted = await store.deletedReadingHistory()
         let localNotes = await store.dayNotes()
         let localNotesDeleted = await store.deletedDayNotes()
+        let localPaper = await store.paperBooks()
+        let localPaperDeleted = await store.deletedPaperBooks()
         let own = await Self.libraryState(of: store, device: device)
         let remote = try await transport.libraryStates().filter { $0.deviceID != device.id }
         let merged = SyncMerge.collections([own] + remote)
@@ -140,6 +142,7 @@ public actor SyncEngine {
         let removed = SyncMerge.removedBooks([own] + remote)
         let smart = SyncMerge.smartShelves([own] + remote)
         let notes = SyncMerge.dayNotes([own] + remote)
+        let paper = SyncMerge.paperBooks([own] + remote)
 
         let result = merged.collections.map { synced -> BookCollection in
             var collection = BookCollection(
@@ -171,6 +174,10 @@ public actor SyncEngine {
             try await store.replaceDayNotes(notes.notes, deleted: notes.deleted)
             changed = true
         }
+        if Set(paper.items) != Set(localPaper) || paper.deleted != localPaperDeleted {
+            try await store.replacePaperBooks(paper.items, deleted: paper.deleted)
+            changed = true
+        }
         // Своя копия — со списком после сверки с полкой: книга, что появилась здесь,
         // уходит из «Хочу прочитать» и на других устройствах.
         try await transport.push(LibrarySyncState(
@@ -180,7 +187,8 @@ public actor SyncEngine {
             history: history.items, historyDeleted: history.deleted,
             removedBooks: removed.isEmpty ? nil : removed,
             smartShelves: smart.shelves, smartShelvesDeleted: smart.deleted,
-            dayNotes: notes.notes, dayNotesDeleted: notes.deleted
+            dayNotes: notes.notes, dayNotesDeleted: notes.deleted,
+            paperBooks: await store.paperBooks(), paperBooksDeleted: paper.deleted
         ))
         return changed
     }
@@ -205,7 +213,8 @@ public actor SyncEngine {
             history: await store.readingHistory(), historyDeleted: await store.deletedReadingHistory(),
             removedBooks: await store.removedBookHashes(),
             smartShelves: await store.smartCollections(), smartShelvesDeleted: await store.deletedSmartCollections(),
-            dayNotes: await store.dayNotes(), dayNotesDeleted: await store.deletedDayNotes()
+            dayNotes: await store.dayNotes(), dayNotesDeleted: await store.deletedDayNotes(),
+            paperBooks: await store.paperBooks(), paperBooksDeleted: await store.deletedPaperBooks()
         )
     }
 

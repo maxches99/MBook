@@ -10,12 +10,16 @@ public struct ReadingActivityAttributes: ActivityAttributes {
         public var progression: Double
         public var minutesLeftInChapter: Int?
         public var isSpeaking: Bool
+        /// Бумажная книга по таймеру (ADR-119): счётчик вместо главы.
+        public var paper: PaperActivityState?
 
-        public init(chapter: String, progression: Double, minutesLeftInChapter: Int?, isSpeaking: Bool) {
+        public init(chapter: String, progression: Double, minutesLeftInChapter: Int?, isSpeaking: Bool,
+                    paper: PaperActivityState? = nil) {
             self.chapter = chapter
             self.progression = progression
             self.minutesLeftInChapter = minutesLeftInChapter
             self.isSpeaking = isSpeaking
+            self.paper = paper
         }
     }
 
@@ -27,6 +31,22 @@ public struct ReadingActivityAttributes: ActivityAttributes {
         self.bookID = bookID
         self.title = title
         self.author = author
+    }
+}
+
+/// Таймер «Читаю бумагу» в Live Activity: идёт — счётчик от `timerStart` считает система,
+/// обновлять активность каждую секунду не нужно; на паузе — стоящее время числом.
+public struct PaperActivityState: Codable, Hashable, Sendable {
+    public var timerStart: Date?
+    public var elapsed: Double
+    public var page: Int?
+    public var pageCount: Int?
+
+    public init(timerStart: Date?, elapsed: Double, page: Int?, pageCount: Int?) {
+        self.timerStart = timerStart
+        self.elapsed = elapsed
+        self.page = page
+        self.pageCount = pageCount
     }
 }
 
