@@ -402,5 +402,29 @@ link rel="http://opds-spec.org/acquisition" + type (ссылка на файл)
 | `scholarly.unpaywall` | искать открытые версии в Unpaywall | выключено |
 | `scholarly.signRequests` | `mailto:` в User-Agent | выключено |
 | `scholarly.citationStyle` | `gost2008`, `gost2018`, `apa7`, `bibtex` | `gost2008` |
+| `scholarly.arxivFormat` | статьи arXiv: `html` (книгой из HTML-версии) или `pdf` (ADR-123) | `html` |
+| `scholarly.arxivCheckedAt` | когда проверяли версии препринтов на полке — раз в неделю (ADR-123) | — |
 
 Unpaywall и подпись запросов работают, только если адрес похож на почту.
+
+### 5.6 arXiv: книга из HTML-версии и ленты (ADR-123)
+
+EPUB, собранный из HTML-версии статьи (`ArXivHTML.epub`), — обычный EPUB 3 из `EPUBWriter`:
+
+- `dc:identifier` — `doi:10.48550/arXiv.<номер без версии>`, `dc:source` —
+  `https://arxiv.org/abs/<номер с версией>`, `dc:publisher` — `arXiv`;
+- `text/1.xhtml` — название, авторы, ссылка на arXiv, «Abstract» и текст до первого раздела;
+  дальше по главе на раздел, приложение и список литературы (`<h2>References</h2>`, записи —
+  `<p class="bibitem">[N] …</p>`);
+- формулы — MathML (`xmlns="http://www.w3.org/1998/Math/MathML"`, `display`, `alttext`,
+  `semantics` с `annotation encoding="application/x-tex"`); глава с формулами — `properties="mathml"`
+  в манифесте;
+- сноски — `<a epub:type="noteref" href="#fnN">` и `<aside epub:type="footnote" id="fnN">` в
+  конце главы;
+- картинки — `images/N.png|jpg|gif|webp`.
+
+Лента-подписка на запрос arXiv — обычная `ArticleFeed` (§ лент ADR-067): `url` —
+`https://export.arxiv.org/api/query?search_query=…&sortBy=submittedDate&sortOrder=descending&max_results=50`,
+`fullText` — `feedOnly`, `siteURL` — `https://arxiv.org`. Записи лент с хостом arXiv
+хранятся в `knownIDs` как `arxiv:<номер без версии>` (`arxiv:2401.04088`,
+`arxiv:hep-th/9901001`).

@@ -83,6 +83,22 @@ public final class ArticleFeedCenter {
         ProfileFiles.announce()
     }
 
+    /// Подписка на запрос к arXiv (ADR-123).
+    public func subscribe(arXiv query: ArXivQuery, mode: ArticleFeed.Mode) async throws {
+        try await service.subscribe(arXiv: query, mode: mode, settings: settings)
+        await reload()
+        revision += 1
+        ProfileFiles.announce()
+    }
+
+    /// Подписка на этот запрос уже есть.
+    public func isSubscribed(arXiv query: ArXivQuery) -> Bool {
+        var feedQuery = query
+        feedQuery.sort = .submittedDate
+        guard let url = ArXivAPI.searchURL(feedQuery, count: 50) else { return false }
+        return feeds.contains { $0.url == url }
+    }
+
     /// Правка пользователя: она же — правка для синхронизации профиля (ADR-074).
     public func update(_ feed: ArticleFeed) async {
         var feed = feed

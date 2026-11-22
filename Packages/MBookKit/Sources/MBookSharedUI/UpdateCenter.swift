@@ -15,7 +15,7 @@ import UserNotifications
 @Observable
 public final class UpdateCenter {
     /// Найденные новые версии книг: ждут «Обновить».
-    public private(set) var bookUpdates: [UUID: BookUpdate] = [:]
+    public internal(set) var bookUpdates: [UUID: BookUpdate] = [:]
     /// Что изменилось в найденных версиях (ADR-111) — сводка для плашки и уведомления.
     public internal(set) var versionDiffs: [UUID: VersionDiff] = [:]
     public private(set) var subscriptions: [FeedSubscription] = []
@@ -129,6 +129,9 @@ public final class UpdateCenter {
             }
         }
 
+        // Препринты arXiv: новые версии и выход в журнале — раз в неделю (ADR-123).
+        found += await checkArXiv(force: force)
+
         for var subscription in await feeds.all() {
             let credentials = await catalogStore.credentials(forCatalogID: subscription.catalogID)
             guard let feed = try? await OPDSClient(credentials: credentials).feed(at: subscription.url) else { continue }
@@ -165,6 +168,7 @@ public final class UpdateCenter {
 
     /// Проверить одну книгу — из её карточки.
     public func check(_ record: BookRecord) async -> BookUpdate? {
+        if !record.checksSource, record.scholarly?.arxiv != nil { return await checkArXiv(record) }
         guard let update = try? await BookUpdater(store: store).check(record) else { return nil }
         bookUpdates[record.id] = update
         _ = await summarize(update)
@@ -179,6 +183,7 @@ public final class UpdateCenter {
         try await VersionMigration.update(bookID: bookID, with: update.file, store: store)
         versionDiffs[bookID] = nil
         if let chapters = update.sourceChapters { await store.setSourceChapters(bookID: bookID, count: chapters) }
+        if let arxiv = update.arxiv { await store.setArXivVersion(arxiv, bookID: bookID) }
         bookUpdates[bookID] = nil
     }
 

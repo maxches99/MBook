@@ -14,13 +14,27 @@ public struct BookUpdate: Sendable, Hashable, Identifiable {
     public let addedChapters: Int
     /// Счётчик глав на странице источника (AO3) — запомнить, когда обновят.
     public var sourceChapters: Int? = nil
+    /// Новая версия препринта arXiv (ADR-123): номер с версией — запомнить, когда обновят.
+    public var arxiv: ArXivID? = nil
     public var id: UUID { bookID }
+
+    public init(bookID: UUID, title: String, file: URL, addedChapters: Int, sourceChapters: Int? = nil, arxiv: ArXivID? = nil) {
+        self.bookID = bookID
+        self.title = title
+        self.file = file
+        self.addedChapters = addedChapters
+        self.sourceChapters = sourceChapters
+        self.arxiv = arxiv
+    }
 
     public var summary: String { summary(russian: Locale.preferredLanguages.first?.hasPrefix("ru") ?? true) }
 
     /// Склонение в каталоге строк пришлось бы тащить и в тесты — два языка
     /// проще написать прямо здесь.
     func summary(russian: Bool) -> String {
+        if let version = arxiv?.version {
+            return russian ? "версия v\(version) на arXiv" : "arXiv version v\(version)"
+        }
         if !russian {
             switch addedChapters {
             case 1: return "+1 chapter"

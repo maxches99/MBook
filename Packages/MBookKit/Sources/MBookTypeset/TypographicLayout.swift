@@ -123,7 +123,7 @@ struct TypographicLayout {
                 }
             }
             if edit.spaceKern != 0, edit.last > edit.start {
-                for index in edit.start..<edit.last {
+                for index in edit.start..<edit.last where !edit.silent.contains(index) {
                     let unit = units[index]
                     guard unit == 0x20 || unit == 0xA0 || unit == 0x202F else { continue }
                     addKern(copy, range: NSRange(location: index, length: 1), key: kernKey) { _ in edit.spaceKern }
@@ -229,6 +229,18 @@ struct TypographicLayout {
         xs[length] = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
         for index in stride(from: length - 1, through: 0, by: -1) where xs[index].isNaN { xs[index] = xs[index + 1] }
         func advance(_ index: Int) -> CGFloat { max(xs[index + 1] - xs[index], 0) }
+        // Знаки с run delegate (заполнитель формулы, картинка в строке) не растягиваются и
+        // не сжимаются: расширение глифов в `build()` их не трогает. Их ширина — жёсткая:
+        // иначе сжатая строка с формулой выходит шире плана, и CoreText рвёт её раньше.
+        let delegateKey = NSAttributedString.Key(kCTRunDelegateAttributeName as String)
+        var rigidBefore = [CGFloat](repeating: 0, count: length + 1)
+        var rigidUnits = [Bool](repeating: false, count: length)
+        paragraph.enumerateAttribute(delegateKey, in: NSRange(location: 0, length: length)) { value, run, _ in
+            guard value != nil else { return }
+            for index in run.location..<NSMaxRange(run) { rigidUnits[index] = true }
+        }
+        for index in 0..<length { rigidBefore[index + 1] = rigidBefore[index] + (rigidUnits[index] ? advance(index) : 0) }
+        func rigid(_ from: Int, _ to: Int) -> CGFloat { rigidBefore[to] - rigidBefore[from] }
 
         let base = range.location
         let hanging = chapter.hangingPunctuation
@@ -269,13 +281,16 @@ struct TypographicLayout {
         func closeBox(at index: Int) {
             guard let start = boxStart else { return }
             let width = xs[index] - xs[start]
-            items.append(.box(width, stretch: width * letterFlex, shrink: width * letterFlex))
+            let flexible = max(width - rigid(start, index), 0)
+            items.append(.box(width, stretch: flexible * letterFlex, shrink: flexible * letterFlex))
             positions.append(start)
             boxStart = nil
         }
         let laterHead = head < 0.5
         for index in 0..<length {
-            let unit = units[base + index]
+            // Скрытый текст формулы (TeX с пробелами) — часть её бокса: разрыв внутри
+            // формулы запрещают соединители, и CoreText его не сделает.
+            let unit = rigidUnits[index] ? 0 : units[base + index]
             switch unit {
             case 0x20:
                 closeBox(at: index)
@@ -376,7 +391,8 @@ struct TypographicLayout {
             let tracking = flex - scale
             let kern: CGFloat = 0 // остаток растяжения CoreText раздаст пробелам при выключке
             _ = tracking
-            let expected = natural * (1 + scale) + kern * CGFloat(visible) + hyphen
+            let fixed = rigid(lineStart, breakAt)
+            let expected = (natural - fixed) * (1 + scale) + fixed + kern * CGFloat(visible) + hyphen
 
             // CoreText видит ширину без висячей пунктуации: строку, которую выключат шире
             // (вынос знаков за край), а сейчас она не влезает, сжимаем пробелами.

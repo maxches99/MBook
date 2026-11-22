@@ -347,6 +347,11 @@ enum SmallCaps {
         var indices = [CFIndex](repeating: 0, count: count)
         CTRunGetPositions(run, CFRange(location: 0, length: 0), &positions)
         CTRunGetStringIndices(run, CFRange(location: 0, length: 0), &indices)
+        // Позиции прогона с расширенными глифами (ADR-105) — в пространстве его текстовой
+        // матрицы: в строку их возвращает она же.
+        let matrix = CTRunGetTextMatrix(run)
+        let scale = CGAffineTransform(a: matrix.a, b: matrix.b, c: matrix.c, d: matrix.d, tx: 0, ty: 0)
+        for index in positions.indices { positions[index] = positions[index].applying(scale) }
         var glyphs: [CGGlyph] = []
         var points: [CGPoint] = []
         for (glyphIndex, stringIndex) in indices.enumerated() where stringIndex < string.length {

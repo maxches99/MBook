@@ -12,12 +12,16 @@ public struct ScholarlySettings: Sendable, Equatable {
     /// просят оба: с контактом запросы попадают в «вежливый» пул. По умолчанию выключено.
     public var signsRequests: Bool
     public var style: CitationStyle
+    /// В каком виде класть статьи arXiv (ADR-123): HTML-версию книгой с формулами или PDF.
+    public var arxivFormat: ArXivFormat
 
-    public init(email: String = "", usesUnpaywall: Bool = false, signsRequests: Bool = false, style: CitationStyle = .gost2008) {
+    public init(email: String = "", usesUnpaywall: Bool = false, signsRequests: Bool = false, style: CitationStyle = .gost2008,
+                arxivFormat: ArXivFormat = .html) {
         self.email = email
         self.usesUnpaywall = usesUnpaywall
         self.signsRequests = signsRequests
         self.style = style
+        self.arxivFormat = arxivFormat
     }
 
     enum Key {
@@ -25,6 +29,7 @@ public struct ScholarlySettings: Sendable, Equatable {
         static let unpaywall = "scholarly.unpaywall"
         static let signs = "scholarly.signRequests"
         static let style = "scholarly.citationStyle"
+        static let arxivFormat = "scholarly.arxivFormat"
     }
 
     public static func load(_ defaults: UserDefaults = .standard) -> ScholarlySettings {
@@ -32,7 +37,8 @@ public struct ScholarlySettings: Sendable, Equatable {
             email: defaults.string(forKey: Key.email) ?? "",
             usesUnpaywall: defaults.bool(forKey: Key.unpaywall),
             signsRequests: defaults.bool(forKey: Key.signs),
-            style: defaults.string(forKey: Key.style).flatMap(CitationStyle.init(rawValue:)) ?? .gost2008
+            style: defaults.string(forKey: Key.style).flatMap(CitationStyle.init(rawValue:)) ?? .gost2008,
+            arxivFormat: defaults.string(forKey: Key.arxivFormat).flatMap(ArXivFormat.init(rawValue:)) ?? .html
         )
     }
 
@@ -42,6 +48,7 @@ public struct ScholarlySettings: Sendable, Equatable {
         defaults.set(usesUnpaywall, forKey: Key.unpaywall)
         defaults.set(signsRequests, forKey: Key.signs)
         defaults.set(style.rawValue, forKey: Key.style)
+        defaults.set(arxivFormat.rawValue, forKey: Key.arxivFormat)
     }
 
     /// Адрес, которым можно подписаться: похож на e-mail.
@@ -88,6 +95,23 @@ public enum CitationStyle: String, CaseIterable, Sendable, Identifiable, Codable
         case .gost2018: String(localized: "ГОСТ Р 7.0.100–2018")
         case .apa7: String(localized: "APA 7")
         case .bibtex: String(localized: "BibTeX")
+        }
+    }
+}
+
+/// Статья arXiv на полке (ADR-123): HTML-версия — книга с формулами, перестраивается под
+/// экран, ссылки на литературу нажимаются; PDF — листы как в журнале. HTML нет или он не
+/// получился — всё равно PDF.
+public enum ArXivFormat: String, CaseIterable, Sendable, Identifiable, Codable {
+    case html
+    case pdf
+
+    public var id: String { rawValue }
+
+    public var title: String {
+        switch self {
+        case .html: String(localized: "Книгой из HTML-версии")
+        case .pdf: String(localized: "PDF")
         }
     }
 }

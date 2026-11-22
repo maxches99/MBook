@@ -701,9 +701,17 @@ public struct PageRenderer: Sendable {
                         let to = CTLineGetOffsetForStringIndex(line, range.location + range.length, nil)
                         context.setFillColor(LineTint.color(line: index, fraction: (from + to) / 2 / lineWidth, theme: theme))
                     }
+                    context.textMatrix = .identity
                     SmallCaps.draw(run: run, fallback: fallback, string: string, origin: origins[index], in: context)
                     continue
                 }
+                // Прогон с расширенными глифами (ADR-105) — шрифт с матрицей: позиции его глифов
+                // в пространстве текстовой матрицы прогона. `CTLineDraw` её применяет, а
+                // `CTRunDraw` — только если она стоит в контексте: иначе выключенная строка
+                // рисуется на 1 % короче или длиннее, край колонки неровный, а формула в
+                // строке съезжает со своего места.
+                let matrix = CTRunGetTextMatrix(run)
+                context.textMatrix = CGAffineTransform(a: matrix.a, b: matrix.b, c: matrix.c, d: matrix.d, tx: 0, ty: 0)
                 context.textPosition = origins[index]
                 if tintRun {
                     let phase = index % 4
@@ -725,6 +733,7 @@ public struct PageRenderer: Sendable {
                 }
                 CTRunDraw(run, context, CFRange(location: 0, length: 0))
             }
+            context.textMatrix = .identity
             drawDecorations(runs, origin: origins[index], context: context, theme: theme)
         }
         context.setFillColor(theme.foreground)

@@ -25,7 +25,7 @@ public final class LinkImportModel {
     public private(set) var isReadingPage = false
     /// Работа AO3 закрыта для незарегистрированных — предложить войти.
     public private(set) var needsAO3Login = false
-    private let store: LibraryStore
+    let store: LibraryStore
     private let importer = LinkImporter()
     private var task: Task<Void, Never>?
     private var lastURL: URL?
@@ -212,6 +212,7 @@ public final class LinkImportModel {
 public struct LinkImportView: View {
     @State private var model: LinkImportModel
     @State private var showsAO3Login = false
+    @State private var showsArXivSearch = false
     private let autoStart: Bool
     private let onDone: () -> Void
     @Environment(\.dismiss) private var dismiss
@@ -285,6 +286,11 @@ public struct LinkImportView: View {
                 } footer: {
                     Text("Не скачивать, а запомнить книгу: название и автор возьмутся со страницы.")
                 }
+                Section {
+                    Button("Найти статью на arXiv…", systemImage: "magnifyingglass") { showsArXivSearch = true }
+                } footer: {
+                    Text("По словам, рубрике или автору — если номера статьи под рукой нет.")
+                }
                 if model.needsAO3Login {
                     Section {
                         Button("Войти на AO3…", systemImage: "person.crop.circle") { showsAO3Login = true }
@@ -307,6 +313,10 @@ public struct LinkImportView: View {
             .task { if autoStart, model.canStart { model.start() } }
             .sheet(isPresented: $showsAO3Login) {
                 AO3LoginView { model.retry() }
+            }
+            .sheet(isPresented: $showsArXivSearch) {
+                // Вставленный текст — не адрес и не номер: это, скорее всего, слова для поиска.
+                ArXivSearchView(store: model.store, text: model.canStart ? "" : model.text.trimmingCharacters(in: .whitespacesAndNewlines))
             }
             .sheet(item: $model.wishDraft) { draft in
                 WishlistItemEditor(item: draft, isNew: true) { model.saveWish($0) }

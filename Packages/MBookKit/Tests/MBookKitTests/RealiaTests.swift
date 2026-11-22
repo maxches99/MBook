@@ -471,7 +471,9 @@ struct RealiaTests {
         let layout = PageLayout(page: page, chapter: chapter, columnSize: Self.column)
         let word = (chapter.attributed.string as NSString).range(of: "бричка")
         let rect = try #require(layout.rects(for: word).first)
-        let band = CGRect(x: rect.minX - 1, y: rect.minY - 3, width: rect.width + 2, height: 3)
+        // Полоса точек — с ряд пикселей над краем строки: верх точки задевает этот ряд,
+        // и там, где у буквы светлый край сглаживания, пиксель темнеет от точки.
+        let band = CGRect(x: rect.minX - 1, y: rect.minY - 3, width: rect.width + 2, height: 4)
 
         func render(_ highlights: [PageHighlight]) -> (inBand: Int, elsewhere: Int) {
             let context = CGContext(data: nil, width: Int(Self.column.width), height: Int(Self.column.height), bitsPerComponent: 8,

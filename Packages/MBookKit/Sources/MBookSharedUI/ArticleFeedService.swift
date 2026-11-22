@@ -1,4 +1,5 @@
 import Foundation
+import MBookDomain
 import MBookFormats
 import MBookLibrary
 import MBookUpdates
@@ -62,17 +63,25 @@ public struct ArticleFeedService: Sendable {
     static let maxImages = 12
     static let feedInterval: TimeInterval = 3600
     static let digestFeedInterval: TimeInterval = 6 * 3600
+    /// Ленты arXiv (ADR-123): новое там появляется раз в сутки, по будням.
+    static let arxivFeedInterval: TimeInterval = 12 * 3600
 
     let store: LibraryStore
     public let feeds: ArticleFeedStore
     let fetcher: FeedFetcher
     let importer: ArticleImporter
+    /// Статьи из лент arXiv — научным импортом: HTML-версия или PDF со сведениями (ADR-123).
+    let scholarly: ScholarlyClient
+    /// Пауза перед запросом ленты к arXiv API — общая очередь с поиском и импортом.
+    var arxivSpacing: Duration
     /// Где помнится, что коллекция «Статьи» уже создавалась (в тестах — своё хранилище).
     nonisolated(unsafe) let defaults: UserDefaults
 
     public init(store: LibraryStore, root: URL = LibraryStore.defaultRoot(), session: URLSession = FeedFetcher.makeSession(),
-                defaults: UserDefaults = .standard) {
+                defaults: UserDefaults = .standard, scholarly: ScholarlyClient? = nil) {
         self.store = store
+        self.scholarly = scholarly ?? ScholarlyClient()
+        arxivSpacing = scholarly == nil ? ArXivPace.spacing : .zero
         self.defaults = defaults
         feeds = ArticleFeedStore(root: root)
         fetcher = FeedFetcher(session: session)
@@ -116,6 +125,49 @@ public struct ArticleFeedService: Sendable {
         _ = await refreshFeed(&feed, prefetched: found.response, now: now)
         try await feeds.save(feed)
         return feed
+    }
+
+    /// Подписка на запрос к arXiv (ADR-123): лента — тот же поиск, новые сверху. По статье —
+    /// каждая работа на полку научным импортом; выпуск — аннотации недели одной книгой.
+    @discardableResult
+    public func subscribe(arXiv query: ArXivQuery, mode: ArticleFeed.Mode, settings: Settings = Settings(), now: Date = Date()) async throws -> ArticleFeed {
+        var feedQuery = query
+        feedQuery.sort = .submittedDate
+        guard let url = ArXivAPI.searchURL(feedQuery, count: 50) else { throw Failure.badAddress }
+        if let existing = await feeds.feed(for: url) { return existing }
+        await ArXivPace.shared.wait(arxivSpacing)
+        guard case .fetched(let response) = try await fetcher.get(url),
+              let parsed = try? FeedParser.parse(response.data, charset: response.charset) else { throw Failure.noFeed }
+        var feed = ArticleFeed(url: url, title: query.title, siteURL: URL(string: "https://arxiv.org"), mode: mode, at: now)
+        feed.language = "en"
+        // Текст записи — аннотация; страница arXiv по ссылке — не статья.
+        feed.fullText = .feedOnly
+        try await feeds.save(feed)
+        _ = await refreshFeed(&feed, prefetched: response, parsed: parsed, now: now)
+        try await feeds.save(feed)
+        return feed
+    }
+
+    /// Номер arXiv записи ленты — по ссылке или id (`arxiv.org/abs/…`, `oai:arXiv.org:…`).
+    static func arxivID(_ item: SyndicationItem) -> ArXivID? {
+        for candidate in [item.link?.absoluteString, item.id.replacingOccurrences(of: "oai:arXiv.org:", with: "arXiv:")] {
+            if let candidate, case .arxiv(let id)? = ScholarlyID.parse(candidate) { return id }
+        }
+        return nil
+    }
+
+    /// Запись arXiv — по номеру без версии: обновлённая статья приходит в ленту с новым id
+    /// (`…v2`), но это та же статья, второй раз её класть не нужно.
+    static func normalized(_ item: SyndicationItem) -> SyndicationItem {
+        guard let id = arxivID(item) else { return item }
+        var item = item
+        item.id = "arxiv:" + id.id
+        return item
+    }
+
+    static func isArXiv(_ feed: ArticleFeed) -> Bool {
+        let host = feed.url.host()?.lowercased() ?? ""
+        return host == "arxiv.org" || host.hasSuffix(".arxiv.org")
     }
 
     // MARK: - Обновление
@@ -175,13 +227,15 @@ public struct ArticleFeedService: Sendable {
 
     /// Одна лента: условный запрос, разбор, новые записи — в статьи. Возвращает, сколько
     /// статей добавлено; итог проверки записывается в `feed`.
-    func refreshFeed(_ feed: inout ArticleFeed, prefetched: FeedFetcher.Response?, now: Date) async -> Report {
+    func refreshFeed(_ feed: inout ArticleFeed, prefetched: FeedFetcher.Response?, parsed preparsed: SyndicationFeed? = nil, now: Date) async -> Report {
         var report = Report()
-        let interval = feed.mode == .digest ? Self.digestFeedInterval : Self.feedInterval
+        let arxiv = Self.isArXiv(feed)
+        let interval = arxiv ? Self.arxivFeedInterval : feed.mode == .digest ? Self.digestFeedInterval : Self.feedInterval
         let response: FeedFetcher.Response
         if let prefetched {
             response = prefetched
         } else {
+            if feed.url.host() == ArXivAPI.host { await ArXivPace.shared.wait(arxivSpacing) }
             do {
                 switch try await fetcher.get(feed.url, etag: feed.etag, lastModified: feed.lastModified) {
                 case .notModified:
@@ -195,14 +249,15 @@ public struct ArticleFeedService: Sendable {
                 return report
             }
         }
-        let parsed: SyndicationFeed
+        var parsed: SyndicationFeed
         do {
-            parsed = try FeedParser.parse(response.data, charset: response.charset)
+            parsed = try preparsed ?? FeedParser.parse(response.data, charset: response.charset)
         } catch {
             feed.failed(String(localized: "Ответ не похож на ленту"), at: now)
             return report
         }
-        if !parsed.title.isEmpty, feed.title.isEmpty || feed.title == feed.url.host() { feed.title = parsed.title }
+        if arxiv { parsed.items = parsed.items.map(Self.normalized) }
+        if !parsed.title.isEmpty, !arxiv, feed.title.isEmpty || feed.title == feed.url.host() { feed.title = parsed.title }
         feed.siteURL = feed.siteURL ?? parsed.siteURL
         feed.language = feed.language ?? parsed.language
         feed.succeeded(at: now, interval: interval, etag: response.etag, lastModified: response.lastModified)
@@ -260,6 +315,9 @@ public struct ArticleFeedService: Sendable {
 
     /// Запись → статья: на полку (по статье) или в ожидание выпуска.
     func ingest(_ item: SyndicationItem, into feed: inout ArticleFeed, pausing: Bool) async -> Ingested {
+        if feed.mode == .perArticle, Self.isArXiv(feed), let id = Self.arxivID(item) {
+            return await ingestPaper(id, feed: feed)
+        }
         let built: (data: Data, link: URL)
         switch await build(item, feed: feed, pausing: pausing) {
         case .success(let value): built = value
@@ -302,6 +360,24 @@ public struct ArticleFeedService: Sendable {
         }
     }
 
+    /// Работа с arXiv — на полку научным импортом: сведения arXiv, HTML-версия книгой или PDF.
+    /// Уже на полке или в «Хочу прочитать» (файла не нашлось) — дальше не пробуем.
+    func ingestPaper(_ id: ArXivID, feed: ArticleFeed) async -> Ingested {
+        do {
+            switch try await ScholarlyImporter(store: store, client: scholarly).importWork(.arxiv(ArXivID(id: id.id))) {
+            case .added(let record):
+                await store.setFeed(bookID: record.id, feedID: feed.id)
+                return .added
+            case .duplicate, .wishlisted:
+                return .skipped
+            }
+        } catch ScholarlySourceError.notFound {
+            return .skipped
+        } catch {
+            return .retry
+        }
+    }
+
     enum BuildFailure: Error { case permanent, transient }
 
     /// Собрать EPUB статьи: текст из ленты или со страницы (`FullText`), картинки — с
@@ -320,7 +396,7 @@ public struct ArticleFeedService: Sendable {
         var article = fromFeed
         var transient = false
         let wantsPage: Bool
-        switch feed.fullText {
+        switch Self.arxivID(item) != nil && Self.isArXiv(feed) ? .feedOnly : feed.fullText {
         case .feedOnly: wantsPage = fromFeed == nil
         case .auto: wantsPage = !feedIsFull
         case .page: wantsPage = true

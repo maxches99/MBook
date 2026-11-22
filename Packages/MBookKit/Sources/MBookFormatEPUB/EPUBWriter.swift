@@ -97,7 +97,9 @@ public struct EPUBWriter: Sendable {
             #"<item id="css" href="style.css" media-type="text/css"/>"#,
         ]
         manifest += chapters.indices.map {
-            "<item id=\"c\($0 + 1)\" href=\"\(Self.chapterPath($0))\" media-type=\"application/xhtml+xml\"/>"
+            // Глава с формулами объявляет MathML, как требует EPUB 3.
+            let math = chapters[$0].body.contains("<math") ? " properties=\"mathml\"" : ""
+            return "<item id=\"c\($0 + 1)\" href=\"\(Self.chapterPath($0))\" media-type=\"application/xhtml+xml\"\(math)/>"
         }
         manifest += resources.enumerated().map { index, resource in
             let cover = resource.path == coverPath ? " properties=\"cover-image\"" : ""
@@ -137,10 +139,13 @@ public struct EPUBWriter: Sendable {
     }
 
     func page(_ chapter: Chapter) -> String {
-        """
+        // Сноски EPUB 3 (`epub:type`) — с объявленным пространством имён; у статей без
+        // сносок файл тот же, что раньше, и полка узнаёт их как дубликаты.
+        let epubNamespace = chapter.body.contains("epub:") ? " xmlns:epub=\"http://www.idpf.org/2007/ops\"" : ""
+        return """
         <?xml version="1.0" encoding="utf-8"?>
         <!DOCTYPE html>
-        <html xmlns="http://www.w3.org/1999/xhtml" xml:lang="\(Self.escape(language))" lang="\(Self.escape(language))">
+        <html xmlns="http://www.w3.org/1999/xhtml"\(epubNamespace) xml:lang="\(Self.escape(language))" lang="\(Self.escape(language))">
         <head><meta charset="utf-8"/><title>\(Self.escape(chapter.title))</title>
         <link rel="stylesheet" type="text/css" href="../style.css"/></head>
         <body>

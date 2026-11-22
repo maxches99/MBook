@@ -44,6 +44,8 @@ public enum ScholarlySourceError: LocalizedError, Equatable, Sendable {
     case malformed
     case http(Int)
     case notPDF
+    /// HTML-версии у статьи нет или LaTeXML её не осилил (ADR-123) — берётся PDF.
+    case noHTML
 
     public var errorDescription: String? {
         switch self {
@@ -51,6 +53,7 @@ public enum ScholarlySourceError: LocalizedError, Equatable, Sendable {
         case .malformed: String(localized: "Источник ответил чем-то непонятным.")
         case .http(let code): String(localized: "Сервер ответил ошибкой \(code).")
         case .notPDF: String(localized: "По ссылке открытой версии не PDF, а страница сайта.")
+        case .noHTML: String(localized: "У статьи нет HTML-версии на arXiv.")
         }
     }
 }
@@ -180,21 +183,70 @@ public enum Crossref {
 
 /// arXiv API: `export.arxiv.org/api/query?id_list=…` — Atom с записью препринта.
 public enum ArXivAPI {
+    public static let host = "export.arxiv.org"
+
     public static func url(_ id: ArXivID) -> URL {
         var components = URLComponents(string: "https://export.arxiv.org/api/query")!
         components.queryItems = [URLQueryItem(name: "id_list", value: id.string), URLQueryItem(name: "max_results", value: "1")]
         return components.url!
     }
 
+    /// Сразу несколько работ — одним запросом (проверка версий, ADR-123): номера без версии,
+    /// ответ — последние версии.
+    public static func url(ids: [ArXivID]) -> URL {
+        var components = URLComponents(string: "https://\(host)/api/query")!
+        components.queryItems = [
+            URLQueryItem(name: "id_list", value: ids.map(\.id).joined(separator: ",")),
+            URLQueryItem(name: "max_results", value: String(ids.count)),
+        ]
+        return components.url!
+    }
+
+    /// Поиск (ADR-123): `search_query` из запроса, страница `start`.
+    public static func searchURL(_ query: ArXivQuery, start: Int = 0, count: Int = 25) -> URL? {
+        guard let expression = query.expression else { return nil }
+        var components = URLComponents(string: "https://\(host)/api/query")!
+        components.queryItems = [
+            URLQueryItem(name: "search_query", value: expression),
+            URLQueryItem(name: "start", value: String(start)),
+            URLQueryItem(name: "max_results", value: String(count)),
+            URLQueryItem(name: "sortBy", value: query.sort.rawValue),
+            URLQueryItem(name: "sortOrder", value: "descending"),
+        ]
+        // `+` в выражении arXiv — пробел; плюс из текста запроса кодируется, чтобы им не стать.
+        components.percentEncodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        return components.url
+    }
+
+    /// Одна работа по номеру.
     public static func parse(_ data: Data, requested: ArXivID? = nil) throws -> ScholarlyWork {
+        let feed = try self.feed(data)
+        // Неизвестный номер — пустая лента или запись «Error» с id …/api/errors.
+        guard let entry = feed.children(named: "entry").first, let work = work(from: entry, requested: requested) else {
+            throw ScholarlySourceError.notFound
+        }
+        return work
+    }
+
+    /// Все работы ответа — поиска или запроса по нескольким номерам. Записи-ошибки пропускаются.
+    public static func works(_ data: Data) throws -> (works: [ScholarlyWork], total: Int?) {
+        let feed = try self.feed(data)
+        let works = feed.children(named: "entry").compactMap { work(from: $0, requested: nil) }
+        let total = feed.firstChild(named: "totalresults").flatMap { Int($0.text.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        return (works, total)
+    }
+
+    static func feed(_ data: Data) throws -> MarkupElement {
         let document = XMLReader.parse(String(decoding: data, as: UTF8.self))
         guard let feed = document.firstDescendant(named: "feed") else { throw ScholarlySourceError.malformed }
-        // Неизвестный номер — пустая лента или запись «Error» с id …/api/errors.
-        guard let entry = feed.children(named: "entry").first,
-              let idText = entry.firstChild(named: "id")?.text.trimmingCharacters(in: .whitespacesAndNewlines),
-              !idText.contains("/api/errors") else { throw ScholarlySourceError.notFound }
+        return feed
+    }
+
+    static func work(from entry: MarkupElement, requested: ArXivID?) -> ScholarlyWork? {
+        guard let idText = entry.firstChild(named: "id")?.text.trimmingCharacters(in: .whitespacesAndNewlines),
+              !idText.contains("/api/errors") else { return nil }
         let title = Crossref.clean(entry.firstChild(named: "title")?.text ?? "")
-        guard !title.isEmpty, title.lowercased() != "error" else { throw ScholarlySourceError.notFound }
+        guard !title.isEmpty, title.lowercased() != "error" else { return nil }
         let parsedID = ScholarlyID.parse(idText).flatMap { id -> ArXivID? in
             if case .arxiv(let arxiv) = id { return arxiv }
             return nil
@@ -232,6 +284,71 @@ public enum ArXivAPI {
             language: "en", year: year, publisher: journal == nil ? "arXiv" : nil, metadata: metadata,
             pdfURL: pdf ?? parsedID?.pdfURL, subjects: subjects
         )
+    }
+}
+
+/// Запрос к поиску arXiv (ADR-123): слова, рубрика, автор. Пустой — запроса нет.
+public struct ArXivQuery: Codable, Hashable, Sendable {
+    public enum Sort: String, Codable, CaseIterable, Sendable {
+        case relevance
+        case submittedDate
+        case lastUpdatedDate
+    }
+
+    /// Слова — во всех полях; «фраза в кавычках» — целиком.
+    public var text: String
+    /// Рубрика: `cs.LG`, `math.AG`, `hep-th`; архив целиком — `cs.*` или `math`.
+    public var category: String?
+    /// Фамилия автора.
+    public var author: String?
+    public var sort: Sort
+
+    public init(text: String = "", category: String? = nil, author: String? = nil, sort: Sort = .relevance) {
+        self.text = text
+        self.category = category
+        self.author = author
+        self.sort = sort
+    }
+
+    /// Выражение `search_query`: `all:слово AND cat:cs.LG AND au:фамилия`.
+    public var expression: String? {
+        var terms: [String] = []
+        for token in Self.tokens(text) {
+            terms.append(token.contains(" ") ? "all:\"\(token)\"" : "all:\(token)")
+        }
+        if let category = category?.trimmingCharacters(in: .whitespaces), !category.isEmpty {
+            // Архив без рубрики (`math`, `cs`) — все его рубрики.
+            let value = category.contains(".") || category.contains("-") || category.hasSuffix("*") ? category : category + ".*"
+            terms.append("cat:\(value)")
+        }
+        if let author = author?.trimmingCharacters(in: .whitespaces), !author.isEmpty {
+            let name = author.replacingOccurrences(of: "\"", with: "")
+            terms.append(name.contains(" ") ? "au:\"\(name)\"" : "au:\(name)")
+        }
+        return terms.isEmpty ? nil : terms.joined(separator: " AND ")
+    }
+
+    /// Слова и фразы в кавычках; служебные знаки выражения arXiv — вон.
+    static func tokens(_ text: String) -> [String] {
+        var tokens: [String] = []
+        let parts = text.replacingOccurrences(of: "«", with: "\"").replacingOccurrences(of: "»", with: "\"").split(separator: "\"", omittingEmptySubsequences: false)
+        for (index, part) in parts.enumerated() {
+            let cleaned = part.components(separatedBy: CharacterSet(charactersIn: "():")).joined(separator: " ")
+            if index % 2 == 1 {
+                let phrase = cleaned.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+                if !phrase.isEmpty { tokens.append(phrase) }
+            } else {
+                tokens += cleaned.split(whereSeparator: \.isWhitespace).map(String.init)
+                    .filter { !["and", "or", "andnot"].contains($0.lowercased()) }
+            }
+        }
+        return tokens
+    }
+
+    /// Подпись подписки: «arXiv: cs.LG — mixture experts».
+    public var title: String {
+        let parts = [category, author, text.isEmpty ? nil : text].compactMap { $0?.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        return "arXiv: " + parts.joined(separator: " — ")
     }
 }
 

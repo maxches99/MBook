@@ -270,6 +270,12 @@ if arguments.first == "--references" {
     exit(0)
 }
 
+if arguments.first == "--arxiv-html" {
+    // HTML-версия статьи arXiv (ADR-123): главы, формулы, картинки, ошибки LaTeXML, годится ли вместо PDF.
+    try await ArXivHTMLDump.run(arguments)
+    exit(0)
+}
+
 if arguments.first == "--version-diff" {
     // Сравнение версий по абзацам (ADR-111): время, перенос мест, сводка.
     try await VersionDiffBench.run(arguments)

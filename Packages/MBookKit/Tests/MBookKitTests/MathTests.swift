@@ -225,6 +225,43 @@ struct MathTests {
         #expect(placement.ascent > plainAscent * 0.9)
     }
 
+    @Test("Типографская вёрстка: строка с формулой — по плану Кнута — Пласса, без разрыва внутри TeX")
+    func typographicLinesWithFormulas() {
+        // Статьи arXiv (ADR-123): формула в строке через слово, TeX с пробелами. Заполнитель
+        // не сжимается вместе с буквами, а пробелы скрытого текста — не место разрыва; иначе
+        // CoreText рвёт строку раньше плана и последнее слово растягивается по буквам.
+        let formulas = [
+            #"<math alttext="n_{\mathrm{in}} = 2n + 1"><msub><mi>n</mi><mi>in</mi></msub><mo>=</mo><mn>2</mn><mi>n</mi><mo>+</mo><mn>1</mn></math>"#,
+            #"<math alttext="\{E_{0}, E_{i}, \dots, E_{n-1}\}"><mo>{</mo><msub><mi>E</mi><mn>0</mn></msub><mo>,</mo><msub><mi>E</mi><mi>i</mi></msub><mo>,</mo><mi>…</mi><mo>,</mo><msub><mi>E</mi><mrow><mi>n</mi><mo>−</mo><mn>1</mn></mrow></msub><mo>}</mo></math>"#,
+            #"<math alttext="G(x) := \text{Softmax}(x \cdot W_{g})"><mi>G</mi><mo>(</mo><mi>x</mi><mo>)</mo><mo>:=</mo><mtext>Softmax</mtext><mo>(</mo><mi>x</mi><mo>⋅</mo><msub><mi>W</mi><mi>g</mi></msub><mo>)</mo></math>"#,
+        ]
+        let words = ["выход", "слоя", "экспертов", "задан", "суммой", "где", "веса", "даёт", "сеть", "маршрутизации", "и", "каждый"]
+        let paragraphs = (0..<24).map { index in
+            var parts: [String] = []
+            for word in 0..<(30 + index % 7) {
+                parts.append(words[(word * 5 + index) % words.count])
+                if word % 4 == 3 { parts.append(formulas[(word + index) % formulas.count]) }
+            }
+            return "<p>" + parts.joined(separator: " ") + ".</p>"
+        }.joined()
+        var settings = ReaderSettings()
+        settings.typesetting = .typographic
+        settings.hyphenation = true
+        var mismatches = 0
+        for width in stride(from: 300.0, through: 360, by: 4) {
+            let chapter = Self.chapter(paragraphs, width: width, height: 600, settings: settings)
+            let column = CGSize(width: width, height: 600)
+            let frame = chapter.frameString(width: column.width).string as NSString
+            for range in chapter.formulaRanges {
+                let inside = frame.substring(with: range)
+                #expect(!inside.contains("\u{2028}"), "разрыв внутри формулы при ширине \(width)")
+            }
+            let pages = Paginator().paginate(chapter, columnSize: column)
+            mismatches += TypographyMetrics.measure(chapter: chapter, pages: pages, columnSize: column).mismatches
+        }
+        #expect(mismatches == 0)
+    }
+
     @Test("Широкая выключная формула ужимается до ширины колонки")
     func shrinkToColumn() {
         let terms = (1...30).map { "<msup><mi>x</mi><mn>\($0)</mn></msup>" }.joined(separator: "<mo>+</mo>")

@@ -12,6 +12,16 @@
         }
       }
     },
+    " и ещё %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : " and %lld more"
+          }
+        }
+      }
+    },
     " или " : {
       "localizations" : {
         "en" : {
@@ -1558,6 +1568,16 @@
         }
       }
     },
+    "arXiv выпускает новые статьи раз в сутки по будням — подписка проверяется дважды в день." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "arXiv announces new papers once a day on weekdays, so the subscription is checked twice a day."
+          }
+        }
+      }
+    },
     "Bubble" : {
       "localizations" : {
         "en" : {
@@ -1764,6 +1784,16 @@
         }
       }
     },
+    "PDF" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PDF"
+          }
+        }
+      }
+    },
     "PDF и др." : {
       "localizations" : {
         "en" : {
@@ -1952,6 +1982,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "“%@”"
+          }
+        }
+      }
+    },
+    "«%@» вышла в журнале: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” was published: %@"
           }
         }
       }
@@ -2180,6 +2220,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "“Listen from Here” in the reader menu and “Read from Here” in the player find the place approximately, by the fraction of the chapter or book."
+          }
+        }
+      }
+    },
+    "«Фраза в кавычках» ищется целиком. Статья ложится на полку книгой из HTML-версии с формулами, а если её нет — PDF; вид выбирается в настройках, в разделе «Научный режим»." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A “quoted phrase” is searched as a whole. A paper goes to the shelf as a book made from its HTML version, with formulas, or as a PDF if there is none; choose which in Settings, under Scholarly Mode."
           }
         }
       }
@@ -2478,6 +2528,26 @@
         }
       }
     },
+    "Алгебраическая геометрия" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Algebraic Geometry"
+          }
+        }
+      }
+    },
+    "Алгоритмы и структуры данных" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Data Structures and Algorithms"
+          }
+        }
+      }
+    },
     "Анимация" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -2485,6 +2555,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Animation"
+          }
+        }
+      }
+    },
+    "Аннотации — выпуском раз в неделю" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abstracts as a weekly digest"
           }
         }
       }
@@ -2505,6 +2585,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The archive is larger than 4 GB (ZIP64) — ComicInfo.xml is not written into such files."
+          }
+        }
+      }
+    },
+    "Астрофизика — вся" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Astrophysics — all"
           }
         }
       }
@@ -4133,6 +4223,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "All books"
+          }
+        }
+      }
+    },
+    "Все рубрики" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All categories"
           }
         }
       }
@@ -7632,12 +7732,42 @@
         }
       }
     },
+    "Искать" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search"
+          }
+        }
+      }
+    },
+    "Искать «%@» среди статей arXiv" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search arXiv papers for “%@”"
+          }
+        }
+      }
+    },
     "Искать во всех каталогах" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Search all catalogs"
+          }
+        }
+      }
+    },
+    "Искусственный интеллект" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Artificial Intelligence"
           }
         }
       }
@@ -7882,6 +8012,16 @@
         }
       }
     },
+    "Ищу на arXiv…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Searching arXiv…"
+          }
+        }
+      }
+    },
     "Ищу трудные слова…" : {
       "localizations" : {
         "en" : {
@@ -8028,6 +8168,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Each article is a book"
+          }
+        }
+      }
+    },
+    "Каждая статья — на полку" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Every paper to the shelf"
           }
         }
       }
@@ -8419,6 +8569,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Square"
+          }
+        }
+      }
+    },
+    "Квантовая физика" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quantum Physics"
           }
         }
       }
@@ -8991,6 +9151,16 @@
         }
       }
     },
+    "Книгой из HTML-версии" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "As a book from the HTML version"
+          }
+        }
+      }
+    },
     "Книгу пока не перечитывали — когда дочитаете, её можно начать заново и сравнить прочтения." : {
       "localizations" : {
         "en" : {
@@ -9081,6 +9251,16 @@
         }
       }
     },
+    "Количественная биология — вся" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quantitative Biology — all"
+          }
+        }
+      }
+    },
     "Коллекции" : {
       "localizations" : {
         "en" : {
@@ -9161,6 +9341,16 @@
         }
       }
     },
+    "Комбинаторика" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Combinatorics"
+          }
+        }
+      }
+    },
     "Комикс" : {
       "localizations" : {
         "en" : {
@@ -9237,6 +9427,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Comics, audiobooks and scans without a text layer aren't indexed."
+          }
+        }
+      }
+    },
+    "Компьютерное зрение" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Computer Vision"
+          }
+        }
+      }
+    },
+    "Конденсированные среды — все" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Condensed Matter — all"
           }
         }
       }
@@ -9427,6 +9637,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "First-line indent"
+          }
+        }
+      }
+    },
+    "Криптография и безопасность" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cryptography and Security"
           }
         }
       }
@@ -9872,6 +10092,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The Master and Margarita"
+          }
+        }
+      }
+    },
+    "Математика — вся" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mathematics — all"
+          }
+        }
+      }
+    },
+    "Машинное обучение" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Machine Learning"
           }
         }
       }
@@ -11032,6 +11272,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Find a word"
+          }
+        }
+      }
+    },
+    "Найти статью на arXiv…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Find a paper on arXiv…"
           }
         }
       }
@@ -12375,6 +12625,16 @@
         }
       }
     },
+    "Новые статьи по этому запросу будут приходить сами, как статьи из лент. Подписку можно поменять или убрать в «Лентах»." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New papers matching this search will arrive on their own, like articles from feeds. You can change or remove the subscription in Feeds."
+          }
+        }
+      }
+    },
     "Новые умные полки: %lld" : {
       "localizations" : {
         "en" : {
@@ -12795,6 +13055,16 @@
         }
       }
     },
+    "Обработка языка" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Computation and Language"
+          }
+        }
+      }
+    },
     "Обрезать поля" : {
       "localizations" : {
         "en" : {
@@ -12841,6 +13111,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Shared Shelf Isn't Set Up"
+          }
+        }
+      }
+    },
+    "Общая теория относительности" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "General Relativity and Quantum Cosmology"
           }
         }
       }
@@ -14977,6 +15257,16 @@
         }
       }
     },
+    "По словам, рубрике или автору — если номера статьи под рукой нет." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "By keywords, category or author — when you don’t have the paper’s number at hand."
+          }
+        }
+      }
+    },
     "По сложности для меня" : {
       "localizations" : {
         "en" : {
@@ -14993,6 +15283,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "By Content (Binary)"
+          }
+        }
+      }
+    },
+    "По соответствию" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "By relevance"
           }
         }
       }
@@ -15348,12 +15648,52 @@
         }
       }
     },
+    "Подписаться на этот запрос…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Subscribe to This Search…"
+          }
+        }
+      }
+    },
+    "Подписка на запрос" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Subscribe to Search"
+          }
+        }
+      }
+    },
     "Подписка на серию" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Series Subscription"
+          }
+        }
+      }
+    },
+    "Подписка на этот запрос уже есть" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You’re already subscribed to this search"
+          }
+        }
+      }
+    },
+    "Подписка оформлена: «%@»" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Subscribed: “%@”"
           }
         }
       }
@@ -16925,6 +17265,16 @@
         }
       }
     },
+    "Программная инженерия" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Software Engineering"
+          }
+        }
+      }
+    },
     "Прогресс" : {
       "localizations" : {
         "en" : {
@@ -17838,6 +18188,16 @@
         }
       }
     },
+    "Робототехника" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Robotics"
+          }
+        }
+      }
+    },
     "Розовый" : {
       "localizations" : {
         "en" : {
@@ -17854,6 +18214,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Novels in letters and diaries arrive in parts on the days they’re dated. Pages from the future stay closed until their day."
+          }
+        }
+      }
+    },
+    "Рубрика" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Category"
           }
         }
       }
@@ -19720,6 +20090,16 @@
         }
       }
     },
+    "Сначала новые" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Newest first"
+          }
+        }
+      }
+    },
     "Снимок из «Фото»" : {
       "localizations" : {
         "en" : {
@@ -20420,6 +20800,16 @@
         }
       }
     },
+    "Статистическое обучение" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Statistical Machine Learning"
+          }
+        }
+      }
+    },
     "Статус" : {
       "localizations" : {
         "en" : {
@@ -20460,6 +20850,16 @@
         }
       }
     },
+    "Статьи arXiv" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "arXiv papers"
+          }
+        }
+      }
+    },
     "Статьи за последние дни" : {
       "localizations" : {
         "en" : {
@@ -20486,6 +20886,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The feed's articles for the week will be gathered into one book with chapters on the digest day."
+          }
+        }
+      }
+    },
+    "Статьи на arXiv" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Papers on arXiv"
           }
         }
       }
@@ -20656,6 +21066,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The Notion page was updated."
+          }
+        }
+      }
+    },
+    "Страница на arXiv" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Page on arXiv"
           }
         }
       }
@@ -21391,6 +21811,26 @@
         }
       }
     },
+    "Теория вероятностей" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Probability"
+          }
+        }
+      }
+    },
+    "Теория чисел" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Number Theory"
+          }
+        }
+      }
+    },
     "Тип" : {
       "localizations" : {
         "en" : {
@@ -21658,6 +22098,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "This issue has no pages."
+          }
+        }
+      }
+    },
+    "У статьи нет HTML-версии на arXiv." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This paper has no HTML version on arXiv."
           }
         }
       }
@@ -22809,6 +23259,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fanfiction from ficbook.net"
+          }
+        }
+      }
+    },
+    "Физика высоких энергий: теория" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "High Energy Physics — Theory"
           }
         }
       }
@@ -24018,6 +24478,16 @@
         }
       }
     },
+    "Экономика — вся" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Economics — all"
+          }
+        }
+      }
+    },
     "Экспорт" : {
       "localizations" : {
         "en" : {
@@ -24484,6 +24954,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Languages not downloaded: %@"
+          }
+        }
+      }
+    },
+    "Языки программирования" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Programming Languages"
           }
         }
       }
@@ -33699,12 +34179,12 @@
         }
       }
     },
-    "«Скопировать с источником» ставит ссылку в этом формате. Статью можно добавить по DOI или номеру arXiv в «Книге по ссылке»: сведения дают Crossref и arXiv, PDF — arXiv, а для DOI открытую версию ищет Unpaywall — ему без адреса почты нельзя, поэтому он выключен, пока вы его не включите. Подпись запросов адресом Crossref и arXiv просят, чтобы связаться при сбоях; без неё запросы анонимные." : {
+    "«Скопировать с источником» ставит ссылку в этом формате. Статью можно добавить по DOI или номеру arXiv в «Книге по ссылке»: сведения дают Crossref и arXiv. Статья arXiv ложится книгой из HTML-версии: формулы, сноски, нажимаемые ссылки на литературу, текст под размер экрана; нет HTML-версии — PDF. Для DOI открытую версию ищет Unpaywall — ему без адреса почты нельзя, поэтому он выключен, пока вы его не включите. Подпись запросов адресом Crossref и arXiv просят, чтобы связаться при сбоях; без неё запросы анонимные." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "“Copy with Source” uses this citation format. You can add a paper by DOI or arXiv number in “Book from Link”: details come from Crossref and arXiv, the PDF from arXiv, and for a DOI Unpaywall looks for an open version. Unpaywall needs an email address, so it stays off until you turn it on. Crossref and arXiv ask for a contact address so they can reach you if something goes wrong; without it requests are anonymous."
+            "value" : "“Copy with Source” uses this citation format. You can add a paper by DOI or arXiv number in “Book from Link”: details come from Crossref and arXiv. An arXiv paper goes to the shelf as a book made from its HTML version — formulas, footnotes, tappable references, text that fits the screen; without an HTML version, as a PDF. For a DOI, Unpaywall looks for an open version. Unpaywall needs an email address, so it stays off until you turn it on. Crossref and arXiv ask for a contact address so they can reach you if something goes wrong; without it requests are anonymous."
           }
         }
       }

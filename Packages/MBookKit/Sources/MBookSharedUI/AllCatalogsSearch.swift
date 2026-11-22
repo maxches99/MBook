@@ -110,6 +110,7 @@ final class AllCatalogsSearch {
 struct AllCatalogsResults: View {
     let search: AllCatalogsSearch
     @Binding var selected: FederatedSearch.Hit?
+    @State private var showsArXiv = false
 
     var body: some View {
         @Bindable var search = search
@@ -129,6 +130,17 @@ struct AllCatalogsResults: View {
         switch search.layout {
         case .byCatalog: byCatalog
         case .merged: mergedList
+        }
+        // Научные статьи — не в каталогах OPDS: поиск arXiv тем же запросом (ADR-123).
+        Section {
+            Button {
+                showsArXiv = true
+            } label: {
+                Label("Искать «\(search.query)» среди статей arXiv", systemImage: "magnifyingglass")
+            }
+            .sheet(isPresented: $showsArXiv) {
+                ArXivSearchView(store: search.downloads.store, text: search.query)
+            }
         }
         if !search.board.skipped.isEmpty {
             Section("Без выдачи") {

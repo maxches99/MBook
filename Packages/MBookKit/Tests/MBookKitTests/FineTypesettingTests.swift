@@ -164,6 +164,71 @@ struct FineTypesettingTests {
         #expect(!Self.chapter(.ordinary, paragraphs: 3).typographic)
     }
 
+    // MARK: - Отрисовка
+
+    /// Правый край чернил каждой строки: страница целиком через `PageRenderer` или каждая
+    /// строка `CTLineDraw` — эталон, у которого позиции прогонов с матрицей шрифта верны.
+    static func rightInk(_ layout: PageLayout, chapter: TypesetChapter, reference: Bool) -> [CGFloat] {
+        let scale: CGFloat = 4
+        let width = Int((column.width + 40) * scale), height = Int(column.height * scale)
+        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width,
+                                      space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return [] }
+        context.setFillColor(gray: 1, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        context.scaleBy(x: scale, y: scale)
+        context.textMatrix = .identity
+        if reference {
+            context.setFillColor(gray: 0, alpha: 1)
+            for (index, line) in layout.lines.enumerated() {
+                context.textPosition = layout.origins[index]
+                CTLineDraw(line, context)
+            }
+        } else {
+            PageRenderer().draw(layout: layout, chapter: chapter, in: context, theme: .light, images: [:])
+        }
+        guard let data = context.data?.assumingMemoryBound(to: UInt8.self) else { return [] }
+        return layout.origins.map { origin in
+            // Полоса строки: от базовой линии на половину кегля вверх.
+            let low = Int(origin.y * scale), high = min(Int((origin.y + 8) * scale), height - 1)
+            var right = -1
+            for y in max(low, 0)...max(high, 0) {
+                let row = (height - 1 - y) * width
+                for x in stride(from: width - 1, to: right, by: -1) where data[row + x] < 128 {
+                    right = x
+                    break
+                }
+            }
+            return CGFloat(right) / scale
+        }
+    }
+
+    @Test("Отрисовка: строка с расширенными глифами — на своём месте, край колонки ровный")
+    func expandedRunsDrawnInPlace() throws {
+        // Расширение глифов — шрифт с матрицей, и позиции его прогона в пространстве этой
+        // матрицы. `CTRunDraw` без матрицы в контексте рисовал строку на 1 % короче или
+        // длиннее: край колонки неровный, формула в строке не на своём месте (ADR-123).
+        let chapter = Self.chapter(.typographic, paragraphs: 12)
+        let pages = Paginator().paginate(chapter, columnSize: Self.column)
+        let layout = PageLayout(page: try #require(pages.first), chapter: chapter, columnSize: Self.column)
+        let expanded = layout.lines.filter { line in
+            ((CTLineGetGlyphRuns(line) as? [CTRun]) ?? []).contains { abs(CTRunGetTextMatrix($0).a - 1) > 0.001 }
+        }
+        #expect(expanded.count > 3, "на странице должны быть строки с расширенными глифами")
+        let drawn = Self.rightInk(layout, chapter: chapter, reference: false)
+        let reference = Self.rightInk(layout, chapter: chapter, reference: true)
+        #expect(drawn.count == reference.count)
+        let string = chapter.attributed.string as NSString
+        var compared = 0
+        for (index, pair) in zip(drawn, reference).enumerated() {
+            // Дефис переноса рисует сама страница за концом строки — у эталона его нет.
+            let range = CTLineGetStringRange(layout.lines[index])
+            guard range.length > 0, string.character(at: range.location + range.length - 1) != 0x00AD else { continue }
+            compared += 1
+            #expect(abs(pair.0 - pair.1) <= 0.5, "строка \(index): \(pair.0) вместо \(pair.1)")
+        }
+        #expect(compared > 5)
+    }
+
     // MARK: - Строка кадра и страницы
 
     @Test("Строка кадра той же длины, отличается только разрывами U+2028")
