@@ -16,7 +16,7 @@ enum FixedLayout {
         if metas.contains(where: { $0["name"] == "fixed-layout" && $0["content"]?.lowercased() == "true" }) { return true }
         let apple = "META-INF/com.apple.ibooks.display-options.xml"
         if archive.contains(apple), let data = try? archive.data(for: apple) {
-            let xml = XMLReader.parse(String(decoding: data, as: UTF8.self))
+            let xml = XMLReader.parse(MarkupText.decode(data))
             return xml.descendants(named: "option").contains {
                 $0["name"] == "fixed-layout" && $0.text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "true"
             }

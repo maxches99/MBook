@@ -28,7 +28,7 @@ public final class EPUBDocument: BookDocument {
     public let mediaOverlayFiles: [Int: String]
 
     public init(data: Data) throws {
-        let archive = try ZIPArchive(data: data)
+        let archive = EPUBPackage.root(of: try ZIPArchive(data: data))
         self.archive = archive
 
         let package = try EPUBPackage(archive: archive)
@@ -74,7 +74,7 @@ public final class EPUBDocument: BookDocument {
 
         if FixedLayout.detect(metadata: root.firstChild(named: "metadata"), archive: archive) {
             // Размер макета — по первой странице: у фиксированной книги он общий.
-            let first = (try? archive.data(for: hrefs[0])).map { XMLReader.parse(String(decoding: $0.prefix(16_384), as: UTF8.self)) }
+            let first = (try? archive.data(for: hrefs[0])).map { XMLReader.parse(MarkupText.decode($0.prefix(16_384))) }
             layout = .fixed(pageSize: first.flatMap(FixedLayout.viewport), spread: FixedLayout.spread(metadata: root.firstChild(named: "metadata")))
         } else {
             layout = .reflowable
@@ -92,7 +92,7 @@ public final class EPUBDocument: BookDocument {
     /// Размер страницы-макета главы: у каждой страницы может быть свой.
     public func pageSize(of item: SpineItem) -> CGSize? {
         guard let href = href(of: item), let data = try? archive.data(for: href) else { return nil }
-        return FixedLayout.viewport(in: XMLReader.parse(String(decoding: data.prefix(16_384), as: UTF8.self)))
+        return FixedLayout.viewport(in: XMLReader.parse(MarkupText.decode(data.prefix(16_384))))
     }
 
     /// Страницы бумажного издания (ADR-118): `<nav epub:type="page-list">` EPUB 3 или
@@ -128,7 +128,7 @@ public final class EPUBDocument: BookDocument {
         }
         let href = hrefBySpineIndex[item.index]
         let raw = try archive.data(for: href)
-        let document = XMLReader.parse(String(decoding: raw, as: UTF8.self))
+        let document = XMLReader.parse(MarkupText.decode(raw))
         let body = document.firstDescendant(named: "body") ?? document
         return XHTMLNodeBuilder.build(body, filePath: href, styles: styleSheet(for: document, filePath: href), fonts: fonts)
     }
@@ -146,7 +146,7 @@ public final class EPUBDocument: BookDocument {
     public func footnote(_ id: String) async -> DocumentNode? {
         let parts = id.split(separator: "#", maxSplits: 1)
         guard parts.count == 2, let data = try? archive.data(for: String(parts[0])) else { return nil }
-        let document = XMLReader.parse(String(decoding: data, as: UTF8.self))
+        let document = XMLReader.parse(MarkupText.decode(data))
         return XHTMLNodeBuilder.footnote(in: document, id: String(parts[1]), filePath: String(parts[0]),
                                          styles: styleSheet(for: document, filePath: String(parts[0])), fonts: fonts)
     }
@@ -163,7 +163,7 @@ public final class EPUBDocument: BookDocument {
         var result: [String: DocumentNode] = [:]
         for (path, anchors) in byFile {
             guard let data = try? archive.data(for: path) else { continue }
-            let document = XMLReader.parse(String(decoding: data, as: UTF8.self))
+            let document = XMLReader.parse(MarkupText.decode(data))
             let styles = styleSheet(for: document, filePath: path)
             for anchor in anchors {
                 if let node = XHTMLNodeBuilder.footnote(in: document, id: anchor, filePath: path, styles: styles, fonts: fonts) {
@@ -187,7 +187,7 @@ public final class EPUBDocument: BookDocument {
                 guard rel.contains("stylesheet"), !rel.contains("alternate"), let href = element["href"] else { continue }
                 let path = EPUBPath.resolve(href, relativeTo: directory)
                 sheets.append(styleCache.sheet(for: path) { [archive] in
-                    (try? archive.data(for: path)).map { String(decoding: $0, as: UTF8.self) }
+                    (try? archive.data(for: path)).map { MarkupText.decode($0) }
                 })
             case "style":
                 sheets.append(StyleSheet(css: element.text, directory: directory))
@@ -211,7 +211,7 @@ public final class EPUBDocument: BookDocument {
         let uniqueID = package["unique-identifier"]
         let unique = identifiers.first { $0["id"] != nil && $0["id"] == uniqueID } ?? identifiers.first
         return FontObfuscation.table(
-            encryptionXML: XMLReader.parse(String(decoding: data, as: UTF8.self)),
+            encryptionXML: XMLReader.parse(MarkupText.decode(data)),
             uniqueIdentifier: unique?.text,
             identifiers: identifiers.map(\.text)
         )
@@ -222,7 +222,7 @@ public final class EPUBDocument: BookDocument {
         guard archive.contains("META-INF/encryption.xml"),
               let data = try? archive.data(for: "META-INF/encryption.xml")
         else { return false }
-        let xml = XMLReader.parse(String(decoding: data, as: UTF8.self))
+        let xml = XMLReader.parse(MarkupText.decode(data))
         let algorithms = xml.descendants(named: "encryptionmethod").compactMap { $0["algorithm"] }
         // `enc#RC` — настоящий адрес алгоритма Adobe; `#RC4SHA1` держим для старых книг.
         let obfuscation = [

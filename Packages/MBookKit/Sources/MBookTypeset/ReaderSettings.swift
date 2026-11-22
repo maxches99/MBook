@@ -475,7 +475,10 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
     /// скрытым текстом формулы; выключная формула — свой абзац.
     /// 11 — буквицы книги (ADR-090): абзац с `span.dropcap` или `::first-letter`
     /// верстается с буквицей, обтекание меняет разбивку.
-    public static let engineVersion = 11
+    /// 12 — CSS книги полнее: селекторы потомка, ребёнка и по `id`, `rem` и `pt`,
+    /// `!important`, `text-transform`; списки определений, подписи таблиц и абзацы в
+    /// ячейках разбираются иначе — отступы и кегли у тех же по длине глав другие.
+    public static let engineVersion = 12
     /// Версия раскладки сносок внизу страницы (ADR-084): меняется вместе с её правилами.
     public static let footnoteLayoutVersion = 1
 

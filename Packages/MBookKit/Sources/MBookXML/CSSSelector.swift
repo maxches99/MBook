@@ -42,6 +42,8 @@ public struct CSSSelector: Sendable, Hashable {
 
     /// Варианты через запятую, каждый — цепочка шагов слева направо.
     let alternatives: [[Step]]
+    /// Варианты, которым нужны соседи элемента, — считается один раз при разборе.
+    private let siblingDependent: [Bool]
 
     public struct ParseError: Error, CustomStringConvertible {
         public let selector: String
@@ -52,6 +54,7 @@ public struct CSSSelector: Sendable, Hashable {
     public init(_ source: String) throws {
         var parser = Parser(source: source)
         alternatives = try parser.parse()
+        siblingDependent = alternatives.map(Self.needsSiblings)
     }
 
     // MARK: - Поиск
@@ -61,6 +64,8 @@ public struct CSSSelector: Sendable, Hashable {
         let element: MarkupElement
         let siblings: [MarkupElement]
         let index: Int
+        /// Классы элемента, посчитанные заранее, — у цепочки предков книги (`Lineage`).
+        var classes: [String]? = nil
     }
 
     /// Все подходящие потомки `root` в порядке документа, без повторов.
@@ -93,35 +98,35 @@ public struct CSSSelector: Sendable, Hashable {
     /// предки или соседи слева. Путь — от верхнего потомка корня до элемента.
     static func matches(_ steps: [Step], path: [Position]) -> Bool {
         guard let last = steps.last, let position = path.last, matches(last.compound, position) else { return false }
-        return matchesLeft(steps, step: steps.count - 1, path: path, position: position)
+        return matchesLeft(steps, step: steps.count - 1, path: path, depth: path.count - 1, position: position)
     }
 
-    /// Остаток цепочки левее `step` для элемента `position` на глубине `path.count - 1`.
-    private static func matchesLeft(_ steps: [Step], step: Int, path: [Position], position: Position) -> Bool {
+    /// Остаток цепочки левее `step` для элемента `position` на глубине `depth`: предки —
+    /// `path[..<depth]`. Путь не копируется — сверка идёт на каждом элементе главы.
+    private static func matchesLeft(_ steps: [Step], step: Int, path: [Position], depth: Int, position: Position) -> Bool {
         guard step > 0 else { return true }
         let previous = steps[step - 1].compound
         switch steps[step].combinator {
         case .child:
-            guard path.count >= 2 else { return false }
-            let parentPath = Array(path.dropLast())
-            let parent = parentPath[parentPath.count - 1]
-            return matches(previous, parent) && matchesLeft(steps, step: step - 1, path: parentPath, position: parent)
+            guard depth >= 1 else { return false }
+            let parent = path[depth - 1]
+            return matches(previous, parent) && matchesLeft(steps, step: step - 1, path: path, depth: depth - 1, position: parent)
         case .descendant:
-            var ancestors = Array(path.dropLast())
-            while let ancestor = ancestors.last {
-                if matches(previous, ancestor), matchesLeft(steps, step: step - 1, path: ancestors, position: ancestor) { return true }
-                ancestors.removeLast()
+            var level = depth - 1
+            while level >= 0 {
+                let ancestor = path[level]
+                if matches(previous, ancestor), matchesLeft(steps, step: step - 1, path: path, depth: level, position: ancestor) { return true }
+                level -= 1
             }
             return false
         case .adjacent, .sibling:
+            // Сосед стоит на той же глубине: предки у него те же.
             let range = steps[step].combinator == .adjacent
                 ? max(0, position.index - 1)..<position.index
                 : 0..<position.index
             for index in range.reversed() {
                 let sibling = Position(element: position.siblings[index], siblings: position.siblings, index: index)
-                var siblingPath = Array(path.dropLast())
-                siblingPath.append(sibling)
-                if matches(previous, sibling), matchesLeft(steps, step: step - 1, path: siblingPath, position: sibling) { return true }
+                if matches(previous, sibling), matchesLeft(steps, step: step - 1, path: path, depth: depth, position: sibling) { return true }
             }
             return false
         }
@@ -129,10 +134,10 @@ public struct CSSSelector: Sendable, Hashable {
 
     static func matches(_ compound: Compound, _ position: Position) -> Bool {
         let element = position.element
-        if let tag = compound.tag, element.name.lowercased() != tag { return false }
+        if let tag = compound.tag, element.name != tag, element.name.lowercased() != tag { return false }
         if let id = compound.id, element["id"] != id { return false }
         if !compound.classes.isEmpty {
-            let classes = element.classes
+            let classes = position.classes ?? element.classes
             guard compound.classes.allSatisfy(classes.contains) else { return false }
         }
         for attribute in compound.attributes {
@@ -389,5 +394,127 @@ extension MarkupElement {
             .replacingOccurrences(of: ">", with: "&gt;")
         if quotes { result = result.replacingOccurrences(of: "\"", with: "&quot;") }
         return result
+    }
+}
+
+// MARK: - Таблицы стилей книги
+
+/// CSS книги применяется по ходу разбора главы: предки элемента известны, соседи справа —
+/// ещё нет. Поэтому варианты с соседями (`+`, `~`) и номером среди них (`:first-child`,
+/// `:nth-child`) книгам не применяются — остальное проверяется по цепочке предков.
+extension CSSSelector {
+    /// Вариантов через запятую.
+    public var alternativeCount: Int { alternatives.count }
+
+    /// Специфичность варианта: `#id` — сотни, классы, атрибуты и псевдоклассы — десятки,
+    /// теги — единицы, как в CSS.
+    public func specificity(of alternative: Int) -> Int {
+        alternatives[alternative].reduce(0) { total, step in
+            let compound = step.compound
+            return total + (compound.id == nil ? 0 : 100)
+                + (compound.classes.count + compound.attributes.count + compound.pseudos.count) * 10
+                + (compound.tag == nil ? 0 : 1)
+        }
+    }
+
+    /// Нужны ли варианту соседи элемента.
+    public func dependsOnSiblings(_ alternative: Int) -> Bool { siblingDependent[alternative] }
+
+    private static func needsSiblings(_ steps: [Step]) -> Bool {
+        func positional(_ pseudo: Pseudo) -> Bool {
+            switch pseudo {
+            case .firstChild, .lastChild, .nthChild: true
+            case .not(let inner): inner.pseudos.contains(where: positional)
+            case .contains: false
+            }
+        }
+        return steps.contains { step in
+            step.combinator == .adjacent || step.combinator == .sibling || step.compound.pseudos.contains(where: positional)
+        }
+    }
+
+    /// Условия на сам элемент — для быстрого отсева: тег, `#id`, классы (в нижнем регистре).
+    /// `simple` — других условий нет: ни предков, ни атрибутов, ни псевдоклассов.
+    public func subject(of alternative: Int) -> (tag: String?, id: String?, classes: [String], simple: Bool) {
+        let steps = alternatives[alternative]
+        let compound = steps[steps.count - 1].compound
+        let simple = steps.count == 1 && compound.attributes.isEmpty && compound.pseudos.isEmpty
+        return (compound.tag, compound.id, compound.classes, simple)
+    }
+
+    /// Цепочка предков разбираемого элемента, от корня документа: ведётся по ходу разбора
+    /// (`push` при входе в элемент, `pop` при выходе). Счётчики тегов, `id` и классов
+    /// предков отсеивают правило, которому нужен предок, какого нет, — без обхода цепочки.
+    public struct Lineage: Sendable {
+        fileprivate var path: [Position] = []
+        private var tags: [String: Int] = [:]
+        private var ids: [String: Int] = [:]
+        private var classes: [String: Int] = [:]
+
+        public init() {}
+
+        public init(_ ancestors: [MarkupElement]) {
+            for ancestor in ancestors { push(ancestor) }
+        }
+
+        public var isEmpty: Bool { path.isEmpty }
+
+        public mutating func push(_ element: MarkupElement) {
+            let names = element.classes
+            path.append(Position(element: element, siblings: [], index: 0, classes: names))
+            tags[element.name, default: 0] += 1
+            if let id = element["id"] { ids[id, default: 0] += 1 }
+            for name in names { classes[name, default: 0] += 1 }
+        }
+
+        public mutating func pop() {
+            guard let last = path.popLast() else { return }
+            func decrement(_ counts: inout [String: Int], _ key: String) {
+                if let count = counts[key] { counts[key] = count > 1 ? count - 1 : nil }
+            }
+            decrement(&tags, last.element.name)
+            if let id = last.element["id"] { decrement(&ids, id) }
+            for name in last.classes ?? [] { decrement(&classes, name) }
+        }
+
+        /// Есть ли среди предков всё, что вариант требует от них.
+        func contains(_ requirements: Requirements) -> Bool {
+            requirements.tags.allSatisfy { tags[$0] != nil } && requirements.ids.allSatisfy { ids[$0] != nil }
+                && requirements.classes.allSatisfy { classes[$0] != nil }
+        }
+    }
+
+    /// Что вариант требует от предков: теги, `id` и классы шагов левее самого элемента.
+    public struct Requirements: Sendable, Hashable {
+        var tags: [String] = []
+        var ids: [String] = []
+        var classes: [String] = []
+    }
+
+    public func ancestorRequirements(of alternative: Int) -> Requirements {
+        var result = Requirements()
+        for step in alternatives[alternative].dropLast() {
+            if let tag = step.compound.tag { result.tags.append(tag) }
+            if let id = step.compound.id { result.ids.append(id) }
+            result.classes += step.compound.classes
+        }
+        return result
+    }
+
+    /// Подходит ли элемент под вариант при цепочке предков `lineage`. `classes` — его
+    /// классы в нижнем регистре, если уже посчитаны. Варианты с соседями не подходят
+    /// никогда: соседей в цепочке нет (см. `dependsOnSiblings`).
+    public func matches(_ alternative: Int, element: MarkupElement, classes: [String]? = nil, lineage: Lineage,
+                        requirements: Requirements? = nil) -> Bool {
+        if let requirements, !lineage.contains(requirements) { return false }
+        guard !dependsOnSiblings(alternative) else { return false }
+        let steps = alternatives[alternative]
+        let position = Position(element: element, siblings: [], index: 0, classes: classes)
+        guard let last = steps.last, Self.matches(last.compound, position) else { return false }
+        return Self.matchesLeft(steps, step: steps.count - 1, path: lineage.path, depth: lineage.path.count, position: position)
+    }
+
+    public func matches(_ alternative: Int, element: MarkupElement, ancestors: [MarkupElement]) -> Bool {
+        matches(alternative, element: element, lineage: Lineage(ancestors))
     }
 }

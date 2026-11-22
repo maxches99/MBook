@@ -336,6 +336,17 @@ public let imageAltAttributeName = NSAttributedString.Key("MBookImageAlt")
 /// Вёрстке не нужен; по нему быстрое чтение (ADR-079) показывает заголовок отдельным
 /// кадром, а таблицу пропускает.
 public let blockRoleAttributeName = NSAttributedString.Key("MBookBlockRole")
+/// Подчёркивание и зачёркивание из книги: `TextDecoration`, рисует `PageRenderer` —
+/// `CTRunDraw` линий не рисует.
+public let decorationAttributeName = NSAttributedString.Key("MBookDecoration")
+
+/// Линии по тексту (`<u>`, `<s>`, `text-decoration`).
+public struct TextDecoration: OptionSet, Sendable {
+    public let rawValue: Int
+    public init(rawValue: Int) { self.rawValue = rawValue }
+    public static let underline = TextDecoration(rawValue: 1)
+    public static let strikethrough = TextDecoration(rawValue: 2)
+}
 
 /// Роль абзаца в строке главы (`blockRoleAttributeName`).
 public enum BlockRole: String, Sendable {
@@ -437,6 +448,8 @@ public struct AttributedBuilder {
         var caps: FontCaps = .normal
         /// Строка стиха: при типографской вёрстке строфа держится вместе (ADR-105).
         var verse = false
+        /// Подчёркивание и зачёркивание книги.
+        var decoration: TextDecoration = []
     }
 
     let settings: ReaderSettings
@@ -580,6 +593,8 @@ public struct AttributedBuilder {
             inner.spaceAfter = style.spaceAfter
             inner.keepWithNext = style.keepWithNext
             if style.caps != .normal { inner.caps = style.caps }
+            if style.underline { inner.decoration.insert(.underline) }
+            if style.strikethrough { inner.decoration.insert(.strikethrough) }
         } else {
             inner.fontScale = 1
             inner.firstLineIndent = context.firstLineIndent
@@ -1144,7 +1159,8 @@ public struct AttributedBuilder {
             // Якорь посреди абзаца: позиция — с учётом ещё не сброшенного абзаца.
             state.anchors[id] = state.string.length + state.paragraph.length
             return
-        case .strikethrough: break
+        case .strikethrough: inner.decoration.insert(.strikethrough)
+        case .underline: inner.decoration.insert(.underline)
         case .smallCaps(let all): inner.caps = all ? .allSmall : .small
         }
         emitBlocks(children, context: inner, state: &state)
@@ -1280,6 +1296,9 @@ public struct AttributedBuilder {
         }
         if let role = context.role {
             attributes[blockRoleAttributeName] = role.rawValue
+        }
+        if !context.decoration.isEmpty {
+            attributes[decorationAttributeName] = context.decoration.rawValue
         }
         switch context.link {
         case .internalAnchor(let target)?: attributes[linkAttributeName] = target

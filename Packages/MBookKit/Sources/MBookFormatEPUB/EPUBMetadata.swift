@@ -133,7 +133,7 @@ enum EPUBNavigation {
     /// терпимый разбор справится и с оборванным куском.
     private static func fallbackTitle(of href: String, in archive: ZIPArchive) -> String? {
         guard let data = try? archive.data(for: href) else { return nil }
-        let head = XMLReader.parse(String(decoding: data.prefix(8192), as: UTF8.self))
+        let head = XMLReader.parse(MarkupText.decode(data.prefix(8192)))
         for name in ["h1", "h2", "h3"] {
             if let heading = head.firstDescendant(named: name),
                case let text = TextNormalizer.normalize(heading.text).trimmed, !text.isEmpty {
@@ -151,11 +151,11 @@ enum EPUBNavigation {
         archive: ZIPArchive,
         readsChapters: Bool = true
     ) -> [TOCEntry] {
-        let indexByHref = Dictionary(uniqueKeysWithValues: hrefs.enumerated().map { ($1, $0) })
+        let indexByHref = Dictionary(hrefs.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
 
         if let nav = manifest.values.first(where: { $0.properties.contains("nav") }),
            let data = try? archive.data(for: nav.href) {
-            let document = XMLReader.parse(String(decoding: data, as: UTF8.self))
+            let document = XMLReader.parse(MarkupText.decode(data))
             let navDirectory = (nav.href as NSString).deletingLastPathComponent
             if let tocNav = document.descendants(named: "nav").first(where: { $0["type"] == "toc" })
                 ?? document.descendants(named: "nav").first,
@@ -167,7 +167,7 @@ enum EPUBNavigation {
 
         if let ncxID = spineElement?["toc"], let ncx = manifest[ncxID],
            let data = try? archive.data(for: ncx.href) {
-            let document = XMLReader.parse(String(decoding: data, as: UTF8.self))
+            let document = XMLReader.parse(MarkupText.decode(data))
             let ncxDirectory = (ncx.href as NSString).deletingLastPathComponent
             if let navMap = document.firstDescendant(named: "navmap") {
                 let entries = ncxEntries(navMap, directory: ncxDirectory, indexByHref: indexByHref, level: 0)
@@ -202,7 +202,7 @@ enum EPUBNavigation {
         }
         if let nav = manifest.values.first(where: { $0.properties.contains("nav") }),
            let data = try? archive.data(for: nav.href) {
-            let document = XMLReader.parse(String(decoding: data, as: UTF8.self))
+            let document = XMLReader.parse(MarkupText.decode(data))
             let directory = (nav.href as NSString).deletingLastPathComponent
             if let list = document.descendants(named: "nav").first(where: { $0["type"] == "page-list" }) {
                 let targets = list.descendants(named: "a").compactMap { link in
@@ -212,7 +212,7 @@ enum EPUBNavigation {
             }
         }
         if let ncxID = spineElement?["toc"], let ncx = manifest[ncxID], let data = try? archive.data(for: ncx.href) {
-            let document = XMLReader.parse(String(decoding: data, as: UTF8.self))
+            let document = XMLReader.parse(MarkupText.decode(data))
             let directory = (ncx.href as NSString).deletingLastPathComponent
             if let list = document.firstDescendant(named: "pagelist") {
                 return list.children(named: "pagetarget").compactMap { point in

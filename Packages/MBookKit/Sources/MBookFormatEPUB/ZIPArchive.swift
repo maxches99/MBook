@@ -70,6 +70,37 @@ public struct ZIPArchive: Sendable {
 
     public func contains(_ name: String) -> Bool { entry(named: name) != nil }
 
+    /// Корень книги EPUB в архиве: "" — `META-INF/container.xml` лежит в корне, «Папка/» —
+    /// архив перепаковали вместе с папкой книги (FORMATS §1.5). Папка ищется на одном
+    /// уровне и только одна: архив с несколькими распакованными книгами — не книга. nil — не EPUB.
+    public var epubRoot: String? {
+        if contains("META-INF/container.xml") { return "" }
+        let suffix = "meta-inf/container.xml"
+        let nested = namesByLowercase.keys.filter { name in
+            guard name.hasSuffix("/" + suffix) else { return false }
+            return !name.dropLast(suffix.count + 1).contains("/")
+        }
+        guard nested.count == 1, let name = namesByLowercase[nested[0]] else { return nil }
+        return String(name.dropLast(suffix.count))
+    }
+
+    /// Тот же архив с корнем в папке `prefix` (с `/` на конце): файлы вне неё отбрасываются.
+    /// Данные не копируются — меняется только таблица имён.
+    public func rooted(at prefix: String) -> ZIPArchive {
+        guard !prefix.isEmpty else { return self }
+        var copy = self
+        copy.entries = [:]
+        copy.namesByLowercase = [:]
+        for (name, entry) in entries where name.hasPrefix(prefix) {
+            let inner = String(name.dropFirst(prefix.count))
+            guard !inner.isEmpty else { continue }
+            copy.entries[inner] = Entry(name: inner, method: entry.method, compressedSize: entry.compressedSize,
+                                        uncompressedSize: entry.uncompressedSize, localHeaderOffset: entry.localHeaderOffset)
+            copy.namesByLowercase[inner.lowercased()] = inner
+        }
+        return copy
+    }
+
     /// Размер файла в распакованном виде, если он есть в архиве.
     public func size(of name: String) -> Int? { entry(named: name)?.uncompressedSize }
 

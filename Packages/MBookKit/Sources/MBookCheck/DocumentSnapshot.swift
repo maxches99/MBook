@@ -131,6 +131,7 @@ public enum DocumentSnapshot {
         case .emphasis: ["inline": "emphasis"]
         case .strong: ["inline": "strong"]
         case .strikethrough: ["inline": "strikethrough"]
+        case .underline: ["inline": "underline"]
         case .code: ["inline": "code"]
         case .subscriptText: ["inline": "subscript"]
         case .superscriptText: ["inline": "superscript"]
@@ -156,6 +157,8 @@ public enum DocumentSnapshot {
         if style.marginTrailing != 0 { result["marginTrailing"] = round(style.marginTrailing) }
         if style.monospaced { result["monospaced"] = true }
         if style.keepWithNext { result["keepWithNext"] = true }
+        if style.underline { result["underline"] = true }
+        if style.strikethrough { result["strikethrough"] = true }
         switch style.fontFamily {
         case .serif?: result["font"] = "serif"
         case .sansSerif?: result["font"] = "sans-serif"

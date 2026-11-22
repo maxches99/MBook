@@ -939,7 +939,7 @@ public enum BookFormatDetector {
         if head.starts(with: [0x50, 0x4B]) {
             // ZIP: EPUB, запакованный FB2, Word, LibreOffice или комикс — решает содержимое.
             if let archive = try? ZIPArchive(data: data) {
-                if archive.contains("META-INF/container.xml") { return .epub }
+                if archive.epubRoot != nil { return .epub }
                 if archive.contains("word/document.xml") { return .docx }
                 if archive.contains("content.xml"), archive.contains("mimetype") { return .odt }
                 // Архив с MP3 — аудиокнига из нескольких файлов.

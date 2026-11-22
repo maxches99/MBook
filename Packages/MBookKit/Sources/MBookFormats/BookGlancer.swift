@@ -64,7 +64,7 @@ public enum BookGlancer {
     private static func zip(_ data: Data, name: String?, title: String, wantsCover: Bool, coverSide: Int,
                             depth: Int) throws -> BookGlance {
         let archive = try ZIPArchive(data: data)
-        if archive.contains("META-INF/container.xml") { return try EPUBDocument.glance(archive: archive, wantsCover: wantsCover) }
+        if archive.epubRoot != nil { return try EPUBDocument.glance(archive: archive, wantsCover: wantsCover) }
         if archive.contains("word/document.xml") { return try OfficeGlance.docx(archive, title: title, wantsCover: wantsCover) }
         if archive.contains("content.xml"), archive.contains("mimetype") {
             return try OfficeGlance.odt(archive, title: title, wantsCover: wantsCover)

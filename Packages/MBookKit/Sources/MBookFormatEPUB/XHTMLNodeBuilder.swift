@@ -8,6 +8,14 @@ enum XHTMLNodeBuilder {
     static let blockTags: Set<String> = [
         "p", "div", "section", "article", "aside", "blockquote", "h1", "h2", "h3", "h4", "h5", "h6",
         "ul", "ol", "li", "pre", "table", "tr", "figure", "figcaption", "hr", "header", "footer", "main", "nav",
+        "dl", "dt", "dd",
+    ]
+
+    /// Теги, содержимое которых читателю не предназначено: код, стили и запасной текст
+    /// для браузера без видео («Ваш браузер не поддерживает…»). Остальные незнакомые теги
+    /// разбираются как контейнеры — текст внутри них терять нельзя.
+    static let ignoredTags: Set<String> = [
+        "script", "style", "template", "video", "audio", "canvas", "iframe", "noembed", "noframes",
     ]
 
     /// CSS главы на время разбора. Task-local, а не параметр: иначе его пришлось бы
@@ -15,6 +23,49 @@ enum XHTMLNodeBuilder {
     @TaskLocal static var styles: StyleSheet = .empty
     /// Встроенные шрифты книги — для `font-family`; nil — разбор вне книги.
     @TaskLocal static var fonts: BookFonts?
+    /// Сноски остаются в потоке: глава — это сам файл примечаний (см. `isNotesOnly`).
+    @TaskLocal static var keepsNotes = false
+    /// Предки разбираемого элемента — для селекторов потомка и ребёнка (`div.poem p`,
+    /// `blockquote > p`). Своя на каждый разбор главы: главы разбираются параллельно.
+    @TaskLocal static var ancestry: Ancestry?
+
+    /// Цепочку ведём, только если в CSS главы есть правила с предками.
+    final class Ancestry: @unchecked Sendable {
+        var lineage: CSSSelector.Lineage
+        init(_ elements: [MarkupElement]) { lineage = CSSSelector.Lineage(elements) }
+    }
+
+    /// Разбор содержимого `element`: на это время он — ближайший предок.
+    static func within<T>(_ element: MarkupElement, _ body: () -> T) -> T {
+        guard let ancestry else { return body() }
+        ancestry.lineage.push(element)
+        defer { ancestry.lineage.pop() }
+        return body()
+    }
+
+    /// Стиль элемента по CSS книги с учётом его предков.
+    static func resolve(_ element: MarkupElement) -> (style: ComputedStyle?, hidden: Bool, fontFamilies: [String]?) {
+        let sheet = styles
+        guard sheet.needsAncestors, let ancestry else { return sheet.resolve(element) }
+        return sheet.resolve(element, lineage: ancestry.lineage)
+    }
+
+    /// Регистр из `text-transform`: меняется сам текст, формулы не трогаются.
+    static func transformed(_ nodes: [DocumentNode], _ transform: TextTransform) -> [DocumentNode] {
+        guard transform != .none else { return nodes }
+        var atWordStart = true
+        func walk(_ node: DocumentNode) -> DocumentNode {
+            switch node {
+            case .text(let string): return .text(transform.apply(string, atWordStart: &atWordStart))
+            case .inline(let kind, let children): return .inline(kind, children: children.map(walk))
+            case .block(let kind, let attrs, let children):
+                atWordStart = true
+                return .block(kind, attrs: attrs, children: children.map(walk))
+            case .image, .rule, .math: return node
+            }
+        }
+        return nodes.map(walk)
+    }
 
     /// `filePath` — путь главы внутри архива: от него разрешаются ссылки,
     /// в том числе на сноски в этом же файле (`#n1`).
@@ -22,13 +73,52 @@ enum XHTMLNodeBuilder {
         let baseDirectory = (filePath as NSString).deletingLastPathComponent
         return $styles.withValue(styles) {
             $fonts.withValue(fonts) {
-                // От `body` берём только гарнитуру: его поля и выключка у конвертеров
-                // рассчитаны на браузер, а основной шрифт книги часто задан именно тут.
-                var attrs = NodeAttributes(id: body["id"])
-                attrs.style.fontFamily = fontFamily(of: body, sheetFamilies: Self.styles.resolve(body).fontFamilies)
-                return .block(.section(id: body["id"]), attrs: attrs,
-                              children: blocks(in: body, baseDirectory: baseDirectory, filePath: filePath, depth: 0))
+                $keepsNotes.withValue(isNotesOnly(body)) {
+                    $ancestry.withValue(styles.needsAncestors ? Ancestry([MarkupElement(name: "html")]) : nil) {
+                        // От `body` берём только гарнитуру: его поля и выключка у конвертеров
+                        // рассчитаны на браузер, а основной шрифт книги часто задан именно тут.
+                        var attrs = NodeAttributes(id: body["id"])
+                        attrs.style.fontFamily = fontFamily(of: body, sheetFamilies: resolve(body).fontFamilies)
+                        let children = within(body) { blocks(in: body, baseDirectory: baseDirectory, filePath: filePath, depth: 0) }
+                        return .block(.section(id: body["id"]), attrs: attrs, children: children)
+                    }
+                }
             }
+        }
+    }
+
+    /// Глава из одних сносок: кроме заголовков, весь текст — в `epub:type="footnote"`,
+    /// `endnotes` и подобных. Это файл примечаний в конце книги, на него ведёт оглавление;
+    /// убрать сноски из потока здесь — значит показать пустую главу. Обход останавливается
+    /// на первом тексте вне сносок, так что обычная глава проверяется мгновенно.
+    static func isNotesOnly(_ body: MarkupElement) -> Bool {
+        var hasNotes = false
+        func containsMainText(_ element: MarkupElement) -> Bool {
+            for content in element.children {
+                switch content {
+                case .text(let string):
+                    if !TextNormalizer.isBlank(string) { return true }
+                case .element(let child):
+                    if isNoteBody(child) {
+                        if !hasNotes, !TextNormalizer.isBlank(child.text) { hasNotes = true }
+                        continue
+                    }
+                    if ignoredTags.contains(child.name) || ["h1", "h2", "h3", "h4", "h5", "h6"].contains(child.name) { continue }
+                    if containsMainText(child) { return true }
+                }
+            }
+            return false
+        }
+        return !containsMainText(body) && hasNotes
+    }
+
+    /// Скрыто самой разметкой: атрибут `hidden` или `display: none` в инлайновом `style`.
+    /// Скрытое таблицей стилей видно по `StyleSheet.resolve`.
+    static func isHidden(_ element: MarkupElement) -> Bool {
+        if element["hidden"] != nil { return true }
+        guard let style = element["style"], style.lowercased().contains("display") else { return false }
+        return Styles.declarations(style).contains { name, value in
+            name == "display" && value.lowercased().replacingOccurrences(of: "!important", with: "").trimmed == "none"
         }
     }
 
@@ -50,14 +140,19 @@ enum XHTMLNodeBuilder {
     private static func footnoteContent(in document: MarkupElement, id: String, filePath: String) -> DocumentNode? {
         guard let path = document.path(toElementWithID: id), !path.isEmpty else { return nil }
         let containers: Set<String> = blockTags.union(["aside", "dd", "li", "td", "body"])
-        let target = path.reversed().first { element in
-            containers.contains(element.name) && !TextNormalizer.isBlank(element.text)
-        } ?? path[path.count - 1]
+        let targetIndex = path.indices.reversed().first { index in
+            containers.contains(path[index].name) && !TextNormalizer.isBlank(path[index].text)
+        } ?? path.count - 1
+        let target = path[targetIndex]
 
         let baseDirectory = (filePath as NSString).deletingLastPathComponent
         // Разбираем содержимое, а не сам элемент: иначе `<aside epub:type="footnote">`
         // отбросится тем же правилом, что убирает сноски из потока текста.
-        let children = blocks(in: target, baseDirectory: baseDirectory, filePath: filePath, depth: 0)
+        // Путь от корня документа идёт с `html`: предки для селекторов — весь он до цели.
+        let ancestors = path[0].name == "html" ? Array(path[...targetIndex]) : [MarkupElement(name: "html")] + path[...targetIndex]
+        let children = $ancestry.withValue(styles.needsAncestors ? Ancestry(ancestors) : nil) {
+            blocks(in: target, baseDirectory: baseDirectory, filePath: filePath, depth: 0)
+        }
         guard !children.isEmpty else { return nil }
         return .block(.section(id: id), attrs: NodeAttributes(id: id), children: children)
     }
@@ -136,13 +231,24 @@ enum XHTMLNodeBuilder {
     }
 
     private static func block(_ element: MarkupElement, baseDirectory: String, filePath: String, depth: Int) -> [DocumentNode] {
+        if ignoredTags.contains(element.name) { return [] }
+        let inlineStyle = Styles.parse(element["style"], align: element["align"])
+        let sheet = resolve(element)
+        // `display: none` — служебное (скрытые оглавления, заглушки); якорь оставляем.
+        if sheet.hidden || isHidden(element) { return element["id"].map { [.inline(.anchor(id: $0), children: [])] } ?? [] }
+        let nodes = within(element) {
+            blockContent(element, sheet: sheet, inlineStyle: inlineStyle, baseDirectory: baseDirectory, filePath: filePath, depth: depth)
+        }
+        return transformed(nodes, Styles.merge(sheet.style ?? ComputedStyle(), inlineStyle).textTransform)
+    }
+
+    private static func blockContent(
+        _ element: MarkupElement, sheet: (style: ComputedStyle?, hidden: Bool, fontFamilies: [String]?), inlineStyle: ComputedStyle?,
+        baseDirectory: String, filePath: String, depth: Int
+    ) -> [DocumentNode] {
         let id = element["id"]
         let classes = (element["class"] ?? "").lowercased()
-        let inlineStyle = Styles.parse(element["style"], align: element["align"])
         let lang = element["lang"]
-        let sheet = styles.resolve(element)
-        // `display: none` — служебное (скрытые оглавления, заглушки); якорь оставляем.
-        if sheet.hidden { return id.map { [.inline(.anchor(id: $0), children: [])] } ?? [] }
 
         let family = fontFamily(of: element, sheetFamilies: sheet.fontFamilies)
         // По тегу → по CSS книги → инлайновый `style`: каждый следующий уточняет.
@@ -152,7 +258,7 @@ enum XHTMLNodeBuilder {
             return NodeAttributes(id: id, style: style, lang: lang)
         }
 
-        if isNoteBody(element) { return [] }
+        if isNoteBody(element), !keepsNotes { return [] }
 
         switch element.name {
         case "hr":
@@ -195,13 +301,55 @@ enum XHTMLNodeBuilder {
 
         case "ul", "ol":
             let ordered = element.name == "ol"
-            let items = element.children(named: "li").map { item -> DocumentNode in
-                var style = ComputedStyle()
-                style.marginLeading = 1.5
-                return .block(.listItem, attrs: NodeAttributes(id: item["id"], style: style),
-                              children: blocks(in: item, baseDirectory: baseDirectory, filePath: filePath, depth: depth + 1))
+            var itemStyle = ComputedStyle()
+            itemStyle.marginLeading = 1.5
+            // Пункты — `<li>`; вложенный список без своего `<li>` (`<ul><li>…</li><ul>…</ul>`,
+            // частая ошибка конвертеров) достаётся предыдущему пункту; прочее содержимое
+            // прямо в списке — отдельным пунктом. Терять его нельзя.
+            var items: [(id: String?, children: [DocumentNode])] = []
+            for content in element.children {
+                switch content {
+                case .element(let item) where item.name == "li":
+                    if isHidden(item) || resolve(item).hidden { continue }
+                    let children = within(item) { blocks(in: item, baseDirectory: baseDirectory, filePath: filePath, depth: depth + 1) }
+                    items.append((item["id"], children))
+                case .element(let nested) where nested.name == "ul" || nested.name == "ol":
+                    let list = block(nested, baseDirectory: baseDirectory, filePath: filePath, depth: depth + 1)
+                    if items.isEmpty { items.append((nil, list)) } else { items[items.count - 1].children += list }
+                case .text(let string) where TextNormalizer.isBlank(string):
+                    continue
+                default:
+                    let wrapper = MarkupElement(name: "li", children: [content])
+                    let children = blocks(in: wrapper, baseDirectory: baseDirectory, filePath: filePath, depth: depth + 1)
+                    if !children.isEmpty { items.append((nil, children)) }
+                }
             }
-            return [.block(.list(ordered: ordered), attrs: attributes(ComputedStyle()), children: items)]
+            let nodes = items.map { DocumentNode.block(.listItem, attrs: NodeAttributes(id: $0.id, style: itemStyle), children: $0.children) }
+            return [.block(.list(ordered: ordered), attrs: attributes(ComputedStyle()), children: nodes)]
+
+        case "dl":
+            // Термины и определения: контейнер, оформление — у `dt` и `dd`.
+            let children = blocks(in: element, baseDirectory: baseDirectory, filePath: filePath, depth: depth + 1)
+            return children.isEmpty ? [] : [.block(.section(id: id), attrs: attributes(ComputedStyle()), children: children)]
+
+        case "dt", "dd":
+            var style = ComputedStyle()
+            style.firstLineIndent = 0
+            if element.name == "dt" {
+                style.weight = .bold
+                style.keepWithNext = true
+                style.spaceBefore = 0.4
+            } else {
+                style.marginLeading = 1.5
+            }
+            if containsBlocks(element) {
+                let children = blocks(in: element, baseDirectory: baseDirectory, filePath: filePath, depth: depth + 1)
+                return children.isEmpty ? [] : [.block(.section(id: id), attrs: attributes(style), children: children)]
+            }
+            let children = inlines(in: element, baseDirectory: baseDirectory, filePath: filePath)
+            guard !TextNormalizer.isBlank(children.map(\.plainText).joined()) || children.contains(where: InlineAccumulator.isContent)
+            else { return [] }
+            return [.block(.paragraph, attrs: attributes(style), children: children)]
 
         case "li":
             return blocks(in: element, baseDirectory: baseDirectory, filePath: filePath, depth: depth + 1)
@@ -213,20 +361,36 @@ enum XHTMLNodeBuilder {
                 element.elements.flatMap { child -> [DocumentNode] in
                     switch child.name {
                     case "tr":
-                        let cells = child.elements.filter { $0.name == "td" || $0.name == "th" }.map { cell in
-                            DocumentNode.block(.tableCell(header: header || cell.name == "th"), attrs: NodeAttributes(id: cell["id"]),
-                                               children: inlines(in: cell, baseDirectory: baseDirectory, filePath: filePath))
+                        let cells = within(child) {
+                            child.elements.filter { $0.name == "td" || $0.name == "th" }.map { cell in
+                                DocumentNode.block(.tableCell(header: header || cell.name == "th"), attrs: NodeAttributes(id: cell["id"]),
+                                                   children: within(cell) { flowInlines(in: cell, baseDirectory: baseDirectory, filePath: filePath) })
+                            }
                         }
                         return cells.isEmpty ? [] : [.block(.tableRow, attrs: NodeAttributes(id: child["id"]), children: cells)]
-                    case "thead": return rows(in: child, header: true)
-                    case "tbody", "tfoot": return rows(in: child, header: false)
+                    case "thead": return within(child) { rows(in: child, header: true) }
+                    case "tbody", "tfoot": return within(child) { rows(in: child, header: false) }
                     default: return []
                     }
                 }
             }
             let tableRows = rows(in: element, header: false)
-            guard !tableRows.isEmpty else { return [] }
-            return [.block(.table, attrs: attributes(ComputedStyle()), children: tableRows)]
+            // Подпись `<caption>` — абзацем над таблицей, как `figcaption`.
+            var caption: [DocumentNode] = []
+            if let captionElement = element.firstChild(named: "caption"), !isHidden(captionElement) {
+                let children = within(captionElement) { flowInlines(in: captionElement, baseDirectory: baseDirectory, filePath: filePath) }
+                if !TextNormalizer.isBlank(children.map(\.plainText).joined()) {
+                    var style = ComputedStyle()
+                    style.italic = true
+                    style.alignment = .center
+                    style.fontScale = 0.9
+                    style.firstLineIndent = 0
+                    style.keepWithNext = true
+                    caption = [.block(.paragraph, attrs: NodeAttributes(id: captionElement["id"], style: style), children: children)]
+                }
+            }
+            guard !tableRows.isEmpty else { return caption }
+            return caption + [.block(.table, attrs: attributes(ComputedStyle()), children: tableRows)]
 
         case "figure":
             return [.block(.figure, attrs: attributes(ComputedStyle()),
@@ -281,7 +445,44 @@ enum XHTMLNodeBuilder {
         }
         if named { return true }
         if Styles.parse(element["style"])?.initialLetter == true { return true }
-        return styles.resolve(element).style?.initialLetter == true
+        return resolve(element).style?.initialLetter == true
+    }
+
+    /// Инлайны места, где блоков быть не может (ячейка таблицы, подпись), но в книге они
+    /// есть: `<td><p>а</p><p>б</p></td>`. Блоки идут через перевод строки — иначе их текст
+    /// слипается в «аб».
+    private static func flowInlines(in element: MarkupElement, baseDirectory: String, filePath: String) -> [DocumentNode] {
+        guard containsBlocks(element) else { return inlines(in: element, baseDirectory: baseDirectory, filePath: filePath) }
+        var result: [DocumentNode] = []
+        var afterBlock = false
+        func hasText(_ nodes: [DocumentNode]) -> Bool {
+            !TextNormalizer.isBlank(nodes.map(\.plainText).joined()) || nodes.contains(where: InlineAccumulator.isContent)
+        }
+        for content in element.children {
+            switch content {
+            case .text(let string):
+                if afterBlock, TextNormalizer.isBlank(string) { continue }
+                if afterBlock { result.append(.text("\u{2028}")) }
+                afterBlock = false
+                result.append(.text(string))
+            case .element(let child) where blockTags.contains(child.name) || containsBlocks(child):
+                if ignoredTags.contains(child.name) || isHidden(child) || resolve(child).hidden { continue }
+                let inner = within(child) { flowInlines(in: child, baseDirectory: baseDirectory, filePath: filePath) }
+                guard hasText(inner) else { continue }
+                if hasText(result) { result.append(.text("\u{2028}")) }
+                if let id = child["id"], !id.isEmpty { result.append(.inline(.anchor(id: id), children: [])) }
+                result += inner
+                afterBlock = true
+            case .element(let child):
+                let nodes = inline(child, baseDirectory: baseDirectory, filePath: filePath)
+                if afterBlock, hasText(nodes) {
+                    result.append(.text("\u{2028}"))
+                    afterBlock = false
+                }
+                result += nodes
+            }
+        }
+        return result
     }
 
     private static func inlines(in element: MarkupElement, baseDirectory: String, filePath: String) -> [DocumentNode] {
@@ -294,15 +495,27 @@ enum XHTMLNodeBuilder {
     }
 
     private static func inline(_ element: MarkupElement, baseDirectory: String, filePath: String) -> [DocumentNode] {
-        let sheet = styles.resolve(element)
-        if sheet.hidden { return element["id"].map { [.inline(.anchor(id: $0), children: [])] } ?? [] }
+        if ignoredTags.contains(element.name) { return [] }
+        let sheet = resolve(element)
+        if sheet.hidden || isHidden(element) { return element["id"].map { [.inline(.anchor(id: $0), children: [])] } ?? [] }
         // Якорь на инлайне (`<a id>`, `<span id>`) — частая цель ссылок и оглавления.
-        var nodes = inlineContent(element, baseDirectory: baseDirectory, filePath: filePath)
-        // Calibre и конвертеры размечают курсив и жирный классами: `<span class="calibre3">`.
-        if let style = sheet.style {
+        var nodes = within(element) { inlineContent(element, baseDirectory: baseDirectory, filePath: filePath) }
+        // Calibre и конвертеры размечают курсив и жирный классами: `<span class="calibre3">`,
+        // самодельные экспортёры — инлайновым `style`. Таблица книги, потом `style`.
+        let inlineStyle = Styles.parse(element["style"])
+        if sheet.style != nil || inlineStyle != nil {
+            let style = Styles.merge(sheet.style ?? ComputedStyle(), inlineStyle)
+            nodes = transformed(nodes, style.textTransform)
             if style.italic { nodes = [.inline(.emphasis, children: nodes)] }
             if style.weight == .bold { nodes = [.inline(.strong, children: nodes)] }
             if style.caps != .normal { nodes = [.inline(.smallCaps(all: style.caps == .allSmall), children: nodes)] }
+            if style.underline { nodes = [.inline(.underline, children: nodes)] }
+            if style.strikethrough { nodes = [.inline(.strikethrough, children: nodes)] }
+            switch style.verticalAlign {
+            case .superscript: nodes = [.inline(.superscriptText, children: nodes)]
+            case .subscriptText: nodes = [.inline(.subscriptText, children: nodes)]
+            case .baseline: break
+            }
         }
         guard let id = element["id"], !id.isEmpty else { return nodes }
         return [.inline(.anchor(id: id), children: [])] + nodes
@@ -313,6 +526,7 @@ enum XHTMLNodeBuilder {
         case "em", "i", "cite", "dfn": return [.inline(.emphasis, children: inlines(in: element, baseDirectory: baseDirectory, filePath: filePath))]
         case "strong", "b": return [.inline(.strong, children: inlines(in: element, baseDirectory: baseDirectory, filePath: filePath))]
         case "s", "del", "strike": return [.inline(.strikethrough, children: inlines(in: element, baseDirectory: baseDirectory, filePath: filePath))]
+        case "u", "ins": return [.inline(.underline, children: inlines(in: element, baseDirectory: baseDirectory, filePath: filePath))]
         case "code", "kbd", "samp", "tt": return [.inline(.code, children: inlines(in: element, baseDirectory: baseDirectory, filePath: filePath))]
         case "sub": return [.inline(.subscriptText, children: inlines(in: element, baseDirectory: baseDirectory, filePath: filePath))]
         case "sup": return [.inline(.superscriptText, children: inlines(in: element, baseDirectory: baseDirectory, filePath: filePath))]
@@ -325,8 +539,27 @@ enum XHTMLNodeBuilder {
             // MathML (ADR-073): `display="block"` вёрстка ставит отдельным абзацем.
             return MathMLBuilder.formula(element).map { [.math($0)] } ?? []
         case "svg":
-            guard let image = element.firstDescendant(named: "image"), let href = image["href"] else { return [] }
+            guard let image = element.firstDescendant(named: "image"), let href = image["href"] else {
+                // Рисунок без картинки внутри — показать его нечем, но надписи `<text>` (часто
+                // это название на титуле) остаются текстом.
+                let text = element.descendants(named: "text").map { TextNormalizer.normalize($0.text).trimmed }.filter { !$0.isEmpty }
+                return text.isEmpty ? [] : [.text(text.joined(separator: " "))]
+            }
             return [.image(ResourceRef(EPUBPath.resolve(href, relativeTo: baseDirectory)), alt: nil, intrinsicSize: nil)]
+        case "ruby":
+            // Чтение над знаком: `<rp>` — скобки для читалок без ruby, их и показываем.
+            // Без `<rp>` скобки ставим сами, иначе «漢кан» слипается.
+            let hasParentheses = element.descendants(named: "rp").contains { !$0.text.isEmpty }
+            return element.children.flatMap { content -> [DocumentNode] in
+                guard !hasParentheses, case .element(let child) = content, child.name == "rt" else {
+                    switch content {
+                    case .text(let string): return string.isEmpty ? [] : [.text(string)]
+                    case .element(let child): return inline(child, baseDirectory: baseDirectory, filePath: filePath)
+                    }
+                }
+                let reading = inlines(in: child, baseDirectory: baseDirectory, filePath: filePath)
+                return reading.isEmpty ? [] : [.text("(")] + reading + [.text(")")]
+            }
         case "a":
             let children = inlines(in: element, baseDirectory: baseDirectory, filePath: filePath)
             guard let href = element["href"], !href.isEmpty else { return children }
@@ -404,8 +637,10 @@ enum Styles {
         guard let declaration, !declaration.isEmpty else { return touched ? style : nil }
         var floatsLeft = false
         for chunk in declaration.split(separator: ";") {
-            let parts = chunk.split(separator: ":", maxSplits: 1).map { $0.trimmed.lowercased() }
+            var parts = chunk.split(separator: ":", maxSplits: 1).map { $0.trimmed.lowercased() }
             guard parts.count == 2 else { continue }
+            // `!important` значения не меняет: каскад у нас и так проще браузерного.
+            parts[1] = parts[1].replacingOccurrences(of: "!important", with: "").trimmed
             touched = true
             switch parts[0] {
             case "text-align":
@@ -450,6 +685,22 @@ enum Styles {
                 }
             case "initial-letter", "-webkit-initial-letter":
                 if parts[1] != "normal" { style.initialLetter = true }
+            case "text-decoration", "text-decoration-line":
+                if parts[1].contains("underline") { style.underline = true }
+                if parts[1].contains("line-through") { style.strikethrough = true }
+            case "vertical-align":
+                if parts[1] == "super" {
+                    style.verticalAlign = .superscript
+                } else if parts[1] == "sub" {
+                    style.verticalAlign = .subscriptText
+                }
+            case "text-transform":
+                switch parts[1] {
+                case "uppercase": style.textTransform = .uppercase
+                case "lowercase": style.textTransform = .lowercase
+                case "capitalize": style.textTransform = .capitalize
+                default: break
+                }
             default:
                 touched = touched || false
             }
@@ -487,6 +738,10 @@ enum Styles {
         if override.caps != .normal { result.caps = override.caps }
         if let family = override.fontFamily { result.fontFamily = family }
         if override.initialLetter { result.initialLetter = true }
+        if override.underline { result.underline = true }
+        if override.strikethrough { result.strikethrough = true }
+        if override.verticalAlign != .baseline { result.verticalAlign = override.verticalAlign }
+        if override.textTransform != .none { result.textTransform = override.textTransform }
         return result
     }
 
@@ -599,11 +854,13 @@ enum Styles {
         return scale.map { min(max($0, 0.7), 1.8) }
     }
 
-    /// em, rem и проценты — в em; пиксели приводим к em грубо, по 16 px.
-    private static func length(_ value: String) -> Double? {
-        if value.hasSuffix("em") { return Double(value.dropLast(2).trimmed) }
+    /// em, rem и проценты — в em; пиксели приводим к em грубо, по 16 px, пункты — по 12 pt.
+    /// `rem` проверяется раньше `em`: иначе «2rem» читалось как «2r» и em и не читалось вовсе.
+    static func length(_ value: String) -> Double? {
         if value.hasSuffix("rem") { return Double(value.dropLast(3).trimmed) }
+        if value.hasSuffix("em") { return Double(value.dropLast(2).trimmed) }
         if value.hasSuffix("px") { return Double(value.dropLast(2).trimmed).map { $0 / 16 } }
+        if value.hasSuffix("pt") { return Double(value.dropLast(2).trimmed).map { $0 / 12 } }
         if value.hasSuffix("%") { return Double(value.dropLast().trimmed).map { $0 / 100 } }
         return Double(value)
     }
@@ -660,7 +917,7 @@ struct InlineAccumulator {
         groups.append(group)
     }
 
-    private static func isContent(_ node: DocumentNode) -> Bool {
+    static func isContent(_ node: DocumentNode) -> Bool {
         switch node {
         case .image, .math: true
         case .inline(.anchor, _): true

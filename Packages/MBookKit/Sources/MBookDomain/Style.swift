@@ -30,8 +30,51 @@ public struct ComputedStyle: Sendable, Hashable {
     public var initialLetter: Bool = false
     /// Капитель (`font-variant: small-caps`, `font-variant-caps`, ADR-105).
     public var caps: FontCaps = .normal
+    /// `text-decoration: underline` / `line-through` из CSS книги — рисует вёрстка.
+    public var underline: Bool = false
+    public var strikethrough: Bool = false
+    /// `vertical-align: super | sub` — для инлайнов разбор ставит индекс; у блока не значит ничего.
+    public var verticalAlign: VerticalAlign = .baseline
+    /// `text-transform` — разбор меняет регистр самого текста, вёрстке он уже не нужен.
+    public var textTransform: TextTransform = .none
 
     public init() {}
+}
+
+/// Сдвиг по вертикали из CSS книги.
+public enum VerticalAlign: Sendable, Hashable {
+    case baseline, superscript, subscriptText
+}
+
+/// Регистр из CSS книги (`text-transform`).
+public enum TextTransform: Sendable, Hashable {
+    case none, uppercase, lowercase, capitalize
+
+    /// Текст в нужном регистре, знак за знаком и без смены длины: «ß» не становится
+    /// «SS» — иначе позиции заметок и чтения в главе съехали бы. `atWordStart` —
+    /// начало слова для `capitalize`, переносится между кусками текста.
+    public func apply(_ text: String, atWordStart: inout Bool) -> String {
+        guard self != .none else { return text }
+        var result = ""
+        result.reserveCapacity(text.utf8.count)
+        for character in text {
+            let original = String(character)
+            let changed: String
+            switch self {
+            case .uppercase: changed = original.uppercased()
+            case .lowercase: changed = original.lowercased()
+            case .capitalize: changed = atWordStart && character.isLetter ? original.uppercased() : original
+            case .none: changed = original
+            }
+            result += changed.utf16.count == original.utf16.count ? changed : original
+            if character.isLetter || character.isNumber {
+                atWordStart = false
+            } else if character.isWhitespace || character == "-" || character == "\u{2014}" || character == "\u{2013}" {
+                atWordStart = true
+            }
+        }
+        return result
+    }
 }
 
 /// Капитель из CSS книги (ADR-105).

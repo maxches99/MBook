@@ -44,12 +44,14 @@ struct StyleSheetTests {
         #expect(sheet.resolve(Self.element("<p class=\"title4\">x</p>")).style?.weight != .bold)
     }
 
-    @Test("@media, комментарии и сложные селекторы пропускаются")
+    @Test("@media, комментарии и псевдоклассы пропускаются; селекторы с предками — только с предками")
     func skipped() {
         let sheet = StyleSheet(css: Self.css)
         #expect(sheet.resolve(Self.element("<p class=\"p1\">x</p>")).style?.firstLineIndent == 0)
         #expect(sheet.resolve(Self.element("<a>x</a>")).style == nil)
         #expect(sheet.resolve(Self.element("<p>x</p>")).style?.weight != .bold)
+        #expect(sheet.resolve(Self.element("<p>x</p>"), ancestors: [Self.element("<body/>")]).style?.weight == .bold)
+        #expect(sheet.resolve(Self.element("<span id=\"id\">x</span>")).style?.weight == .bold)
     }
 
     @Test("Классы в разметке: курсив у span, скрытое не попадает в текст, эпиграф наследуется")

@@ -151,7 +151,7 @@ extension MediaOverlay {
         var parsed = Set<String>()
         for path in smilPaths.sorted(by: { $0.key < $1.key }).map(\.value) where parsed.insert(path).inserted {
             guard let data = try? archive.data(for: path) else { continue }
-            let smil = XMLReader.parse(String(decoding: data, as: UTF8.self))
+            let smil = XMLReader.parse(MarkupText.decode(data))
             for entry in SMILParser.entries(in: smil, smilPath: path) {
                 guard let spine = spineByPath[entry.textPath] ?? spineByPath[entry.textPath.removingPercentEncoding ?? ""],
                       archive.contains(entry.audio) else { continue }

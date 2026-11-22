@@ -112,7 +112,7 @@ public enum ArchivedBook {
         let archive: any FileArchive
         if kind == .zip {
             guard let zip = try? ZIPArchive(data: data) else { return nil }
-            if zip.contains("META-INF/container.xml") || zip.contains("word/document.xml")
+            if zip.epubRoot != nil || zip.contains("word/document.xml")
                 || (zip.contains("content.xml") && zip.contains("mimetype")) {
                 return nil
             }

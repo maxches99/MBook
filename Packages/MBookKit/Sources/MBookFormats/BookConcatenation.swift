@@ -112,6 +112,7 @@ public enum BookConcatenation {
                 case .emphasis: return "<em>\(inner)</em>"
                 case .strong: return "<strong>\(inner)</strong>"
                 case .strikethrough: return "<s>\(inner)</s>"
+                case .underline: return "<u>\(inner)</u>"
                 case .code: return "<code>\(inner)</code>"
                 case .subscriptText: return "<sub>\(inner)</sub>"
                 case .superscriptText: return "<sup>\(inner)</sup>"

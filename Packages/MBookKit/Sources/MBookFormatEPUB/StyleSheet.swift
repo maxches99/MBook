@@ -2,12 +2,13 @@ import Foundation
 import MBookDomain
 import MBookXML
 
-/// Мини-CSS книги (FORMATS §1.4, ADR-024): простые селекторы `тег`, `.класс`,
-/// `тег.класс`, `.а.б` — ими размечают конвертеры (royallib, Calibre, fb2→epub):
-/// `div.title4` — заголовок, `div.epigraph` — эпиграф, `span.italic` — курсив.
-/// Потомки, соседи, псевдоклассы и `@media` пропускаются: на книгах они почти не
-/// встречаются, а ошибиться с ними легко. Правила применяются между стилем по тегу
-/// и инлайновым `style` — по специфичности, при равной — по порядку.
+/// Мини-CSS книги (FORMATS §1.4, ADR-024). Селекторы — `CSSSelector`: тег, `.класс`,
+/// `#id`, `*`, атрибуты, потомок (`div.poem p`) и ребёнок (`blockquote > p`), `:not(…)`.
+/// Простые (`div.title4`, `span.italic` — так размечают конвертеры) проверяются сразу,
+/// остальные — по цепочке предков элемента. Соседи (`+`, `~`), номер среди них
+/// (`:first-child`), прочие псевдоклассы и `@media` пропускаются: при разборе главы по
+/// ходу соседей справа ещё нет. Правила применяются между стилем по тегу и инлайновым
+/// `style` — по специфичности, при равной — по порядку.
 ///
 /// `@font-face` собирается отдельно: семейство, начертание и путь файла в архиве.
 /// `font-family` правил хранится списком имён — разрешает его `FontResolver`, когда
@@ -15,12 +16,16 @@ import MBookXML
 struct StyleSheet: Sendable {
     struct Rule: Sendable {
         let tag: String?
+        let id: String?
         let classes: [String]
         let specificity: Int
-        let order: Int
+        var order: Int
         let style: ComputedStyle?
         let hidden: Bool
         var fontFamilies: [String]? = nil
+        /// Селектор с предками, атрибутами или псевдоклассами, номер его варианта и что он
+        /// требует от предков; nil — хватает тега, `id` и классов.
+        var complex: (selector: CSSSelector, alternative: Int, requirements: CSSSelector.Requirements)? = nil
     }
 
     /// Начертание из `@font-face`. Семейство — в нижнем регистре, без кавычек.
@@ -41,31 +46,48 @@ struct StyleSheet: Sendable {
     /// `directory` — каталог файла CSS в архиве: от него считаются `url(…)` шрифтов.
     init(css: String, directory: String = "") {
         (rules, fontFaces) = Self.parse(css, startingOrder: 0, directory: directory)
+        needsAncestors = rules.contains { $0.complex != nil }
     }
 
     /// Несколько таблиц подряд: порядок правил сохраняется сквозной.
     init(combining sheets: [StyleSheet]) {
         var order = 0
         for sheet in sheets {
-            for rule in sheet.rules {
-                rules.append(Rule(tag: rule.tag, classes: rule.classes, specificity: rule.specificity,
-                                  order: order, style: rule.style, hidden: rule.hidden, fontFamilies: rule.fontFamilies))
+            for var rule in sheet.rules {
+                rule.order = order
+                rules.append(rule)
                 order += 1
             }
             fontFaces += sheet.fontFaces
         }
+        needsAncestors = rules.contains { $0.complex != nil }
     }
 
     var isEmpty: Bool { rules.isEmpty && fontFaces.isEmpty }
 
+    /// Есть правила, которым нужны предки элемента, — без них разбор их не собирает.
+    private(set) var needsAncestors = false
+
     /// Стиль элемента по правилам таблицы, признак `display: none` и список
-    /// `font-family` самого специфичного правила, где он задан.
-    func resolve(_ element: MarkupElement) -> (style: ComputedStyle?, hidden: Bool, fontFamilies: [String]?) {
+    /// `font-family` самого специфичного правила, где он задан. `ancestors` — от корня
+    /// документа до родителя; нужны только сложным селекторам.
+    func resolve(_ element: MarkupElement, ancestors: [MarkupElement] = []) -> (style: ComputedStyle?, hidden: Bool, fontFamilies: [String]?) {
+        resolve(element, lineage: CSSSelector.Lineage(ancestors))
+    }
+
+    /// То же с цепочкой предков, которую разбор ведёт сам.
+    func resolve(_ element: MarkupElement, lineage: CSSSelector.Lineage) -> (style: ComputedStyle?, hidden: Bool, fontFamilies: [String]?) {
         guard !rules.isEmpty else { return (nil, false, nil) }
-        let classes = Set((element["class"] ?? "").lowercased().split(whereSeparator: \.isWhitespace).map(String.init))
+        let classList = element.classes
+        let classes = Set(classList)
+        let id = element["id"]
         let matching = rules
             .filter { rule in
-                (rule.tag == nil || rule.tag == element.name) && rule.classes.allSatisfy(classes.contains)
+                guard (rule.tag == nil || rule.tag == element.name), rule.id == nil || rule.id == id,
+                      rule.classes.allSatisfy(classes.contains) else { return false }
+                guard let complex = rule.complex else { return true }
+                return complex.selector.matches(complex.alternative, element: element, classes: classList, lineage: lineage,
+                                                requirements: complex.requirements)
             }
             .sorted { ($0.specificity, $0.order) < ($1.specificity, $1.order) }
         guard !matching.isEmpty else { return (nil, false, nil) }
@@ -111,24 +133,24 @@ struct StyleSheet: Sendable {
             let hidden = declarations.lowercased()
                 .replacingOccurrences(of: " ", with: "")
                 .contains("display:none")
-            for selector in prelude.split(separator: ",") {
+            for selector in selectorList(prelude) {
                 // `p.first::first-letter { font-size: 3em; float: left }` — буквица книги
                 // (ADR-090): помечаем сам абзац, кегль буквы на абзац не переносим.
-                if let base = firstLetterBase(selector.trimmed) {
-                    guard let (tag, classes) = simpleSelector(base),
-                          style?.initialLetter == true || (style?.fontScale ?? 1) >= 1.4
+                if let base = firstLetterBase(selector) {
+                    guard style?.initialLetter == true || (style?.fontScale ?? 1) >= 1.4
                             || declarations.lowercased().contains("float") else { continue }
                     var marker = ComputedStyle()
                     marker.initialLetter = true
-                    rules.append(Rule(tag: tag, classes: classes, specificity: classes.count * 10 + (tag == nil ? 0 : 1),
-                                      order: order, style: marker, hidden: false))
-                    order += 1
+                    for rule in Self.rules(for: base, order: order, style: marker, hidden: false, fontFamilies: nil) {
+                        rules.append(rule)
+                        order += 1
+                    }
                     continue
                 }
-                guard let (tag, classes) = simpleSelector(selector.trimmed) else { continue }
-                rules.append(Rule(tag: tag, classes: classes, specificity: classes.count * 10 + (tag == nil ? 0 : 1),
-                                  order: order, style: style, hidden: hidden, fontFamilies: families))
-                order += 1
+                for rule in Self.rules(for: selector, order: order, style: style, hidden: hidden, fontFamilies: families) {
+                    rules.append(rule)
+                    order += 1
+                }
             }
         }
         return (rules, faces)
@@ -196,15 +218,45 @@ struct StyleSheet: Sendable {
         return nil
     }
 
-    /// `p`, `.title`, `div.epigraph`, `.a.b` → (тег, классы); остальное — nil.
-    private static func simpleSelector(_ selector: String) -> (String?, [String])? {
-        guard !selector.isEmpty,
-              !selector.contains(where: { " >+~:[#*".contains($0) }) else { return nil }
-        let parts = selector.lowercased().split(separator: ".", omittingEmptySubsequences: false).map(String.init)
-        let tag = parts[0].isEmpty ? nil : parts[0]
-        let classes = parts.dropFirst().filter { !$0.isEmpty }
-        guard tag != nil || !classes.isEmpty else { return nil }
-        return (tag, Array(classes))
+    /// Правило на селектор. Непонятный `CSSSelector` селектор (`::before`, `:hover`,
+    /// `epub|type`) и селектор с соседями пропускаются — остальные в списке живут.
+    private static func rules(for selector: String, order: Int, style: ComputedStyle?, hidden: Bool,
+                              fontFamilies: [String]?) -> [Rule] {
+        guard !selector.isEmpty, let parsed = try? CSSSelector(selector) else { return [] }
+        return (0..<parsed.alternativeCount).compactMap { alternative in
+            guard !parsed.dependsOnSiblings(alternative) else { return nil }
+            let subject = parsed.subject(of: alternative)
+            return Rule(tag: subject.tag, id: subject.id, classes: subject.classes,
+                        specificity: parsed.specificity(of: alternative), order: order + alternative, style: style,
+                        hidden: hidden, fontFamilies: fontFamilies,
+                        complex: subject.simple ? nil : (parsed, alternative, parsed.ancestorRequirements(of: alternative)))
+        }
+    }
+
+    /// Список селекторов через запятую — запятая внутри `:not(a, b)` и `[a="b,c"]` не режет.
+    private static func selectorList(_ prelude: String) -> [String] {
+        var result: [String] = []
+        var current = ""
+        var depth = 0
+        var quote: Character?
+        for character in prelude {
+            if let open = quote {
+                if character == open { quote = nil }
+            } else if character == "\"" || character == "'" {
+                quote = character
+            } else if character == "(" || character == "[" {
+                depth += 1
+            } else if character == ")" || character == "]" {
+                depth = max(0, depth - 1)
+            } else if character == ",", depth == 0 {
+                result.append(current.trimmed)
+                current = ""
+                continue
+            }
+            current.append(character)
+        }
+        result.append(current.trimmed)
+        return result.filter { !$0.isEmpty }
     }
 
     private static func stripComments(_ css: String) -> String {

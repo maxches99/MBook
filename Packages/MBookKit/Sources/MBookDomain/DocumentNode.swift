@@ -33,6 +33,8 @@ public enum BlockKind: Sendable, Equatable {
 
 public enum InlineKind: Sendable, Equatable {
     case emphasis, strong, strikethrough, code, subscriptText, superscriptText
+    /// Подчёркнутое: `<u>`, `<ins>`, `text-decoration: underline`.
+    case underline
     case link(target: LinkTarget)
     /// Сноска: раскрывается поповером, не уводит со страницы.
     case footnote(id: String)

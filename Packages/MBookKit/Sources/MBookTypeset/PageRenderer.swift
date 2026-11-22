@@ -725,8 +725,41 @@ public struct PageRenderer: Sendable {
                 }
                 CTRunDraw(run, context, CFRange(location: 0, length: 0))
             }
+            drawDecorations(runs, origin: origins[index], context: context, theme: theme)
         }
         context.setFillColor(theme.foreground)
+    }
+
+    /// Подчёркивание и зачёркивание книги: `CTRunDraw` их не рисует, линии — сами,
+    /// по метрикам шрифта прогона, цветом его текста. Индекс сдвигает линию вместе с собой.
+    private func drawDecorations(_ runs: [CTRun], origin: CGPoint, context: CGContext, theme: ReaderTheme) {
+        for run in runs {
+            let attributes = CTRunGetAttributes(run) as NSDictionary
+            guard let raw = attributes[decorationAttributeName] as? Int,
+                  let fontValue = attributes[kCTFontAttributeName as String],
+                  CFGetTypeID(fontValue as CFTypeRef) == CTFontGetTypeID(),
+                  CTRunGetGlyphCount(run) > 0 else { continue }
+            let font = fontValue as! CTFont
+            let decoration = TextDecoration(rawValue: raw)
+            var start = CGPoint.zero
+            CTRunGetPositions(run, CFRange(location: 0, length: 1), &start)
+            let width = CGFloat(CTRunGetTypographicBounds(run, CFRange(location: 0, length: 0), nil, nil, nil))
+            guard width > 0 else { continue }
+            let shift = (attributes[kCTBaselineOffsetAttributeName as String] as? NSNumber).map { CGFloat($0.doubleValue) } ?? 0
+            let baseline = origin.y + shift
+            let thickness = max(CTFontGetUnderlineThickness(font), 0.5)
+            let isLink = attributes[footnoteAttributeName] != nil || attributes[linkAttributeName] != nil
+                || attributes[externalLinkAttributeName] != nil
+            context.setFillColor(isLink ? theme.link : theme.foreground)
+            if decoration.contains(.underline) {
+                let y = baseline + CTFontGetUnderlinePosition(font) - thickness / 2
+                context.fill(CGRect(x: origin.x + start.x, y: y, width: width, height: thickness))
+            }
+            if decoration.contains(.strikethrough) {
+                let y = baseline + CTFontGetXHeight(font) / 2 - thickness / 2
+                context.fill(CGRect(x: origin.x + start.x, y: y, width: width, height: thickness))
+            }
+        }
     }
 
     /// Буквицы и украшение под заголовком (ADR-090) — цветом текста темы.
