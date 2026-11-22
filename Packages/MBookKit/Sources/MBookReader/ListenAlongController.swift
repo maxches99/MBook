@@ -4,6 +4,9 @@ import MBookDomain
 import MBookFormatEPUB
 import MBookLibrary
 import Observation
+#if os(iOS)
+import UIKit
+#endif
 
 /// «Читать и слушать» (ADR-049): аудиокнига играет в читалке текста, звучащее
 /// предложение подсвечивается, страница листается сама. Тап по предложению —
@@ -29,6 +32,9 @@ public final class ListenAlongController {
     /// Куда читалка пришла сама; другая позиция — читатель листал сам.
     @ObservationIgnored private var expectedPosition: ReaderViewModel.Position?
     @ObservationIgnored private var turning = false
+    /// Приложение ушло в фон (экран погас): страницу никто не видит — не следим (ADR-122).
+    @ObservationIgnored private var inBackground = false
+    @ObservationIgnored private var lifecycle: [any NSObjectProtocol] = []
     /// Звук озвучки EPUB, извлекаемый из архива; nil — играет аудиокнига.
     @ObservationIgnored private var overlayAudio: MediaOverlayAudio?
     /// Собранные однажды дорожки и карта озвучки — второй запуск без разбора SMIL.
@@ -39,6 +45,26 @@ public final class ListenAlongController {
 
     public init(model: ReaderViewModel) {
         self.model = model
+        #if os(iOS)
+        // Слушают с погасшим экраном часами: подсветку и листание откладываем до
+        // возвращения — тогда страница сразу встанет на звучащее предложение.
+        let center = NotificationCenter.default
+        lifecycle.append(center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.inBackground = true
+                self.follow?.cancel()
+                self.follow = nil
+            }
+        })
+        lifecycle.append(center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.inBackground = false
+                if self.isActive { self.startFollowing() }
+            }
+        })
+        #endif
     }
 
     /// Озвучка — из самой книги (EPUB Media Overlays), а не из связанной аудиокниги.
@@ -204,12 +230,20 @@ public final class ListenAlongController {
 
     // MARK: - Ход
 
+    /// Четыре раза в секунду, пока звучит; на паузе — раз в секунду: звук могли
+    /// перемотать или включить с экрана блокировки, наушниками, списком глав, и
+    /// страница должна его догнать. В фоне цикла нет (ADR-122).
     private func startFollowing() {
         follow?.cancel()
+        follow = nil
+        guard !inBackground else { return }
         follow = Task { [weak self] in
             while !Task.isCancelled {
+                // Сильная ссылка — только на шаг, не на сон: иначе контроллер не освободится.
+                guard let playing = self?.isPlaying else { return }
                 self?.update()
-                try? await Task.sleep(for: .milliseconds(250))
+                try? await Task.sleep(for: playing ? .milliseconds(250) : .seconds(1),
+                                      tolerance: playing ? .milliseconds(50) : .milliseconds(250))
             }
         }
     }

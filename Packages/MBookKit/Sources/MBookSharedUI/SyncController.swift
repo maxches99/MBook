@@ -12,6 +12,8 @@ import AppKit
 /// Синхронизация для интерфейса: папка, включено ли, когда был последний проход.
 /// Запускается при открытии приложения, раз в минуту, пока оно на экране, и
 /// через несколько секунд после того, как сдвинули место или добавили цитату.
+/// Ежеминутный проход лёгкий (ADR-122): только книги, у которых что-то пришло с
+/// других устройств; полный — не чаще раза в полчаса.
 @MainActor
 @Observable
 public final class SyncController {
@@ -47,8 +49,14 @@ public final class SyncController {
     private var pending: Set<UUID> = []
     private var debounce: Task<Void, Never>?
     private var timer: Task<Void, Never>?
+    /// Что видел прошлый проход (ADR-122); `nil` — следующий будет полным.
+    private var marks: SyncEngine.Marks?
+    private var lastFullPass: Date?
+    /// Полный проход — не чаще: своё уезжает сразу после правки, чужое ловят отпечатки.
+    static let fullPassInterval: TimeInterval = 30 * 60
     private var running: Task<Void, Never>?
     private var observer: (any NSObjectProtocol)?
+    private var restoreObserver: (any NSObjectProtocol)?
     /// Хранилища профиля (ADR-074): каталоги, источники, подписки, пресеты. Нет —
     /// синхронизируются только книги.
     public private(set) var profile: ProfileStores?
@@ -68,6 +76,7 @@ public final class SyncController {
         get { defaults.bool(forKey: Keys.files) }
         set {
             defaults.set(newValue, forKey: Keys.files)
+            marks = nil
             if newValue { syncNow() }
         }
     }
@@ -81,6 +90,11 @@ public final class SyncController {
         observer = NotificationCenter.default.addObserver(forName: .libraryBookStateChanged, object: nil, queue: .main) { [weak self] note in
             guard let id = note.userInfo?["bookID"] as? UUID else { return }
             Task { @MainActor in self?.scheduleBook(id) }
+        }
+        // Библиотеку вернули из резервной копии — своё поменялось помимо уведомлений
+        // о книгах: следующий проход полный (ADR-122).
+        restoreObserver = NotificationCenter.default.addObserver(forName: .libraryDidRestore, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.marks = nil }
         }
         // Выгруженная книга открывается — файл возвращается из папки синхронизации.
         LibraryStore.setCloudRestorer { [weak self] record, destination in
@@ -146,6 +160,7 @@ public final class SyncController {
         #endif
         folderBookmark = try? url.bookmarkData(options: options, includingResourceValuesForKeys: nil, relativeTo: nil)
         folderName = url.lastPathComponent
+        marks = nil
         isEnabled = folderBookmark != nil
     }
 
@@ -238,22 +253,39 @@ public final class SyncController {
 
     // MARK: - Проходы
 
-    /// Полный проход: приложение открыли или вернулись к нему.
+    /// Полный проход: включили синхронизацию, сменили папку, нажали «Синхронизировать».
     public func syncNow() {
-        guard isEnabled, running == nil else { return }
-        run { engine in await engine.syncAll() }
+        pass(full: true)
     }
 
-    /// Пока приложение на экране — проход раз в минуту: так место с другого
-    /// устройства приезжает и в открытую книгу.
+    /// Пока приложение на экране — проход раз в минуту (при экономии энергии — раз
+    /// в пять): так место с другого устройства приезжает и в открытую книгу.
+    /// Вернулись в приложение — тоже проход; полный, если давно не было.
     public func startPeriodic() {
-        syncNow()
+        passIfNeeded()
         timer?.cancel()
         timer = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(60))
-                self?.syncNow()
+                try? await EnergySaver.sleep(.seconds(60))
+                guard !Task.isCancelled else { return }
+                self?.passIfNeeded()
             }
+        }
+    }
+
+    private func passIfNeeded() {
+        let stale = lastFullPass.map { Date().timeIntervalSince($0) >= Self.fullPassInterval } ?? true
+        pass(full: stale || marks == nil)
+    }
+
+    private func pass(full: Bool) {
+        guard isEnabled, running == nil else { return }
+        let previous = full ? nil : marks
+        if full { lastFullPass = Date() }
+        run { [weak self] engine in
+            let result = await engine.sync(changedSince: previous)
+            await MainActor.run { self?.marks = result.marks }
+            return result.report
         }
     }
 

@@ -18,6 +18,14 @@ public protocol SyncTransport: Sendable {
     /// Файл книги в общей папке, если его туда положили.
     func bookFile(for hash: String) async -> URL?
     func pushBookFile(_ file: URL, hash: String) async throws
+    /// Отпечаток копий других устройств для книги (ADR-122): имена, даты и размеры
+    /// их файлов, без чтения. Совпал с прошлым — у книги с той стороны ничего не
+    /// поменялось. `nil` — транспорт не умеет, книгу проходим всегда.
+    func mark(for bookHash: String, excludingDevice deviceID: String) async -> String?
+}
+
+extension SyncTransport {
+    public func mark(for bookHash: String, excludingDevice deviceID: String) async -> String? { nil }
 }
 
 public enum SyncError: LocalizedError {
@@ -68,6 +76,32 @@ public struct FolderSyncTransport: SyncTransport {
 
     public func push(_ state: ProfileState) async throws {
         try Self.write(state, deviceID: state.deviceID, in: root.appendingPathComponent("_profile", isDirectory: true))
+    }
+
+    /// Отпечаток папки книги — по метаданным, без координатора и без чтения
+    /// файлов: проверка сотни книг стоит сотню `stat`, а не сотню чтений из iCloud.
+    /// Своя копия не в счёт — её пишет сам проход. Папки нет — пустой отпечаток.
+    public func mark(for bookHash: String, excludingDevice deviceID: String) async -> String? {
+        Self.mark(of: root.appendingPathComponent(bookHash, isDirectory: true), excluding: ["\(deviceID).json", ".\(deviceID).json.icloud"])
+    }
+
+    static func mark(of directory: URL, excluding: Set<String>) -> String? {
+        let keys: [URLResourceKey] = [.contentModificationDateKey, .fileSizeKey]
+        let items: [URL]
+        do {
+            items = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: keys, options: [])
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+            return ""
+        } catch {
+            return nil
+        }
+        var parts: [String] = []
+        for item in items where !excluding.contains(item.lastPathComponent) {
+            let values = try? item.resourceValues(forKeys: Set(keys))
+            let date = values?.contentModificationDate?.timeIntervalSinceReferenceDate ?? 0
+            parts.append("\(item.lastPathComponent):\(date):\(values?.fileSize ?? -1)")
+        }
+        return parts.sorted().joined(separator: "|")
     }
 
     /// Копии всех устройств в папке. Заглушка iCloud «.<имя>.icloud» — файл ещё в

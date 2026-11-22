@@ -42,14 +42,15 @@ final class SleepSensors {
             Task { @MainActor in self?.onSignal(.interaction(Date())) }
         }
         guard motion.isAccelerometerAvailable else { return }
-        motion.accelerometerUpdateInterval = 0.2
+        // Замер берём раз в секунду — датчику хватает двух в секунду, а не пяти (ADR-122).
+        motion.accelerometerUpdateInterval = 0.5
         motion.startAccelerometerUpdates()
         task = Task { [weak self] in
             var previous: CMAcceleration?
             var peak = 0.0
             var count = 0
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(1))
+                try? await Task.sleep(for: .seconds(1), tolerance: .milliseconds(200))
                 guard let self, !Task.isCancelled else { return }
                 if let now = self.motion.accelerometerData?.acceleration {
                     if let previous {

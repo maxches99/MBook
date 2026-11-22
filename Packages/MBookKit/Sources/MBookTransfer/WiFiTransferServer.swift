@@ -185,7 +185,7 @@ final class TransferConnection: @unchecked Sendable {
         }
         connection.start(queue: queue)
         let timer = DispatchSource.makeTimerSource(queue: queue)
-        timer.schedule(deadline: .now() + 1, repeating: 1)
+        timer.schedule(deadline: .now() + 1, repeating: 1, leeway: .milliseconds(250))
         timer.setEventHandler { [weak self] in self?.checkTimeouts() }
         timer.resume()
         self.timer = timer

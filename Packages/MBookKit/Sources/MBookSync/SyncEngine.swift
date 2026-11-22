@@ -39,17 +39,56 @@ public actor SyncEngine {
         self.profile = profile
     }
 
+    /// Что видел прошлый проход (ADR-122): отпечатки папок книг и общей папки
+    /// файлов. Хранит вызывающий — движок живёт один проход.
+    public struct Marks: Sendable, Equatable {
+        /// Хеш книги → отпечаток копий других устройств.
+        public var books: [String: String] = [:]
+        /// Какие книги есть здесь и в папке; `nil` — файлы не обменивали или не вышло.
+        public var files: String?
+
+        public init() {}
+    }
+
+    /// Полный проход: каждую книгу — сверить и записать.
     public func syncAll() async -> Report {
+        await sync(changedSince: nil).report
+    }
+
+    /// Проход по изменившемуся (ADR-122). `previous == nil` — полный. Иначе книга
+    /// сверяется, только если копии других устройств с прошлого раза поменялись:
+    /// своё уже уехало сразу после правки (`sync(_:)` по уведомлению). Коллекции
+    /// и профиль — всегда: это две папки, а не сотни.
+    public func sync(changedSince previous: Marks?) async -> (report: Report, marks: Marks) {
         var report = Report()
+        var marks = Marks()
         if syncFiles {
-            do { report.updated += try await exchangeFiles() } catch {
-                report.failures.append(String(localized: "Файлы книг: \(error.localizedDescription)"))
+            let mark = await filesMark()
+            if previous == nil || mark == nil || mark != previous?.files {
+                do {
+                    let added = try await exchangeFiles()
+                    report.updated += added
+                    // Пришли новые книги — следующий раз отпечаток будет другим, это верно.
+                    marks.files = added > 0 ? await filesMark() : mark
+                } catch {
+                    report.failures.append(String(localized: "Файлы книг: \(error.localizedDescription)"))
+                }
+            } else {
+                marks.files = mark
             }
         }
         for record in await store.books() {
+            let hash = record.contentHash
+            // Отпечаток — до чтения: если копия поменяется посреди прохода, следующий это заметит.
+            let mark = await transport.mark(for: hash, excludingDevice: device.id)
+            if let previous, let mark, previous.books[hash] == mark {
+                marks.books[hash] = mark
+                continue
+            }
             report.books += 1
             do {
                 if try await sync(record) { report.updated += 1 }
+                if let mark { marks.books[hash] = mark }
             } catch {
                 report.failures.append("\(record.title): \(error.localizedDescription)")
             }
@@ -68,7 +107,20 @@ public actor SyncEngine {
                 report.failures.append(String(localized: "Профиль: \(error.localizedDescription)"))
             }
         }
-        return report
+        return (report, marks)
+    }
+
+    /// Отпечаток для обмена файлами: свои книги, книги в папке и папки тех, что
+    /// здесь ещё нет, — файл, который iCloud докачал, меняет отпечаток.
+    private func filesMark() async -> String? {
+        let local = Set(await store.books().map(\.contentHash))
+        guard let remote = try? await transport.bookHashes() else { return nil }
+        var parts = ["local:" + local.sorted().joined(separator: ",")]
+        for hash in remote.sorted() where !local.contains(hash) {
+            guard let mark = await transport.mark(for: hash, excludingDevice: device.id) else { return nil }
+            parts.append("\(hash)=\(mark)")
+        }
+        return parts.joined(separator: "\n")
     }
 
     // MARK: - Профиль

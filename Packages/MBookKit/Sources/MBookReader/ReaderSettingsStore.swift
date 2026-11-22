@@ -37,22 +37,47 @@ public final class ReaderSettingsStore {
             .resolved(systemIsDark: systemIsDark, now: now).focused(by: FocusFilterState.shared.filter)
     }
 
-    /// Пока открыта книга — сверяемся с системой и часами раз в 15 секунд:
-    /// переключение в Пункте управления доезжает до страницы почти сразу.
+    @ObservationIgnored private var appearanceObservers: [any NSObjectProtocol] = []
+
+    /// Пока открыта книга — сверяемся с часами раз в минуту, на её стыке: тема по
+    /// времени суток меняется по минутам, чаще просыпаться незачем (ADR-122).
+    /// Тёмную тему из Пункта управления ловим сразу: на iPhone приложение при этом
+    /// уходит в «неактивно» и возвращается, на Mac система рассылает уведомление.
     public func startClock() {
         refreshEnvironment()
         guard clock == nil else { return }
         clock = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(15))
+                let second = Date().timeIntervalSince1970.truncatingRemainder(dividingBy: 60)
+                try? await Task.sleep(for: .seconds(61 - second), tolerance: .seconds(2))
+                guard !Task.isCancelled else { return }
                 self?.refreshEnvironment()
             }
         }
+        let refresh: @Sendable (Notification) -> Void = { [weak self] _ in
+            Task { @MainActor in self?.refreshEnvironment() }
+        }
+        #if os(iOS)
+        appearanceObservers.append(NotificationCenter.default.addObserver(
+            forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main, using: refresh))
+        #elseif os(macOS)
+        appearanceObservers.append(DistributedNotificationCenter.default().addObserver(
+            forName: Notification.Name("AppleInterfaceThemeChangedNotification"), object: nil, queue: .main, using: refresh))
+        appearanceObservers.append(NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main, using: refresh))
+        #endif
     }
 
     public func stopClock() {
         clock?.cancel()
         clock = nil
+        for observer in appearanceObservers {
+            NotificationCenter.default.removeObserver(observer)
+            #if os(macOS)
+            DistributedNotificationCenter.default().removeObserver(observer)
+            #endif
+        }
+        appearanceObservers = []
     }
 
     public func refreshEnvironment() {

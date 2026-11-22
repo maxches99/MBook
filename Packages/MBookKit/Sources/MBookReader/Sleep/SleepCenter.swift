@@ -148,7 +148,7 @@ public final class SleepCenter {
         self.sensors = sensors
         ticker = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: Self.tick)
+                try? await Task.sleep(for: Self.tick, tolerance: .seconds(2))
                 guard !Task.isCancelled else { return }
                 self?.tickNow()
             }

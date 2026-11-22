@@ -1,3 +1,4 @@
+import MBookDomain
 import SwiftUI
 
 /// Тонкая полоска автолистания: какая доля времени страницы прошла. Для
@@ -13,11 +14,14 @@ public struct AutoPageProgress: View {
     }
 
     public var body: some View {
-        // «Уменьшение движения»: полоска не течёт, а раз в секунду встаёт на
-        // ближайшую десятую — без плавного движения по краю текста.
-        TimelineView(.animation(minimumInterval: reduceMotion ? 1 : nil, paused: autoPage.state != .running)) { context in
+        // «Уменьшение движения» и экономия энергии: полоска не течёт, а раз в
+        // секунду встаёт на ближайшую десятую — без плавного движения по краю текста.
+        // Иначе — десять кадров в секунду: полоске в два пункта частота экрана
+        // (до 120 Гц) не нужна, а батарею она держит всю страницу (ADR-122).
+        let stepped = reduceMotion || EnergySaver.isConstrained
+        TimelineView(.animation(minimumInterval: stepped ? 1 : 0.1, paused: autoPage.state != .running)) { context in
             let fraction = autoPage.progress(at: context.date)
-            let shown = reduceMotion ? (fraction * 10).rounded(.down) / 10 : fraction
+            let shown = stepped ? (fraction * 10).rounded(.down) / 10 : fraction
             GeometryReader { proxy in
                 ZStack(alignment: .leading) {
                     Capsule().fill(color.opacity(0.1))

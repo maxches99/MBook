@@ -138,6 +138,30 @@ struct SyncTests {
         let second = try FileManager.default.attributesOfItem(atPath: file.path)[.modificationDate] as? Date
         #expect(first == second)
     }
+
+    @Test("Лёгкий проход: книга без новостей с других устройств не читается, с новостями — сверяется")
+    func changedOnly() async throws {
+        let pair = try await Pair.make()
+        defer { try? FileManager.default.removeItem(at: pair.root) }
+        _ = await pair.phoneEngine.syncAll()
+        let first = await pair.macEngine.sync(changedSince: nil)
+        #expect(first.report.books == 1)
+
+        // С той стороны ничего не поменялось, своя копия — не в счёт.
+        let quiet = await pair.macEngine.sync(changedSince: first.marks)
+        #expect(quiet.report.books == 0)
+        #expect(quiet.marks == first.marks)
+
+        // На iPhone дочитали дальше — Mac сверяет книгу и забирает место.
+        try await Task.sleep(for: .milliseconds(1100))
+        await pair.phone.updateProgress(bookID: pair.phoneBook.id, locator: ReadingLocator(spineIndex: 1, characterOffset: 700, progression: 0.6))
+        _ = await pair.phoneEngine.syncAll()
+        let moved = await pair.macEngine.sync(changedSince: quiet.marks)
+        #expect(moved.report.books == 1)
+        #expect(moved.report.updated == 1)
+        #expect(await pair.mac.book(id: pair.macBook.id)?.locator?.characterOffset == 700)
+        #expect(moved.marks != quiet.marks)
+    }
 }
 
 @Suite("Синхронизация: оценки, коллекции, файлы")

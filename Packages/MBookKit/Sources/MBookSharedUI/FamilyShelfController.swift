@@ -1,4 +1,5 @@
 import Foundation
+import MBookDomain
 import MBookLibrary
 import MBookSync
 import Observation
@@ -279,7 +280,9 @@ public final class FamilyShelfController {
         timer?.cancel()
         timer = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(60))
+                // При экономии энергии — раз в пять минут (ADR-122).
+                try? await EnergySaver.sleep(.seconds(60))
+                guard !Task.isCancelled else { return }
                 self?.syncNow()
             }
         }
