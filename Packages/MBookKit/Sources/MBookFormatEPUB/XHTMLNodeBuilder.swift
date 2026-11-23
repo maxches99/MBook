@@ -515,6 +515,12 @@ enum XHTMLNodeBuilder {
         if sheet.style != nil || inlineStyle != nil {
             let style = Styles.merge(sheet.style ?? ComputedStyle(), inlineStyle)
             nodes = transformed(nodes, style.textTransform)
+            // Кегль фрагмента. У индексов и сносок он уже уменьшен вёрсткой, у буквицы — свой:
+            // второй раз не уменьшаем.
+            if abs(style.fontScale - 1) > 0.01, style.verticalAlign == .baseline, !style.initialLetter,
+               !Styles.isScaledInline(nodes) {
+                nodes = [.inline(.fontScale(style.fontScale), children: nodes)]
+            }
             if style.italic { nodes = [.inline(.emphasis, children: nodes)] }
             if style.weight == .bold { nodes = [.inline(.strong, children: nodes)] }
             if style.caps != .normal { nodes = [.inline(.smallCaps(all: style.caps == .allSmall), children: nodes)] }
@@ -843,6 +849,15 @@ enum Styles {
     private static func verticalMargin(_ value: String) -> Double {
         guard !value.hasSuffix("%") else { return 0 }
         return min(max(length(value) ?? 0, 0), 3)
+    }
+
+    /// Инлайн, кегль которого задаёт вёрстка: индекс, ссылка-сноска.
+    static func isScaledInline(_ nodes: [DocumentNode]) -> Bool {
+        guard nodes.count == 1, case .inline(let kind, _) = nodes[0] else { return false }
+        switch kind {
+        case .superscriptText, .subscriptText, .footnote: return true
+        default: return false
+        }
     }
 
     /// Кегль относительно основного: em, проценты, ключевые слова. Крайности

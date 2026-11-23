@@ -118,6 +118,8 @@ public enum BookConcatenation {
                 case .superscriptText: return "<sup>\(inner)</sup>"
                 case .smallCaps(let all):
                     return "<span style=\"font-variant-caps: \(all ? "all-small-caps" : "small-caps")\">\(inner)</span>"
+                case .fontScale(let scale):
+                    return "<span style=\"font-size: \(String(format: "%.2f", scale))em\">\(inner)</span>"
                 case let .link(.external(url)): return "<a href=\"\(EPUBWriter.escape(url.absoluteString))\">\(inner)</a>"
                 case .link, .footnote, .anchor: return inner
                 }

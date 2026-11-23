@@ -43,6 +43,9 @@ public enum InlineKind: Sendable, Equatable {
     /// Капитель из оформления книги (`font-variant: small-caps`, ADR-105): строчные
     /// капителью, а с `all` (`all-small-caps`) — и прописные.
     case smallCaps(all: Bool)
+    /// Кегль фрагмента относительно окружающего текста (`<span style="font-size: 0.8em">`):
+    /// мелкий шрифт помет, крупный — выделений. У индексов и буквиц свой размер.
+    case fontScale(Double)
 }
 
 public enum LinkTarget: Sendable, Hashable {

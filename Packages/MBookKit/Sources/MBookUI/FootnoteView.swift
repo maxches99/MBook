@@ -74,11 +74,15 @@ enum FootnoteText {
              .block(.epigraph, _, let children), .block(.poem, _, let children),
              .block(.list, _, let children), .block(.figure, _, let children):
             for child in children { collect(child, into: &paragraphs, label: label) }
-        case .block(_, _, let children):
-            let paragraph = inline(children, intent: [])
+        case .block(_, let attrs, let children):
+            // Линия на весь абзац — из оформления книги (`text-decoration` у `p`).
+            var lines = Lines()
+            lines.underline = attrs.style.underline
+            lines.strikethrough = attrs.style.strikethrough
+            let paragraph = inline(children, intent: [], lines: lines)
             if !String(paragraph.characters).trimmed.isEmpty { paragraphs.append(trimLeading(paragraph)) }
         case .text, .inline:
-            let paragraph = inline([node], intent: [])
+            let paragraph = inline([node], intent: [], lines: Lines())
             if !String(paragraph.characters).trimmed.isEmpty { paragraphs.append(trimLeading(paragraph)) }
         case .image, .rule:
             break
@@ -89,26 +93,37 @@ enum FootnoteText {
         }
     }
 
-    private static func inline(_ nodes: [DocumentNode], intent: InlinePresentationIntent) -> AttributedString {
+    /// Подчёркивание и зачёркивание: у SwiftUI это атрибуты текста, а не намерение
+    /// оформления, — `Text` иначе их не рисует.
+    struct Lines {
+        var underline = false
+        var strikethrough = false
+    }
+
+    private static func inline(_ nodes: [DocumentNode], intent: InlinePresentationIntent, lines: Lines) -> AttributedString {
         var result = AttributedString()
         for node in nodes {
             switch node {
             case .text(let raw):
                 var piece = AttributedString(TextNormalizer.normalize(raw).replacingOccurrences(of: "\u{2028}", with: "\n"))
                 if !intent.isEmpty { piece.inlinePresentationIntent = intent }
+                if lines.underline { piece.underlineStyle = .single }
+                if lines.strikethrough { piece.strikethroughStyle = .single }
                 result += piece
             case .inline(let kind, let children):
                 var nested = intent
+                var nestedLines = lines
                 switch kind {
                 case .emphasis: nested.insert(.emphasized)
                 case .strong: nested.insert(.stronglyEmphasized)
                 case .code: nested.insert(.code)
-                case .strikethrough: nested.insert(.strikethrough)
+                case .strikethrough: nestedLines.strikethrough = true
+                case .underline: nestedLines.underline = true
                 default: break
                 }
-                result += inline(children, intent: nested)
+                result += inline(children, intent: nested, lines: nestedLines)
             case .block(_, _, let children):
-                result += inline(children, intent: intent)
+                result += inline(children, intent: intent, lines: lines)
             case .math(let formula):
                 result += AttributedString(formula.text)
             case .image, .rule:

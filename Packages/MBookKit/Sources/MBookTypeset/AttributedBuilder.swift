@@ -1162,6 +1162,9 @@ public struct AttributedBuilder {
         case .strikethrough: inner.decoration.insert(.strikethrough)
         case .underline: inner.decoration.insert(.underline)
         case .smallCaps(let all): inner.caps = all ? .allSmall : .small
+        case .fontScale(let scale):
+            // Как и кегль блока — только с оформлением книги: иначе размер задаёт читатель.
+            if settings.respectBookStyles { inner.fontScale = context.fontScale * scale }
         }
         emitBlocks(children, context: inner, state: &state)
     }

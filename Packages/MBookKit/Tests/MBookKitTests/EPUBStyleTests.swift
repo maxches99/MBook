@@ -1,4 +1,5 @@
 import CoreGraphics
+import CoreText
 import Foundation
 import MBookDomain
 import Testing
@@ -165,5 +166,45 @@ struct EPUBStyleTests {
         #expect(decoration(of: "линия") == TextDecoration.underline.rawValue)
         #expect(decoration(of: "черта") == TextDecoration.strikethrough.rawValue)
         #expect(decoration(of: "обычный") == nil)
+    }
+
+    @Test("Кегль фрагмента: span с font-size — инлайн с кеглем; у индексов и буквицы — нет")
+    func inlineFontSize() {
+        let node = Self.build("""
+        <p>обычный <span style="font-size: 0.8em">мелкий</span> <span class="big">крупный</span>
+        x<span style="vertical-align: super; font-size: 0.7em">2</span> <span style="font-size: 1em">равный</span>
+        сноска<sup class="tiny">3</sup></p>
+        """, css: ".big { font-size: 1.5em } .tiny { font-size: 0.6em }")
+        #expect(Self.inlineKinds(around: "мелкий", in: node) == [.fontScale(0.8)])
+        #expect(Self.inlineKinds(around: "крупный", in: node) == [.fontScale(1.5)])
+        #expect(Self.inlineKinds(around: "2", in: node) == [.superscriptText])
+        #expect(Self.inlineKinds(around: "равный", in: node) == [])
+        #expect(Self.inlineKinds(around: "3", in: node) == [.superscriptText])
+    }
+
+    @Test("Вёрстка: кегль фрагмента — с оформлением книги, без него — размер читателя")
+    func typesetFontScale() {
+        let node = DocumentNode.block(.paragraph, attrs: NodeAttributes(), children: [
+            .text("обычный "), .inline(.fontScale(0.8), children: [.text("мелкий")]),
+        ])
+        func sizes(respect: Bool) -> (plain: CGFloat, small: CGFloat)? {
+            var settings = ReaderSettings()
+            settings.hyphenation = false
+            settings.respectBookStyles = respect
+            let chapter = AttributedBuilder(settings: settings).build(.init(node: node, spineIndex: 0, columnWidth: 300, columnHeight: 500))
+            let string = chapter.attributed.string as NSString
+            func size(_ word: String) -> CGFloat? {
+                let range = string.range(of: word)
+                guard range.location != NSNotFound,
+                      let font = chapter.attributed.attribute(.font, at: range.location, effectiveRange: nil) else { return nil }
+                return CTFontGetSize(font as! CTFont)
+            }
+            guard let plain = size("обычный"), let small = size("мелкий") else { return nil }
+            return (plain, small)
+        }
+        let styled = sizes(respect: true)
+        #expect(styled.map { abs($0.small / $0.plain - 0.8) < 0.01 } == true)
+        let plain = sizes(respect: false)
+        #expect(plain.map { $0.small == $0.plain } == true)
     }
 }

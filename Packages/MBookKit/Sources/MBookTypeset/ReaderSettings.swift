@@ -478,7 +478,9 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
     /// 12 — CSS книги полнее: селекторы потомка, ребёнка и по `id`, `rem` и `pt`,
     /// `!important`, `text-transform`; списки определений, подписи таблиц и абзацы в
     /// ячейках разбираются иначе — отступы и кегли у тех же по длине глав другие.
-    public static let engineVersion = 12
+    /// 13 — кегль фрагмента из CSS книги (`<span style="font-size">`): у тех же глав
+    /// другие высоты строк.
+    public static let engineVersion = 13
     /// Версия раскладки сносок внизу страницы (ADR-084): меняется вместе с её правилами.
     public static let footnoteLayoutVersion = 1
 
