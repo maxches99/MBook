@@ -59,8 +59,11 @@ public final class EPUBDocument: BookDocument {
 
         // Вес главы для прогресса берём из размера файла: разбирать всю книгу при
         // открытии нельзя, а точный `characterCount` проставит фоновая индексация.
+        // `linear="no"` остаётся в spine на своём месте — номера глав не сдвигаются;
+        // при чтении подряд её пропускает читалка (FORMATS §1.2).
+        let nonLinear = package.nonLinearHrefs()
         spine = hrefs.enumerated().map { index, href in
-            SpineItem(id: href, index: index, characterCount: archive.size(of: href) ?? 0)
+            SpineItem(id: href, index: index, characterCount: archive.size(of: href) ?? 0, isLinear: !nonLinear.contains(href))
         }
 
         toc = EPUBNavigation.parse(

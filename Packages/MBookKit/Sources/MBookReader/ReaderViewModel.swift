@@ -517,6 +517,13 @@ public final class ReaderViewModel {
     /// Глав в книге.
     public var spineCount: Int { document.spine.count }
 
+    /// Следующая глава при чтении подряд: главу вне основного потока (`linear="no"`,
+    /// FORMATS §1.2) пропускаем, если читаем не её саму.
+    public func nextReadingSpine(after spine: Int) -> Int? { document.spine.readingIndex(after: spine) }
+
+    /// Предыдущая глава при чтении подряд — по тому же правилу.
+    public func previousReadingSpine(before spine: Int) -> Int? { document.spine.readingIndex(before: spine) }
+
     /// Язык текста — для слов и слогов быстрого чтения.
     public var textLanguage: String? { record.language ?? document.metadata.language }
 
@@ -806,7 +813,8 @@ public final class ReaderViewModel {
                 record = fresh
                 savedPosition = fresh.locator.map { ($0.spineIndex, $0.characterOffset) }
             }
-            let locator = record.locator ?? .start
+            // Новая книга — с первой главы основного потока: обложку с `linear="no"` не показываем.
+            let locator = record.locator ?? ReadingLocator(spineIndex: document.spine.firstReadingIndex, characterOffset: 0)
             await store.markOpened(bookID: record.id)
             observeSync()
             await interlinear.prepare(spine: locator.spineIndex)
@@ -897,14 +905,12 @@ public final class ReaderViewModel {
         let start = spreadStart
         if forward {
             if start + columns < chapter.pages.count { return (chapter, start + columns) }
-            let next = position.spineIndex + 1
-            guard document.spine.indices.contains(next),
+            guard let next = nextReadingSpine(after: position.spineIndex),
                   let loaded = try? await service.chapter(at: next), !loaded.pages.isEmpty else { return nil }
             return (loaded, 0)
         } else {
             if start > 0 { return (chapter, start - columns) }
-            let previous = position.spineIndex - 1
-            guard document.spine.indices.contains(previous),
+            guard let previous = previousReadingSpine(before: position.spineIndex),
                   let loaded = try? await service.chapter(at: previous), !loaded.pages.isEmpty else { return nil }
             return (loaded, Self.spreadStart(loaded.pages.count - 1, columns: columns))
         }
@@ -935,11 +941,11 @@ public final class ReaderViewModel {
             placeRuler(forward: true)
             return true
         }
-        guard position.spineIndex + 1 < document.spine.count else {
+        guard let next = nextReadingSpine(after: position.spineIndex) else {
             reachedEnd = true
             return false
         }
-        await load(spineIndex: position.spineIndex + 1, restoring: nil)
+        await load(spineIndex: next, restoring: nil)
         notePageTurn(forward: true, characters: finished)
             placeRuler(forward: true)
         return true
@@ -962,8 +968,8 @@ public final class ReaderViewModel {
             placeRuler(forward: false)
             return true
         }
-        guard position.spineIndex > 0 else { return false }
-        await load(spineIndex: position.spineIndex - 1, restoring: nil, pageFromEnd: true)
+        guard let previous = previousReadingSpine(before: position.spineIndex) else { return false }
+        await load(spineIndex: previous, restoring: nil, pageFromEnd: true)
         notePageTurn(forward: false, characters: 0)
             placeRuler(forward: false)
         return true

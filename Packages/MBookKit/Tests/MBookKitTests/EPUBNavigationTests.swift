@@ -3,6 +3,8 @@ import MBookDomain
 import Testing
 @testable import MBookFormatEPUB
 @testable import MBookReader
+import MBookLibrary
+import MBookTypeset
 @testable import MBookXML
 
 /// Оглавление и ссылки EPUB из дикой природы: пункты-разделы без ссылки, файлы вне spine,
@@ -215,5 +217,92 @@ struct FixedLayoutNetworkTests {
         #expect(!FixedLayoutSchemeHandler.allowsNavigation(to: URL(string: "https://example.com/")))
         #expect(!FixedLayoutSchemeHandler.allowsNavigation(to: URL(string: "file:///etc/hosts")))
         #expect(!FixedLayoutSchemeHandler.allowsNavigation(to: nil))
+    }
+}
+
+/// `linear="no"` (FORMATS §1.2): глава остаётся в spine на своём месте, читалка её
+/// пропускает при чтении подряд, а открытая по ссылке — листается к соседям.
+@Suite("EPUB: главы вне основного потока")
+struct NonLinearSpineTests {
+    static func item(_ linear: Bool) -> SpineItem { SpineItem(id: UUID().uuidString, index: 0, isLinear: linear) }
+
+    @Test("Правило соседей: из потока — мимо глав вне потока, из главы вне потока — к соседу")
+    func rule() {
+        // обложка(no) · глава · примечания(no) · примечания(no) · глава · колофон(no)
+        let spine = [false, true, false, false, true, false].map(Self.item)
+        #expect(spine.firstReadingIndex == 1)
+        #expect(spine.readingIndex(after: 1) == 4)
+        #expect(spine.readingIndex(after: 4) == nil)
+        #expect(spine.readingIndex(before: 4) == 1)
+        #expect(spine.readingIndex(before: 1) == nil)
+        #expect(spine.readingIndex(after: 2) == 3)
+        #expect(spine.readingIndex(after: 3) == 4)
+        #expect(spine.readingIndex(before: 2) == 1)
+        #expect(spine.readingIndex(after: 0) == 1)
+        #expect(spine.readingIndex(after: 5) == nil)
+        // Всё вне потока — читаем подряд, как есть.
+        let odd = [false, false].map(Self.item)
+        #expect(odd.firstReadingIndex == 0)
+        #expect(odd.readingIndex(after: 0) == 1)
+    }
+
+    static func book() throws -> EPUBDocument {
+        let opf = { (spine: String) in """
+        <?xml version="1.0"?>
+        <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id">
+        <metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">nonlinear</dc:identifier><dc:title>Проба</dc:title></metadata>
+        <manifest><item id="cover" href="cover.xhtml" media-type="application/xhtml+xml"/>
+        <item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/><item id="notes" href="notes.xhtml" media-type="application/xhtml+xml"/>
+        <item id="c2" href="c2.xhtml" media-type="application/xhtml+xml"/></manifest>
+        <spine>\(spine)</spine></package>
+        """ }
+        var zip = ZIPWriter()
+        zip.add("mimetype", Data("application/epub+zip".utf8))
+        zip.add("META-INF/container.xml", Data(EPUBRobustnessTests.container.utf8))
+        zip.add("OEBPS/content.opf", Data(opf(#"<itemref idref="cover" linear="no"/><itemref idref="c1"/><itemref idref="notes" linear="no"/><itemref idref="c2"/>"#).utf8))
+        for (name, text) in [("cover", "Обложка"), ("c1", "Первая глава"), ("notes", "Примечания"), ("c2", "Вторая глава")] {
+            zip.add("OEBPS/\(name).xhtml", EPUBRobustnessTests.chapter("<h1>\(text)</h1><p>\(text): текст.</p>"))
+        }
+        return try EPUBDocument(data: zip.finish())
+    }
+
+    @Test("EPUB: linear=no отмечен у главы, номера глав не сдвинуты")
+    func flags() throws {
+        let document = try Self.book()
+        #expect(document.spine.map(\.isLinear) == [false, true, false, true])
+        #expect(document.spine.map(\.index) == [0, 1, 2, 3])
+    }
+
+    @Test("Читалка: новая книга — с первой главы потока, листание мимо примечаний, из примечаний — дальше") @MainActor
+    func reader() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("nonlinear-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let hash = "nonlinear-\(UUID().uuidString)"
+        defer { PaginationCache().removeAll(book: hash) }
+        let record = BookRecord(title: "Проба", authors: [], language: "ru", format: .epub, fileName: "nonlinear.epub",
+                                fileSize: 0, contentHash: hash, hasCover: false, locator: nil)
+        let document = try Self.book()
+        let model = ReaderViewModel(record: record, document: document, store: LibraryStore(root: root), settings: ReaderSettings())
+        await model.prepare(columnSize: CGSize(width: 358, height: 760))
+        #expect(model.position.spineIndex == 1)
+
+        func turn(forward: Bool) async -> Int? {
+            let start = model.position.spineIndex
+            for _ in 0..<50 {
+                let moved = forward ? await model.goToNextPage() : await model.goToPreviousPage()
+                guard moved else { return nil }
+                if model.position.spineIndex != start { return model.position.spineIndex }
+            }
+            return model.position.spineIndex
+        }
+        #expect(await turn(forward: true) == 3)
+        #expect(await turn(forward: false) == 1)
+        #expect(await turn(forward: false) == nil)
+        // Примечания открыли по ссылке — листается к соседу.
+        await model.go(to: TOCEntry(title: "Примечания", spineIndex: 2))
+        #expect(model.position.spineIndex == 2)
+        #expect(await turn(forward: true) == 3)
+        #expect(await turn(forward: true) == nil)
+        #expect(model.reachedEnd)
     }
 }

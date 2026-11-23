@@ -237,7 +237,7 @@ public final class AutoPageController {
             return
         }
         // Последняя страница книги: листнуть — покажется «Конец книги», дальше стоять.
-        let isLastScreen = model.pagesLeftInChapter == 0 && model.position.spineIndex + 1 >= model.spineSizes.count
+        let isLastScreen = model.pagesLeftInChapter == 0 && model.nextReadingSpine(after: model.position.spineIndex) == nil
         awaitingTurn = true
         if let turnPage {
             turnPage()

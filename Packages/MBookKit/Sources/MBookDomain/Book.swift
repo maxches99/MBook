@@ -88,11 +88,37 @@ public struct SpineItem: Sendable, Identifiable, Equatable {
     public let id: String
     public let index: Int
     public var characterCount: Int
+    /// В основном потоке чтения. `false` — `linear="no"` EPUB: обложка, файл примечаний,
+    /// колофон; при чтении подряд такую главу пропускают, открывают по ссылке.
+    public var isLinear: Bool
 
-    public init(id: String, index: Int, characterCount: Int = 0) {
+    public init(id: String, index: Int, characterCount: Int = 0, isLinear: Bool = true) {
         self.id = id
         self.index = index
         self.characterCount = characterCount
+        self.isLinear = isLinear
+    }
+}
+
+extension Array where Element == SpineItem {
+    /// Глава, с которой открывается новая книга: первая в основном потоке.
+    public var firstReadingIndex: Int { firstIndex(where: \.isLinear) ?? 0 }
+
+    /// Следующая глава при чтении подряд. Из главы основного потока — следующая в нём:
+    /// главы вне потока пропускаются. Из главы вне потока (пришли по ссылке или из
+    /// оглавления) — соседняя: так дочитывают файл примечаний из нескольких частей.
+    /// Номера глав не меняются — позиции и закладки у открытых книг на месте.
+    public func readingIndex(after index: Int) -> Int? {
+        guard indices.contains(index) else { return nil }
+        guard self[index].isLinear else { return index + 1 < count ? index + 1 : nil }
+        return (index + 1 ..< count).first { self[$0].isLinear }
+    }
+
+    /// Предыдущая глава при чтении подряд — по тому же правилу, что `readingIndex(after:)`.
+    public func readingIndex(before index: Int) -> Int? {
+        guard indices.contains(index) else { return nil }
+        guard self[index].isLinear else { return index > 0 ? index - 1 : nil }
+        return (0 ..< index).last { self[$0].isLinear }
     }
 }
 

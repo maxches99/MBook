@@ -76,8 +76,8 @@ public final class RapidReadingController {
         var loaded = await makePlan(spine: spine)
         var offset = locator.characterOffset
         // Глава без слов (обложка без подписи) — со следующей.
-        while let current = loaded, current.isEmpty, spine + 1 < model.spineCount {
-            spine += 1
+        while let current = loaded, current.isEmpty, let next = model.nextReadingSpine(after: spine) {
+            spine = next
             offset = 0
             loaded = await makePlan(spine: spine)
         }
@@ -283,16 +283,15 @@ public final class RapidReadingController {
     /// Следующая глава режется заранее, пока до конца этой меньше 60 кадров.
     private func prefetchIfNeeded() {
         guard let plan, nextPlan == nil, plan.frames.count - index < 60,
-              let model, plan.spineIndex + 1 < model.spineCount else { return }
-        let spine = plan.spineIndex + 1
+              let model, let spine = model.nextReadingSpine(after: plan.spineIndex) else { return }
         nextPlan = (spine, Task { [weak self] in await self?.makePlan(spine: spine) })
     }
 
     /// Ближайшая непустая глава после `spine`.
     private func loadPlan(after spine: Int) async -> RapidPlan? {
         guard let model else { return nil }
-        var candidate = spine + 1
-        while candidate < model.spineCount {
+        var next = model.nextReadingSpine(after: spine)
+        while let candidate = next {
             let loaded: RapidPlan?
             if let next = nextPlan, next.spine == candidate {
                 loaded = await next.task.value
@@ -301,17 +300,17 @@ public final class RapidReadingController {
                 loaded = await makePlan(spine: candidate)
             }
             if let loaded, !loaded.isEmpty { return loaded }
-            candidate += 1
+            next = model.nextReadingSpine(after: candidate)
         }
         return nil
     }
 
     /// Ближайшая непустая глава до `spine`.
     private func loadPlan(before spine: Int) async -> RapidPlan? {
-        var candidate = spine - 1
-        while candidate >= 0 {
+        var previous = model?.previousReadingSpine(before: spine)
+        while let candidate = previous {
             if let loaded = await makePlan(spine: candidate), !loaded.isEmpty { return loaded }
-            candidate -= 1
+            previous = model?.previousReadingSpine(before: candidate)
         }
         return nil
     }

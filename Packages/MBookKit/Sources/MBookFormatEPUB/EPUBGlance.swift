@@ -64,6 +64,15 @@ struct EPUBPackage {
         return hrefs
     }
 
+    /// Главы вне основного потока: `<itemref linear="no">` — обложка, примечания, колофон.
+    func nonLinearHrefs() -> Set<String> {
+        Set((spineElement?.children(named: "itemref") ?? []).compactMap { itemref in
+            guard itemref["linear"]?.trimmingCharacters(in: .whitespaces).lowercased() == "no",
+                  let idref = itemref["idref"] else { return nil }
+            return manifest[idref]?.href
+        })
+    }
+
     /// Spine пуст — все HTML манифеста по имени.
     func looseChapters(in archive: ZIPArchive) -> [String] {
         manifest.values.filter { $0.type.contains("html") && archive.contains($0.href) }.map(\.href).sorted()
