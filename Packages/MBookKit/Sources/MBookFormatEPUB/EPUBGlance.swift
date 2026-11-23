@@ -48,15 +48,16 @@ struct EPUBPackage {
     var metadataElement: MarkupElement? { root.firstChild(named: "metadata") }
     var spineElement: MarkupElement? { root.firstChild(named: "spine") }
 
-    /// Главы по spine — только HTML, который действительно есть в архиве: файла нет —
-    /// главу пропускаем, а не роняем всю книгу на ней. Файл, уже стоящий в spine, второй
-    /// раз не берётся: путь главы — её идентификатор, и повтор в OPF ронял открытие.
+    /// Главы по spine — HTML и SVG-страницы (иллюстрация, титул), которые действительно
+    /// есть в архиве: файла нет — главу пропускаем, а не роняем всю книгу на ней. Файл,
+    /// уже стоящий в spine, второй раз не берётся: путь главы — её идентификатор, и повтор
+    /// в OPF ронял открытие.
     func spineHrefs(in archive: ZIPArchive) -> [String] {
         var hrefs: [String] = []
         var seen = Set<String>()
         for itemref in spineElement?.children(named: "itemref") ?? [] {
             guard let idref = itemref["idref"], let item = manifest[idref] else { continue }
-            guard item.type.contains("html") || item.type.isEmpty else { continue }
+            guard item.type.contains("html") || item.type.contains("svg") || item.type.isEmpty else { continue }
             guard archive.contains(item.href), seen.insert(item.href).inserted else { continue }
             hrefs.append(item.href)
         }

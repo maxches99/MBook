@@ -171,10 +171,19 @@ enum XHTMLNodeBuilder {
         if (element["type"] ?? "").lowercased().contains("noteref") { return true }
         let classes = (element["class"] ?? "").lowercased()
         if classes.contains("footnote") || classes.contains("noteref") { return true }
+        // Маркер сноски: «1», «[2]», «(3)», «*», «†» — до трёх цифр, год «1812» и «гл. 2» не он.
         let label = element.text.trimmed
-        guard !label.isEmpty, label.count <= 5 else { return false }
-        return label.contains { $0.isNumber || $0 == "*" || $0 == "†" }
+        guard label.wholeMatch(of: noteMarker) != nil else { return false }
+        // Звёздочка, скобки, верхний индекс — признаки сноски сами по себе.
+        if !label.allSatisfy(\.isNumber) || element.firstDescendant(named: "sup") != nil { return true }
+        // Голая цифра — сноска, если ведёт не на страницу и не на главу: «стр. <a>12</a>»
+        // с якорем `page_12` — переход, а не поповер.
+        let fragment = href.split(separator: "#", maxSplits: 1).last.map { $0.lowercased() } ?? ""
+        return fragment.firstMatch(of: placeAnchor) == nil
     }
+
+    nonisolated(unsafe) private static let noteMarker = /[\[(]?(\d{1,3}|\*{1,3}|[†‡])[\])]?/
+    nonisolated(unsafe) private static let placeAnchor = /^(page|pg\d|pagebreak|chapter|chap|ch[\d_-]|toc|sec(tion)?[\d_-]|part[\d_-]|glava)/
 
     /// Разбор смешанного содержимого: голый текст между блоками не теряется,
     /// а заворачивается в абзац.

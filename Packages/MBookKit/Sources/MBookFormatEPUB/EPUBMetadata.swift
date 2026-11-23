@@ -31,10 +31,8 @@ enum EPUBMetadata {
 
     static func parse(_ element: MarkupElement?, isDRMProtected: Bool) -> BookMetadata {
         let title = element?.firstChild(named: "title")?.text.trimmed ?? ""
-        let authors = (element?.children(named: "creator") ?? [])
-            .map { $0.text.trimmed }
-            .filter { !$0.isEmpty }
-        let annotation = element?.firstChild(named: "description")?.text.trimmed
+        let authors = Self.authors(element)
+        let annotation = element?.firstChild(named: "description").flatMap(Self.annotation)
 
         var series: String?
         var seriesIndex: Double?
@@ -64,11 +62,70 @@ enum EPUBMetadata {
             series: series,
             seriesIndex: seriesIndex,
             language: element?.firstChild(named: "language")?.text.trimmed,
-            annotation: (annotation?.isEmpty ?? true) ? nil : annotation,
+            annotation: annotation,
             isDRMProtected: isDRMProtected,
             isbn: isbn(element)
         )
     }
+
+    /// Авторы — `dc:creator` с ролью «aut» или без роли: переводчик, художник и редактор
+    /// (`opf:role` EPUB 2, `<meta refines property="role">` EPUB 3) в авторы не идут.
+    /// Если авторов так не нашлось — все создатели: лучше редактор, чем пустое место.
+    static func authors(_ element: MarkupElement?) -> [String] {
+        let roles = properties(element).filter { $0.name == "role" }
+        let creators: [(name: String, role: String)] = (element?.children(named: "creator") ?? []).compactMap { creator in
+            let name = TextNormalizer.normalize(creator.text).trimmed
+            guard !name.isEmpty else { return nil }
+            let role = creator["opf:role"] ?? creator["role"]
+                ?? creator["id"].flatMap { id in roles.first { $0.refines == id }?.value }
+            return (name, (role ?? "").trimmed.lowercased())
+        }
+        let authors = creators.filter { $0.role.isEmpty || $0.role == "aut" }
+        var seen = Set<String>()
+        return (authors.isEmpty ? creators : authors).map(\.name).filter { seen.insert($0).inserted }
+    }
+
+    /// Аннотация: HTML внутри `dc:description` — разметкой или экранированный, как пишет
+    /// Calibre (`&lt;p&gt;…`), — превращается в текст абзацами, без тегов.
+    static func annotation(_ description: MarkupElement) -> String? {
+        let raw = description.text
+        let markup: MarkupElement
+        if !description.elements.isEmpty {
+            markup = description
+        } else if raw.firstMatch(of: htmlTag) != nil {
+            markup = XMLReader.parse(raw)
+        } else {
+            let text = TextNormalizer.normalize(raw).trimmed
+            return text.isEmpty ? nil : text
+        }
+        var paragraphs: [String] = []
+        var current = ""
+        func flush() {
+            let text = TextNormalizer.normalize(current).trimmed
+            if !text.isEmpty { paragraphs.append(text) }
+            current = ""
+        }
+        func walk(_ element: MarkupElement) {
+            for child in element.children {
+                switch child {
+                case .text(let text): current += text
+                case .element(let inner) where inner.name == "br": flush()
+                case .element(let inner) where annotationBlocks.contains(inner.name):
+                    flush(); walk(inner); flush()
+                case .element(let inner) where ["script", "style"].contains(inner.name): continue
+                case .element(let inner): walk(inner)
+                }
+            }
+        }
+        walk(markup)
+        flush()
+        return paragraphs.isEmpty ? nil : paragraphs.joined(separator: "\n")
+    }
+
+    nonisolated(unsafe) private static let htmlTag = /<\/?[a-zA-Z][a-zA-Z0-9]*(\s[^>]*)?\/?>/
+    private static let annotationBlocks: Set<String> = [
+        "p", "div", "li", "blockquote", "h1", "h2", "h3", "h4", "h5", "h6", "section", "tr", "dd", "dt",
+    ]
 
     /// `dc:identifier`, на который указывает `unique-identifier` пакета, — или первый.
     static func uniqueIdentifier(_ package: MarkupElement) -> String? {
@@ -124,7 +181,11 @@ enum EPUBMetadata {
         let coverID = (metadata?.children(named: "meta") ?? [])
             .first { $0["name"] == "cover" }?["content"]
         if let coverID, let item = manifest[coverID] { return item.href }
-        return manifest.values.first { $0.type.hasPrefix("image/") && $0.href.lowercased().contains("cover") }?.href
+        // По имени — одна и та же при каждом открытии: словарь манифеста без порядка.
+        // Короткое имя (`cover.jpg`) вернее длинного (`cover-thumb-small.jpg`).
+        return manifest.values
+            .filter { $0.type.hasPrefix("image/") && $0.href.lowercased().contains("cover") }
+            .min { ($0.href.count, $0.href) < ($1.href.count, $1.href) }?.href
     }
 }
 
@@ -159,13 +220,13 @@ enum EPUBNavigation {
             let navDirectory = (nav.href as NSString).deletingLastPathComponent
             if let tocNav = document.descendants(named: "nav").first(where: { $0["type"] == "toc" })
                 ?? document.descendants(named: "nav").first,
-               let list = tocNav.firstDescendant(named: "ol") {
+               let list = tocNav.firstDescendant(named: "ol") ?? tocNav.firstDescendant(named: "ul") {
                 let entries = navEntries(list, directory: navDirectory, indexByHref: indexByHref, level: 0)
                 if !entries.isEmpty { return entries }
             }
         }
 
-        if let ncxID = spineElement?["toc"], let ncx = manifest[ncxID],
+        if let ncx = ncxItem(manifest: manifest, spineElement: spineElement),
            let data = try? archive.data(for: ncx.href) {
             let document = XMLReader.parse(MarkupText.decode(data))
             let ncxDirectory = (ncx.href as NSString).deletingLastPathComponent
@@ -211,7 +272,7 @@ enum EPUBNavigation {
                 if !targets.isEmpty { return targets }
             }
         }
-        if let ncxID = spineElement?["toc"], let ncx = manifest[ncxID], let data = try? archive.data(for: ncx.href) {
+        if let ncx = ncxItem(manifest: manifest, spineElement: spineElement), let data = try? archive.data(for: ncx.href) {
             let document = XMLReader.parse(MarkupText.decode(data))
             let directory = (ncx.href as NSString).deletingLastPathComponent
             if let list = document.firstDescendant(named: "pagelist") {
@@ -228,39 +289,60 @@ enum EPUBNavigation {
     private static func navEntries(
         _ list: MarkupElement, directory: String, indexByHref: [String: Int], level: Int
     ) -> [TOCEntry] {
-        list.children(named: "li").compactMap { item -> TOCEntry? in
-            guard let link = item.firstDescendant(named: "a"), let href = link["href"] else { return nil }
-            let path = EPUBPath.resolve(href, relativeTo: directory)
-            guard let index = indexByHref[path] else { return nil }
-            let nested = item.firstChild(named: "ol").map {
-                navEntries($0, directory: directory, indexByHref: indexByHref, level: level + 1)
-            } ?? []
-            return TOCEntry(
-                title: TextNormalizer.normalize(link.text).trimmed,
-                spineIndex: index,
-                anchor: anchor(of: href),
-                level: level,
-                children: nested
-            )
+        list.children(named: "li").flatMap { item -> [TOCEntry] in
+            let isList = { (element: MarkupElement) in element.name == "ol" || element.name == "ul" }
+            let sublist = item.elements.first(where: isList)
+            // Ссылка и название пункта — свои, не из вложенного списка: иначе раздел
+            // `<span>Часть первая</span><ol>…` назывался бы первой своей главой.
+            let own = item.elements.filter { !isList($0) }
+            let link = own.first { $0.name == "a" } ?? own.lazy.compactMap { $0.firstDescendant(named: "a") }.first
+            let title = TextNormalizer.normalize((link ?? own.first)?.text ?? "").trimmed
+            let resolved = link?["href"].flatMap { href in
+                indexByHref[EPUBPath.resolve(href, relativeTo: directory)].map { (index: $0, anchor: anchor(of: href)) }
+            }
+            return section(title: title, target: resolved, level: level) { level in
+                sublist.map { navEntries($0, directory: directory, indexByHref: indexByHref, level: level) } ?? []
+            }
         }
     }
 
     private static func ncxEntries(
         _ parent: MarkupElement, directory: String, indexByHref: [String: Int], level: Int
     ) -> [TOCEntry] {
-        parent.children(named: "navpoint").compactMap { point -> TOCEntry? in
-            guard let href = point.firstChild(named: "content")?["src"] else { return nil }
-            let path = EPUBPath.resolve(href, relativeTo: directory)
-            guard let index = indexByHref[path] else { return nil }
-            let title = point.firstChild(named: "navlabel")?.firstChild(named: "text")?.text ?? ""
-            return TOCEntry(
-                title: TextNormalizer.normalize(title).trimmed,
-                spineIndex: index,
-                anchor: anchor(of: href),
-                level: level,
-                children: ncxEntries(point, directory: directory, indexByHref: indexByHref, level: level + 1)
-            )
+        parent.children(named: "navpoint").flatMap { point -> [TOCEntry] in
+            let title = TextNormalizer.normalize(point.firstChild(named: "navlabel")?.firstChild(named: "text")?.text ?? "").trimmed
+            let resolved = point.firstChild(named: "content")?["src"].flatMap { href in
+                indexByHref[EPUBPath.resolve(href, relativeTo: directory)].map { (index: $0, anchor: anchor(of: href)) }
+            }
+            return section(title: title, target: resolved, level: level) { level in
+                ncxEntries(point, directory: directory, indexByHref: indexByHref, level: level)
+            }
         }
+    }
+
+    /// Пункт оглавления. Без своей главы в spine — пункт-раздел (`<span>` без ссылки,
+    /// ссылка на титул части вне spine) ведёт на первую вложенную главу; раздел без
+    /// названия уступает место своим пунктам, а без вложенных глав пропадает.
+    private static func section(
+        title: String, target: (index: Int, anchor: String?)?, level: Int, children: (Int) -> [TOCEntry]
+    ) -> [TOCEntry] {
+        if let target {
+            return [TOCEntry(title: title, spineIndex: target.index, anchor: target.anchor, level: level, children: children(level + 1))]
+        }
+        guard !title.isEmpty else { return children(level) }
+        let nested = children(level + 1)
+        guard let first = nested.first else { return [] }
+        return [TOCEntry(title: title, spineIndex: first.spineIndex, anchor: first.anchor, level: level, children: nested)]
+    }
+
+    /// NCX EPUB 2: по `spine/@toc`, иначе по типу в манифесте — атрибут часто забывают.
+    static func ncxItem(
+        manifest: [String: (href: String, type: String, properties: String)], spineElement: MarkupElement?
+    ) -> (href: String, type: String, properties: String)? {
+        if let id = spineElement?["toc"], let item = manifest[id] { return item }
+        return manifest.values
+            .filter { $0.type == "application/x-dtbncx+xml" || $0.href.lowercased().hasSuffix(".ncx") }
+            .min { $0.href < $1.href }
     }
 
     private static func anchor(of href: String) -> String? {

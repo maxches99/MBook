@@ -157,8 +157,8 @@ struct StyleSheet: Sendable {
     }
 
     /// `@font-face { font-family: "Literata"; src: url(../fonts/L-Bold.otf) format("opentype");
-    /// font-weight: bold }` → начертание. Из `src` берётся первый `url(…)`: `local(…)`
-    /// нам ничего не даёт, а WOFF CoreText не читает — такой шрифт отпадёт при регистрации.
+    /// font-weight: bold }` → начертание. Из `src` берётся `url(…)` на TTF или OTF, иначе
+    /// первый: `local(…)` нам ничего не даёт, а WOFF при регистрации может отпасть.
     private static func fontFace(_ body: String, directory: String) -> FontFace? {
         var family: String?
         var source: String?
@@ -184,12 +184,22 @@ struct StyleSheet: Sendable {
         return FontFace(family: family, bold: bold, italic: italic, path: EPUBPath.resolve(source, relativeTo: directory))
     }
 
-    /// Первый `url(…)` в значении `src`, без кавычек.
+    /// `url(…)` из значения `src`, без кавычек: TrueType и OpenType, если они есть среди
+    /// вариантов, — иначе первый. `src: url(a.woff2), url(a.ttf)` даёт `a.ttf`.
     private static func firstURL(in value: String) -> String? {
-        guard let start = value.range(of: "url(", options: .caseInsensitive),
-              let end = value[start.upperBound...].firstIndex(of: ")") else { return nil }
-        let unquoted = value[start.upperBound..<end].trimmed.trimmingCharacters(in: CharacterSet(charactersIn: "\"'")).trimmed
-        return unquoted.isEmpty ? nil : unquoted
+        var urls: [String] = []
+        var rest = value[...]
+        while let start = rest.range(of: "url(", options: .caseInsensitive),
+              let end = rest[start.upperBound...].firstIndex(of: ")") {
+            let unquoted = rest[start.upperBound..<end].trimmed.trimmingCharacters(in: CharacterSet(charactersIn: "\"'")).trimmed
+            if !unquoted.isEmpty, !unquoted.hasPrefix("data:") { urls.append(unquoted) }
+            rest = rest[rest.index(after: end)...]
+        }
+        let readable = urls.first { url in
+            let path = (url.split(separator: "?").first.map(String.init) ?? url).lowercased()
+            return path.hasSuffix(".ttf") || path.hasSuffix(".otf")
+        }
+        return readable ?? urls.first
     }
 
     /// Содержимое блока `{…}` с учётом вложенных скобок (для `@media`) и позиция за ним.

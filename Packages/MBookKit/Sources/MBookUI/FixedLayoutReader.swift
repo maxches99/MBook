@@ -1048,11 +1048,8 @@ final class FixedPageView: UIView, FixedPageContent {
 
     init(pageSize: CGSize, schemeHandler: FixedLayoutSchemeHandler?) {
         self.pageSize = pageSize
-        let configuration = WKWebViewConfiguration()
-        if let schemeHandler { configuration.setURLSchemeHandler(schemeHandler, forURLScheme: FixedLayoutSchemeHandler.scheme) }
+        let configuration = FixedLayoutSchemeHandler.configuration(handler: schemeHandler)
         configuration.suppressesIncrementalRendering = true
-        // Страницам книги скрипты не нужны для показа; интерактивные книги — не наш случай.
-        configuration.defaultWebpagePreferences.allowsContentJavaScript = false
         webView = WKWebView(frame: CGRect(origin: .zero, size: pageSize), configuration: configuration)
         super.init(frame: .zero)
         backgroundColor = .white

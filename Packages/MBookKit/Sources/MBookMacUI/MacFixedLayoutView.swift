@@ -72,13 +72,15 @@ final class FixedPageHost: NSView {
 
     init(document: EPUBDocument) {
         self.document = document
-        let configuration = WKWebViewConfiguration()
-        configuration.setURLSchemeHandler(FixedLayoutSchemeHandler(document: document), forURLScheme: FixedLayoutSchemeHandler.scheme)
-        configuration.defaultWebpagePreferences.allowsContentJavaScript = false
+        let configuration = FixedLayoutSchemeHandler.configuration(handler: FixedLayoutSchemeHandler(document: document))
         webView = WKWebView(frame: .zero, configuration: configuration)
         super.init(frame: .zero)
+        // На Mac по странице кликают: ссылка наружу не уводит из книги.
+        webView.navigationDelegate = navigationGuard
         addSubview(webView)
     }
+
+    private let navigationGuard = FixedLayoutNavigationGuard()
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) не используется") }
