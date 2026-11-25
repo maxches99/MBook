@@ -480,7 +480,9 @@ public struct ReaderSettings: Sendable, Codable, Hashable {
     /// ячейках разбираются иначе — отступы и кегли у тех же по длине глав другие.
     /// 13 — кегль фрагмента из CSS книги (`<span style="font-size">`): у тех же глав
     /// другие высоты строк.
-    public static let engineVersion = 13
+    /// 14 — пробелы сжатых строк типографской вёрстки сужаются шрифтом, а не `kern`
+    /// (ADR-124): ширина округляется на 1/64 точки, разбивка длинных глав сдвигается.
+    public static let engineVersion = 14
     /// Версия раскладки сносок внизу страницы (ADR-084): меняется вместе с её правилами.
     public static let footnoteLayoutVersion = 1
 

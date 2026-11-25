@@ -12,7 +12,7 @@ import Foundation
 /// - у строки, которую алгоритм растянул или сжал, межбуквенный интервал изменён на доли
 ///   процента (`kern`), а глифы чуть расширены или сужены (шрифт с матрицей) — как font
 ///   expansion в pdfTeX; остаток растяжения CoreText раздаёт пробелам;
-/// - сжатая строка получает отрицательный `kern` на пробелах — иначе CoreText её не
+/// - у сжатой строки пробелы уже (шрифт с узким пробелом) — иначе CoreText её не
 ///   вместит и разорвёт раньше.
 ///
 /// Смещения у копии те же, что у строки главы: всё, что работает с позициями (выделение,
@@ -25,8 +25,8 @@ struct TypographicLayout {
     static let expansionStep: CGFloat = 0.005
     /// Межбуквенный интервал (`kern` на буквах) отдан расширению глифов: с `kern` на каждой
     /// букве типсеттер главы строится в 4–5 раз дольше (TrackRuns), а бюджет вёрстки главы
-    /// (ARCHITECTURE §4.6) этого не выдерживает. `kern` остался только на пробелах сжатых
-    /// строк и под дефис переноса.
+    /// (ARCHITECTURE §4.6) этого не выдерживает. `kern` остался только под дефис переноса;
+    /// пробелы сжатых строк сужаются шрифтом.
     static let trackingLimit: CGFloat = 0
     /// Запас по ширине, чтобы погрешность измерения не заставила CoreText разорвать
     /// строку раньше: остаток он всё равно раздаст пробелам при выключке.
@@ -96,6 +96,7 @@ struct TypographicLayout {
         let kernKey = NSAttributedString.Key(kCTKernAttributeName as String)
         let delegateKey = NSAttributedString.Key(kCTRunDelegateAttributeName as String)
         var expanded: [ExpandedKey: CTFont] = [:]
+        var narrowed: [NarrowKey: CTFont] = [:]
         copy.beginEditing()
         for edit in edits {
             if let breakIndex = edit.breakIndex {
@@ -123,10 +124,27 @@ struct TypographicLayout {
                 }
             }
             if edit.spaceKern != 0, edit.last > edit.start {
+                // Сжатие пробелов — шрифтом с узким пробелом, а не `kern`: с одиночным `kern`
+                // на пробелах тысяч строк типсеттер главы строится нелинейно долго (TrackRuns:
+                // глава в 800 тыс. знаков — 8 с). Шаг — 1/64 точки вниз: строка не станет
+                // шире, чем посчитал алгоритм, а шрифтов-вариантов немного.
+                let step = (edit.spaceKern * Self.spaceSteps).rounded(.down)
                 for index in edit.start..<edit.last where !edit.silent.contains(index) {
                     let unit = units[index]
                     guard unit == 0x20 || unit == 0xA0 || unit == 0x202F else { continue }
-                    addKern(copy, range: NSRange(location: index, length: 1), key: kernKey) { _ in edit.spaceKern }
+                    let one = NSRange(location: index, length: 1)
+                    if copy.attribute(delegateKey, at: index, effectiveRange: nil) == nil,
+                       let value = copy.attribute(fontKey, at: index, effectiveRange: nil),
+                       CFGetTypeID(value as CFTypeRef) == CTFontGetTypeID() {
+                        let font = value as! CTFont
+                        let key = NarrowKey(font: Unmanaged.passUnretained(font).toOpaque(), unit: unit, step: Int(step))
+                        if let narrow = narrowed[key] ?? Self.narrowSpaceFont(font, unit: unit, by: step / Self.spaceSteps) {
+                            narrowed[key] = narrow
+                            copy.addAttribute(fontKey, value: narrow, range: one)
+                            continue
+                        }
+                    }
+                    addKern(copy, range: one, key: kernKey) { _ in edit.spaceKern }
                 }
             }
             if edit.lastKern != 0 {
@@ -140,6 +158,23 @@ struct TypographicLayout {
     private struct ExpandedKey: Hashable {
         let font: UnsafeMutableRawPointer
         let step: Int
+    }
+
+    private struct NarrowKey: Hashable {
+        let font: UnsafeMutableRawPointer
+        let unit: unichar
+        let step: Int
+    }
+
+    /// Шаги сжатия пробела: 1/64 точки.
+    static let spaceSteps: CGFloat = 64
+
+    /// Шрифт, у которого пробел `unit` уже на `amount` точек (`amount` < 0 — уже); nil —
+    /// ширину пробела не узнать или он сжался бы почти в ноль: тогда `kern`.
+    static func narrowSpaceFont(_ font: CTFont, unit: unichar, by amount: CGFloat) -> CTFont? {
+        guard let space = SmallCaps.advance(of: unit, font: font), space > 0.5, space + amount > space * 0.2 else { return nil }
+        var matrix = CTFontGetMatrix(font).scaledBy(x: (space + amount) / space, y: 1)
+        return CTFontCreateCopyWithAttributes(font, 0, &matrix, nil)
     }
 
     /// Добавить к `kern` знаков диапазона: значение уже может быть (капитель без

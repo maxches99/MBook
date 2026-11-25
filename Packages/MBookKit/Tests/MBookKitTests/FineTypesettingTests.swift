@@ -250,6 +250,45 @@ struct FineTypesettingTests {
         #expect(plain.frameString(width: Self.column.width) === plain.attributed)
     }
 
+    @Test("Сжатая строка сужает пробелы шрифтом, а не `kern` на каждом пробеле")
+    func narrowSpaces() throws {
+        // `kern` на одиночных пробелах тысяч строк делает типсеттер главы нелинейно
+        // долгим (TrackRuns): глава в 800 тыс. знаков верстается 8 с вместо одной.
+        let chapter = Self.chapter(.typographic, paragraphs: 120)
+        let frame = chapter.frameString(width: Self.column.width)
+        let text = frame.string as NSString
+        let fontKey = NSAttributedString.Key(kCTFontAttributeName as String)
+        let kernKey = NSAttributedString.Key(kCTKernAttributeName as String)
+        var narrowed = 0
+        var kerned = 0
+        for index in 0..<text.length where text.character(at: index) == 0x20 {
+            // Свой `kern` у пробела бывает и в строке главы (висячая пунктуация) — считаем добавленный.
+            let had = (chapter.attributed.attribute(kernKey, at: index, effectiveRange: nil) as? NSNumber)?.doubleValue
+            let has = (frame.attribute(kernKey, at: index, effectiveRange: nil) as? NSNumber)?.doubleValue
+            let wide = chapter.attributed.attribute(fontKey, at: index, effectiveRange: nil) as! CTFont
+            // `kern` остаётся только там, где пробел сжимается почти в ноль: шрифт так не сузить.
+            if has != had, let has, let own = SmallCaps.advance(of: 0x20, font: wide),
+               own + CGFloat(has - (had ?? 0)) > own * 0.25 { kerned += 1 }
+            let font = frame.attribute(fontKey, at: index, effectiveRange: nil) as! CTFont
+            if let own = SmallCaps.advance(of: 0x20, font: wide), let now = SmallCaps.advance(of: 0x20, font: font),
+               now < own - 0.01 { narrowed += 1 }
+        }
+        #expect(narrowed > 0, "в главе должны быть сжатые строки")
+        #expect(kerned == 0)
+
+        // Пробел у сужённого шрифта ровно на заданную величину уже — и у шрифта, который
+        // уже расширен матрицей (font expansion).
+        let base = CTFontCreateWithName("Georgia" as CFString, 17, nil)
+        var matrix = CGAffineTransform(scaleX: 1.01, y: 1)
+        let expanded = CTFontCreateCopyWithAttributes(base, 0, &matrix, nil)
+        for font in [base, expanded] {
+            let space = try #require(SmallCaps.advance(of: 0x20, font: font))
+            let narrow = try #require(TypographicLayout.narrowSpaceFont(font, unit: 0x20, by: -1.25))
+            let now = try #require(SmallCaps.advance(of: 0x20, font: narrow))
+            #expect(abs(now - (space - 1.25)) < 0.01)
+        }
+    }
+
     @Test("Страницы покрывают главу без дыр и пересечений, разрывы — по плану",
           arguments: [true, false])
     func coverage(hanging: Bool) {
