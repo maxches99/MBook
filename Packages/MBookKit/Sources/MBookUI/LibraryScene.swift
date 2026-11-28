@@ -538,29 +538,23 @@ public struct LibraryScene: View {
     private var compactStack: some View {
         NavigationStack {
             shelf
+                // Кнопки подписаны текстом, а не одной картинкой: в панели видна иконка,
+                // а не поместившиеся уходят в меню «…» — там без текста строка пустая.
+                // Каталоги OPDS — в меню «Добавить»: семь кнопок на iPhone не помещались.
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) {
-                        Button { showsStats = true } label: { Image(systemName: "chart.bar") }
-                            .accessibilityLabel("Статистика чтения")
+                        Button("Статистика чтения", systemImage: "chart.bar") { showsStats = true }
                     }
                     ToolbarItem(placement: .topBarLeading) {
-                        Button { showsSettings = true } label: { Image(systemName: "gearshape") }
-                            .accessibilityLabel("Настройки")
+                        Button("Настройки", systemImage: "gearshape") { showsSettings = true }
                     }
                     ToolbarItem(placement: .topBarLeading) {
-                        Menu {
+                        Menu("Цитаты и слова", systemImage: "quote.bubble") {
                             Button("Подборка дня", systemImage: "quote.bubble") { showsDigest = true }
                             Button("Словарик", systemImage: "character.book.closed") { showsVocabulary = true }
-                        } label: {
-                            Image(systemName: "quote.bubble")
                         }
-                        .accessibilityLabel("Цитаты и слова")
                     }
                     ToolbarItem(placement: .primaryAction) { readNextButton }
-                    ToolbarItem(placement: .primaryAction) {
-                        Button { showsCatalogs = true } label: { Image(systemName: "globe") }
-                            .accessibilityLabel("Каталоги OPDS")
-                    }
                     ToolbarItem(placement: .primaryAction) { arrangeMenu }
                     ToolbarItem(placement: .primaryAction) { addButton }
                 }
@@ -842,11 +836,11 @@ public struct LibraryScene: View {
                 SwiftUI.Section(collection.name) { collectionActions(collection) }
             }
         } label: {
-            Image(systemName: model.filter == .all
-                  ? "line.3.horizontal.decrease.circle"
-                  : "line.3.horizontal.decrease.circle.fill")
+            Label("Порядок и отбор",
+                  systemImage: model.filter == .all
+                      ? "line.3.horizontal.decrease.circle"
+                      : "line.3.horizontal.decrease.circle.fill")
         }
-        .accessibilityLabel("Порядок и отбор")
     }
 
     private var addButton: some View {
@@ -867,11 +861,14 @@ public struct LibraryScene: View {
                 Button("Новое для вас…", systemImage: "sparkles") { showReleases() }
             }
             Button("История из других сервисов…", systemImage: "clock.arrow.circlepath") { showsReadingImport = true }
+            // На iPad каталоги — раздел боковой панели, на iPhone — отсюда.
+            if sizeClass != .regular {
+                Button("Каталоги OPDS…", systemImage: "network") { showsCatalogs = true }
+            }
             SwiftUI.Section { PaperAddButtons(adding: $paperAdding) }
         } label: {
-            Image(systemName: "plus")
+            Label("Добавить книгу", systemImage: "plus")
         }
-        .accessibilityLabel("Добавить книгу")
     }
 
     /// Ссылки в приложение: mbook://open, mbook://import, mbook://rules, mbook://vocabulary,
@@ -953,8 +950,7 @@ public struct LibraryScene: View {
 
     /// «Что почитать» (ADR-121): 3–5 книг с полки под время и настроение.
     private var readNextButton: some View {
-        Button { showsReadNext = true } label: { Image(systemName: "sparkles") }
-            .accessibilityLabel("Что почитать")
+        Button("Что почитать", systemImage: "sparkles") { showsReadNext = true }
             .disabled(model.books.isEmpty)
     }
 
