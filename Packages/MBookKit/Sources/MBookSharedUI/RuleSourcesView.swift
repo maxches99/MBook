@@ -789,6 +789,8 @@ struct RuleSeriesView: View {
                                 }
                             }
                             .contentShape(Rectangle())
+                            // Глава ещё догружается — строка полупрозрачная, как выпуск на полке.
+                            .opacity(downloads.chapterState(for: chapter.url)?.isActive == true ? 0.5 : 1)
                         }
                         .buttonStyle(.plain)
                         .disabled(opening != nil)

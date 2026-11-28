@@ -22,6 +22,8 @@ public struct LibraryScene: View {
     @State private var showsReadNext = false
     @State private var showsVocabulary = false
     @State private var showsCatalogs = false
+    /// Центр загрузок из меню «+».
+    @State private var showsDownloads = false
     @State private var showsSettings = false
     /// Книга по ссылке: что вставить в поле и качать ли сразу.
     @State private var linkImport: LinkRequest?
@@ -375,6 +377,7 @@ public struct LibraryScene: View {
     private func presentedSheets(_ view: some View) -> some View {
         view
         .sheet(isPresented: $showsCatalogs) { catalogsView(embedded: false) }
+        .sheet(isPresented: $showsDownloads) { DownloadsListView(downloads: downloads) }
         // «Что почитать» (ADR-121): книга открывается, когда лист уехал.
         .sheet(isPresented: $showsReadNext) {
             ReadNextSheet(store: model.store) { record in
@@ -861,6 +864,7 @@ public struct LibraryScene: View {
                 Button("Новое для вас…", systemImage: "sparkles") { showReleases() }
             }
             Button("История из других сервисов…", systemImage: "clock.arrow.circlepath") { showsReadingImport = true }
+            downloadsButton(downloads) { showsDownloads = true }
             // На iPad каталоги — раздел боковой панели, на iPhone — отсюда.
             if sizeClass != .regular {
                 Button("Каталоги OPDS…", systemImage: "network") { showsCatalogs = true }

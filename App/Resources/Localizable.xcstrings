@@ -6947,6 +6947,26 @@
         }
       }
     },
+    "Загрузки: %lld…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloads: %lld…"
+          }
+        }
+      }
+    },
+    "Загрузки…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloads…"
+          }
+        }
+      }
+    },
     "Закладка" : {
       "localizations" : {
         "en" : {
@@ -10701,6 +10721,16 @@
         }
       }
     },
+    "Моя полка" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "My shelf"
+          }
+        }
+      }
+    },
     "На «%@» — книга ушла до «%@»" : {
       "localizations" : {
         "en" : {
@@ -14337,6 +14367,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cancel"
+          }
+        }
+      }
+    },
+    "Отменить загрузку" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancel download"
           }
         }
       }
@@ -27425,6 +27465,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "•"
+          }
+        }
+      }
+    },
+    "№ %lld: загружается" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No. %lld: downloading"
+          }
+        }
+      }
+    },
+    "№ %lld: не скачалось" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No. %lld: download failed"
           }
         }
       }

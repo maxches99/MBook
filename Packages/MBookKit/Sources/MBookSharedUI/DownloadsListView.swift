@@ -3,11 +3,15 @@ import SwiftUI
 
 /// Что сейчас качается: книги из каталогов и главы источников комиксов.
 /// Экран можно закрыть — загрузки идут дальше, книги сами лягут на полку.
-struct DownloadsListView: View {
+public struct DownloadsListView: View {
     let downloads: DownloadCenter
     @Environment(\.dismiss) private var dismiss
 
-    var body: some View {
+    public init(downloads: DownloadCenter) {
+        self.downloads = downloads
+    }
+
+    public var body: some View {
         NavigationStack {
             List {
                 let books = downloads.bookJobs

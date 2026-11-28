@@ -18,6 +18,7 @@ struct SeriesShelfView<Actions: View>: View {
     @State private var isImporting = false
     @State private var showsSource = false
     @State private var confirmsDelete = false
+    @State private var showsDownloads = false
 
     private static var columns: [GridItem] { [GridItem(.adaptive(minimum: 104, maximum: 160), spacing: 16)] }
 
@@ -48,6 +49,12 @@ struct SeriesShelfView<Actions: View>: View {
                 ForEach(stack.books) { record in
                     issue(record, in: stack)
                 }
+                // Догружаемые выпуски — полупрозрачными, пока не встанут на полку.
+                if let origin = stack.origin {
+                    ForEach(downloads.pendingChapters(series: origin.series)) { chapter in
+                        pendingIssue(chapter, in: stack)
+                    }
+                }
             }
             .padding(18)
         }
@@ -62,6 +69,9 @@ struct SeriesShelfView<Actions: View>: View {
         }
         .safeAreaInset(edge: .bottom) {
             if isSelecting { selectionBar(stack) }
+        }
+        .sheet(isPresented: $showsDownloads) {
+            DownloadsListView(downloads: downloads)
         }
         .sheet(isPresented: $choosingRange) {
             IssueRangeSheet(
@@ -174,12 +184,53 @@ struct SeriesShelfView<Actions: View>: View {
         .contextMenu { if !isSelecting { actions(record) } }
     }
 
+    /// Выпуск, который ещё качается: обложка серии полупрозрачно, номер и доля.
+    private func pendingIssue(_ chapter: DownloadCenter.PendingChapter, in stack: SeriesStack) -> some View {
+        ShelfBookCover(record: stack.cover, model: model)
+            .opacity(0.35)
+            .overlay(alignment: .topLeading) {
+                Text("№ \(chapter.number)")
+                    .font(.caption2.weight(.bold).monospacedDigit())
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
+                    .background(.black.opacity(0.6), in: Capsule())
+                    .padding(6)
+            }
+            .overlay {
+                if chapter.failed {
+                    Image(systemName: "exclamationmark.arrow.circlepath")
+                        .font(.title)
+                        .foregroundStyle(.orange)
+                } else if let fraction = chapter.fraction {
+                    ProgressView(value: fraction)
+                        .progressViewStyle(.linear)
+                        .padding(.horizontal, 14)
+                } else {
+                    ProgressView()
+                }
+            }
+            .contextMenu {
+                if chapter.failed {
+                    Button("Повторить", systemImage: "arrow.clockwise") { downloads.retryPendingChapter(chapter.url) }
+                }
+                Button("Отменить загрузку", systemImage: "xmark", role: .destructive) {
+                    downloads.cancelPendingChapter(chapter.url)
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(chapter.failed
+                ? String(localized: "№ \(chapter.number): не скачалось")
+                : String(localized: "№ \(chapter.number): загружается"))
+    }
+
     private func addMenu(_ stack: SeriesStack) -> some View {
         Menu {
             Button("Из файлов…", systemImage: "folder") { isImporting = true }
             if stack.origin != nil {
                 Button("Главы на сайте…", systemImage: "globe") { showsSource = true }
             }
+            downloadsButton(downloads) { showsDownloads = true }
         } label: {
             Image(systemName: "plus")
         }
@@ -316,4 +367,14 @@ struct ShelfSeriesCover: View {
         }
     }
 }
+
+/// «Загрузки…» в меню «+»: центр загрузок, с числом идущих.
+@MainActor
+func downloadsButton(_ downloads: DownloadCenter, action: @escaping () -> Void) -> some View {
+    Button(downloads.activeCount > 0
+           ? String(localized: "Загрузки: \(downloads.activeCount)…")
+           : String(localized: "Загрузки…"),
+           systemImage: "arrow.down.circle", action: action)
+}
+
 #endif

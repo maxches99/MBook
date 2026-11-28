@@ -222,6 +222,39 @@ public final class DownloadCenter {
 
     func chapterState(for url: URL) -> State? { chapterStates[url] }
 
+    /// Глава серии, которая ещё не на полке: в очереди, качается или не скачалась.
+    public struct PendingChapter: Identifiable, Sendable {
+        public let url: URL
+        /// Номер выпуска — место главы в серии.
+        public let number: Int
+        public let title: String
+        /// Доля скачанного; `nil` — в очереди или уже добавляется на полку.
+        public let fraction: Double?
+        public let failed: Bool
+        public var id: URL { url }
+    }
+
+    /// Выпуски серии в работе — полупрозрачными на экране серии, пока не встанут
+    /// на полку. По номеру.
+    public func pendingChapters(series: URL) -> [PendingChapter] {
+        chapterOrder.compactMap { url -> PendingChapter? in
+            guard let job = chapterJobs[url], job.series.url == series, let state = chapterStates[url] else { return nil }
+            switch state {
+            case .done: return nil
+            case .failed:
+                return PendingChapter(url: url, number: job.number, title: job.chapter.title, fraction: nil, failed: true)
+            case .downloading(let fraction):
+                return PendingChapter(url: url, number: job.number, title: job.chapter.title, fraction: fraction, failed: false)
+            case .queued, .importing:
+                return PendingChapter(url: url, number: job.number, title: job.chapter.title, fraction: nil, failed: false)
+            }
+        }
+        .sorted { $0.number < $1.number }
+    }
+
+    public func cancelPendingChapter(_ url: URL) { cancelChapter(url) }
+    public func retryPendingChapter(_ url: URL) { retryChapter(url) }
+
     /// Главы — в очередь; уже скачанные и стоящие в очереди пропускаются.
     func enqueueChapters(_ chapters: [(chapter: RuleSourceChapter, number: Int)], series: RuleSourceSeries, client: RuleSourceClient) {
         for (chapter, number) in chapters {
