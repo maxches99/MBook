@@ -3239,6 +3239,16 @@
         }
       }
     },
+    "В загруженной части раздела совпадений нет." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No matches in the loaded part of this section."
+          }
+        }
+      }
+    },
     "В звуке найдено %@ слов текста." : {
       "localizations" : {
         "en" : {
@@ -3335,6 +3345,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "In the translation sheet, “Replace with Translation” fills it in here."
+          }
+        }
+      }
+    },
+    "В начало каталога" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Catalog home"
           }
         }
       }
@@ -3789,6 +3809,16 @@
         }
       }
     },
+    "Вернуться на первую страницу каталога" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back to the catalog’s first page"
+          }
+        }
+      }
+    },
     "Вернуться: %@, страница %lld" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -4223,6 +4253,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "All books"
+          }
+        }
+      }
+    },
+    "Все книги автора" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All books by this author"
+          }
+        }
+      }
+    },
+    "Все книги автора %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All books by %@"
+          }
+        }
+      }
+    },
+    "Все книги серии" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All books in this series"
+          }
+        }
+      }
+    },
+    "Все книги серии «%@»" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All books in the “%@” series"
           }
         }
       }
@@ -4747,6 +4817,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Offload: %lld"
+          }
+        }
+      }
+    },
+    "Выдача" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Results"
           }
         }
       }
@@ -7529,6 +7609,16 @@
         }
       }
     },
+    "Избранное каталога" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Featured"
+          }
+        }
+      }
+    },
     "Издатель" : {
       "localizations" : {
         "en" : {
@@ -7738,6 +7828,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Search"
+          }
+        }
+      }
+    },
+    "Искать «%@» во всём каталоге" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search the whole catalog for “%@”"
           }
         }
       }
@@ -10561,6 +10661,16 @@
         },
         "ru" : {
           "stringUnit" : {
+    "Моя полка" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "My shelf"
+          }
+        }
+      }
+    },
             "state" : "new",
             "value" : "На «%1$@» — книга ушла до «%2$@»"
           }
@@ -14281,6 +14391,36 @@
         }
       }
     },
+    "Отобрано из загруженного: %lld из %lld." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Matching loaded entries: %1$lld of %2$lld."
+          }
+        }
+      }
+    },
+    "Отобрать в разделе" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filter this section"
+          }
+        }
+      }
+    },
+    "Отобрать или искать в каталоге" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filter or search the catalog"
+          }
+        }
+      }
+    },
     "Отписаться от «%@»" : {
       "localizations" : {
         "en" : {
@@ -16483,6 +16623,16 @@
         }
       }
     },
+    "Популярное" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Popular"
+          }
+        }
+      }
+    },
     "Порядок" : {
       "localizations" : {
         "en" : {
@@ -16509,6 +16659,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Drag to change the order."
+          }
+        }
+      }
+    },
+    "Порядок и отбор выдачи каталога" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sort and filter catalog results"
           }
         }
       }
@@ -18107,6 +18267,16 @@
         }
       }
     },
+    "Рекомендуемое" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recommended"
+          }
+        }
+      }
+    },
     "Реплика в словарике" : {
       "localizations" : {
         "en" : {
@@ -18655,6 +18825,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No relationships yet"
+          }
+        }
+      }
+    },
+    "Связанные книги" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Related books"
           }
         }
       }

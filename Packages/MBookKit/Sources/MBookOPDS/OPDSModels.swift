@@ -1,4 +1,5 @@
 import Foundation
+import MBookDomain
 
 /// Фид каталога — навигационный (разделы) или с книгами. OPDS 1.2 и 2.0
 /// сводятся к одной модели, как EPUB и FB2 сводятся к одному дереву.
@@ -11,10 +12,16 @@ public struct OPDSFeed: Sendable, Hashable {
     /// Поиск: шаблон с `{searchTerms}` или ссылка на описание OpenSearch.
     public var search: OPDSSearch?
     public var iconURL: URL?
+    /// Порядок и отбор выдачи (`rel="http://opds-spec.org/facet"`, `facets` в 2.0):
+    /// «по популярности», «только русские», «за неделю».
+    public var facets: [OPDSFacetGroup]
+    /// Ярлыки каталога на уровне фида: новинки, популярное, рекомендуемое, полка.
+    public var shortcuts: [OPDSLink]
 
     public init(
         title: String, url: URL, entries: [OPDSEntry] = [],
-        nextURL: URL? = nil, search: OPDSSearch? = nil, iconURL: URL? = nil
+        nextURL: URL? = nil, search: OPDSSearch? = nil, iconURL: URL? = nil,
+        facets: [OPDSFacetGroup] = [], shortcuts: [OPDSLink] = []
     ) {
         self.title = title
         self.url = url
@@ -22,6 +29,107 @@ public struct OPDSFeed: Sendable, Hashable {
         self.nextURL = nextURL
         self.search = search
         self.iconURL = iconURL
+        self.facets = facets
+        self.shortcuts = shortcuts
+    }
+
+    /// Ярлыки фида, которые каталог отдаёт ссылками с такими rel (OPDS 1.2 §7.2, 2.0).
+    static let shortcutRelations: [String: String] = [
+        "http://opds-spec.org/sort/new": String(localized: "Новинки"),
+        "http://opds-spec.org/sort/popular": String(localized: "Популярное"),
+        "http://opds-spec.org/featured": String(localized: "Избранное каталога"),
+        "http://opds-spec.org/recommended": String(localized: "Рекомендуемое"),
+        "http://opds-spec.org/shelf": String(localized: "Моя полка"),
+        "http://opds-spec.org/subscriptions": String(localized: "Подписки"),
+    ]
+
+    /// Ярлык из ссылки фида: подпись — из `title`, а без неё — по rel. Порядок —
+    /// как в каталоге, повтор адреса не добавляется.
+    mutating func addShortcut(rel: String, title: String?, url: URL?) {
+        guard let url, let fallback = Self.shortcutRelations[rel],
+              !shortcuts.contains(where: { $0.url == url }), url != self.url else { return }
+        shortcuts.append(OPDSLink(title: title?.trimmed.nonEmpty ?? fallback, url: url, rel: rel))
+    }
+
+    /// Грань в свою группу: группы — в порядке первого появления.
+    mutating func addFacet(_ facet: OPDSFacet, group: String?) {
+        let title = group?.trimmed.nonEmpty ?? String(localized: "Выдача")
+        if let index = facets.firstIndex(where: { $0.title == title }) {
+            facets[index].facets.append(facet)
+        } else {
+            facets.append(OPDSFacetGroup(title: title, facets: [facet]))
+        }
+    }
+}
+
+/// Ссылка с подписью: ярлык фида, «Все книги автора», «Все книги серии».
+public struct OPDSLink: Sendable, Hashable {
+    public var title: String
+    public var url: URL
+    public var rel: String
+
+    public init(title: String, url: URL, rel: String = "") {
+        self.title = title
+        self.url = url
+        self.rel = rel
+    }
+
+    public enum Kind: Sendable { case author, series, other }
+
+    /// Что за ссылка — для значка. Каталоги говорят это подписью («Все книги
+    /// автора…») или адресом (`/author/12`, `/sequencebooks/7`).
+    public var kind: Kind {
+        if rel == "author" { return .author }
+        if rel == "series" { return .series }
+        // Адрес надёжнее подписи: в названии серии может встретиться «автор».
+        let path = url.path.lowercased()
+        if path.contains("/author") { return .author }
+        if path.contains("/sequence") || path.contains("/series") { return .series }
+        let text = title.lowercased()
+        if text.contains("автор") || text.contains("author") { return .author }
+        if text.contains("сери") || text.contains("series") || text.contains("цикл") { return .series }
+        return .other
+    }
+}
+
+/// Группа граней: «Порядок», «Язык», «Доступность». Выбрана — одна из них.
+public struct OPDSFacetGroup: Sendable, Hashable, Identifiable {
+    public var title: String
+    public var facets: [OPDSFacet]
+    public var id: String { title }
+
+    public init(title: String, facets: [OPDSFacet]) {
+        self.title = title
+        self.facets = facets
+    }
+
+    public var active: OPDSFacet? { facets.first(where: \.isActive) }
+}
+
+public struct OPDSFacet: Sendable, Hashable {
+    public var title: String
+    public var url: URL
+    public var isActive: Bool
+    /// Сколько книг будет в выдаче (`thr:count`, `numberOfItems`), если каталог сказал.
+    public var count: Int?
+
+    public init(title: String, url: URL, isActive: Bool = false, count: Int? = nil) {
+        self.title = title
+        self.url = url
+        self.isActive = isActive
+        self.count = count
+    }
+}
+
+/// Группа выдачи (OPDS 2 `groups`, `rel="collection"` у записей в Atom): заголовок
+/// подборки на главной и ссылка «Все» на её полный фид.
+public struct OPDSGroup: Sendable, Hashable {
+    public var title: String
+    public var moreURL: URL?
+
+    public init(title: String, moreURL: URL? = nil) {
+        self.title = title
+        self.moreURL = moreURL
     }
 }
 
@@ -45,13 +153,19 @@ public struct OPDSEntry: Sendable, Hashable, Identifiable {
     public var language: String?
     /// Постраничная раздача комикса (OPDS-PSE): читать, не скачивая файл.
     public var pageStream: OPDSPageStream?
+    /// Переходы из карточки книги: все книги автора, серии, похожие.
+    public var related: [OPDSLink]
+    /// Подборка, в которую запись входит на этой странице.
+    public var group: OPDSGroup?
 
     public init(
         id: String, title: String, authors: [String] = [], summary: String? = nil,
         navigationURL: URL? = nil, acquisitions: [OPDSAcquisition] = [],
         thumbnailURL: URL? = nil, imageURL: URL? = nil, language: String? = nil,
-        pageStream: OPDSPageStream? = nil
+        pageStream: OPDSPageStream? = nil, related: [OPDSLink] = [], group: OPDSGroup? = nil
     ) {
+        self.related = related
+        self.group = group
         self.id = id
         self.title = title
         self.authors = authors

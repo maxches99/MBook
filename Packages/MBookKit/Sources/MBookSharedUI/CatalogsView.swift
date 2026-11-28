@@ -20,6 +20,25 @@ struct FeedRoute: Hashable {
     let title: String
 }
 
+/// Переходы по стеку каталога из его страниц: открыть фид поверх (из карточки
+/// книги, из выдачи поиска) и вернуться к первой странице каталога.
+struct CatalogNavigation {
+    var push: (FeedRoute) -> Void
+    /// Нет — уже на первой странице.
+    var home: (() -> Void)?
+}
+
+private struct CatalogNavigationKey: EnvironmentKey {
+    static var defaultValue: CatalogNavigation? { nil }
+}
+
+extension EnvironmentValues {
+    var catalogNavigation: CatalogNavigation? {
+        get { self[CatalogNavigationKey.self] }
+        set { self[CatalogNavigationKey.self] = newValue }
+    }
+}
+
 /// Список каталогов: добавить по адресу, изменить, удалить, открыть.
 public struct CatalogsView: View {
     let catalogStore: CatalogStore
@@ -98,6 +117,7 @@ public struct CatalogsView: View {
             }
             .navigationDestination(for: FeedRoute.self) { route in
                 FeedView(route: route, downloads: downloads, libraryTitles: libraryTitles)
+                    .environment(\.catalogNavigation, catalogNavigation)
             }
             .navigationDestination(for: RuleSourceRoute.self) { route in
                 RuleSourceView(route: route)
@@ -144,6 +164,14 @@ public struct CatalogsView: View {
             ruleReload += 1
             Task { await reload(opening: nil) }
         }
+    }
+
+    /// Первая страница стека — каталог (или раздел подписки), с которого его открыли.
+    private var catalogNavigation: CatalogNavigation {
+        CatalogNavigation(
+            push: { path.append($0) },
+            home: path.count > 1 ? { path.removeLast(path.count - 1) } : nil
+        )
     }
 
     /// Список каталогов, подписок и источников по правилам — когда общий поиск не идёт.

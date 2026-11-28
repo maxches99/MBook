@@ -82,6 +82,17 @@ enum AtomParser {
             guard let href = link["href"] else { continue }
             if rel == "next" {
                 result.nextURL = OPDSParser.resolve(href, base: url)
+            } else if rel == "http://opds-spec.org/facet" {
+                guard let target = OPDSParser.resolve(href, base: url) else { continue }
+                let facet = OPDSFacet(
+                    title: link["title"]?.trimmed.nonEmpty ?? target.lastPathComponent,
+                    url: target,
+                    isActive: link["activefacet"]?.lowercased() == "true",
+                    count: link["count"].flatMap { Int($0.trimmed) }
+                )
+                result.addFacet(facet, group: link["facetgroup"])
+            } else if OPDSFeed.shortcutRelations[rel] != nil {
+                result.addShortcut(rel: rel, title: link["title"], url: OPDSParser.resolve(href, base: url))
             } else if rel == "search" {
                 if href.contains("{searchTerms}"), let template = OPDSParser.resolveTemplate(href, base: url) {
                     result.search = .template(template)
@@ -109,6 +120,9 @@ enum AtomParser {
             language: entry.firstChild(named: "language")?.text.trimmed.nonEmpty
         )
 
+        // Ссылки на другие фиды из записи. У раздела это он сам, у книги — «Все
+        // книги автора», «Все книги серии» (Флибуста, Calibre-Web).
+        var feedLinks: [OPDSLink] = []
         for link in entry.children(named: "link") {
             let rel = (link["rel"] ?? "").lowercased()
             let type = (link["type"] ?? "").lowercased()
@@ -119,7 +133,10 @@ enum AtomParser {
             }
             guard let url = OPDSParser.resolve(link["href"], base: base) else { continue }
 
-            if rel.hasPrefix("http://opds-spec.org/acquisition") {
+            if rel == "collection" {
+                // Подборка на главной (Library Simplified): заголовок и «Все».
+                if let title = link["title"]?.trimmed.nonEmpty { result.group = OPDSGroup(title: title, moreURL: url) }
+            } else if rel.hasPrefix("http://opds-spec.org/acquisition") {
                 result.acquisitions.append(OPDSAcquisition(url: url, type: type, rel: rel))
             } else if rel.contains("thumbnail") {
                 result.thumbnailURL = url
@@ -128,14 +145,38 @@ enum AtomParser {
             } else if type.contains("opds-catalog") || type.contains("application/atom+xml") {
                 // Раздел: и `subsection`, и просто `alternate` с типом каталога.
                 if result.navigationURL == nil || rel == "subsection" { result.navigationURL = url }
+                if rel != "self", rel != "start", rel != "up" {
+                    feedLinks.append(OPDSLink(title: link["title"]?.trimmed.nonEmpty.map(TextNormalizer.normalize) ?? "",
+                                              url: url, rel: rel))
+                }
             } else if type.contains("epub") || type.contains("fb2") || type.contains("fictionbook") {
                 // Старые каталоги отдают книгу как `alternate` без rel приобретения.
                 result.acquisitions.append(OPDSAcquisition(url: url, type: type, rel: rel))
             }
         }
         if result.thumbnailURL == nil { result.thumbnailURL = result.imageURL }
+        if result.isBook {
+            result.related = relatedLinks(feedLinks)
+        }
         guard result.navigationURL != nil || !result.acquisitions.isEmpty || !title.isEmpty else { return nil }
         return result
+    }
+
+    /// Переходы из книги: без подписи — «Связанные книги»; один адрес — один раз.
+    static func relatedLinks(_ links: [OPDSLink]) -> [OPDSLink] {
+        var seen: Set<URL> = []
+        return links.compactMap { link in
+            guard seen.insert(link.url).inserted else { return nil }
+            var link = link
+            if link.title.isEmpty {
+                link.title = switch link.kind {
+                case .author: String(localized: "Все книги автора")
+                case .series: String(localized: "Все книги серии")
+                case .other: String(localized: "Связанные книги")
+                }
+            }
+            return link
+        }
     }
 }
 
@@ -153,6 +194,8 @@ enum OPDS2Parser {
             guard let href = link["href"] as? String else { continue }
             if rels.contains("next") {
                 feed.nextURL = OPDSParser.resolve(href, base: url)
+            } else if let rel = rels.first(where: { OPDSFeed.shortcutRelations[$0] != nil }) {
+                feed.addShortcut(rel: rel, title: link["title"] as? String, url: OPDSParser.resolve(href, base: url))
             } else if rels.contains("search") {
                 if href.contains("{"), let template = OPDSParser.resolveTemplate(href, base: url) {
                     feed.search = .template(template.replacingOccurrences(of: "{?query}", with: "?query={searchTerms}")
@@ -163,22 +206,49 @@ enum OPDS2Parser {
             }
         }
 
+        // Грани: `facets: [{metadata: {title}, links: [{href, title, rel: "self" у выбранной}]}]`.
+        for group in json["facets"] as? [[String: Any]] ?? [] {
+            let title = (group["metadata"] as? [String: Any])?["title"] as? String
+            for link in group["links"] as? [[String: Any]] ?? [] {
+                guard let href = link["href"] as? String, let target = OPDSParser.resolve(href, base: url) else { continue }
+                let properties = link["properties"] as? [String: Any]
+                feed.addFacet(OPDSFacet(
+                    title: (link["title"] as? String)?.trimmed.nonEmpty ?? target.lastPathComponent,
+                    url: target,
+                    isActive: relations(link).contains("self"),
+                    count: properties?["numberOfItems"] as? Int
+                ), group: title)
+            }
+        }
+
         var entries: [OPDSEntry] = []
-        func collect(_ container: [String: Any]) {
+        func collect(_ container: [String: Any], group: OPDSGroup?) {
             for (index, item) in (container["navigation"] as? [[String: Any]] ?? []).enumerated() {
                 guard let href = item["href"] as? String, let target = OPDSParser.resolve(href, base: url) else { continue }
                 entries.append(OPDSEntry(
                     id: target.absoluteString + "#\(index)",
                     title: (item["title"] as? String)?.trimmed.nonEmpty ?? String(localized: "Раздел"),
-                    navigationURL: target
+                    navigationURL: target,
+                    group: group
                 ))
             }
             for publication in container["publications"] as? [[String: Any]] ?? [] {
-                if let entry = parsePublication(publication, base: url) { entries.append(entry) }
+                if var entry = parsePublication(publication, base: url) {
+                    entry.group = group
+                    entries.append(entry)
+                }
             }
-            for group in container["groups"] as? [[String: Any]] ?? [] { collect(group) }
+            // Подборка: заголовок из `metadata.title`, «Все» — её ссылка `self`.
+            for item in container["groups"] as? [[String: Any]] ?? [] {
+                let metadata = item["metadata"] as? [String: Any] ?? [:]
+                let more = (item["links"] as? [[String: Any]] ?? [])
+                    .first { relations($0).contains("self") }
+                    .flatMap { ($0["href"] as? String).flatMap { OPDSParser.resolve($0, base: url) } }
+                let title = (metadata["title"] as? String)?.trimmed.nonEmpty
+                collect(item, group: title.map { OPDSGroup(title: $0, moreURL: more) } ?? group)
+            }
         }
-        collect(json)
+        collect(json, group: nil)
         feed.entries = entries
         return feed
     }
@@ -193,14 +263,27 @@ enum OPDS2Parser {
             summary: OPDSParser.plainText(metadata["description"] as? String),
             language: (metadata["language"] as? String) ?? (metadata["language"] as? [String])?.first
         )
+        // Автор и серия в 2.0 — объекты со своими ссылками на фиды каталога.
+        var related = contributorLinks(metadata["author"], rel: "author", base: base) { name in
+            String(localized: "Все книги автора \(name)")
+        }
+        if let belongs = metadata["belongsTo"] as? [String: Any] {
+            related += contributorLinks(belongs["series"], rel: "series", base: base) { name in
+                String(localized: "Все книги серии «\(name)»")
+            }
+        }
         for link in publication["links"] as? [[String: Any]] ?? [] {
             guard let href = link["href"] as? String, let url = OPDSParser.resolve(href, base: base) else { continue }
             let type = (link["type"] as? String ?? "").lowercased()
             let rels = relations(link)
             if rels.contains(where: { $0.hasPrefix("http://opds-spec.org/acquisition") }) {
                 entry.acquisitions.append(OPDSAcquisition(url: url, type: type, rel: rels.first ?? ""))
+            } else if rels.contains("related") || rels.contains("http://opds-spec.org/related"),
+                      type.contains("opds") || type.contains("atom") {
+                related.append(OPDSLink(title: (link["title"] as? String)?.trimmed ?? "", url: url, rel: "related"))
             }
         }
+        entry.related = AtomParser.relatedLinks(related)
         // Картинки: самая маленькая — миниатюра, самая большая — обложка.
         let images = (publication["images"] as? [[String: Any]] ?? []).compactMap { image -> (URL, Int)? in
             guard let href = image["href"] as? String, let url = OPDSParser.resolve(href, base: base) else { return nil }
@@ -209,6 +292,25 @@ enum OPDS2Parser {
         entry.thumbnailURL = images.min { $0.1 < $1.1 }?.0
         entry.imageURL = images.max { $0.1 < $1.1 }?.0
         return entry
+    }
+
+    /// `{name, links: [{href, type: opds+json}]}` (одиночный или массивом) — ссылки
+    /// на фиды. Объекты без ссылки на фид и строки пропускаются.
+    private static func contributorLinks(_ value: Any?, rel: String, base: URL, title: (String) -> String) -> [OPDSLink] {
+        let objects: [[String: Any]] = switch value {
+        case let object as [String: Any]: [object]
+        case let list as [Any]: list.compactMap { $0 as? [String: Any] }
+        default: []
+        }
+        return objects.compactMap { object in
+            guard let name = (object["name"] as? String)?.trimmed.nonEmpty else { return nil }
+            let link = (object["links"] as? [[String: Any]] ?? []).first { link in
+                let type = (link["type"] as? String ?? "").lowercased()
+                return type.contains("opds") || type.contains("atom")
+            }
+            guard let href = link?["href"] as? String, let url = OPDSParser.resolve(href, base: base) else { return nil }
+            return OPDSLink(title: title(name), url: url, rel: rel)
+        }
     }
 
     private static func relations(_ link: [String: Any]) -> [String] {

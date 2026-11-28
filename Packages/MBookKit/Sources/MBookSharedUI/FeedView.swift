@@ -3,7 +3,8 @@ import MBookOPDS
 import SwiftUI
 import ImageIO
 
-/// Страница каталога: разделы, книги, подгрузка следующих страниц, поиск.
+/// Страница каталога: разделы, книги, подгрузка следующих страниц, поиск,
+/// порядок и отбор (грани), ярлыки каталога и подборки (ADR-125).
 struct FeedView: View {
     let route: FeedRoute
     let downloads: DownloadCenter
@@ -21,7 +22,28 @@ struct FeedView: View {
     @State private var checking: BrowserCheckTarget?
     @State private var checkTarget: URL?
     @State private var reads = ChapterReadCenter.shared
+    /// Выдача с другой гранью («популярные», «на русском») — та же страница стека.
+    @State private var facetURL: URL?
+    @State private var isSwitchingFacet = false
+    /// Переход из карточки книги: стек меняется, когда лист уже закрылся.
+    @State private var pendingRoute: FeedRoute?
     @Environment(UpdateCenter.self) private var updates: UpdateCenter?
+    @Environment(\.catalogNavigation) private var navigation
+
+    /// Адрес того, что сейчас на экране: страница стека или она же с другой гранью.
+    private var pageURL: URL { facetURL ?? route.url }
+
+    /// Набранное в поле поиска — сразу отбирает уже загруженное, Ввод ищет по каталогу.
+    private var filterText: String { query.trimmingCharacters(in: .whitespaces) }
+
+    private var visibleEntries: [OPDSEntry] {
+        let text = filterText
+        guard !text.isEmpty else { return entries }
+        return entries.filter { entry in
+            entry.title.localizedStandardContains(text)
+                || entry.authors.contains { $0.localizedStandardContains(text) }
+        }
+    }
 
     private var client: OPDSClient { route.session.client }
     /// Каталог в отметках прочитанного (ADR-075): выпуски OPDS-PSE — главы его серий.
@@ -63,7 +85,8 @@ struct FeedView: View {
         // Поле поиска всегда на месте: если его добавлять только когда фид
         // загрузился, SwiftUI пересоздаёт экран — пропадало поле и терялись тапы.
         .searchable(text: $query, placement: .alwaysVisible,
-                    prompt: feed == nil || feed?.search != nil ? String(localized: "Поиск в каталоге") : String(localized: "Поиска в этом каталоге нет"))
+                    prompt: feed == nil || feed?.search != nil
+                        ? String(localized: "Отобрать или искать в каталоге") : String(localized: "Отобрать в разделе"))
         .onSubmit(of: .search, search)
         .alert("Поиск", isPresented: Binding(get: { searchError != nil }, set: { if !$0 { searchError = nil } })) {
             Button("Понятно", role: .cancel) {}
@@ -73,25 +96,45 @@ struct FeedView: View {
         .navigationDestination(item: $searchRoute) { route in
             FeedView(route: route, downloads: downloads, libraryTitles: libraryTitles)
         }
+        .overlay {
+            if isSwitchingFacet { ProgressView().padding(20).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12)) }
+        }
         .sheet(item: $checking) { target in
             SiteCheckView(gate: route.session.gate, start: target.url) {
                 Task { await load(isRefresh: entries.isEmpty) }
             }
         }
-        .sheet(item: $selected) { entry in
-            EntryDetail(entry: entry, session: route.session, downloads: downloads, isInLibrary: isInLibrary(entry))
-                .presentationDetents([.medium, .large])
+        .sheet(item: $selected, onDismiss: {
+            if let next = pendingRoute {
+                pendingRoute = nil
+                open(next)
+            }
+        }) { entry in
+            EntryDetail(entry: entry, session: route.session, downloads: downloads, isInLibrary: isInLibrary(entry)) { link in
+                pendingRoute = FeedRoute(session: route.session, url: link.url, title: link.title)
+                selected = nil
+            }
+            .presentationDetents([.medium, .large])
         }
         .toolbar {
+            if let home = navigation?.home {
+                ToolbarItem(placement: .primaryAction) {
+                    Button("В начало каталога", systemImage: "house") { home() }
+                        .help("Вернуться на первую страницу каталога")
+                }
+            }
+            if let facets = feed?.facets, !facets.isEmpty {
+                ToolbarItem(placement: .primaryAction) { facetMenu(facets) }
+            }
             if let updates, feed != nil {
                 ToolbarItem(placement: .primaryAction) {
-                    let subscription = updates.subscription(for: route.url)
+                    let subscription = updates.subscription(for: pageURL)
                     Button {
                         Task {
                             if let subscription {
                                 await updates.unsubscribe(subscription.id)
                             } else {
-                                await updates.subscribe(catalogID: route.session.catalog.id, url: route.url,
+                                await updates.subscribe(catalogID: route.session.catalog.id, url: pageURL,
                                                         title: feed?.title ?? route.title, current: entries)
                             }
                         }
@@ -107,39 +150,164 @@ struct FeedView: View {
             await reads.load(source: readSource)
             if feed == nil { await load() }
         }
-        .onAppear { if let updates { Task { await updates.markSeen(route.url) } } }
+        .onAppear { if let updates { Task { await updates.markSeen(pageURL) } } }
         .refreshable { await load(isRefresh: true) }
     }
 
     private var list: some View {
         List {
-            if let next = continuation {
+            if let next = continuation, filterText.isEmpty {
                 Button { selected = next } label: {
                     Label("Продолжить: \(next.title)", systemImage: "book")
                 }
             }
-            ForEach(entries) { entry in
-                Group {
-                    if let target = entry.navigationURL, !entry.isBook {
-                        NavigationLink(value: FeedRoute(session: route.session, url: target, title: entry.title)) {
-                            navigationRow(entry)
-                        }
-                    } else {
-                        Button { selected = entry } label: { bookRow(entry) }
-                            .buttonStyle(.plain)
+            if let shortcuts = feed?.shortcuts, !shortcuts.isEmpty, filterText.isEmpty {
+                shortcutRow(shortcuts)
+            }
+            if !filterText.isEmpty {
+                filterHeader
+            }
+            ForEach(sections(visibleEntries), id: \.id) { section in
+                if let group = section.group {
+                    Section {
+                        rows(section.entries)
+                    } header: {
+                        groupHeader(group)
                     }
+                } else {
+                    rows(section.entries)
                 }
             }
             // Строка-сторож в конце: пока есть следующая страница, она её грузит.
             // Привязка к числу записей перезапускает загрузку и после обновления
             // списка — `onAppear` последней строки в этом случае не срабатывал.
-            if let nextURL {
+            // Пока идёт отбор, сторож молчит: короткий отбор иначе выкачал бы весь каталог.
+            if let nextURL, filterText.isEmpty {
                 HStack { Spacer(); ProgressView(); Spacer() }
                     .listRowSeparator(.hidden)
                     .task(id: "\(nextURL.absoluteString)|\(entries.count)") { await loadMore() }
             }
         }
         .listStyle(.plain)
+    }
+
+    @ViewBuilder
+    private func rows(_ entries: [OPDSEntry]) -> some View {
+        ForEach(entries) { entry in
+            if let target = entry.navigationURL, !entry.isBook {
+                NavigationLink(value: FeedRoute(session: route.session, url: target, title: entry.title)) {
+                    navigationRow(entry)
+                }
+            } else {
+                Button { selected = entry } label: { bookRow(entry) }
+                    .buttonStyle(.plain)
+            }
+        }
+    }
+
+    /// Подряд идущие записи одной подборки — одна секция; без подборки — без заголовка.
+    private struct EntrySection {
+        let id: Int
+        let group: OPDSGroup?
+        var entries: [OPDSEntry]
+    }
+
+    private func sections(_ entries: [OPDSEntry]) -> [EntrySection] {
+        var result: [EntrySection] = []
+        for entry in entries {
+            if let last = result.last, last.group == entry.group {
+                result[result.count - 1].entries.append(entry)
+            } else {
+                result.append(EntrySection(id: result.count, group: entry.group, entries: [entry]))
+            }
+        }
+        return result
+    }
+
+    private func groupHeader(_ group: OPDSGroup) -> some View {
+        HStack {
+            Text(group.title)
+            Spacer()
+            if let more = group.moreURL {
+                NavigationLink(value: FeedRoute(session: route.session, url: more, title: group.title)) {
+                    Text("Все")
+                }
+                .font(.subheadline)
+            }
+        }
+    }
+
+    /// Ярлыки каталога — «Новинки», «Популярное»: лента капсул над списком.
+    private func shortcutRow(_ shortcuts: [OPDSLink]) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(shortcuts, id: \.url) { link in
+                    NavigationLink(value: FeedRoute(session: route.session, url: link.url, title: link.title)) {
+                        Label(link.title, systemImage: Self.shortcutIcon(link.rel))
+                            .font(.subheadline.weight(.medium))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(Color.accentColor.opacity(0.12), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 4)
+        }
+        .listRowInsets(EdgeInsets())
+        .listRowSeparator(.hidden)
+    }
+
+    static func shortcutIcon(_ rel: String) -> String {
+        switch rel {
+        case "http://opds-spec.org/sort/new": "sparkles"
+        case "http://opds-spec.org/sort/popular": "flame"
+        case "http://opds-spec.org/featured": "star"
+        case "http://opds-spec.org/recommended": "hand.thumbsup"
+        case "http://opds-spec.org/shelf": "books.vertical"
+        case "http://opds-spec.org/subscriptions": "bell"
+        default: "arrow.right.circle"
+        }
+    }
+
+    /// Пока набирается запрос: сколько отобрано из загруженного и поиск по всему каталогу.
+    @ViewBuilder
+    private var filterHeader: some View {
+        if feed?.search != nil {
+            Button { search() } label: {
+                Label("Искать «\(filterText)» во всём каталоге", systemImage: "magnifyingglass")
+            }
+        }
+        if nextURL != nil || visibleEntries.isEmpty {
+            Text(visibleEntries.isEmpty
+                 ? String(localized: "В загруженной части раздела совпадений нет.")
+                 : String(localized: "Отобрано из загруженного: \(visibleEntries.count) из \(entries.count)."))
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .listRowSeparator(.hidden)
+        }
+    }
+
+    /// Порядок и отбор: по группе граней — выбор одной, выбранная с галочкой.
+    private func facetMenu(_ groups: [OPDSFacetGroup]) -> some View {
+        Menu {
+            ForEach(groups) { group in
+                Picker(group.title, selection: Binding(
+                    get: { group.active?.url },
+                    set: { url in if let url { Task { await switchFacet(to: url) } } }
+                )) {
+                    ForEach(group.facets, id: \.url) { facet in
+                        Text(facet.count.map { "\(facet.title) (\($0))" } ?? facet.title)
+                            .tag(Optional(facet.url))
+                    }
+                }
+                .pickerStyle(.inline)
+            }
+        } label: {
+            Label("Порядок и отбор", systemImage: "line.3.horizontal.decrease.circle")
+        }
+        .help("Порядок и отбор выдачи каталога")
     }
 
     private func navigationRow(_ entry: OPDSEntry) -> some View {
@@ -200,7 +368,7 @@ struct FeedView: View {
         error = nil
         checkTarget = nil
         do {
-            let loaded = try await route.session.gate.run { try await client.feed(at: route.url) }
+            let loaded = try await route.session.gate.run { try await client.feed(at: pageURL) }
             feed = loaded
             if isRefresh || entries.isEmpty {
                 entries = loaded.entries
@@ -236,13 +404,32 @@ struct FeedView: View {
         }
     }
 
+    /// Другая грань — та же страница стека с новой выдачей; не открылась — остаётся прежняя.
+    private func switchFacet(to url: URL) async {
+        guard url != pageURL, !isSwitchingFacet else { return }
+        isSwitchingFacet = true
+        defer { isSwitchingFacet = false }
+        do {
+            let loaded = try await route.session.gate.run { try await client.feed(at: url) }
+            facetURL = url
+            feed = loaded
+            entries = loaded.entries
+            nextURL = loaded.nextURL
+        } catch {
+            if siteCheckURL(error) != nil { showCheck(for: error) } else { searchError = error.localizedDescription }
+        }
+    }
+
+    /// Новая страница поверх: в общем стеке каталога, чтобы «В начало» её снимал.
+    private func open(_ next: FeedRoute) {
+        if let navigation { navigation.push(next) } else { searchRoute = next }
+    }
+
     private func search() {
         let text = query.trimmingCharacters(in: .whitespaces)
         guard !text.isEmpty else { return }
-        guard let search = feed?.search else {
-            searchError = String(localized: "Этот каталог не поддерживает поиск.")
-            return
-        }
+        // Без поиска у каталога поле только отбирает загруженное — Ввод ничего не ищет.
+        guard let search = feed?.search else { return }
         Task {
             do {
                 let found = try await route.session.gate.run {
@@ -252,7 +439,7 @@ struct FeedView: View {
                     searchError = String(localized: "Каталог не сообщил, как у него искать.")
                     return
                 }
-                searchRoute = FeedRoute(session: route.session, url: url, title: "«\(text)»")
+                open(FeedRoute(session: route.session, url: url, title: "«\(text)»"))
             } catch {
                 if siteCheckURL(error) != nil { showCheck(for: error) } else { searchError = error.localizedDescription }
             }
@@ -350,6 +537,9 @@ struct EntryDetail: View {
     let session: CatalogSession
     let downloads: DownloadCenter
     let isInLibrary: Bool
+    /// Переход к другому фиду каталога (все книги автора, серии) — там, где
+    /// карточка открыта из каталога; иначе переходов нет.
+    var onOpenLink: ((OPDSLink) -> Void)?
 
     @State private var isReadingOnline = false
     /// Запись «Хочу прочитать», созданная из этой карточки.
@@ -400,6 +590,9 @@ struct EntryDetail: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
+                if let onOpenLink, !entry.related.isEmpty {
+                    relatedLinks(onOpenLink)
+                }
                 if let summary = entry.summary {
                     Text(summary).font(.body)
                 }
@@ -416,6 +609,28 @@ struct EntryDetail: View {
 }
 
 extension EntryDetail {
+    /// «Все книги автора», «Все книги серии» — переходы в каталоге из карточки книги.
+    func relatedLinks(_ open: @escaping (OPDSLink) -> Void) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(entry.related, id: \.url) { link in
+                Button { open(link) } label: {
+                    Label(link.title, systemImage: Self.icon(link.kind))
+                    .multilineTextAlignment(.leading)
+                }
+                .buttonStyle(.borderless)
+            }
+        }
+        .font(.subheadline)
+    }
+
+    static func icon(_ kind: OPDSLink.Kind) -> String {
+        switch kind {
+        case .author: "person"
+        case .series: "books.vertical"
+        case .other: "arrow.turn.down.right"
+        }
+    }
+
     /// «Хочу прочитать» вместо скачивания: запись с названием, авторами,
     /// каталогом и обложкой — найти и скачать можно потом.
     @ViewBuilder
