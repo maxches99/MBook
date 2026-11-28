@@ -6,6 +6,8 @@ public enum OPDSError: Error, LocalizedError, Sendable, Equatable {
     case insecureRedirect
     case notABook(String)
     case unsupportedFormat
+    /// Сайт каталога показал проверку «не робот» на этом адресе.
+    case browserCheck(URL)
 
     public var errorDescription: String? {
         switch self {
@@ -19,6 +21,8 @@ public enum OPDSError: Error, LocalizedError, Sendable, Equatable {
             String(localized: "Вместо книги пришла страница — возможно, нужен вход на сайте.\n\(preview)")
         case .unsupportedFormat:
             String(localized: "Файл не похож ни на EPUB, ни на FB2.")
+        case .browserCheck:
+            String(localized: "Сайт каталога проверяет, что вы не робот. Пройдите проверку во встроенном браузере — дальше каталог откроется как обычно.")
         }
     }
 }
@@ -92,14 +96,48 @@ public final class OPDSClient: Sendable {
         try await load(url).0
     }
 
+    /// Пропускает ли сайт уже без проверки: `false` — только если снова проверка.
+    public func passesBrowserCheck(_ url: URL) async -> Bool {
+        do {
+            _ = try await load(url)
+            return true
+        } catch OPDSError.browserCheck {
+            return false
+        } catch {
+            return true
+        }
+    }
+
+    /// Запрос с User-Agent браузера, в котором сайт пропустил приложение:
+    /// пропуск (cookie в общем хранилище) сайт принимает только вместе с ним.
+    static func request(_ url: URL) -> URLRequest {
+        var request = URLRequest(url: url)
+        if let agent = SiteCheck.userAgent(for: url.host()) {
+            request.setValue(agent, forHTTPHeaderField: "User-Agent")
+        }
+        return request
+    }
+
     private func load(_ url: URL) async throws -> (Data, HTTPURLResponse) {
         do {
-            let (data, response) = try await session.data(from: url)
+            let (data, response) = try await session.data(for: Self.request(url))
+            try Self.rejectCheck(response, body: data, requested: url)
             let http = try validate(response)
             return (data, http)
         } catch let error as URLError where error.code == .userCancelledAuthentication
             || error.code == .userAuthenticationRequired {
             throw OPDSError.unauthorized
+        }
+    }
+
+    /// Страница проверки вместо ответа — своя ошибка, а не «нужен пароль»:
+    /// Cloudflare отвечает тем же 403.
+    static func rejectCheck(_ response: URLResponse, body: Data, requested url: URL) throws {
+        guard let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) else { return }
+        let html = String(decoding: body.prefix(64 * 1024), as: UTF8.self)
+        let redirected = http.url.map { $0 != url } ?? false
+        if SiteCheck.isCheck(status: http.statusCode, html: html, redirected: redirected) {
+            throw OPDSError.browserCheck(url)
         }
     }
 
@@ -121,7 +159,10 @@ public final class OPDSClient: Sendable {
         _ url: URL, progress: @escaping @Sendable (Double) -> Void
     ) async throws -> URL {
         let delegate = DownloadProgress(onProgress: progress)
-        let (location, response) = try await session.download(from: url, delegate: delegate)
+        let (location, response) = try await session.download(for: Self.request(url), delegate: delegate)
+        if let head = try? FileHandle(forReadingFrom: location).read(upToCount: 64 * 1024) {
+            try Self.rejectCheck(response, body: head, requested: url)
+        }
         _ = try validate(response)
         let directory = FileManager.default.temporaryDirectory
         return try BookFile.stage(location, suggestedName: response.suggestedFilename, into: directory)

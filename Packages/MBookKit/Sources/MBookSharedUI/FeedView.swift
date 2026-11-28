@@ -18,6 +18,8 @@ struct FeedView: View {
     @State private var searchRoute: FeedRoute?
     @State private var selected: OPDSEntry?
     @State private var searchError: String?
+    @State private var checking: BrowserCheckTarget?
+    @State private var checkTarget: URL?
     @State private var reads = ChapterReadCenter.shared
     @Environment(UpdateCenter.self) private var updates: UpdateCenter?
 
@@ -43,6 +45,9 @@ struct FeedView: View {
                     Text(error)
                 } actions: {
                     Button("Повторить") { Task { await load() } }
+                    if let url = checkTarget {
+                        Button("Пройти проверку") { checking = BrowserCheckTarget(url: url) }
+                    }
                 }
             } else if feed == nil {
                 ProgressView("Загружаю каталог…")
@@ -67,6 +72,11 @@ struct FeedView: View {
         }
         .navigationDestination(item: $searchRoute) { route in
             FeedView(route: route, downloads: downloads, libraryTitles: libraryTitles)
+        }
+        .sheet(item: $checking) { target in
+            SiteCheckView(gate: route.session.gate, start: target.url) {
+                Task { await load(isRefresh: entries.isEmpty) }
+            }
         }
         .sheet(item: $selected) { entry in
             EntryDetail(entry: entry, session: route.session, downloads: downloads, isInLibrary: isInLibrary(entry))
@@ -188,8 +198,9 @@ struct FeedView: View {
     /// «Потянуть, чтобы обновить» — тогда начинаем с начала.
     private func load(isRefresh: Bool = false) async {
         error = nil
+        checkTarget = nil
         do {
-            let loaded = try await client.feed(at: route.url)
+            let loaded = try await route.session.gate.run { try await client.feed(at: route.url) }
             feed = loaded
             if isRefresh || entries.isEmpty {
                 entries = loaded.entries
@@ -197,7 +208,15 @@ struct FeedView: View {
             }
         } catch {
             self.error = error.localizedDescription
+            showCheck(for: error)
         }
+    }
+
+    /// Проверку не прошёл невидимый браузер — сайт просит человека: окно
+    /// открывается само.
+    private func showCheck(for error: Error) {
+        checkTarget = siteCheckURL(error)
+        if let checkTarget, checking == nil { checking = BrowserCheckTarget(url: checkTarget) }
     }
 
     /// Следующая страница выдачи — когда долистали до конца. Уже виденные
@@ -207,12 +226,13 @@ struct FeedView: View {
         isLoadingMore = true
         defer { isLoadingMore = false }
         do {
-            let page = try await client.feed(at: next)
+            let page = try await route.session.gate.run { try await client.feed(at: next) }
             let known = Set(entries.map(\.id))
             entries += page.entries.filter { !known.contains($0.id) }
             nextURL = page.nextURL == next ? nil : page.nextURL
         } catch {
-            nextURL = nil
+            // Проверка посреди ленты — окно, а следующая страница остаётся на месте.
+            if siteCheckURL(error) != nil { showCheck(for: error) } else { nextURL = nil }
         }
     }
 
@@ -225,13 +245,16 @@ struct FeedView: View {
         }
         Task {
             do {
-                guard let url = try await client.searchURL(for: search, query: text, feedURL: route.url) else {
+                let found = try await route.session.gate.run {
+                    try await client.searchURL(for: search, query: text, feedURL: route.url)
+                }
+                guard let url = found else {
                     searchError = String(localized: "Каталог не сообщил, как у него искать.")
                     return
                 }
                 searchRoute = FeedRoute(session: route.session, url: url, title: "«\(text)»")
             } catch {
-                searchError = error.localizedDescription
+                if siteCheckURL(error) != nil { showCheck(for: error) } else { searchError = error.localizedDescription }
             }
         }
     }

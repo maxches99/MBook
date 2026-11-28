@@ -17,23 +17,23 @@ extension UpdateCenter {
     /// Наборы правил, новые главы, исправность. Возвращает строки для уведомления.
     func checkRuleSources(force: Bool) async -> [String] {
         await refreshRuleSubscriptions()
-        var clients: [String: RuleSourceClient] = [:]
+        var clients: [String: RuleSourceSession] = [:]
         let lines = await checkSeries(clients: &clients)
         for source in await ruleSources.sources() where ruleHealth[source.id]?.isDue() ?? true {
             if Task.isCancelled { break }
-            let client = await client(for: source, cache: &clients)
-            await probe(source, client: client)
+            let session = await client(for: source, cache: &clients)
+            await probe(source, session: session)
         }
         return lines
     }
 
     /// Клиент источника с сессией прошлой проверки «не робот», один на проверку.
-    private func client(for source: RuleSource, cache: inout [String: RuleSourceClient]) async -> RuleSourceClient {
-        if let client = cache[source.id] { return client }
+    private func client(for source: RuleSource, cache: inout [String: RuleSourceSession]) async -> RuleSourceSession {
+        if let session = cache[source.id] { return session }
         let session = RuleSourceSession(source: source)
         await RuleSourceBrowserSession.restore(session)
-        cache[source.id] = session.client
-        return session.client
+        cache[source.id] = session
+        return session
     }
 
     // MARK: - Исправность
@@ -42,11 +42,17 @@ extension UpdateCenter {
     public func checkHealth(_ source: RuleSource) async {
         let session = RuleSourceSession(source: source)
         await RuleSourceBrowserSession.restore(session)
-        await probe(source, client: session.client)
+        await probe(source, session: session)
     }
 
-    private func probe(_ source: RuleSource, client: RuleSourceClient) async {
-        let outcome = await RuleSourceProbe.run(source, client: client)
+    private func probe(_ source: RuleSource, session: RuleSourceSession) async {
+        var outcome = await RuleSourceProbe.run(source, client: session.client)
+        // Проверка «не робот» — пробуем пройти её невидимым браузером, пока
+        // приложение на экране; в фоне браузер не работает, там только отметка.
+        if outcome == .browserCheck, AppActivity.isForeground,
+           await HiddenSiteCheck.pass(session.gate, from: source.baseURL) {
+            outcome = await RuleSourceProbe.run(source, client: session.client)
+        }
         ruleHealth[source.id] = await healthStore.record(outcome, for: source.id)
     }
 
@@ -198,15 +204,20 @@ extension UpdateCenter {
 
     /// Главы подписанных серий. Новые — строка для уведомления; у серий с
     /// автоскачиванием — в очередь на полку, если сеть — Wi-Fi.
-    private func checkSeries(clients: inout [String: RuleSourceClient]) async -> [String] {
+    private func checkSeries(clients: inout [String: RuleSourceSession]) async -> [String] {
         var lines: [String] = []
         var unmetered: Bool?
         for var subscription in await seriesStore.all() {
             if Task.isCancelled { break }
             guard let source = await ruleSources.source(id: subscription.sourceID) else { continue }
-            let client = await client(for: source, cache: &clients)
+            let session = await client(for: source, cache: &clients)
+            let client = session.client
             do {
-                let series = try await client.series(subscription.seriesURL)
+                let seriesURL = subscription.seriesURL
+                // На экране — проверку пробует пройти невидимый браузер; в фоне — нет.
+                let series = AppActivity.isForeground
+                    ? try await session.run { try await client.series(seriesURL) }
+                    : try await client.series(seriesURL)
                 let fresh = subscription.absorb(series.chapters)
                 // Виденное на другом устройстве — уже не новое; о чём оно уже уведомило —
                 // второй раз не уведомляем (ADR-074). На полку новые главы всё равно идут:

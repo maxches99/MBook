@@ -386,17 +386,6 @@ struct RuleSourceErrorView: View {
     }
 }
 
-/// Адрес, с которого начинать проверку, если ошибка — она.
-func browserCheckURL(_ error: Error) -> URL? {
-    if case RuleSourceClient.Failure.browserCheck(let url) = error { return url }
-    return nil
-}
-
-/// Адрес проверки для листа — `Identifiable`.
-struct BrowserCheckTarget: Identifiable {
-    let url: URL
-    var id: URL { url }
-}
 
 // MARK: - Лента и поиск
 
@@ -511,13 +500,15 @@ struct RuleSourceView: View {
         isLoading = true
         defer { isLoading = false }
         do {
-            let result = isSearch
-                ? try await session.client.search(shownQuery, page: page)
-                : try await session.client.latest(page: page)
+            let result = try await session.run {
+                isSearch
+                    ? try await session.client.search(shownQuery, page: page)
+                    : try await session.client.latest(page: page)
+            }
             append(result)
         } catch {
             self.error = error.localizedDescription
-            checkURL = browserCheckURL(error)
+            showCheck(for: error)
         }
     }
 
@@ -532,18 +523,28 @@ struct RuleSourceView: View {
         do {
             let result: (entries: [RuleSourceEntry], next: URL?)
             if let next {
-                result = try await session.client.list(at: next, search: isSearch)
+                result = try await session.run { try await session.client.list(at: next, search: isSearch) }
             } else {
                 page += 1
-                result = isSearch
-                    ? try await session.client.search(shownQuery, page: page)
-                    : try await session.client.latest(page: page)
+                let page = page
+                result = try await session.run {
+                    isSearch
+                        ? try await session.client.search(shownQuery, page: page)
+                        : try await session.client.latest(page: page)
+                }
             }
             append(result)
         } catch {
             self.error = error.localizedDescription
-            checkURL = browserCheckURL(error)
+            showCheck(for: error)
         }
+    }
+
+    /// Проверку не прошёл невидимый браузер — сайт просит человека: окно
+    /// открывается само, без кнопки.
+    private func showCheck(for error: Error) {
+        checkURL = siteCheckURL(error)
+        if let checkURL, checking == nil { checking = BrowserCheckTarget(url: checkURL) }
     }
 
     private func append(_ result: (entries: [RuleSourceEntry], next: URL?)) {
@@ -933,7 +934,7 @@ struct RuleSeriesView: View {
         lastRead = UserDefaults.standard.url(forKey: lastReadKey)
         await reads.load(source: readSource)
         do {
-            let loaded = try await session.client.series(route.entry.url)
+            let loaded = try await session.run { try await session.client.series(route.entry.url) }
             series = loaded
             await loadShelf()
             // Серию открыли — новые главы колокольчика просмотрены.
@@ -942,7 +943,8 @@ struct RuleSeriesView: View {
             }
         } catch {
             self.error = error.localizedDescription
-            checkURL = browserCheckURL(error)
+            checkURL = siteCheckURL(error)
+            if let checkURL, checking == nil { checking = BrowserCheckTarget(url: checkURL) }
         }
     }
 
@@ -952,15 +954,20 @@ struct RuleSeriesView: View {
         checkURL = nil
         defer { opening = nil }
         do {
-            let images = try await session.client.pages(of: chapter.url)
+            let images = try await session.run { try await session.client.pages(of: chapter.url) }
             let index = series.chapters.firstIndex(of: chapter)
             let next = index.flatMap { $0 + 1 < series.chapters.count ? series.chapters[$0 + 1] : nil }
             UserDefaults.standard.set(chapter.url, forKey: lastReadKey)
             lastRead = chapter.url
             reading = ChapterReading(chapter: chapter, images: images, next: next, series: series.url.absoluteString)
         } catch {
-            checkURL = browserCheckURL(error)
-            openError = error.localizedDescription
+            checkURL = siteCheckURL(error)
+            // Проверка, которую не прошёл невидимый браузер, — сразу окно, без алерта.
+            if let checkURL {
+                checking = BrowserCheckTarget(url: checkURL)
+            } else {
+                openError = error.localizedDescription
+            }
         }
     }
 }

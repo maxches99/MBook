@@ -618,28 +618,10 @@ public enum RuleSourceParser {
         return String(decoding: data, as: UTF8.self)
     }
 
-    /// Страница проверки «не робот» вместо содержимого: Cloudflare, DDoS-Guard и
-    /// самописные проверки со скриптом. Пройти её может только настоящий
-    /// браузер, поэтому клиент не пытается, а просит открыть сайт во встроенном.
-    /// `forced` — флаг `browserCheck` правил: тогда проверкой считается любая
-    /// страница-ошибка.
+    /// Страница проверки «не робот» вместо содержимого — см. `SiteCheck.isCheck`.
+    /// `forced` — флаг `browserCheck` правил.
     public static func isBrowserCheck(status: Int, html: String, redirected: Bool, forced: Bool = false) -> Bool {
-        // Проверка всегда отвечает ошибкой (403, 503, 404): на обычной странице
-        // эти слова могут встретиться в тексте.
-        guard !(200..<300).contains(status) else { return false }
-        let head = html.prefix(64 * 1024).lowercased()
-        guard head.contains("<html") || head.contains("<!doctype html") else { return false }
-        if forced { return true }
-        let markers = [
-            "cf-browser-verification", "challenge-platform", "cf_chl_", "cf-turnstile",
-            "ddos-guard", "checking your browser", "just a moment...", "проверка браузера",
-        ]
-        if markers.contains(where: head.contains) { return true }
-        // Короткая страница-ошибка со скриптом, которая после переадресации просит
-        // включить JavaScript, — проверка: у настоящей «не найдено» так не бывает.
-        let scripted = head.contains("<script") && html.utf8.count < 64 * 1024
-        let asksForScript = head.contains("<noscript") && head.contains("javascript")
-        return scripted && (asksForScript || (redirected && [403, 429, 503].contains(status)))
+        SiteCheck.isCheck(status: status, html: html, redirected: redirected, forced: forced)
     }
 
     static func charset(in text: String) -> String? {

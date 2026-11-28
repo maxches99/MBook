@@ -18328,6 +18328,16 @@
         }
       }
     },
+    "Сайт каталога проверяет, что вы не робот. Пройдите проверку во встроенном браузере — дальше каталог откроется как обычно." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The catalog site is checking that you're not a robot. Complete the check in the built-in browser — then the catalog will open as usual."
+          }
+        }
+      }
+    },
     "Сайт не открылся" : {
       "localizations" : {
         "en" : {
