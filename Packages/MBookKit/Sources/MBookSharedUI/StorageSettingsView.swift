@@ -32,6 +32,7 @@ public struct StorageSettingsView: View {
     @State private var isWorking = false
     @State private var failures: [String] = []
     @State private var confirmsOffloadRead = false
+    @State private var autoOffloadDue = 0
     @State private var confirmsClearCaches = false
     @State private var confirmsRemoveRecordings = false
 
@@ -116,6 +117,7 @@ public struct StorageSettingsView: View {
                 } message: {
                     Text("Файлы уйдут в папку «\(sync.folderName ?? "")». Книги останутся на полке с местом чтения и заметками и скачаются обратно при открытии.")
                 }
+                autoOffload
                 if !offloaded.isEmpty {
                     LabeledContent("В iCloud", value: String(localized: "\(offloaded.count) книг · \(format(usage.offloadedBytes))"))
                     if pendingUpload > 0 {
@@ -143,6 +145,55 @@ public struct StorageSettingsView: View {
                 Text("Выгруженная книга остаётся на полке с обложкой, местом чтения и заметками, а файл лежит в iCloud Drive и скачивается при открытии. Место на устройстве освобождается, когда iCloud отправит файл.")
             }
         }
+    }
+
+    /// Автовыгрузка (ADR-129): дочитанное уходит в облако само, когда полежит нетронутым.
+    @ViewBuilder
+    private var autoOffload: some View {
+        Toggle(isOn: Binding(get: { sync.autoOffloadEnabled }, set: { enabled in
+            sync.setAutoOffload(enabled: enabled)
+            Task { await reloadAutoOffload() }
+        })) {
+            Label("Выгружать прочитанное само", systemImage: "arrow.triangle.2.circlepath.icloud")
+        }
+        if sync.autoOffloadEnabled {
+            Picker("Когда", selection: Binding(get: { sync.autoOffload.delay }, set: { delay in
+                var policy = sync.autoOffload
+                policy.delay = delay
+                sync.setAutoOffload(policy)
+                Task { await reloadAutoOffload() }
+            })) {
+                ForEach(AutoOffload.Delay.allCases) { Text($0.title).tag($0) }
+            }
+            Picker("Какие файлы", selection: Binding(get: { sync.autoOffload.minimumSize }, set: { size in
+                var policy = sync.autoOffload
+                policy.minimumSize = size
+                sync.setAutoOffload(policy)
+                Task { await reloadAutoOffload() }
+            })) {
+                ForEach(AutoOffload.MinimumSize.allCases) { Text($0.title).tag($0) }
+            }
+            Text(autoOffloadStatus).font(.footnote).foregroundStyle(.secondary)
+            if let failure = sync.autoOffloadFailure {
+                Label(failure, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.orange)
+            }
+        }
+    }
+
+    /// Что автовыгрузка сделала и что ей осталось: книга дочитана и лежит нетронутой
+    /// выбранный срок — после него уходит при следующей проверке.
+    private var autoOffloadStatus: String {
+        var parts: [String] = []
+        if autoOffloadDue > 0 { parts.append(String(localized: "Ждут выгрузки: \(autoOffloadDue).")) }
+        if let last = sync.lastAutoOffload {
+            parts.append(String(localized: "В последний раз — \(last.date.formatted(date: .abbreviated, time: .omitted)): \(last.count) книг, \(format(last.bytes))."))
+        }
+        parts.append(String(localized: "Книга уходит в облако, когда дочитана и её не открывали выбранный срок. Перечитываемые остаются."))
+        return parts.joined(separator: " ")
+    }
+
+    private func reloadAutoOffload() async {
+        autoOffloadDue = sync.autoOffloadEnabled ? await sync.autoOffloadCandidates().count : 0
     }
 
     private func books(_ usage: StorageUsage) -> some View {
@@ -210,6 +261,7 @@ public struct StorageSettingsView: View {
         let usage = await sync.store.storageUsage()
         self.usage = usage
         pendingUpload = await sync.settleOffloaded(await sync.store.books())
+        await reloadAutoOffload()
     }
 
     private func offload(ids: [UUID]) {

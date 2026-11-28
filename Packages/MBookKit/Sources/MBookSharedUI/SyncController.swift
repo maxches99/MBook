@@ -69,6 +69,11 @@ public final class SyncController {
         static let enabled = "sync.enabled"
         static let folder = "sync.folderBookmark"
         static let files = "sync.files"
+        static let autoOffload = "storage.autoOffload"
+        static let autoOffloadDelay = "storage.autoOffload.delay"
+        static let autoOffloadSize = "storage.autoOffload.minimumMB"
+        static let autoOffloadCheckedAt = "storage.autoOffload.checkedAt"
+        static let autoOffloadLast = "storage.autoOffload.last"
     }
 
     /// Переносить и сами файлы книг: книга, добавленная на iPhone, появится на Mac.
@@ -87,6 +92,16 @@ public final class SyncController {
         device = SyncDevice.current(name: Self.deviceName, defaults: defaults)
         folderName = resolveFolder()?.lastPathComponent
         status = isEnabled ? .idle : .off
+        autoOffloadEnabled = defaults.bool(forKey: Keys.autoOffload)
+        // Ключа ещё нет — `integer` вернёт ноль, а ноль у порога значит «любые»: смотрим сам ключ.
+        autoOffload = AutoOffload(
+            delay: (defaults.object(forKey: Keys.autoOffloadDelay) as? Int).flatMap(AutoOffload.Delay.init) ?? .week,
+            minimumSize: (defaults.object(forKey: Keys.autoOffloadSize) as? Int).flatMap(AutoOffload.MinimumSize.init) ?? .medium
+        )
+        if let last = defaults.dictionary(forKey: Keys.autoOffloadLast), let date = last["date"] as? Date,
+           let count = last["count"] as? Int, let bytes = last["bytes"] as? Int {
+            lastAutoOffload = AutoOffloadResult(date: date, count: count, bytes: Int64(bytes))
+        }
         observer = NotificationCenter.default.addObserver(forName: .libraryBookStateChanged, object: nil, queue: .main) { [weak self] note in
             guard let id = note.userInfo?["bookID"] as? UUID else { return }
             Task { @MainActor in self?.scheduleBook(id) }
@@ -251,6 +266,86 @@ public final class SyncController {
         }.value
     }
 
+    // MARK: - Автовыгрузка прочитанного (ADR-129)
+
+    /// Что автовыгрузка убрала в последний раз, когда ей было что убирать.
+    public struct AutoOffloadResult: Equatable, Sendable {
+        public var date: Date
+        public var count: Int
+        public var bytes: Int64
+    }
+
+    /// Дочитанные книги сами уходят в облако, когда полежат нетронутыми. Настройка
+    /// своя у каждого устройства: на iPhone тесно, на Mac — нет.
+    public private(set) var autoOffloadEnabled = false
+    public private(set) var autoOffload = AutoOffload()
+    public private(set) var lastAutoOffload: AutoOffloadResult?
+    /// Последняя попытка не удалась (папка недоступна, файл не скопировался) — книги остались на месте.
+    public private(set) var autoOffloadFailure: String?
+    private var autoOffloading: Task<Void, Never>?
+    /// Проверять — не чаще: за шесть часов «неделя после прочтения» не наступит дважды.
+    static let autoOffloadInterval: TimeInterval = 6 * 3600
+
+    public func setAutoOffload(enabled: Bool) {
+        autoOffloadEnabled = enabled
+        defaults.set(enabled, forKey: Keys.autoOffload)
+        autoOffloadFailure = nil
+        if enabled { autoOffloadIfNeeded(force: true) }
+    }
+
+    public func setAutoOffload(_ policy: AutoOffload) {
+        autoOffload = policy
+        defaults.set(policy.delay.rawValue, forKey: Keys.autoOffloadDelay)
+        defaults.set(policy.minimumSize.rawValue, forKey: Keys.autoOffloadSize)
+        // Сразу не запускаем: промах в меню не должен стоить выгрузки полки — новое
+        // правило сработает на следующей проверке.
+    }
+
+    /// Книги, которые автовыгрузка убрала бы сейчас, — для подписи в настройках.
+    public func autoOffloadCandidates(now: Date = Date()) async -> [BookRecord] {
+        autoOffload.candidates(await store.books(), now: now)
+    }
+
+    /// Проверка идёт вместе с периодическим проходом, пока приложение на экране, но
+    /// от самой синхронизации не зависит: хватает выбранной папки. При экономии
+    /// энергии ждёт (ADR-122) — выгрузка копирует файлы целиком.
+    /// - Returns: задача проверки, если она началась.
+    @discardableResult
+    func autoOffloadIfNeeded(force: Bool = false, now: Date = Date()) -> Task<Void, Never>? {
+        guard autoOffloadEnabled, canOffload, autoOffloading == nil else { return nil }
+        if !force {
+            guard !EnergySaver.isConstrained else { return nil }
+            if let checked = defaults.object(forKey: Keys.autoOffloadCheckedAt) as? Date,
+               now.timeIntervalSince(checked) < Self.autoOffloadInterval, now >= checked { return nil }
+        }
+        defaults.set(now, forKey: Keys.autoOffloadCheckedAt)
+        let policy = autoOffload
+        let task = Task { [weak self] in
+            guard let self else { return }
+            let due = policy.candidates(await self.store.books(), now: now)
+            if !due.isEmpty {
+                let failures = await self.offload(due)
+                let gone = Set(await self.store.books().filter(\.isOffloaded).map(\.id))
+                let done = due.filter { gone.contains($0.id) }
+                if !done.isEmpty {
+                    let result = AutoOffloadResult(date: now, count: done.count, bytes: done.reduce(0) { $0 + Int64($1.fileSize) })
+                    self.lastAutoOffload = result
+                    self.defaults.set(["date": result.date, "count": result.count, "bytes": Int(result.bytes)],
+                                      forKey: Keys.autoOffloadLast)
+                }
+                self.autoOffloadFailure = failures.first
+            } else {
+                self.autoOffloadFailure = nil
+            }
+            // Копии, которые iCloud уже отправил, — вытеснить: без этого место не освободится,
+            // пока не откроют экран «Хранилище».
+            _ = await self.settleOffloaded(await self.store.books())
+            self.autoOffloading = nil
+        }
+        autoOffloading = task
+        return task
+    }
+
     // MARK: - Проходы
 
     /// Полный проход: включили синхронизацию, сменили папку, нажали «Синхронизировать».
@@ -274,6 +369,7 @@ public final class SyncController {
     }
 
     private func passIfNeeded() {
+        autoOffloadIfNeeded()
         let stale = lastFullPass.map { Date().timeIntervalSince($0) >= Self.fullPassInterval } ?? true
         pass(full: stale || marks == nil)
     }
