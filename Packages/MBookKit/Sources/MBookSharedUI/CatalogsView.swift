@@ -24,6 +24,10 @@ struct FeedRoute: Hashable {
 /// книги, из выдачи поиска) и вернуться к первой странице каталога.
 struct CatalogNavigation {
     var push: (FeedRoute) -> Void
+    /// Раздел источника по правилам — тоже в общий стек: экран из
+    /// `navigationDestination(item:)` поверх стека SwiftUI ставит заново после
+    /// каждого перехода, и раздел открывался второй раз.
+    var pushSource: (RuleSourceRoute) -> Void
     /// Нет — уже на первой странице.
     var home: (() -> Void)?
 }
@@ -121,6 +125,10 @@ public struct CatalogsView: View {
             }
             .navigationDestination(for: RuleSourceRoute.self) { route in
                 RuleSourceView(route: route)
+                    .environment(\.catalogNavigation, catalogNavigation)
+            }
+            .navigationDestination(for: RuleFilterRoute.self) { route in
+                RuleFilterValuesView(route: route)
             }
             .navigationDestination(for: RuleSeriesRoute.self) { route in
                 RuleSeriesView(route: route, downloads: downloads)
@@ -170,6 +178,7 @@ public struct CatalogsView: View {
     private var catalogNavigation: CatalogNavigation {
         CatalogNavigation(
             push: { path.append($0) },
+            pushSource: { path.append($0) },
             home: path.count > 1 ? { path.removeLast(path.count - 1) } : nil
         )
     }

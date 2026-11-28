@@ -24,6 +24,11 @@
     "cover": { "css": "img", "attr": "data-src|src" }
   },
 
+  "sections": [
+    { "title": "Весь каталог", "url": "/catalog/page/{page}/" },
+    { "title": "Манга", "url": "/type/manga/page/{page}/", "group": "Типы" }
+  ],
+
   "series": {
     "title": "h1",
     "cover": "div.poster img@src",

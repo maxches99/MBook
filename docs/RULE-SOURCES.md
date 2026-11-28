@@ -12,6 +12,9 @@
 ```
 swift run mbook-dump --rules rules.json latest [страница]
 swift run mbook-dump --rules rules.json search "запрос"
+swift run mbook-dump --rules rules.json sections
+swift run mbook-dump --rules rules.json section Манга [страница]
+swift run mbook-dump --rules rules.json filters Marvel
 swift run mbook-dump --rules rules.json series https://…/series/…
 swift run mbook-dump --rules rules.json pages https://…/read/… [папка]
 swift run mbook-dump --rules набор.mbookrules check
@@ -37,6 +40,8 @@ swift run mbook-dump --rules набор.mbookrules check
 | `browserCheck` | `true`, если сайт закрыт проверкой «не робот» своей конструкции: любая страница-ошибка считается проверкой. Cloudflare, DDoS-Guard и похожие узнаются и без флага. Проверку проходите вы во встроенном браузере («Пройти проверку»), дальше запросы идут с его cookies и User-Agent |
 | `version`, `updated` | версия правил (целое, растёт с каждой правкой) и дата правки (`2026-10-10`, можно со временем) — для подписки на набор |
 | `latest`, `search` | списки серий |
+| `sections` | разделы каталога сайта: жанры, типы, издательства |
+| `filters` | подразделы разделов: жанр, статус, тип выпуска |
 | `series` | карточка серии и главы |
 | `chapter` | картинки страниц главы |
 
@@ -74,6 +79,64 @@ CSS: теги, `#id`, `.class`, `[a]`, `[a=v]`, `~=`, `^=`, `$=`, `*=`, `|=`, к
 | `item` | CSS блока одной серии |
 | `title`, `link`, `cover` | что брать из блока |
 | `next` | ссылка «дальше» |
+
+## Разделы — `sections`
+
+Каталог сайта, кроме ленты и поиска: «Весь каталог», «Манга», «Marvel». На экране
+источника разделы — капсулами над лентой, а когда их больше одного — ещё и меню
+«Разделы» в панели, по группам.
+
+```json
+"sections": [
+  { "title": "Весь каталог", "url": "/catalog/page/{page}/" },
+  { "title": "Манга", "url": "/type/manga/page/{page}/", "group": "Типы" },
+  { "title": "Новое", "url": "/fresh/{page}/", "layout": "latest" }
+]
+```
+
+| Ключ | |
+|---|---|
+| `title` | название раздела |
+| `url` | шаблон с `{page}` (с единицы; `firstPage` — из правил списка) |
+| `group` | заголовок группы в меню разделов |
+| `layout` | чья разметка у страниц раздела: `search` (по умолчанию, если поиск есть) или `latest` |
+
+Страница раздела разбирается правилами `search` или `latest` — `item`, `title`, `link`,
+`cover`, `next`, — но запрашивается по своему адресу и всегда `GET`: метод и тело
+POST-поиска к разделу не относятся. Раздел без `search` и `latest` правила не пропускают.
+
+## Подразделы — `filters`
+
+Внутри раздела — «Marvel → Жанр → боевик». Значение подставляется в место `{filter}`
+адреса раздела; раздел без `{filter}` подразделов не показывает. После значения место
+остаётся — раздел можно сузить ещё одной группой: «Marvel · боевик · Завершён».
+
+```json
+"sections": [
+  { "title": "Marvel", "url": "/ComicList/p.cat=2/{filter}page/{page}/" }
+],
+"filters": {
+  "url": "/comix-read/",
+  "json": { "regex": "__XFILTER__\\s*=\\s*(\\{.*?\\})\\s*;?\\s*</script>" },
+  "groups": [
+    { "title": "Жанр", "item": "filter_items.g.values[*]",
+      "name": { "json": "value" }, "value": { "template": "g={id}/" } },
+    { "title": "Порядок", "values": [ { "title": "Новые", "value": "sort=date/" } ] }
+  ]
+}
+```
+
+| Ключ | |
+|---|---|
+| `url` | страница со списками значений; без неё — первая страница раздела. Списки запоминаются на время работы приложения |
+| `json` | списки — в JSON на странице: что взять (как `json` у глав). Тогда `item` — JSON-путь, а `name` и `value` берутся из JSON значения |
+| `groups[].title` | название группы: «Жанр», «Статус» |
+| `groups[].item` | CSS значения или JSON-путь при `json` |
+| `groups[].name`, `groups[].value` | подпись и что подставить в `{filter}` |
+| `groups[].values` | значения прямо в правилах: `[{"title": "…", "value": "…"}]` |
+
+Значения без подписи и повторы отбрасываются. На экране раздела — блок «Подразделы» с
+группами и числом значений; в группе — список с поиском.
 
 ## Серия — `series`
 

@@ -357,6 +357,89 @@ struct RuleSourceTests {
         #expect(request.cookie?.contains("adult=1") == true)
     }
 
+    @Test("Раздел: свой адрес, разметка поиска, GET даже при POST-поиске; без списков — ошибка")
+    func sections() async throws {
+        var rules = Self.rules
+        rules.sections = [
+            SectionRules(title: "Манга", url: "/catalog/manga/page/{page}/", group: "Типы"),
+            SectionRules(title: "Свежее", url: "/fresh/{page}/", layout: "latest"),
+        ]
+        try rules.validate()
+        // Разметка поиска — его блоки и поля, но не его метод и тело.
+        let manga = try #require(rules.listRules(for: rules.sections![0]))
+        #expect(manga.url == "/catalog/manga/page/{page}/")
+        #expect(manga.title == rules.search?.title)
+        #expect(manga.method == nil && manga.body == nil)
+        #expect(rules.listRules(for: rules.sections![1])?.next == rules.latest?.next)
+
+        ComicSiteStub.reset(["/catalog/manga/page/2/": (Self.cp1251(Self.listPage), "text/html")])
+        let client = RuleSourceClient(rules: rules, configuration: ComicSiteStub.configuration)
+        let page = try await client.section(rules.sections![0], page: 2)
+        #expect(page.entries.count == 2)
+        let request = try #require(ComicSiteStub.requests.last)
+        #expect(request.method == "GET")
+
+        // Раздел из JSON; без search и latest читать его нечем.
+        let json = Self.rulesJSON.replacingOccurrences(
+            of: #""series": {"#,
+            with: #""sections": [{"title": "Манга", "url": "/m/{page}/"}], "series": {"#)
+        var decoded = try RuleSource.decode(Data(json.utf8))
+        #expect(decoded.sections?.first?.title == "Манга")
+        decoded.latest = nil
+        decoded.search = nil
+        #expect(throws: RuleSourceError.self) { try decoded.validate() }
+    }
+
+    @Test("Подразделы: значения из JSON скрипта, место {filter} в адресе, сужение по группам")
+    func filters() async throws {
+        let filterRules = #"""
+          "sections": [{"title": "Marvel", "url": "/list/p.cat=2/{filter}page/{page}/"}],
+          "filters": {
+            "url": "/catalog/",
+            "json": {"regex": "__XFILTER__\\s*=\\s*(\\{.*?\\})\\s*;?\\s*</script>"},
+            "groups": [
+              {"title": "Жанр", "item": "filter_items.g.values[*]", "name": {"json": "value"}, "value": {"template": "g={id}/"}},
+              {"title": "Статус", "item": "filter_items.st.values[*]", "name": {"json": "value"}, "value": {"template": "st={id}/"}},
+              {"title": "Порядок", "values": [{"title": "Новые", "value": "sort=date/"}]}
+            ]
+          },
+          "series": {
+        """#
+        let rulesJSON = Self.rulesJSON.replacingOccurrences(of: #""series": {"#, with: filterRules)
+        let rules = try RuleSource.decode(Data(rulesJSON.utf8))
+        try rules.validate()
+        let html = #"""
+        <html><body><script>window.__XFILTER__ = {"home_url":"\/list","filter_items":{
+        "g":{"values":[{"id":17,"value":"боевик"},{"id":29,"value":"драма"},{"id":17,"value":"боевик"}]},
+        "st":{"values":[{"id":42,"value":""},{"id":2,"value":"Завершён"}]}}}</script>
+        <script>var other = {"a": 1};</script></body></html>
+        """#.replacingOccurrences(of: "\n", with: "")
+        let groups = RuleSourceParser.filters(try #require(rules.filters), html: html)
+        #expect(groups.map(\.title) == ["Жанр", "Статус", "Порядок"])
+        #expect(groups[0].values == [FilterValue(title: "боевик", value: "g=17/"), FilterValue(title: "драма", value: "g=29/")])
+        // Пустая подпись — не значение.
+        #expect(groups[1].values.map(\.value) == ["st=2/"])
+
+        let marvel = try #require(rules.sections?.first)
+        #expect(marvel.acceptsFilter)
+        // Без подраздела место пустое.
+        #expect(rules.listRules(for: marvel)?.url == "/list/p.cat=2/page/{page}/")
+        let action = marvel.filtered(by: groups[0].values[0], group: "Жанр")
+        #expect(action.title == "Marvel · боевик")
+        let finished = action.filtered(by: groups[1].values[0], group: "Статус")
+        #expect(rules.listRules(for: finished)?.url == "/list/p.cat=2/g=17/st=2/page/{page}/")
+        #expect(finished.appliedFilters == ["Жанр", "Статус"])
+
+        // Списки берутся с `filters.url` один раз и запоминаются.
+        ComicSiteStub.reset(["/catalog/": (Data(html.utf8), "text/html; charset=utf-8")])
+        let client = RuleSourceClient(rules: rules, configuration: ComicSiteStub.configuration)
+        #expect(try await client.filters(for: marvel).count == 3)
+        #expect(try await client.filters(for: action).count == 3)
+        #expect(ComicSiteStub.requests.count == 1)
+        // Раздел без места для подраздела — подразделов нет.
+        #expect(try await client.filters(for: SectionRules(title: "Все", url: "/all/{page}/")).isEmpty)
+    }
+
     @Test func seriesFollowsChapterPagesAndReverses() async throws {
         stubSite()
         let client = RuleSourceClient(rules: Self.rules, configuration: ComicSiteStub.configuration)

@@ -38,6 +38,8 @@ public actor RuleSourceClient {
     /// User-Agent браузера, в котором пройдена проверка: её cookie сайт
     /// принимает только вместе с ним.
     private var browserUserAgent: String?
+    /// Подразделы по адресу страницы, где их нашли: списки меняются редко.
+    private var filterCache: [URL: [RuleSourceFilterGroup]] = [:]
 
     /// `configuration` — для тестов с подменой протокола.
     public init(rules: RuleSource, configuration: URLSessionConfiguration = .ephemeral) {
@@ -166,6 +168,35 @@ public actor RuleSourceClient {
     public func search(_ query: String, page: Int = 1) async throws -> (entries: [RuleSourceEntry], next: URL?) {
         guard let search = rules.search else { throw Failure.notSupported("search") }
         return try await list(search, page: page, query: query)
+    }
+
+    /// Страница раздела каталога — с первой.
+    public func section(_ section: SectionRules, page: Int = 1) async throws -> (entries: [RuleSourceEntry], next: URL?) {
+        guard let rules = rules.listRules(for: section) else { throw Failure.notSupported("sections") }
+        return try await list(rules, page: page, query: nil)
+    }
+
+    /// Подразделы раздела (ADR-128): со страницы `filters.url` или с первой страницы
+    /// самого раздела. Пусто, если в адресе раздела нет `{filter}` или правил нет.
+    public func filters(for section: SectionRules) async throws -> [RuleSourceFilterGroup] {
+        guard let filters = rules.filters, section.acceptsFilter else { return [] }
+        let encoding = rules.stringEncoding ?? .utf8
+        let address = filters.url ?? RuleSourceParser.fill(
+            section.url.replacingOccurrences(of: "{filter}", with: ""), page: rules.listRules(for: section)?.firstPage ?? 1,
+            query: nil, encoding: encoding)
+        guard let url = RuleSourceParser.resolve(address, base: rules.baseURL) else { throw Failure.http(-1) }
+        if let cached = filterCache[url] { return cached }
+        let (html, _) = try await page(url)
+        let groups = RuleSourceParser.filters(filters, html: html)
+        filterCache[url] = groups
+        return groups
+    }
+
+    /// Следующая страница раздела по ссылке «дальше» из прошлой.
+    public func list(at url: URL, section: SectionRules) async throws -> (entries: [RuleSourceEntry], next: URL?) {
+        guard let rulesList = rules.listRules(for: section) else { throw Failure.notSupported("sections") }
+        let (html, finalURL) = try await page(url)
+        return RuleSourceParser.list(rulesList, html: html, url: finalURL)
     }
 
     /// `page` — с единицы; `firstPage` правил сдвигает его под счёт сайта.

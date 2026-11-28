@@ -216,6 +216,29 @@ if arguments.first == "--rules", arguments.count >= 3 {
     case "search":
         guard let query = argument else { print("нужен запрос"); exit(2) }
         show(try await client.search(query))
+    case "sections":
+        for (index, section) in (rules.sections ?? []).enumerated() {
+            print("  \(index + 1). \(section.group.map { "\($0) / " } ?? "")\(section.title) — \(section.url)")
+        }
+    case "filters":
+        // Подразделы раздела (ADR-128): группы и первые значения.
+        let sections = rules.sections ?? []
+        guard let key = argument,
+              let section = Int(key).flatMap({ sections.indices.contains($0 - 1) ? sections[$0 - 1] : nil })
+                ?? sections.first(where: { $0.title.localizedCaseInsensitiveCompare(key) == .orderedSame })
+        else { print("нужен номер или название раздела — список: sections"); exit(2) }
+        for group in try await client.filters(for: section) {
+            print("\(group.title): \(group.values.count)")
+            for value in group.values.prefix(10) { print("  \(value.title) — \(value.value)") }
+        }
+    case "section":
+        // Раздел по номеру из `sections` или по названию (ADR-126).
+        let sections = rules.sections ?? []
+        guard let key = argument,
+              let section = Int(key).flatMap({ sections.indices.contains($0 - 1) ? sections[$0 - 1] : nil })
+                ?? sections.first(where: { $0.title.localizedCaseInsensitiveCompare(key) == .orderedSame })
+        else { print("нужен номер или название раздела — список: sections"); exit(2) }
+        show(try await client.section(section, page: arguments.count >= 5 ? Int(arguments[4]) ?? 1 : 1))
     case "series":
         guard let url = argument.flatMap(URL.init(string:)) else { print("нужен адрес серии"); exit(2) }
         let series = try await client.series(url)
@@ -240,7 +263,7 @@ if arguments.first == "--rules", arguments.count >= 3 {
             }
         }
     default:
-        print("команды: latest [страница], search запрос, series URL, pages URL [папка], check")
+        print("команды: latest [страница], search запрос, sections, section номер|название [страница], filters номер|название, series URL, pages URL [папка], check")
         exit(2)
     }
     exit(0)

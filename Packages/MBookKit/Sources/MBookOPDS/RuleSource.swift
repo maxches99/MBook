@@ -36,6 +36,11 @@ public struct RuleSource: Codable, Sendable, Hashable, Identifiable {
     /// Свежее / популярное — список серий без запроса.
     public var latest: ListRules?
     public var search: ListRules?
+    /// Разделы каталога сайта: жанры, типы, издательства (ADR-126).
+    public var sections: [SectionRules]?
+    /// Подразделы разделов: жанры, статус, тип — значения подставляются в `{filter}`
+    /// адреса раздела (ADR-128).
+    public var filters: FilterRules?
     public var series: SeriesRules
     public var chapter: ChapterRules
 
@@ -43,8 +48,11 @@ public struct RuleSource: Codable, Sendable, Hashable, Identifiable {
         id: String, title: String, baseURL: URL, encoding: String? = nil, userAgent: String? = nil,
         headers: [String: String]? = nil, cookies: [String: String]? = nil, requestDelay: Double? = nil,
         imageReferer: String? = nil, browserCheck: Bool? = nil, version: Int? = nil, updated: String? = nil,
-        latest: ListRules? = nil, search: ListRules? = nil, series: SeriesRules, chapter: ChapterRules
+        latest: ListRules? = nil, search: ListRules? = nil, sections: [SectionRules]? = nil,
+        filters: FilterRules? = nil, series: SeriesRules, chapter: ChapterRules
     ) {
+        self.sections = sections
+        self.filters = filters
         self.id = id
         self.title = title
         self.baseURL = baseURL
@@ -88,8 +96,38 @@ public struct RuleSource: Codable, Sendable, Hashable, Identifiable {
             extracts += [chapters.title, chapters.link, chapters.next].compactMap { $0 }
         }
         extracts += [chapter.pages, chapter.next].compactMap { $0 }
+        for section in sections ?? [] {
+            guard listRules(for: section) != nil else {
+                throw RuleSourceError.sectionWithoutList(section.title)
+            }
+        }
+        if let filters {
+            if let json = filters.json { extracts.append(json) }
+            for group in filters.groups {
+                if let item = group.item {
+                    if filters.json != nil { _ = try JSONPath(item) } else { items.append(item) }
+                }
+                extracts += [group.name, group.value].compactMap { $0 }
+            }
+        }
         for selector in items { _ = try CSSSelector(selector) }
         for extract in extracts { try extract.validate() }
+    }
+
+    /// Правила списка раздела: его адрес, а блоки и поля — как в выдаче поиска
+    /// (`layout: "search"`, по умолчанию, если поиск есть) или в ленте (`"latest"`).
+    public func listRules(for section: SectionRules) -> ListRules? {
+        let base: ListRules? = switch section.layout?.lowercased() {
+        case "latest": latest
+        case "search": search
+        default: search ?? latest
+        }
+        guard var rules = base else { return nil }
+        // Подразделы, которые не выбраны, — пустое место.
+        rules.url = section.url.replacingOccurrences(of: "{filter}", with: "")
+        rules.method = nil
+        rules.body = nil
+        return rules
     }
 
     /// Кодировка страниц по имени IANA.
@@ -101,6 +139,117 @@ public struct RuleSource: Codable, Sendable, Hashable, Identifiable {
         let cf = CFStringConvertIANACharSetNameToEncoding(name.trimmingCharacters(in: .whitespaces) as CFString)
         guard cf != kCFStringEncodingInvalidId else { return nil }
         return String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(cf))
+    }
+}
+
+/// Раздел каталога сайта: «Манга», «Marvel», «Весь каталог». Страницы раздела
+/// размечены как выдача поиска или лента — берутся их правила.
+public struct SectionRules: Codable, Sendable, Hashable, Identifiable {
+    public var title: String
+    /// Адрес с подстановкой `{page}` (с единицы, `firstPage` — из правил списка).
+    public var url: String
+    /// Заголовок группы в меню разделов: «Издательства», «Типы».
+    public var group: String?
+    /// Чья разметка у страниц раздела: `search` (по умолчанию) или `latest`.
+    public var layout: String?
+
+    /// Группы фильтров, уже выбранные в этом разделе, — их второй раз не предлагаем.
+    /// В правилах не пишется: появляется, когда раздел сужают подразделом.
+    public var appliedFilters: [String]?
+
+    public var id: String { url }
+
+    public init(title: String, url: String, group: String? = nil, layout: String? = nil) {
+        self.title = title
+        self.url = url
+        self.group = group
+        self.layout = layout
+    }
+
+    /// В адресе есть место для подраздела.
+    public var acceptsFilter: Bool { url.contains("{filter}") }
+
+    /// Раздел, суженный значением фильтра: «Marvel · боевик». Место `{filter}`
+    /// остаётся после значения — можно сузить ещё другой группой.
+    public func filtered(by value: FilterValue, group: String) -> SectionRules {
+        var section = self
+        section.url = url.replacingOccurrences(of: "{filter}", with: value.value + "{filter}")
+        section.title = "\(title) · \(value.title)"
+        section.appliedFilters = (appliedFilters ?? []) + [group]
+        return section
+    }
+}
+
+/// Подразделы (ADR-128): группы значений — жанры, статусы, типы выпуска. Значение
+/// подставляется в `{filter}` адреса раздела: `/catalog/{filter}page/{page}/` и
+/// `g=17/` → `/catalog/g=17/page/2/`.
+public struct FilterRules: Codable, Sendable, Hashable {
+    /// Страница со списками значений; без неё — первая страница раздела.
+    public var url: String?
+    /// Списки лежат в JSON на странице: что взять (обычно `regex` по скрипту). Тогда
+    /// `item` групп — JSON-путь, а `name` и `value` берутся из JSON значения.
+    public var json: Extract?
+    public var groups: [FilterGroupRules]
+
+    public init(url: String? = nil, json: Extract? = nil, groups: [FilterGroupRules]) {
+        self.url = url
+        self.json = json
+        self.groups = groups
+    }
+}
+
+public struct FilterGroupRules: Codable, Sendable, Hashable {
+    /// «Жанр», «Статус».
+    public var title: String
+    /// CSS-селектор значения, а с `json` — JSON-путь: `filter_items.g.values[*]`.
+    public var item: String?
+    /// Подпись значения.
+    public var name: Extract?
+    /// Что подставить в `{filter}`: `{"template": "g={id}/"}`.
+    public var value: Extract?
+    /// Значения, записанные прямо в правилах, — вместо или вместе с найденными.
+    public var values: [FilterValue]?
+
+    public init(title: String, item: String? = nil, name: Extract? = nil, value: Extract? = nil, values: [FilterValue]? = nil) {
+        self.title = title
+        self.item = item
+        self.name = name
+        self.value = value
+        self.values = values
+    }
+}
+
+public struct FilterValue: Codable, Sendable, Hashable, Identifiable {
+    public var title: String
+    public var value: String
+    public var id: String { value }
+
+    public init(title: String, value: String) {
+        self.title = title
+        self.value = value
+    }
+}
+
+/// Группа подразделов, собранная со страницы.
+public struct RuleSourceFilterGroup: Sendable, Hashable, Identifiable {
+    public var title: String
+    public var values: [FilterValue]
+    public var id: String { title }
+
+    public init(title: String, values: [FilterValue]) {
+        self.title = title
+        self.values = values
+    }
+}
+
+public enum RuleSourceError: Error, LocalizedError, Sendable {
+    case sectionWithoutList(String)
+
+    public var errorDescription: String? {
+        switch self {
+        case .sectionWithoutList(let title):
+            String(localized: "Раздел «\(title)»: в правилах нет ни поиска (search), ни ленты (latest), по разметке которых читать его страницы.")
+        }
     }
 }
 
@@ -566,6 +715,32 @@ public enum RuleSourceParser {
             guard JSONSerialization.isValidJSONObject(value) || value is String || value is NSNumber,
                   let data = try? JSONSerialization.data(withJSONObject: value, options: [.fragmentsAllowed]) else { return nil }
             return String(decoding: data, as: UTF8.self)
+        }
+    }
+
+    /// Подразделы со страницы: значения каждой группы по порядку сайта, без пустых
+    /// подписей и повторов; группы без значений пропускаются.
+    public static func filters(_ rules: FilterRules, html: String) -> [RuleSourceFilterGroup] {
+        let root = WebPage.parse(html)
+        let jsonTexts = rules.json?.values(in: root, raw: html)
+        let empty = WebPage.parse("")
+        return rules.groups.compactMap { group in
+            var values = group.values ?? []
+            if let item = group.item, let name = group.name, let value = group.value {
+                let items: [(element: MarkupElement, raw: String)] = if let jsonTexts {
+                    jsonTexts.flatMap { jsonItems(item, in: $0) }.map { (empty, $0) }
+                } else {
+                    root.select(item).map { ($0, $0.outerHTML) }
+                }
+                for (element, raw) in items {
+                    guard let title = name.first(in: element, raw: raw)?.trimmingCharacters(in: .whitespacesAndNewlines),
+                          !title.isEmpty, let filter = value.first(in: element, raw: raw), !filter.isEmpty else { continue }
+                    values.append(FilterValue(title: Entities.decode(title), value: filter))
+                }
+            }
+            var seen = Set<String>()
+            values = values.filter { seen.insert($0.value).inserted }
+            return values.isEmpty ? nil : RuleSourceFilterGroup(title: group.title, values: values)
         }
     }
 

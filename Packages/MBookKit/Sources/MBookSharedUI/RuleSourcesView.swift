@@ -18,9 +18,18 @@ struct RuleSourceSession: Hashable {
     func hash(into hasher: inout Hasher) { hasher.combine(source.id) }
 }
 
-/// Лента и поиск источника в стеке навигации каталогов.
+/// Лента и поиск источника в стеке навигации каталогов, а с `section` — раздел
+/// каталога сайта (ADR-126).
 struct RuleSourceRoute: Hashable {
     let session: RuleSourceSession
+    var section: SectionRules?
+}
+
+/// Значения одной группы подразделов раздела: «Marvel → Жанр» (ADR-128).
+struct RuleFilterRoute: Hashable {
+    let session: RuleSourceSession
+    let section: SectionRules
+    let group: RuleSourceFilterGroup
 }
 
 /// Карточка серии источника.
@@ -401,22 +410,44 @@ struct RuleSourceView: View {
     @State private var checkURL: URL?
     @State private var checking: BrowserCheckTarget?
     @State private var query = ""
+    /// Раздел, выбранный в меню разделов.
+    @State private var openedSection: RuleSourceRoute?
+    /// Подразделы этого раздела, ещё не выбранные (ADR-128).
+    @State private var filterGroups: [RuleSourceFilterGroup] = []
+    @Environment(\.catalogNavigation) private var navigation
     /// Запрос, по которому показаны результаты: поле может уже быть другим.
     @State private var shownQuery = ""
 
     private var session: RuleSourceSession { route.session }
     private var rules: RuleSource { session.source }
     private var isSearch: Bool { !shownQuery.isEmpty }
+    private var section: SectionRules? { route.section }
+    /// Разделы — на главной источника, не в самом разделе и не в выдаче поиска.
+    private var sections: [SectionRules] { section == nil ? rules.sections ?? [] : [] }
+    /// Есть что показать без запроса: раздел или лента.
+    private var hasFeed: Bool { section != nil || rules.latest != nil }
 
     var body: some View {
         List {
+            if !sections.isEmpty, !isSearch {
+                sectionChips
+            }
+            if let section, !filterGroups.isEmpty, !isSearch {
+                Section("Подразделы") {
+                    ForEach(filterGroups) { group in
+                        NavigationLink(value: RuleFilterRoute(session: session, section: section, group: group)) {
+                            LabeledContent(group.title, value: String(group.values.count))
+                        }
+                    }
+                }
+            }
             if entries.isEmpty, !isLoading {
                 Section {
                     if let error {
                         RuleSourceErrorView(message: error, checkURL: checkURL) {
                             Task { await load(reset: true) }
                         } check: { checking = BrowserCheckTarget(url: $0) }
-                    } else if rules.latest == nil, !isSearch {
+                    } else if !hasFeed, !isSearch {
                         Text(rules.search == nil
                              ? String(localized: "В правилах нет ни ленты (latest), ни поиска (search).")
                              : String(localized: "Введите запрос — ленты в правилах источника нет."))
@@ -454,8 +485,16 @@ struct RuleSourceView: View {
                 }
             }
         }
-        .navigationTitle(rules.title)
+        .navigationTitle(section?.title ?? rules.title)
         .inlineNavigationTitle()
+        .navigationDestination(item: $openedSection) { route in
+            RuleSourceView(route: route)
+        }
+        .toolbar {
+            if sections.count > 1 {
+                ToolbarItem(placement: .primaryAction) { sectionMenu }
+            }
+        }
         .searchable(text: $query, placement: .alwaysVisible, prompt: Text("Поиск по источнику"))
         .onSubmit(of: .search) {
             guard rules.search != nil else {
@@ -477,6 +516,7 @@ struct RuleSourceView: View {
             guard entries.isEmpty else { return }
             await RuleSourceBrowserSession.restore(session)
             await load(reset: true)
+            await loadFilters()
         }
         .sheet(item: $checking) { target in
             RuleSourceCheckView(session: session, start: target.url) {
@@ -496,15 +536,12 @@ struct RuleSourceView: View {
         }
         error = nil
         checkURL = nil
-        guard isSearch || rules.latest != nil else { return }
+        guard isSearch || hasFeed else { return }
         isLoading = true
         defer { isLoading = false }
         do {
-            let result = try await session.run {
-                isSearch
-                    ? try await session.client.search(shownQuery, page: page)
-                    : try await session.client.latest(page: page)
-            }
+            let page = page
+            let result = try await session.run { try await fetchPage(page) }
             append(result)
         } catch {
             self.error = error.localizedDescription
@@ -523,21 +560,100 @@ struct RuleSourceView: View {
         do {
             let result: (entries: [RuleSourceEntry], next: URL?)
             if let next {
-                result = try await session.run { try await session.client.list(at: next, search: isSearch) }
+                result = try await session.run {
+                    if !isSearch, let section {
+                        try await session.client.list(at: next, section: section)
+                    } else {
+                        try await session.client.list(at: next, search: isSearch)
+                    }
+                }
             } else {
                 page += 1
                 let page = page
-                result = try await session.run {
-                    isSearch
-                        ? try await session.client.search(shownQuery, page: page)
-                        : try await session.client.latest(page: page)
-                }
+                result = try await session.run { try await fetchPage(page) }
             }
             append(result)
         } catch {
             self.error = error.localizedDescription
             showCheck(for: error)
         }
+    }
+
+    /// Подразделы раздела — без тех групп, что уже выбраны. Не нашлись — их просто нет.
+    private func loadFilters() async {
+        guard let section, section.acceptsFilter, rules.filters != nil else { return }
+        let applied = Set(section.appliedFilters ?? [])
+        let groups = (try? await session.run { try await session.client.filters(for: section) }) ?? []
+        filterGroups = groups.filter { !applied.contains($0.title) }
+    }
+
+    /// Страница по номеру: выдача поиска, раздел или лента.
+    private func fetchPage(_ page: Int) async throws -> (entries: [RuleSourceEntry], next: URL?) {
+        if isSearch { return try await session.client.search(shownQuery, page: page) }
+        if let section { return try await session.client.section(section, page: page) }
+        return try await session.client.latest(page: page)
+    }
+
+    /// Разделы каталога сайта капсулами над лентой.
+    private var sectionChips: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(sections) { section in
+                    NavigationLink(value: RuleSourceRoute(session: session, section: section)) {
+                        Text(section.title)
+                            .font(.subheadline.weight(.medium))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(Color.accentColor.opacity(0.12), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 4)
+        }
+        .listRowInsets(EdgeInsets())
+        .listRowSeparator(.hidden)
+    }
+
+    /// Все разделы по группам правил — когда капсул много и листать их неудобно.
+    private var sectionMenu: some View {
+        Menu {
+            // Ссылки навигации в меню панели срабатывают не везде — открываем кнопкой.
+            ForEach(sectionGroups, id: \.title) { group in
+                if group.title.isEmpty {
+                    sectionButtons(group.sections)
+                } else {
+                    Section(group.title) { sectionButtons(group.sections) }
+                }
+            }
+        } label: {
+            Label("Разделы", systemImage: "square.grid.2x2")
+        }
+        .help("Разделы каталога сайта")
+    }
+
+    private func sectionButtons(_ sections: [SectionRules]) -> some View {
+        ForEach(sections) { section in
+            Button(section.title) {
+                let route = RuleSourceRoute(session: session, section: section)
+                if let navigation { navigation.pushSource(route) } else { openedSection = route }
+            }
+        }
+    }
+
+    /// Группы в порядке первого появления; без группы — первым блоком без заголовка.
+    private var sectionGroups: [(title: String, sections: [SectionRules])] {
+        var groups: [(title: String, sections: [SectionRules])] = []
+        for section in sections {
+            let title = section.group ?? ""
+            if let index = groups.firstIndex(where: { $0.title == title }) {
+                groups[index].sections.append(section)
+            } else {
+                groups.append((title, [section]))
+            }
+        }
+        return groups
     }
 
     /// Проверку не прошёл невидимый браузер — сайт просит человека: окно
@@ -552,7 +668,7 @@ struct RuleSourceView: View {
         let fresh = result.entries.filter { !known.contains($0.url) }
         entries += fresh
         next = result.next
-        let listRules = isSearch ? rules.search : rules.latest
+        let listRules = isSearch ? rules.search : section.flatMap(rules.listRules(for:)) ?? rules.latest
         // Без ссылки «дальше» в правилах идём по номерам, пока приходит новое.
         if fresh.isEmpty || (listRules?.next != nil && result.next == nil) { isAtEnd = true }
     }
@@ -1241,5 +1357,33 @@ struct RuleCoverImage: View {
                 image = decoded
             }
         }
+    }
+}
+
+/// Значения группы подразделов с поиском по ним: жанров у сайта бывает под двести.
+struct RuleFilterValuesView: View {
+    let route: RuleFilterRoute
+    @State private var query = ""
+
+    private var values: [FilterValue] {
+        let text = query.trimmingCharacters(in: .whitespaces)
+        guard !text.isEmpty else { return route.group.values }
+        return route.group.values.filter { $0.title.localizedStandardContains(text) }
+    }
+
+    var body: some View {
+        List(values) { value in
+            NavigationLink(value: RuleSourceRoute(
+                session: route.session, section: route.section.filtered(by: value, group: route.group.title)
+            )) {
+                Text(value.title)
+            }
+        }
+        .overlay {
+            if values.isEmpty { ContentUnavailableView.search(text: query) }
+        }
+        .navigationTitle("\(route.section.title): \(route.group.title)")
+        .inlineNavigationTitle()
+        .searchable(text: $query, placement: .alwaysVisible, prompt: Text("Найти в списке"))
     }
 }

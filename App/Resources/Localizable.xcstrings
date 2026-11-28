@@ -10661,16 +10661,6 @@
         },
         "ru" : {
           "stringUnit" : {
-    "Моя полка" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "My shelf"
-          }
-        }
-      }
-    },
             "state" : "new",
             "value" : "На «%1$@» — книга ушла до «%2$@»"
           }
@@ -11292,6 +11282,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Find in book"
+          }
+        }
+      }
+    },
+    "Найти в списке" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Find in list"
           }
         }
       }
@@ -14381,16 +14381,6 @@
         }
       }
     },
-    "Отписаться" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unsubscribe"
-          }
-        }
-      }
-    },
     "Отобрано из загруженного: %lld из %lld." : {
       "localizations" : {
         "en" : {
@@ -14417,6 +14407,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Filter or search the catalog"
+          }
+        }
+      }
+    },
+    "Отписаться" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unsubscribe"
           }
         }
       }
@@ -15908,6 +15908,16 @@
         }
       }
     },
+    "Подразделы" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Subsections"
+          }
+        }
+      }
+    },
     "Подробнее" : {
       "localizations" : {
         "en" : {
@@ -16613,7 +16623,7 @@
         }
       }
     },
-    "Популярные" : {
+    "Популярное" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -16623,7 +16633,7 @@
         }
       }
     },
-    "Популярное" : {
+    "Популярные" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -16653,22 +16663,22 @@
         }
       }
     },
-    "Порядок можно поменять перетаскиванием." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Drag to change the order."
-          }
-        }
-      }
-    },
     "Порядок и отбор выдачи каталога" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sort and filter catalog results"
+          }
+        }
+      }
+    },
+    "Порядок можно поменять перетаскиванием." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag to change the order."
           }
         }
       }
@@ -17900,6 +17910,16 @@
         }
       }
     },
+    "Раздел «%@»: в правилах нет ни поиска (search), ни ленты (latest), по разметке которых читать его страницы." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Section “%@”: the rules have neither search nor latest to read its pages with."
+          }
+        }
+      }
+    },
     "Разделитель" : {
       "localizations" : {
         "en" : {
@@ -17916,6 +17936,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sections"
+          }
+        }
+      }
+    },
+    "Разделы каталога сайта" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The site’s catalog sections"
           }
         }
       }
@@ -18257,22 +18287,22 @@
         }
       }
     },
-    "Реплика" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Speech Line"
-          }
-        }
-      }
-    },
     "Рекомендуемое" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Recommended"
+          }
+        }
+      }
+    },
+    "Реплика" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Speech Line"
           }
         }
       }
@@ -18819,22 +18849,22 @@
         }
       }
     },
-    "Связей пока нет" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No relationships yet"
-          }
-        }
-      }
-    },
     "Связанные книги" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Related books"
+          }
+        }
+      }
+    },
+    "Связей пока нет" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No relationships yet"
           }
         }
       }
