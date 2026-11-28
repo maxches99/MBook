@@ -103,6 +103,7 @@ public final class DownloadCenter {
             states[url] = nil
             return
         }
+        checkURLs[url] = nil
         states[url] = .queued
         downloader.start(job, resumeData: resumeData.removeValue(forKey: url))
     }
@@ -111,6 +112,76 @@ public final class DownloadCenter {
         downloader.cancel(url)
         states[url] = nil
         resumeData[url] = nil
+        checkURLs[url] = nil
+    }
+
+    // MARK: - Проверка «не робот»
+
+    /// Загрузки, которые остановила проверка «не робот», — книги и главы: где она
+    /// встретилась.
+    private(set) var checkURLs: [URL: URL] = [:]
+
+    /// Что открыть, чтобы пройти проверку, и что повторить после неё.
+    struct SiteCheckRequest: Identifiable {
+        let gate: SiteCheckGate
+        /// Страница, с которой браузер начинает проверку.
+        let start: URL
+        var id: String { gate.id }
+    }
+
+    /// Остановлена ли загрузка проверкой «не робот» — тогда её нажимают, а не повторяют.
+    func needsCheck(_ url: URL) -> Bool { checkURLs[url] != nil }
+
+    /// Проверка для загрузки книги или главы. Книгу браузер не открывает — она бы
+    /// скачалась в нём: проверку проходят на странице каталога, а пускает ли сайт,
+    /// спрашивают по адресу самой книги.
+    func siteCheck(for url: URL) async -> SiteCheckRequest? {
+        guard let start = checkURLs[url] else { return nil }
+        if let job = chapterJobs[url] {
+            let session = RuleSourceSession(source: job.client.rules, client: job.client)
+            return SiteCheckRequest(gate: session.gate, start: start)
+        }
+        guard let job = jobs[url] else { return nil }
+        var catalog: OPDSCatalog?
+        var credentials: OPDSClient.Credentials?
+        if let id = job.catalogID {
+            catalog = await catalogStore.catalogs().first { $0.id == id }
+            credentials = await catalogStore.credentials(forCatalogID: id)
+        }
+        let client = OPDSClient(credentials: credentials)
+        let gate = SiteCheckGate(
+            id: "opds:" + (catalog?.id.uuidString ?? start.host() ?? start.absoluteString),
+            title: catalog?.title ?? start.host() ?? "",
+            userAgent: nil,
+            adopt: { webView, page in await CatalogBrowserSession.adopt(from: webView, at: page) },
+            passes: { _ in await client.passesBrowserCheck(url) }
+        )
+        let page = catalog?.url ?? URL(string: "/", relativeTo: start)?.absoluteURL ?? start
+        return SiteCheckRequest(gate: gate, start: page)
+    }
+
+    /// Проверку прошли — все загрузки того же сайта, которые она остановила,
+    /// начинаются заново.
+    func retryAfterCheck(_ request: SiteCheckRequest) async {
+        for url in Array(checkURLs.keys) {
+            guard let other = await siteCheck(for: url), other.gate.id == request.gate.id,
+                  // Пока ждали, её мог перезапустить другой такой же повтор.
+                  checkURLs[url] != nil else { continue }
+            checkURLs[url] = nil
+            if chapterJobs[url] != nil { retryChapter(url) } else { retry(url) }
+        }
+    }
+
+    /// Остановила проверка — сначала невидимый браузер (если приложение на экране):
+    /// часто сайт пропускает его сам, и загрузка повторяется без человека.
+    private func stoppedByCheck(_ url: URL, at start: URL) {
+        checkURLs[url] = start
+        guard AppActivity.isForeground else { return }
+        Task {
+            guard let request = await siteCheck(for: url),
+                  await HiddenSiteCheck.pass(request.gate, from: request.start) else { return }
+            await retryAfterCheck(request)
+        }
     }
 
     // MARK: - События сессии
@@ -130,6 +201,11 @@ public final class DownloadCenter {
             jobs[job.url] = job
             resumeData[job.url] = data
             states[job.url] = .failed(message)
+        case .browserCheck(let job, let url):
+            jobs[job.url] = job
+            resumeData[job.url] = nil
+            states[job.url] = .failed(OPDSError.browserCheck(url).localizedDescription)
+            stoppedByCheck(job.url, at: url)
         case .cancelled(let job):
             states[job.url] = nil
         }
@@ -272,6 +348,7 @@ public final class DownloadCenter {
     func retryChapter(_ url: URL) {
         guard let job = chapterJobs[url] else { return }
         chapterStates[url] = nil
+        checkURLs[url] = nil
         enqueueChapters([(job.chapter, job.number)], series: job.series, client: job.client)
     }
 
@@ -295,6 +372,7 @@ public final class DownloadCenter {
     }
 
     private func forget(_ url: URL) {
+        checkURLs[url] = nil
         chapterStates[url] = nil
         chapterJobs[url] = nil
         chapterOrder.removeAll { $0 == url }
@@ -357,6 +435,7 @@ public final class DownloadCenter {
                 forget(url)
             } else if chapterJobs[url] != nil {
                 chapterStates[url] = .failed(error.localizedDescription)
+                if let start = siteCheckURL(error) { stoppedByCheck(url, at: start) }
             }
         }
     }

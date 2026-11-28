@@ -39,6 +39,9 @@ public final class BackgroundDownloader: NSObject, @unchecked Sendable {
         case finished(Job, URL)
         /// Не получилось. `resumeData` есть — можно докачать с того же места.
         case failed(Job, String, resumeData: Data?)
+        /// Сайт ответил проверкой «не робот» на этом адресе: пройти её в браузере
+        /// и повторить.
+        case browserCheck(Job, URL)
         case cancelled(Job)
     }
 
@@ -97,6 +100,11 @@ public final class BackgroundDownloader: NSObject, @unchecked Sendable {
             task = session.downloadTask(withResumeData: resumeData)
         } else {
             var request = URLRequest(url: job.url)
+            // Пропуск после проверки «не робот» сайт принимает только с User-Agent
+            // того браузера, в котором её прошли.
+            if let agent = SiteCheck.userAgent(for: job.url.host()) {
+                request.setValue(agent, forHTTPHeaderField: "User-Agent")
+            }
             request.setValue("application/epub+zip, application/x-fictionbook+xml, application/zip, */*;q=0.5",
                              forHTTPHeaderField: "Accept")
             task = session.downloadTask(with: request)
@@ -146,9 +154,15 @@ public final class BackgroundDownloader: NSObject, @unchecked Sendable {
         return true
     }
 
-    /// Итог ответа сервера до разбора файла.
-    static func check(response: URLResponse?, original: URL?) -> OPDSError? {
+    /// Итог ответа сервера до разбора файла. `body` — начало скачанного: по нему
+    /// страница проверки «не робот» отличается от обычного отказа.
+    static func check(response: URLResponse?, original: URL?, body: Data? = nil) -> OPDSError? {
         if let http = response as? HTTPURLResponse {
+            if let body, let url = original ?? http.url,
+               SiteCheck.isCheck(status: http.statusCode, html: String(decoding: body, as: UTF8.self),
+                                 redirected: http.url != nil && http.url != original) {
+                return .browserCheck(url)
+            }
             switch http.statusCode {
             case 200..<300: break
             case 401, 403: return .unauthorized
@@ -184,7 +198,13 @@ extension BackgroundDownloader: URLSessionDownloadDelegate {
     ) {
         // Файл по `location` живёт только до выхода из этого метода.
         let outcome: Result<URL, OPDSError>
-        if let problem = Self.check(response: downloadTask.response, original: downloadTask.originalRequest?.url) {
+        let status = (downloadTask.response as? HTTPURLResponse)?.statusCode ?? 200
+        // Отказ — читаем начало ответа: не проверка ли это «не робот».
+        let body = (200..<300).contains(status) ? nil : (try? FileHandle(forReadingFrom: location)).flatMap { handle in
+            defer { try? handle.close() }
+            return try? handle.read(upToCount: 64 * 1024)
+        }
+        if let problem = Self.check(response: downloadTask.response, original: downloadTask.originalRequest?.url, body: body) {
             outcome = .failure(problem)
         } else {
             do {
@@ -227,6 +247,8 @@ extension BackgroundDownloader: URLSessionDownloadDelegate {
         switch outcome {
         case .success(let file)?:
             emit(.finished(job, file))
+        case .failure(.browserCheck(let url))?:
+            emit(.browserCheck(job, url))
         case .failure(let problem)?:
             emit(.failed(job, problem.localizedDescription, resumeData: nil))
         case nil:

@@ -6,6 +6,8 @@ import SwiftUI
 public struct DownloadsListView: View {
     let downloads: DownloadCenter
     @Environment(\.dismiss) private var dismiss
+    /// Окно проверки «не робот» для остановленной ею загрузки.
+    @State private var checking: DownloadCenter.SiteCheckRequest?
 
     public init(downloads: DownloadCenter) {
         self.downloads = downloads
@@ -18,9 +20,11 @@ public struct DownloadsListView: View {
                 if !books.isEmpty {
                     Section("Книги из каталогов") {
                         ForEach(books, id: \.url) { job in
-                            row(title: job.title, subtitle: nil, state: job.state)
+                            row(title: job.title, subtitle: nil, state: job.state, url: job.url)
                                 .swipeActions {
-                                    if job.state.isActive {
+                                    if downloads.needsCheck(job.url) {
+                                        checkButton(job.url)
+                                    } else if job.state.isActive {
                                         Button(role: .destructive) { downloads.cancel(job.url) } label: {
                                             Label("Отменить", systemImage: "xmark")
                                         }
@@ -39,9 +43,11 @@ public struct DownloadsListView: View {
                 if !chapters.isEmpty {
                     Section {
                         ForEach(chapters, id: \.0) { url, job, state in
-                            row(title: job.chapter.title, subtitle: job.series.title, state: state)
+                            row(title: job.chapter.title, subtitle: job.series.title, state: state, url: url)
                                 .swipeActions {
-                                    if state.isActive {
+                                    if downloads.needsCheck(url) {
+                                        checkButton(url)
+                                    } else if state.isActive {
                                         Button(role: .destructive) { downloads.cancelChapter(url) } label: {
                                             Label("Отменить", systemImage: "xmark")
                                         }
@@ -60,6 +66,12 @@ public struct DownloadsListView: View {
                 }
                 if books.isEmpty && chapters.isEmpty {
                     Text("Сейчас ничего не качается.").foregroundStyle(.secondary)
+                }
+            }
+            .sheet(item: $checking) { request in
+                // Прошли — загрузки этого сайта, которые остановила проверка, заново.
+                SiteCheckView(gate: request.gate, start: request.start) {
+                    Task { await downloads.retryAfterCheck(request) }
                 }
             }
             .navigationTitle("Загрузки")
@@ -88,7 +100,33 @@ public struct DownloadsListView: View {
         #endif
     }
 
-    private func row(title: String, subtitle: String?, state: DownloadCenter.State) -> some View {
+    private func checkButton(_ url: URL) -> some View {
+        Button { openCheck(url) } label: {
+            Label("Пройти проверку", systemImage: "checkmark.shield")
+        }
+        .tint(.orange)
+    }
+
+    private func openCheck(_ url: URL) {
+        Task { checking = await downloads.siteCheck(for: url) }
+    }
+
+    /// Строка загрузки. Остановленную проверкой «не робот» нажимают — открывается
+    /// проверка, после неё загрузка начинается заново.
+    @ViewBuilder
+    private func row(title: String, subtitle: String?, state: DownloadCenter.State, url: URL) -> some View {
+        if downloads.needsCheck(url) {
+            Button { openCheck(url) } label: {
+                rowContent(title: title, subtitle: subtitle, state: state, hint: true)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        } else {
+            rowContent(title: title, subtitle: subtitle, state: state, hint: false)
+        }
+    }
+
+    private func rowContent(title: String, subtitle: String?, state: DownloadCenter.State, hint: Bool) -> some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).lineLimit(2)
@@ -97,6 +135,10 @@ public struct DownloadsListView: View {
                 }
                 if case .failed(let message) = state {
                     Text(message).font(.caption).foregroundStyle(.orange).lineLimit(3)
+                }
+                if hint {
+                    Text("Нажмите, чтобы пройти проверку, — загрузка начнётся заново.")
+                        .font(.caption).foregroundStyle(.tint)
                 }
             }
             Spacer()

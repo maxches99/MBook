@@ -11137,6 +11137,16 @@
         }
       }
     },
+    "Нажмите, чтобы пройти проверку, — загрузка начнётся заново." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap to pass the check — the download will start over."
+          }
+        }
+      }
+    },
     "Назад" : {
       "localizations" : {
         "en" : {

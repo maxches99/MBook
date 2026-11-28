@@ -14,6 +14,12 @@ struct RuleSourceSession: Hashable {
         client = RuleSourceClient(rules: source)
     }
 
+    /// Сессия с уже работающим клиентом — например, у главы в очереди загрузок.
+    init(source: RuleSource, client: RuleSourceClient) {
+        self.source = source
+        self.client = client
+    }
+
     static func == (lhs: RuleSourceSession, rhs: RuleSourceSession) -> Bool { lhs.source == rhs.source }
     func hash(into hasher: inout Hasher) { hasher.combine(source.id) }
 }

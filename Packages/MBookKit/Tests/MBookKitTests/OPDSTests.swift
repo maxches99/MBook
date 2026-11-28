@@ -206,6 +206,12 @@ struct OPDSTests {
         let downgraded = URL(string: "http://a.org/book")!
         #expect(BackgroundDownloader.check(response: response(downgraded, 200), original: https) == .insecureRedirect)
         #expect(BackgroundDownloader.check(response: response(downgraded, 200), original: downgraded) == nil)
+        // Вместо книги — проверка «не робот»: её проходят и повторяют, а не просто
+        // сообщают об отказе. Обычная страница 403 остаётся отказом.
+        let challenge = Data("<!DOCTYPE html><html><title>Just a moment...</title><script src=/cdn-cgi/challenge-platform/x.js></script></html>".utf8)
+        #expect(BackgroundDownloader.check(response: response(https, 403), original: https, body: challenge) == .browserCheck(https))
+        let plain = Data("<html><body>Forbidden</body></html>".utf8)
+        #expect(BackgroundDownloader.check(response: response(https, 403), original: https, body: plain) == .unauthorized)
     }
 
     @Test("Фоновая загрузка: задача переживает перезапуск в своём описании")
