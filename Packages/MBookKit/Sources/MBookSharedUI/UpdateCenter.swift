@@ -72,6 +72,7 @@ public final class UpdateCenter {
         healthStore = RuleSourceHealthStore(root: root)
         releases = NewReleasesCenter(library: store, catalogStore: catalogStore, root: root, downloads: downloads)
         lastCheck = UserDefaults.standard.object(forKey: "updates.lastCheck") as? Date
+        Self.current = self
         Task {
             subscriptions = await feeds.all()
             await reloadRuleState()
@@ -90,6 +91,11 @@ public final class UpdateCenter {
     }
 
     @ObservationIgnored private var profileObserver: NSObjectProtocol?
+    /// Серии, о новых главах которых сообщает эта проверка, — для «Догрузить» в уведомлении.
+    @ObservationIgnored var announcedSeries: [UUID] = []
+    /// Центр обновлений приложения — для действия «Догрузить» из уведомления.
+    static weak var current: UpdateCenter?
+    static var pendingChapterDownloads: [UUID] = []
 
     public var newInFeeds: Int { subscriptions.reduce(0) { $0 + $1.newEntries.count } }
 
@@ -159,7 +165,7 @@ public final class UpdateCenter {
 
         if notify {
             if !found.isEmpty { await Self.notify(found, kind: .bookUpdates) }
-            if !foundFeeds.isEmpty { await Self.notify(foundFeeds, kind: .subscriptions) }
+            if !foundFeeds.isEmpty { await Self.notify(foundFeeds, kind: .subscriptions, series: announcedSeries) }
         }
         // Новинки — в фоновой задаче, если подошла неделя; своё сводное уведомление.
         let releasesFound = notify ? await releases.checkInBackgroundIfDue() : 0
@@ -233,11 +239,16 @@ public final class UpdateCenter {
 
     /// В режиме фокусировки уведомления, которые там приглушили, приходят тихо:
     /// без баннера и звука, но остаются в списке уведомлений (ADR-066).
-    static func notify(_ lines: [String], kind: FocusFilter.Notice) async {
+    /// `series` — серии с новыми главами: у уведомления действие «Догрузить» (ADR-127).
+    static func notify(_ lines: [String], kind: FocusFilter.Notice, series: [UUID] = []) async {
         let content = UNMutableNotificationContent()
         content.title = lines.count == 1 ? String(localized: "Вышло обновление") : String(localized: "Вышли обновления")
         content.body = lines.prefix(4).joined(separator: "\n")
         content.userInfo = ["kind": kind.rawValue]
+        if !series.isEmpty {
+            content.userInfo["newChapterSeries"] = series.map(\.uuidString)
+            content.categoryIdentifier = NotificationRouter.newChaptersCategory
+        }
         if FocusFilterStore.load()?.mutes(kind) == true { content.interruptionLevel = .passive }
         let request = UNNotificationRequest(identifier: "updates-\(UUID().uuidString)", content: content, trigger: nil)
         try? await UNUserNotificationCenter.current().add(request)

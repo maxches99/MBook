@@ -150,14 +150,29 @@ public final class NotificationRouter: NSObject, UNUserNotificationCenterDelegat
     public static let shared = NotificationRouter()
 
     /// Ставится при запуске: нажатие на уведомление при холодном старте приходит сразу.
+    /// Уведомление о новых главах серий — с действием «Догрузить» (ADR-127).
+    static let newChaptersCategory = "newChapters"
+    static let downloadChaptersAction = "downloadChapters"
+
     public static func install() {
         UNUserNotificationCenter.current().delegate = shared
+        let download = UNNotificationAction(
+            identifier: downloadChaptersAction, title: String(localized: "Догрузить"), options: [.foreground]
+        )
+        UNUserNotificationCenter.current().setNotificationCategories([
+            UNNotificationCategory(identifier: newChaptersCategory, actions: [download], intentIdentifiers: []),
+        ])
         // Напоминание дневника чтения ждёт конца сессий (ADR-094).
         Task { @MainActor in DiaryReminder.install() }
     }
 
     public func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         let info = response.notification.request.content.userInfo
+        // «Догрузить» — новые главы серий в очередь на полку; приложение уже открылось.
+        if response.actionIdentifier == Self.downloadChaptersAction, let ids = info["newChapterSeries"] as? [String] {
+            await MainActor.run { UpdateCenter.requestChapterDownload(ids.compactMap(UUID.init(uuidString:))) }
+            return
+        }
         // «Сегодня в книге» (ADR-102) — открыть книгу на пришедшем фрагменте.
         if await RealTimeReminders.handle(info) { return }
         // «Давно не читали…» (ADR-089) — открыть книгу; карточка напомнит, что было.

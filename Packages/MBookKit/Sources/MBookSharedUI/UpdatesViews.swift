@@ -5,10 +5,32 @@ import SwiftUI
 /// Над полкой: вышли новые версии книг — обновить или отложить; в сериях
 /// источников по правилам, за которыми вы следите, — новые главы (ADR-075).
 public struct UpdatesBanner: View {
+    private func download(_ id: UUID, _ updates: UpdateCenter) {
+        fetching.insert(id)
+        error = nil
+        Task {
+            do { try await updates.downloadNewChapters(series: id) } catch { self.error = error.localizedDescription }
+            fetching.remove(id)
+        }
+    }
+
+    private func downloadAll(_ updates: UpdateCenter) {
+        let ids = updates.seriesSubscriptions.filter { !$0.newChapters.isEmpty }.map(\.id)
+        fetching.formUnion(ids)
+        error = nil
+        Task {
+            let failures = await updates.downloadAllNewChapters()
+            if !failures.isEmpty { error = failures.joined(separator: "\n") }
+            fetching.subtract(ids)
+        }
+    }
+
     @Environment(UpdateCenter.self) private var updates: UpdateCenter?
     let onApplied: () -> Void
     @State private var applying: UUID?
     @State private var error: String?
+    /// Серии, главы которых сейчас ставятся в очередь («Догрузить»).
+    @State private var fetching: Set<UUID> = []
 
     public init(onApplied: @escaping () -> Void) {
         self.onApplied = onApplied
@@ -17,8 +39,17 @@ public struct UpdatesBanner: View {
     public var body: some View {
         if let updates, !updates.bookUpdates.isEmpty || updates.newChapterCount > 0 {
             VStack(alignment: .leading, spacing: 8) {
-                Label("Вышли обновления", systemImage: "arrow.down.circle").font(.subheadline.weight(.semibold))
-                ForEach(updates.seriesSubscriptions.filter { !$0.newChapters.isEmpty }) { subscription in
+                let withChapters = updates.seriesSubscriptions.filter { !$0.newChapters.isEmpty }
+                HStack {
+                    Label("Вышли обновления", systemImage: "arrow.down.circle").font(.subheadline.weight(.semibold))
+                    Spacer()
+                    if withChapters.count > 1, updates.canDownloadChapters {
+                        Button("Догрузить всё") { downloadAll(updates) }
+                            .buttonStyle(.borderless)
+                            .disabled(!fetching.isEmpty)
+                    }
+                }
+                ForEach(withChapters) { subscription in
                     HStack(spacing: 10) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(subscription.title).lineLimit(1)
@@ -26,9 +57,18 @@ public struct UpdatesBanner: View {
                                 .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         }
                         Spacer()
-                        Button("Просмотрено") { Task { await updates.markSeen(series: subscription.id) } }
-                            .buttonStyle(.borderless)
-                            .help("Серия — в «Каталоги → Серии»")
+                        if fetching.contains(subscription.id) {
+                            ProgressView()
+                        } else {
+                            Button("Позже") { Task { await updates.markSeen(series: subscription.id) } }
+                                .buttonStyle(.borderless)
+                                .help("Отметить просмотренным; серия — в «Каталоги → Серии»")
+                            if updates.canDownloadChapters {
+                                Button("Догрузить") { download(subscription.id, updates) }
+                                    .buttonStyle(.borderedProminent)
+                                    .help("Новые главы — в очередь на полку")
+                            }
+                        }
                     }
                 }
                 ForEach(updates.bookUpdates.values.sorted { $0.title < $1.title }) { update in

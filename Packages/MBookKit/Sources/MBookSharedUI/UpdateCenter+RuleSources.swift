@@ -12,10 +12,12 @@ extension UpdateCenter {
         seriesSubscriptions = await seriesStore.all()
         ruleSubscriptions = await ruleSubscriptionStore.all()
         ruleHealth = await healthStore.all()
+        runPendingChapterDownloads()
     }
 
     /// Наборы правил, новые главы, исправность. Возвращает строки для уведомления.
     func checkRuleSources(force: Bool) async -> [String] {
+        announcedSeries = []
         await refreshRuleSubscriptions()
         var clients: [String: RuleSourceSession] = [:]
         let lines = await checkSeries(clients: &clients)
@@ -145,6 +147,9 @@ extension UpdateCenter {
 
     // MARK: - Серии
 
+    /// Есть очередь загрузок — «Догрузить» доступно.
+    public var canDownloadChapters: Bool { downloads != nil }
+
     public var newChapterCount: Int { seriesSubscriptions.reduce(0) { $0 + $1.newChapters.count } }
 
     public func seriesSubscription(source: String, series: URL) -> RuleSeriesSubscription? {
@@ -202,6 +207,53 @@ extension UpdateCenter {
         seriesSubscriptions = await seriesStore.all()
     }
 
+    /// «Догрузить» (ADR-127): новые главы серии — в очередь на полку, как «На полку»
+    /// со страницы серии, в любой сети; новое становится виденным. Возвращает,
+    /// сколько глав поставлено в очередь.
+    @discardableResult
+    public func downloadNewChapters(series id: UUID) async throws -> Int {
+        guard let downloads, let subscription = seriesSubscriptions.first(where: { $0.id == id }),
+              !subscription.newChapters.isEmpty else { return 0 }
+        guard let source = await ruleSources.source(id: subscription.sourceID) else {
+            throw ChapterDownloadError.sourceMissing(subscription.title)
+        }
+        var cache: [String: RuleSourceSession] = [:]
+        let session = await client(for: source, cache: &cache)
+        let client = session.client
+        let seriesURL = subscription.seriesURL
+        // Карточка серии — название, авторы и обложка выпусков на полке, как при «На полку».
+        let series = try await session.run { try await client.series(seriesURL) }
+        let chapters = subscription.newChapters.map { (RuleSourceChapter(title: $0.title, url: $0.url), $0.number) }
+        downloads.enqueueChapters(chapters, series: series, client: client)
+        await markSeen(series: id)
+        return chapters.count
+    }
+
+    /// «Догрузить всё» — по каждой серии с новыми главами; ошибки — по названиям серий.
+    public func downloadAllNewChapters() async -> [String] {
+        var failures: [String] = []
+        for subscription in seriesSubscriptions where !subscription.newChapters.isEmpty {
+            do { try await downloadNewChapters(series: subscription.id) } catch {
+                failures.append("«\(subscription.title)»: \(error.localizedDescription)")
+            }
+        }
+        return failures
+    }
+
+    /// «Догрузить» из уведомления: приложение могло ещё не создать центр обновлений —
+    /// тогда просьба ждёт его и выполняется, когда подписки прочитаны.
+    static func requestChapterDownload(_ ids: [UUID]) {
+        pendingChapterDownloads += ids
+        current?.runPendingChapterDownloads()
+    }
+
+    func runPendingChapterDownloads() {
+        let ids = Self.pendingChapterDownloads
+        guard !ids.isEmpty, !seriesSubscriptions.isEmpty else { return }
+        Self.pendingChapterDownloads = []
+        Task { for id in ids { _ = try? await downloadNewChapters(series: id) } }
+    }
+
     /// Главы подписанных серий. Новые — строка для уведомления; у серий с
     /// автоскачиванием — в очередь на полку, если сеть — Wi-Fi.
     private func checkSeries(clients: inout [String: RuleSourceSession]) async -> [String] {
@@ -229,6 +281,8 @@ extension UpdateCenter {
                 )
                 if !announce.isEmpty {
                     lines.append(String(localized: "«\(subscription.title)»: новых глав — \(announce.count)"))
+                    // Без автоскачивания — в уведомлении «Догрузить».
+                    if !subscription.autoDownload { announcedSeries.append(subscription.id) }
                 }
                 if !fresh.isEmpty {
                     if subscription.autoDownload, let downloads {
@@ -249,6 +303,17 @@ extension UpdateCenter {
         }
         seriesSubscriptions = await seriesStore.all()
         return lines
+    }
+}
+
+enum ChapterDownloadError: Error, LocalizedError {
+    case sourceMissing(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .sourceMissing(let title):
+            String(localized: "Источника серии «\(title)» больше нет в каталогах.")
+        }
     }
 }
 

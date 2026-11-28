@@ -6256,6 +6256,36 @@
         }
       }
     },
+    "Догрузить" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Download"
+          }
+        }
+      }
+    },
+    "Догрузить всё" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Download all"
+          }
+        }
+      }
+    },
+    "Догрузить новые главы" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Download new chapters"
+          }
+        }
+      }
+    },
     "Дольше всего читали «%@» — %@" : {
       "localizations" : {
         "en" : {
@@ -7958,6 +7988,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Source: %@"
+          }
+        }
+      }
+    },
+    "Источника серии «%@» больше нет в каталогах." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The source of “%@” is no longer in your catalogs."
           }
         }
       }
@@ -12625,6 +12665,16 @@
         }
       }
     },
+    "Новые главы — в очередь на полку" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Queue new chapters for the shelf"
+          }
+        }
+      }
+    },
     "Новые главы — на полку по Wi-Fi" : {
       "localizations" : {
         "en" : {
@@ -14297,6 +14347,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mark as Unread"
+          }
+        }
+      }
+    },
+    "Отметить просмотренным; серия — в «Каталоги → Серии»" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mark as seen; the series is in Catalogs → Series"
           }
         }
       }

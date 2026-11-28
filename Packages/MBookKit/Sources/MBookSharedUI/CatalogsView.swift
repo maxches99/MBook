@@ -264,6 +264,21 @@ public struct CatalogsView: View {
                         Task { await updates.unsubscribeSeries(subscription.id) }
                     } label: { Label("Не следить", systemImage: "bell.slash") }
                 }
+                .swipeActions(edge: .leading) {
+                    if !subscription.newChapters.isEmpty, updates.canDownloadChapters {
+                        Button {
+                            Task { try? await updates.downloadNewChapters(series: subscription.id) }
+                        } label: { Label("Догрузить", systemImage: "arrow.down.circle") }
+                            .tint(.accentColor)
+                    }
+                }
+                .contextMenu {
+                    if !subscription.newChapters.isEmpty, updates.canDownloadChapters {
+                        Button("Догрузить новые главы", systemImage: "arrow.down.circle") {
+                            Task { try? await updates.downloadNewChapters(series: subscription.id) }
+                        }
+                    }
+                }
             }
         }
     }
