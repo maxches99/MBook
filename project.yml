@@ -16,10 +16,12 @@ settings:
     CURRENT_PROJECT_VERSION: "1"
     SWIFT_STRICT_CONCURRENCY: complete
     ENABLE_USER_SCRIPT_SANDBOXING: YES
-    # Команда подписи — здесь, а не в Xcode: проект перегенерируется xcodegen
-    # (make project/build), и выставленное в Xcode вручную каждый раз терялось.
-    DEVELOPMENT_TEAM: 274RF4F6D5
-    CODE_SIGN_STYLE: Automatic
+
+# Команда подписи — в Config/Local.xcconfig (не в git, образец рядом), а не в Xcode:
+# проект перегенерируется xcodegen (make project/build), и выставленное вручную терялось.
+configFiles:
+  Debug: Config/Signing.xcconfig
+  Release: Config/Signing.xcconfig
 
 packages:
   MBookKit:

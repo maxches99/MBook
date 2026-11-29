@@ -1,0 +1,3 @@
+// Скопируйте в Config/Local.xcconfig и впишите свой Team ID
+// (developer.apple.com → Membership, или Xcode → Settings → Accounts).
+DEVELOPMENT_TEAM = ABCDE12345

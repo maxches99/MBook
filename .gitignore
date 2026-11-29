@@ -8,3 +8,4 @@ Packages/*/.build/
 Tests/Fixtures/books/
 *.xcodeproj/project.xcworkspace/xcuserdata/
 MBook.xcodeproj/
+Config/Local.xcconfig
