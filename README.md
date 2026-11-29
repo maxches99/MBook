@@ -4,6 +4,29 @@
 (M4B/MP3) для iOS / iPadOS и macOS. Нативный рендеринг текста (CoreText / TextKit 2),
 локальная библиотека, подключаемые OPDS-каталоги.
 
+## Скриншоты
+
+<p align="center">
+  <img src="docs/screenshots/iphone-library.jpg" width="200" alt="Библиотека на iPhone">
+  <img src="docs/screenshots/iphone-book.png" width="200" alt="«Война и мир»: страница книги">
+  <img src="docs/screenshots/iphone-footnote.png" width="200" alt="Сноска во всплывающем окне">
+  <img src="docs/screenshots/iphone-comic.jpg" width="200" alt="Комикс Little Nemo на iPhone">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/ipad-book.png" width="820" alt="«Алиса в Стране чудес» разворотом на iPad, с иллюстрацией Тенниела">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/ipad-library.jpg" height="400" alt="Библиотека на iPad">
+  <img src="docs/screenshots/ipad-comic.jpg" height="400" alt="Комикс Little Nemo in Slumberland на iPad">
+</p>
+
+<sub>На скриншотах — произведения в общественном достоянии: «Война и мир» (az.lib.ru),
+книги [Standard Ebooks](https://standardebooks.org) с обложками и иллюстрациями оттуда же,
+воскресные выпуски «Little Nemo in Slumberland» Уинзора Маккея 1905 года
+([Wikimedia Commons](https://commons.wikimedia.org/wiki/Category:Little_Nemo_in_Slumberland,_1905)).</sub>
+
 ## Статус
 
 Приложение для себя и узкого круга: iPhone, iPad, Mac и Apple Watch. Что сделано
